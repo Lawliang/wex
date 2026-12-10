@@ -53,8 +53,10 @@ extension CanvasController {
     }
 
     /// The edition's cards as they were: a page since deleted stays shut.
+    /// One already open (a session reopened from history onto this canvas)
+    /// stays as it is.
     func orcaRestoreItems() {
-        for item in OrcaCanvasItems.shared.saved() {
+        for item in OrcaCanvasItems.shared.saved() where editionItems[item.id] == nil {
             switch item.kind {
             case .diff: orcaAddDiff(item)
             case .visual(let file, let tabs, _):
