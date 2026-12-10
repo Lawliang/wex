@@ -2,7 +2,7 @@
 import AppKit
 
 /// A subagent or background shell Claude started in a pane, for the strip
-/// under the bottom bar (PaneTaskStrip).
+/// above the bottom bar (PaneTaskStrip).
 struct PaneTask: Equatable, Identifiable, Sendable {
     enum Kind: Equatable, Sendable { case subagent, shell }
     enum Status: Equatable, Sendable { case running, done, failed }
@@ -20,24 +20,23 @@ struct PaneTask: Equatable, Identifiable, Sendable {
     var started: Date?
     var ended: Date?
 
-    /// A short name for a shell from its command, for one Claude gave no
-    /// description: the first step that isn't `cd`, `export` or the like,
-    /// as its program and first plain word ("zig build", "install").
+    /// A shell's name from its command, when Claude gave no description:
+    /// the command's own words ("install.sh --edition orca"), from the first
+    /// step that isn't `cd`, `export` or the like, without variables, the
+    /// program's folder or redirections. Nil for an empty command.
     nonisolated static func name(command: String) -> String? {
         let setup: Set<String> = ["cd", "export", "set", "source", ".", "echo", "sleep", "true", "pushd", "unset"]
         let wrappers: Set<String> = ["sudo", "env", "time", "nohup", "exec", "command"]
-        let steps = command.components(separatedBy: CharacterSet(charactersIn: ";|&\n"))
-        for step in steps {
+        let steps = command.components(separatedBy: CharacterSet(charactersIn: ";|&\n")).compactMap { step -> [String]? in
             var words = step.split(whereSeparator: \.isWhitespace).map { bare(String($0)) }.filter { !$0.isEmpty }
+            if let redirect = words.firstIndex(where: { $0.contains(">") || $0.contains("<") }) { words.removeSubrange(redirect...) }
             while let first = words.first, wrappers.contains(first) || isAssignment(first) { words.removeFirst() }
-            guard let program = words.first, !setup.contains(program) else { continue }
-            var name = (program as NSString).lastPathComponent
-            for suffix in [".sh", ".py", ".nu", ".js"] where name.hasSuffix(suffix) { name.removeLast(suffix.count) }
-            guard name.contains(where: \.isLetter) else { continue }
-            if let word = words.dropFirst().first, isPlainWord(word) { name += " " + word }
-            return name
+            guard let program = words.first, program.contains(where: \.isLetter) else { return nil }
+            return words
         }
-        return nil
+        guard var words = steps.first(where: { !setup.contains($0[0]) }) ?? steps.first else { return nil }
+        words[0] = (words[0] as NSString).lastPathComponent
+        return words.joined(separator: " ")
     }
 
     /// A word without its quotes or parentheses; `${VAR:-default}` as its
@@ -53,11 +52,6 @@ struct PaneTask: Equatable, Identifiable, Sendable {
     private nonisolated static func isAssignment(_ word: String) -> Bool {
         guard let equals = word.firstIndex(of: "="), equals != word.startIndex else { return false }
         return word[..<equals].allSatisfy { $0.isLetter || $0.isNumber || $0 == "_" }
-    }
-
-    private nonisolated static func isPlainWord(_ word: String) -> Bool {
-        word.count <= 20 && (word.first?.isLetter == true || word.first == "+")
-            && word.allSatisfy { $0.isLetter || $0.isNumber || "+-_:".contains($0) }
     }
 
     /// `path` when it may be read. It comes from a user var, which anything
