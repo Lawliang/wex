@@ -88,13 +88,11 @@ final class ExtensionSidebarModel: ObservableObject {
     /// window's controller.
     var focusTerminal: @MainActor () -> Void = {}
 
-    /// The strip of the focused pane's subagents and shells shows under the
+    /// The strip of the focused pane's subagents and shells shows above the
     /// bottom bar (PaneTaskStrip).
     var showsTasks: Bool { taskStripHeight > 0 }
-    /// The strip's height: a row each, up to its cap. While it shows it
-    /// only grows, so rows coming and going don't bounce the window; it
-    /// fits its rows again when it empties, folds, or another pane is
-    /// focused.
+    /// The strip's height: what its rows take, so it never leaves a gap
+    /// under them.
     @Published private(set) var taskStripHeight: CGFloat = 0
     /// Whether the strip shows all its rows rather than the first few.
     @Published private(set) var tasksExpanded = false
@@ -141,16 +139,20 @@ final class ExtensionSidebarModel: ObservableObject {
     }
 
     func closeTask() {
-        guard openTaskID != nil else { return }
+        guard let id = openTaskID else { return }
         openTaskID = nil
         focusTerminal()
+        // A failed one stays until the owner has looked at it.
+        if let pane = focusedSurfaceID, PaneTasks.shared.lists[pane]?.first(where: { $0.id == id })?.status == .failed {
+            PaneTasks.shared.dismiss(id, from: pane)
+        }
     }
 
     /// Shows all the strip's rows, or folds it back to the first few.
     func toggleTasksExpanded() {
         tasksExpanded.toggle()
         let list = focusedSurfaceID.flatMap { PaneTasks.shared.lists[$0] } ?? []
-        setTaskStripHeight(PaneTaskStrip.height(rows: list.count, expanded: tasksExpanded))
+        setTaskStripHeight(PaneTaskRows.height(rows: list.count, expanded: tasksExpanded))
     }
 
     /// The focused pane's tasks changed: the strip comes, grows or goes,
@@ -158,10 +160,8 @@ final class ExtensionSidebarModel: ObservableObject {
     private func tasksChanged(_ list: [PaneTask], pane: UUID?) {
         if let open = openTaskID, !list.contains(where: { $0.id == open }) { closeTask() }
         if list.isEmpty || pane != tasksPane { tasksExpanded = false }
-        let fits = PaneTaskStrip.height(rows: list.count, expanded: tasksExpanded)
-        let samePane = pane == tasksPane
         tasksPane = pane
-        setTaskStripHeight(list.isEmpty || !samePane ? fits : max(fits, taskStripHeight))
+        setTaskStripHeight(PaneTaskRows.height(rows: list.count, expanded: tasksExpanded))
     }
 
     private func setTaskStripHeight(_ height: CGFloat) {
