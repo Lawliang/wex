@@ -1126,8 +1126,10 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         updateZoneCaptions()
     }
 
-    /// An edition's card `view` at `frame`, in front.
+    /// An edition's card `view` at `frame`, in front. It replaces the view
+    /// card `id` had: one left behind couldn't be moved or closed.
     func addEditionItem(_ view: NSView & CanvasStacked, id: UUID, frame: CGRect) {
+        editionItems[id]?.removeFromSuperview()
         editionItems[id] = view
         model.add(id, frame: frame)
         scrollView.document.addSubview(view)
