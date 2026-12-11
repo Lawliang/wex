@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import Combine
 import Testing
 @testable import Lostty
 
@@ -31,6 +32,9 @@ struct TurnRuleTests {
         #expect(TurnRule.question(endingIn: offer) == "Install it now?")
         #expect(TurnRule.question(endingIn: "It works. - **Keep both?**") == "Keep both?")
         #expect(TurnRule.question(endingIn: "```\nwhat?\n```\nDone.") == nil)
+        #expect(TurnRule.question(endingIn: "It's at https://a.com/page?id=4 and `a ? b : c` picks it.") == nil)
+        #expect(TurnRule.question(endingIn: "It's done. Should I change steps.ts too?") == "Should I change steps.ts too?")
+        #expect(TurnRule.question(endingIn: "Built. Shall I run `lostty +peers`?") == "Shall I run `lostty +peers`?")
         // One long line with no question: it once took seconds.
         #expect(TurnRule.question(endingIn: String(repeating: "word ", count: 4000)) == nil)
     }
@@ -62,6 +66,7 @@ struct TurnMaskTests {
         #expect(TurnMask.masked("use \(key) for it") == "use •••• for it")
         #expect(TurnMask.masked("the password is hunter2-9x, then go") == "the password is ••••, then go")
         #expect(TurnMask.masked("postgres://me:s3cretpw@host/db") == "postgres://me:••••@host/db")
+        #expect(TurnMask.masked("DB_PASSWORD=hunter2x9 AWS_SECRET_ACCESS_KEY=abcd1234efgh") == "DB_PASSWORD=•••• AWS_SECRET_ACCESS_KEY=••••")
         #expect(TurnMask.masked("token=\(key)") == "token=••••")
         for plain in ["the token is missing", "commit 3c5c2095c1b2a3948576a1b2c3d4e5f60718293a", "macos/Sources/Features/Claude/PaneTurns.swift"] {
             #expect(TurnMask.masked(plain) == plain)
@@ -86,6 +91,14 @@ struct TurnAskTests {
         #expect(turn?.ask.text == "now make the cards wider please")
         #expect(turn?.before?.text == "the + button misses clicks, fix it")
         #expect(turn?.note == nil && turn?.reply?.text == "Done.")
+    }
+
+    /// Gemini's hooks say a turn ended, not how.
+    @Test func aTurnThatEndedWithoutWordsStillEnded() {
+        let turn = turn((.you, "fix the + button on the bar"), (.agent, ""), (.you, "now make the cards wider please"), (.agent, ""))
+        #expect(turn?.ask.text == "now make the cards wider please" && turn?.hasEnded == true && turn?.reply == nil)
+        let known = self.turn((.you, "fix the + button on the bar"), (.agent, "Done."), (.agent, ""))
+        #expect(known?.reply?.text == "Done.")
     }
 
     @Test func newerWordsAreAlwaysTheNote() {
@@ -167,13 +180,42 @@ struct PaneTurnsTests {
         #expect(!FileManager.default.fileExists(atPath: file.path + ".gone"))
     }
 
+    /// Esc in Claude, which no hook reports: the next message isn't words
+    /// sent while it works, and the app's line reads back as the hooks' do.
+    @Test func aTurnStoppedByYouIsOverAndSaidOnce() throws {
+        let file = folder.appendingPathComponent("one.jsonl")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("{\"at\":1,\"by\":\"you\",\"session\":\"s1\",\"text\":\"fix the bar please\"}\n".utf8).write(to: file)
+        #expect(TurnAsk.replay(PaneTurns.lines(try Data(contentsOf: file)))?.hasEnded == false)
+        for _ in 1...2 {
+            let data = try #require(PaneTurns.end(file, at: Date(timeIntervalSince1970: 2)))
+            #expect(try data == Data(contentsOf: file))
+            #expect(PaneTurns.lines(data).last == TurnLine(at: 2000, by: .agent, session: "s1", text: "") && PaneTurns.lines(data).count == 2)
+        }
+        #expect(PaneTurns.end(folder.appendingPathComponent("none"), at: Date()) == nil)
+    }
+
+    @Test func aPinHearsOnlyItsOwnPane() {
+        let runtime = ClaudeRuntime(), turns = PaneTurns(folder: folder), pane = UUID(), other = UUID()
+        let pin = PanePin(pane, runtime: runtime, turns: turns)
+        var changes = 0
+        let watch = pin.objectWillChange.sink { changes += 1 }
+        runtime.userVarChanged(other, name: ClaudeConstants.userVarName, value: #"{"v":1,"state":"tool","action":"Read Foo.swift"}"#)
+        turns.show(TurnAsk(ask: .init(text: "fix it", date: Date())), on: other)
+        #expect(changes == 0 && pin.turn == nil)
+        runtime.userVarChanged(pane, name: ClaudeConstants.userVarName, value: #"{"v":1,"state":"tool","action":"Build with token=abc12345"}"#)
+        turns.show(TurnAsk(ask: .init(text: "make it wider", date: Date())), on: pane)
+        #expect(pin.now.text == "Build with token=••••" && pin.turn?.ask.text == "make it wider")
+        watch.cancel()
+    }
+
     @Test func yourNewestWordsAlwaysGetTheSecondRow() {
         let short = "fix the bar"
-        #expect(TurnPinRows.rows(ask: short, note: nil, width: 600) == .whole(short))
-        #expect(TurnPinRows.rows(ask: short, note: "+ and the rows", width: 600) == .two(short, "+ and the rows", isNote: true))
+        #expect(TurnPinAsk.rows(ask: short, note: nil, width: 600) == .whole(short))
+        #expect(TurnPinAsk.rows(ask: short, note: "+ and the rows", width: 600) == .two(short, "+ and the rows", isNote: true))
         let long = String(repeating: "I was looking at the canvas and the cards felt cramped to me. ", count: 4) + "Can you give each one more room?"
-        #expect(TurnPinRows.rows(ask: long, note: nil, width: 400) == .two(long, "… Can you give each one more room?", isNote: false))
-        #expect(TurnPinRows.rows(ask: long, note: "then: yes", width: 400) == .two("Can you give each one more room?", "then: yes", isNote: true))
+        #expect(TurnPinAsk.rows(ask: long, note: nil, width: 400) == .two(long, "… Can you give each one more room?", isNote: false))
+        #expect(TurnPinAsk.rows(ask: long, note: "then: yes", width: 400) == .two("Can you give each one more room?", "then: yes", isNote: true))
     }
 }
 #endif

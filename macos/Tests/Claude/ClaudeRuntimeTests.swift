@@ -586,5 +586,38 @@ struct ClaudeRuntimeTests {
         say(#"{"v":1,"state":"exit"}"#)
         #expect(runtime.steps[pane] == nil)
     }
+
+    /// Several at once: the newest shows, then whichever is left with its
+    /// own time, and none once the hook says all of them are over.
+    @Test func stepsGoingAtOnceEndOneByOne() {
+        var time = Date(timeIntervalSince1970: 100)
+        let runtime = ClaudeRuntime(now: { time }), pane = UUID()
+        let say = { runtime.userVarChanged(pane, name: ClaudeConstants.userVarName, value: $0) }
+        say(#"{"v":1,"state":"tool","action":"Build the app"}"#)
+        let build = runtime.steps[pane]
+        time += 5
+        say(#"{"v":1,"state":"tool","action":"Read Foo.swift"}"#)
+        say(#"{"v":1,"state":"tool","action":"Search for x","helper":true}"#)
+        #expect(runtime.steps[pane]?.words == "Read Foo.swift" && runtime.actions[pane] == "Search for x")
+        say(#"{"v":1,"state":"done","action":"Read Foo.swift"}"#)
+        #expect(runtime.steps[pane] == build)
+        time += 5
+        say(#"{"v":1,"state":"done"}"#)
+        #expect(runtime.steps[pane] == PaneStep(words: nil, since: time))
+        // Codex doesn't say when all are over: only its newest counts.
+        say(#"{"v":1,"state":"tool","action":"One","kind":"codex"}"#)
+        say(#"{"v":1,"state":"tool","action":"Two","kind":"codex"}"#)
+        say(#"{"v":1,"state":"done","action":"Two","kind":"codex"}"#)
+        #expect(runtime.steps[pane]?.words == nil)
+    }
+
+    @Test func aRestartHandsOnTheStep() {
+        let before = ClaudeRuntime(now: { Date(timeIntervalSince1970: 100) }), after = ClaudeRuntime(), pane = UUID()
+        before.userVarChanged(pane, name: ClaudeConstants.userVarName, value: #"{"v":1,"state":"tool","action":"Build the app"}"#)
+        after.restore(before.carry())
+        #expect(after.steps[pane] == before.steps[pane])
+        after.userVarChanged(pane, name: ClaudeConstants.userVarName, value: #"{"v":1,"state":"done","action":"Build the app"}"#)
+        #expect(after.steps[pane]?.words == nil)
+    }
 }
 #endif

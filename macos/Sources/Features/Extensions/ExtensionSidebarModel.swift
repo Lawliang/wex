@@ -110,9 +110,10 @@ final class ExtensionSidebarModel: ObservableObject {
     /// one, so the terminal keeps its size as the strip comes and goes;
     /// false when it can't. Set by the window's controller.
     var resizeForTasks: @MainActor (CGFloat) -> Bool = { _ in false }
-    /// How much the window grew for the rows, the line and the pin, to give back
-    /// when they go.
-    private var grownForTasks: CGFloat = 0
+    /// How much the window grew for the rows, the line and the pin, to give
+    /// back when they go. A saved size leaves it out: they come back and
+    /// grow it again.
+    private(set) var grownForTasks: CGFloat = 0
     private var tasksWatch: AnyCancellable?
     /// The rewrite the line is for.
     private var sharpenedID: String?
