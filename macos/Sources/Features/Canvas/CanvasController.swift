@@ -304,6 +304,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
                 wakeClicked(event)
                 if drawsZone, surface.hitTest(event.locationInWindow) !== scrollView.document { drawsZone = false }
                 if groupPressed(event) || selectionClicked(event) { return nil }
+                // Zoomed, a click on a card's controls finds only the card
+                // (CardTerminalHost): at 100% the same click finds them.
+                if scrollView.magnification != 1, CanvasZoom.nearActual.contains(scrollView.magnification),
+                   surface.hitTest(event.locationInWindow) is CanvasStacked {
+                    scrollView.zoomToActual(around: event.locationInWindow)
+                    settleZoom()
+                }
                 ticketClicked(event)
                 return event
             case .rightMouseDown:

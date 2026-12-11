@@ -328,7 +328,8 @@ struct CardTerminal: View {
 /// (an ancestor is magnified) SwiftUI finds the wrong spot for a click (its
 /// hit test is off by the zoom) and drops clicks on its own controls
 /// (spike check S5, and the apps): so then a click in a pane goes to
-/// that pane, and any other goes to the card, which zooms to 100%.
+/// that pane, and any other goes to the card, which zooms to 100%. Near
+/// 100% the canvas goes there first, so the click lands (CanvasController).
 final class CardTerminalHost: NSHostingView<CardTerminal> {
     weak var card: CardController?
 

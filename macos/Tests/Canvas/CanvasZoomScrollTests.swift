@@ -36,6 +36,22 @@ struct CanvasZoomScrollTests {
         #expect(abs(one - 1) > 0.1 && abs(one - 1) < 0.5)
     }
 
+    @Test func aClickNearActualSizeGoesThereWithoutMovingWhatsUnderIt() {
+        for zoom in [1.017, 0.8, 1.25] {
+            let view = canvas()
+            view.contentView.scroll(to: CGPoint(x: 900, y: 700))
+            view.magnification = zoom
+            let point = NSPoint(x: 310, y: 420)
+            let under = view.document.convert(point, from: nil)
+            view.zoomToActual(around: point)
+            let now = view.document.convert(point, from: nil)
+            #expect(view.magnification == 1)
+            #expect(abs(now.x - under.x) < 1 && abs(now.y - under.y) < 1)
+        }
+        #expect(CanvasZoom.nearActual.contains(1.017))
+        #expect(!CanvasZoom.nearActual.contains(0.5))
+    }
+
     @Test func plainScrollPansInstead() {
         let view = canvas()
         swipe(view, by: 10, command: false)
