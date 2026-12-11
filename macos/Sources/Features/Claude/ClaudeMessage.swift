@@ -138,10 +138,21 @@ enum ClaudeMessage {
     }
 
     /// `{"v":1,"state":"sharpened"}` with no id: the pane's latest prompt
-    /// went out as typed, so its strip clears.
+    /// went out as typed, so its line clears.
     static func sharpenCleared(_ value: String) -> Bool {
         guard let object = object(value) else { return false }
         return object["state"] as? String == "sharpened" && object["id"] == nil
+    }
+
+    /// `{"v":1,"state":"sharpened","clean":true}`: it went out as typed
+    /// because it was fine.
+    static func sharpenClean(_ value: String) -> Bool {
+        sharpenCleared(value) && object(value)?["clean"] as? Bool == true
+    }
+
+    /// `{"v":1,"state":"sharpening"}`: the sharpener is reading the pane's prompt.
+    static func sharpening(_ value: String) -> Bool {
+        object(value)?["state"] as? String == "sharpening"
     }
 
     /// `{"v":1,"state":"start"}`: a Claude session started in the pane

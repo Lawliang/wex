@@ -5,7 +5,7 @@ import SwiftUI
 
 /// Orca: a card's bottom bar in the Quiet Precision design, as tall as a
 /// tab. Its modules sit in two lanes, one from each edge: the plan's usage
-/// ring, the model, the prompt wand, and whichever of context, CPU and RAM
+/// ring, the model, Sharpen, and whichever of context, CPU and RAM
 /// the owner added. A click on the empty middle edits the bar
 /// (`OrcaBarEdit`); the apps button, when the window has apps, stays at
 /// the right.
@@ -30,6 +30,9 @@ struct OrcaBottomBar: View {
     /// Whether the lanes scroll, held through a drag: switching mid-drag
     /// would rebuild the module being dragged and end its drag.
     @State private var heldCrowded: Bool?
+    /// The Sharpen button's panel, and when it last closed.
+    @State private var showsSharpen = false
+    @State private var sharpenClosed: Date?
 
     private typealias Lane = OrcaBarGroups.Lane
     private static let space = "orca-bar"
@@ -425,23 +428,43 @@ struct OrcaBottomBar: View {
         OrcaMenu.pop(items)
     }
 
-    // MARK: Prompt wand
+    // MARK: Sharpen
 
-    /// This pane's prompt sharpener (`PaneSharpens`): lit while on.
+    /// This pane's prompt sharpener (`PaneSharpens`): lit while on, and for
+    /// a moment it says what it's doing with your message. Opens its switch
+    /// and your latest messages (SharpenPanel).
     private var wandAction: some View {
         let isOn = pane.map(sharpens.isOn) ?? false
         let works = agent == .claude
+        let phase = works && isOn ? pane.flatMap { sharpens.phases[$0] } : nil
+        let label = switch phase {
+        case .reading: "Reading…"
+        case .clean: "Sent as is"
+        case nil: works && !isOn ? "Sharpen off" : "Sharpen"
+        }
         return OrcaBarAction(
-            label: "Prompt", showsChevron: false, lit: isOn, enabled: !edit.editing && works, dimmed: !works
+            label: label, showsChevron: false, showsCheck: phase == .clean, lit: isOn && works,
+            enabled: !edit.editing && works, dimmed: !works
         ) {
             OrcaBarArt.stroked(OrcaBarArt.wand, width: 1.25)
         } action: {
-            if let pane { sharpens.setOn(!isOn, for: pane) }
+            // The click that closes the panel lands here too: it stays closed.
+            if sharpenClosed.map({ Date().timeIntervalSince($0) > 0.3 }) ?? true { showsSharpen = true }
         }
-        .help(edit.editing ? "" : !works ? "Sharpens prompts in a Claude terminal."
-            : isOn ? "Sharpening this terminal's prompts. Click to send them as typed."
-            : "Sharpen this terminal's prompts: a sloppy one is rewritten before Claude reads it.")
-        .accessibilityLabel(isOn ? "Stop sharpening prompts" : "Sharpen prompts")
+        .popover(isPresented: $showsSharpen, arrowEdge: .top) {
+            if let pane {
+                SharpenPanel(pane: pane) { entry in
+                    showsSharpen = false
+                    sharpens.show(entry, on: pane)
+                    model.showsSharpened = true
+                }
+            }
+        }
+        .onChange(of: showsSharpen) { _, shows in if !shows { sharpenClosed = Date() } }
+        .onChange(of: pane) { showsSharpen = false }
+        .help(edit.editing ? "" : works ? "Sharpen: tidies rambly messages before Claude reads them."
+            : "Sharpens messages in a Claude terminal.")
+        .accessibilityLabel(works && !isOn ? "Sharpen, off" : "Sharpen")
     }
 
     // MARK: Apps
@@ -466,11 +489,12 @@ struct OrcaBottomBar: View {
     }
 }
 
-/// The model and the prompt wand: a 16 point icon, a label in the tabs'
+/// The model and Sharpen: a 16 point icon, a label in the tabs'
 /// small type, brighter under the pointer.
 private struct OrcaBarAction<Icon: View>: View {
     let label: String
     let showsChevron: Bool
+    var showsCheck = false
     /// On: as bright as under the pointer.
     let lit: Bool
     let enabled: Bool
@@ -484,6 +508,11 @@ private struct OrcaBarAction<Icon: View>: View {
         HStack(spacing: 6) {
             icon().frame(width: 16, height: 16)
             Text(label).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+            if showsCheck {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(PaneTaskLook(light: false).done)
+            }
             if showsChevron {
                 OrcaGlyph(path: OrcaBarArt.chevron, box: CGRect(x: 0, y: 0, width: 10, height: 10))
                     .stroke(style: StrokeStyle(lineWidth: 1.4))

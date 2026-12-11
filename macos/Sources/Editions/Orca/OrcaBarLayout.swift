@@ -12,7 +12,7 @@ enum OrcaBarModule: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .usage: "Usage"
         case .model: "Model selector"
-        case .wand: "Prompt wand"
+        case .wand: "Sharpen"
         case .context: "Context window"
         case .cpu: "CPU"
         case .ram: "RAM"

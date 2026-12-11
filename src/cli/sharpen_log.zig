@@ -22,7 +22,8 @@ pub const Options = struct {
 /// and the time, and appends it as one line to
 /// `~/Library/Application Support/Lostty/sharpener/log.jsonl`. A
 /// `rewritten` entry also tells the pane, so it can show yours next to the
-/// rewrite; any other prompt clears that. It prints the entry's id and never fails the prompt: on any
+/// rewrite; any other prompt clears that. A `checking` one, sent while the
+/// model reads a prompt, is only told to the pane. It prints the entry's id and never fails the prompt: on any
 /// problem it exits 0 having done nothing.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);
@@ -36,6 +37,9 @@ pub fn run(gpa: Allocator) !u8 {
     const input = reader.interface.allocRemaining(alloc, .limited(4 << 20)) catch return 0;
     const home = std.posix.getenv("HOME") orelse return 0;
 
+    const told = paneSignal(alloc, input);
+    if (told == .checking) return tell(alloc, told, null);
+
     var id_bytes: [6]u8 = undefined;
     std.crypto.random.bytes(&id_bytes);
     const id = std.fmt.bytesToHex(id_bytes, .lower);
@@ -43,13 +47,12 @@ pub fn run(gpa: Allocator) !u8 {
     append(logDir(alloc, home) catch return 0, line) catch return 0;
     std.fs.File.stdout().writeAll(&id) catch {};
 
-    if (std.posix.getenv(protocol.surface_env) == null) return 0;
-    const shown: ?[]const u8 = switch (paneSignal(alloc, input)) {
-        .none => return 0,
-        .show => &id,
-        .clear => null,
-    };
-    const seq = signal(alloc, shown, claude_state.inTmux()) catch return 0;
+    return tell(alloc, told, &id);
+}
+
+fn tell(alloc: Allocator, what: PaneSignal, id: ?[]const u8) u8 {
+    if (what == .none or std.posix.getenv(protocol.surface_env) == null) return 0;
+    const seq = signal(alloc, what, id, claude_state.inTmux()) catch return 0;
     _ = claude_state.send(alloc, seq);
     return 0;
 }
@@ -90,10 +93,11 @@ pub fn append(dir: []const u8, line: []const u8) !void {
     try f.writeAll(line);
 }
 
-pub const PaneSignal = enum { none, show, clear };
+pub const PaneSignal = enum { none, checking, show, clean, clear };
 
-/// What an entry tells its pane's strip: a rewrite shows; any other prompt
-/// the owner sent clears the last one; a notification or a peer's message
+/// What an entry tells its pane: the model is reading the prompt; a rewrite
+/// shows; one that was fine says so; any other prompt the owner sent only
+/// clears the last one; a notification or a peer's message
 /// (rule `origin`) leaves it.
 pub fn paneSignal(alloc: Allocator, input: []const u8) PaneSignal {
     const parsed = std.json.parseFromSlice(std.json.Value, alloc, input, .{}) catch return .none;
@@ -102,21 +106,27 @@ pub fn paneSignal(alloc: Allocator, input: []const u8) PaneSignal {
     const o = parsed.value.object;
     const verdict = o.get("verdict") orelse return .none;
     if (verdict != .string) return .none;
+    if (std.mem.eql(u8, verdict.string, "checking")) return .checking;
     if (std.mem.eql(u8, verdict.string, "rewritten")) return .show;
+    if (std.mem.eql(u8, verdict.string, "clean")) return .clean;
     if (o.get("rule")) |rule| {
         if (rule == .string and std.mem.eql(u8, rule.string, "origin")) return .none;
     }
     return .clear;
 }
 
-/// The pane's `sharpened` message: with an id, the rewrite to show (the app
-/// reads it from the log, as a prompt can outgrow what the message holds);
-/// with none, clear the strip.
-pub fn signal(alloc: Allocator, id: ?[]const u8, tmux: bool) ![]u8 {
-    const json = if (id) |v|
-        try std.json.Stringify.valueAlloc(alloc, .{ .v = 1, .state = "sharpened", .id = v }, .{})
-    else
-        try std.json.Stringify.valueAlloc(alloc, .{ .v = 1, .state = "sharpened" }, .{});
+/// The pane's message. `sharpening`: the model is reading the prompt.
+/// `sharpened` with an id: the rewrite to show (the app reads it from the
+/// log, as a prompt can outgrow what the message holds). With none: clear
+/// the last one; `clean` says the prompt was fine as it was.
+pub fn signal(alloc: Allocator, what: PaneSignal, id: ?[]const u8, tmux: bool) ![]u8 {
+    const state = if (what == .checking) "sharpening" else "sharpened";
+    const json = try std.json.Stringify.valueAlloc(alloc, .{
+        .v = 1,
+        .state = state,
+        .id = if (what == .show) id else null,
+        .clean = if (what == .clean) @as(?bool, true) else null,
+    }, .{ .emit_null_optional_fields = false });
     defer alloc.free(json);
     return protocol.encodeUserVar(alloc, protocol.user_var_name, json, tmux);
 }
@@ -166,22 +176,30 @@ test "sharpen log: appends whole lines, creating the folder" {
 
 test "sharpen log: a rewrite signals the pane with only the entry's id" {
     const a = std.testing.allocator;
-    const seq = try signal(a, "a1b2", false);
+    const seq = try signal(a, .show, "a1b2", false);
     defer a.free(seq);
     try std.testing.expectEqualStrings("{\"v\":1,\"state\":\"sharpened\",\"id\":\"a1b2\"}", try decodeSeq(&seq_buf, seq));
 }
 
 test "sharpen log: a prompt that wasn't rewritten clears the pane's strip" {
     const a = std.testing.allocator;
-    const seq = try signal(a, null, false);
+    const seq = try signal(a, .clear, "a1b2", false);
     defer a.free(seq);
     try std.testing.expectEqualStrings("{\"v\":1,\"state\":\"sharpened\"}", try decodeSeq(&seq_buf, seq));
+    const clean = try signal(a, .clean, "a1b2", false);
+    defer a.free(clean);
+    try std.testing.expectEqualStrings("{\"v\":1,\"state\":\"sharpened\",\"clean\":true}", try decodeSeq(&seq_buf, clean));
+    const checking = try signal(a, .checking, null, false);
+    defer a.free(checking);
+    try std.testing.expectEqualStrings("{\"v\":1,\"state\":\"sharpening\"}", try decodeSeq(&seq_buf, checking));
 }
 
 test "sharpen log: what each entry tells the pane" {
     const a = std.testing.allocator;
     try std.testing.expectEqual(PaneSignal.show, paneSignal(a, "{\"verdict\":\"rewritten\"}"));
-    try std.testing.expectEqual(PaneSignal.clear, paneSignal(a, "{\"verdict\":\"clean\"}"));
+    try std.testing.expectEqual(PaneSignal.clean, paneSignal(a, "{\"verdict\":\"clean\"}"));
+    try std.testing.expectEqual(PaneSignal.checking, paneSignal(a, "{\"verdict\":\"checking\"}"));
+    try std.testing.expectEqual(PaneSignal.clear, paneSignal(a, "{\"verdict\":\"failed\"}"));
     try std.testing.expectEqual(PaneSignal.clear, paneSignal(a, "{\"verdict\":\"skipped\",\"rule\":\"short\"}"));
     // A notification or a peer's message is not the owner's prompt.
     try std.testing.expectEqual(PaneSignal.none, paneSignal(a, "{\"verdict\":\"skipped\",\"rule\":\"origin\"}"));
