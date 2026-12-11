@@ -210,13 +210,14 @@ struct PaneTurnsTests {
         watch.cancel()
     }
 
-    @Test func yourNewestWordsAlwaysGetTheSecondRow() {
-        let short = "fix the bar"
-        #expect(TurnPinAsk.rows(ask: short, note: nil, width: 600) == .whole(short))
-        #expect(TurnPinAsk.rows(ask: short, note: "+ and the rows", width: 600) == .two(short, "+ and the rows", isNote: true))
-        let long = String(repeating: "I was looking at the canvas and the cards felt cramped to me. ", count: 4) + "Can you give each one more room?"
-        #expect(TurnPinAsk.rows(ask: long, note: nil, width: 400) == .two(long, "… Can you give each one more room?", isNote: false))
-        #expect(TurnPinAsk.rows(ask: long, note: "then: yes", width: 400) == .two("Can you give each one more room?", "then: yes", isNote: true))
+    @Test func thePinShowsYourNewestMessageInPlaceOfTheOneBefore() {
+        let now = Date()
+        let ask = TurnAsk.Said(text: "fix the bar", date: now)
+        #expect(TurnAsk(ask: ask).newest == ask)
+        let yes = TurnAsk.Said(text: "yes, continue", date: now + 60)
+        #expect(TurnAsk(ask: ask, since: [.goAhead(yes, to: "Install it now?")]).newest == yes)
+        let more = TurnAsk.Said(text: "and the rows too", date: now + 90)
+        #expect(TurnAsk(ask: ask, since: [.goAhead(yes, to: nil), .added(more)]).newest == more)
     }
 }
 #endif

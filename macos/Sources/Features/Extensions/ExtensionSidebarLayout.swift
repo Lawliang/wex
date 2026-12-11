@@ -16,7 +16,7 @@ struct ExtensionSidebarLayout<Content: View>: View {
         VStack(spacing: 0) {
             TurnPin(model: model)
             content()
-                .overlay(alignment: .top) { TurnOverlay(model: model) }
+                .overlay(alignment: .top) { TurnPinMarginRule(model: model) }
                 .overlay { PaneTaskOverlay(model: model) }
                 .overlay(alignment: .bottom) { SharpenedOverlay(model: model) }
                 .overlay {

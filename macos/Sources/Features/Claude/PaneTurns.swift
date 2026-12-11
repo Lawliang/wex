@@ -90,6 +90,15 @@ struct TurnAsk: Equatable, Sendable {
 
     /// Your newest words, when they came after the ask: the pin's second
     /// row, so a wrong guess about what the ask is never hides them.
+    /// Your newest message, as you sent it, whatever it was: the pin shows
+    /// it in place of the one before.
+    var newest: Said {
+        switch since.last {
+        case .goAhead(let said, _), .said(let said), .added(let said): said
+        case nil: ask
+        }
+    }
+
     var note: String? {
         switch since.last {
         case .goAhead(let said, let offer?): "you said “\(TurnRule.shown(said.text))” to: \(offer.oneLine)"
