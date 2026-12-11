@@ -123,16 +123,38 @@ struct RecapTitlesTests {
 
     @Test func aPanesFolderAndAgentComeFromTmux() {
         let pane = UUID()
-        let out = "\(pane.uuidString)\t42\tantigravity\t/repo/.claude/worktrees/wt-37\n"
-            + "\(UUID().uuidString)\t7\tzsh\t/elsewhere\n\t42\tzsh\t/x\n"
+        let out = "\(pane.uuidString)\t42\tantigravity\t/repo/.claude/worktrees/wt-37\t/dev/ttys060\n"
+            + "\(UUID().uuidString)\t7\tzsh\t/elsewhere\t/dev/ttys1\n\t42\tzsh\t/x\t/dev/ttys2\n"
         #expect(CanvasController.paneFacts(out, ownedBy: 42)
-            == [.init(surface: pane, command: "antigravity", folder: "/repo/.claude/worktrees/wt-37")])
+            == [.init(surface: pane, command: "antigravity", folder: "/repo/.claude/worktrees/wt-37", tty: "ttys060")])
         #expect(CanvasController.agent(running: "antigravity") == .agy)
         #expect(CanvasController.agent(running: "codex") == .codex)
         #expect(CanvasController.agent(running: "2.1.340") == .claude)
         #expect(CanvasController.agent(running: "claude") == .claude)
         #expect(CanvasController.agent(running: "python3.11") == nil)
         #expect(CanvasController.agent(running: "zsh") == nil)
+    }
+
+    @Test func anAgentBehindItsPanesShellIsFound() {
+        // Started with its pane, a shell stays in front of it; typed, none does.
+        let processes = """
+         8012  7445 ttys060  Ss   /bin/zsh
+        20519  8012 ttys060  S+   /opt/homebrew/Caskroom/antigravity-cli/1.5.20,672/antigravity
+        39859  7445 ttys063  Ss   /bin/zsh
+        39874 39859 ttys063  S+   /bin/zsh
+        39876 39874 ttys063  S+   /opt/homebrew/Caskroom/antigravity-cli/1.5.20,672/antigravity
+          500  7445 ttys001  Ss+  -zsh
+          600  7445 ttys002  Ss   /bin/zsh
+          601   600 ttys002  S    /opt/homebrew/bin/codex
+          700  7445 ttys003  Ss   /bin/zsh
+          701   700 ttys003  S+   claude
+          702   701 ttys003  S+   /bin/sh
+          703   702 ttys003  S+   /opt/homebrew/bin/codex
+
+        """
+        // Not one in the background, nor one Claude started itself.
+        #expect(CanvasController.agents(in: processes) == ["ttys060": .agy, "ttys063": .agy, "ttys003": .claude])
+        #expect(CanvasController.agents(in: "").isEmpty)
     }
 
     @MainActor @Test func aPaneKeepsTheAgentItsHooksNameUntilItsCommandEnds() {
