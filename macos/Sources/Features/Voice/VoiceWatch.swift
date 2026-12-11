@@ -75,24 +75,34 @@ struct VoiceWatch: Equatable {
 
 /// The words as the captions show them. Each pass hears the whole
 /// recording again, and its ending is often a guess at half a word that the
-/// next pass takes back. So a word shows, changes or goes only once two
-/// passes in a row agree on it. New words come in one by one, `pace` apart.
+/// next pass takes back. So a word is set, changes or goes only once two
+/// passes in a row agree on it, and until then it's a guess, shown faint
+/// after the words that are set. Words come in one by one, `pace` apart.
 struct VoiceWords: Equatable {
     struct Word: Equatable, Identifiable {
         let id: Int
         var text: String
-        /// When it comes in.
+        /// When it's set.
         var shows: Date
         /// When it last became another word, after it showed.
         var fixed: Date?
     }
 
+    /// A word only the last pass heard.
+    struct Guess: Equatable {
+        var text: String
+        /// When it comes in.
+        var shows: Date
+    }
+
     static let pace: TimeInterval = 0.07
     private(set) var words: [Word] = []
+    private(set) var guesses: [Guess] = []
     private var made = 0
     /// What the last pass heard.
     private var last: [String] = []
 
+    /// The words that are set.
     var text: String { words.map(\.text).joined(separator: " ") }
 
     /// A pass heard `text`. The `final` one needs no second pass to agree.
@@ -121,8 +131,23 @@ struct VoiceWords: Equatable {
             }
             (shown, next) = (old + 1, new + 1)
         }
+        let earlier = words.map(\.shows) + guesses.map(\.shows)
         words = result
         space(now: now)
+        guess(from: heard, earlier: earlier, now: now)
+    }
+
+    /// What `heard` has past the words that are set. A guess in a place that
+    /// already had a word (`earlier`) swaps in without coming in again.
+    private mutating func guess(from heard: [String], earlier: [Date], now: Date) {
+        let end = Self.matches(words.map(\.text), heard).last ?? (-1, -1)
+        var at = now
+        guesses = heard.dropFirst(end.1 + words.count - end.0).enumerated().map { index, text in
+            let place = words.count + index
+            if earlier.indices.contains(place) { return Guess(text: text, shows: earlier[place]) }
+            defer { at += Self.pace }
+            return Guess(text: text, shows: at)
+        }
     }
 
     /// The words for a stretch where what's shown and what's heard differ:
