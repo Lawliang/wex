@@ -9,8 +9,10 @@ engine code or other-platform code (`src/apprt/gtk`, `flatpak/`, `snap/`,
 
 ## Commands
 
-- **Build (engine):** `zig build -Demit-macos-app=false`
-  - Run this whenever code outside `macos/` changes.
+- **Build (engine):** `macos/engine.sh` (`--release` for the optimized one)
+  - Run this whenever code outside `macos/` changes. It takes seconds when
+    any worktree already built the same files, and clears an overgrown
+    `.zig-cache`; a plain `zig build -Demit-macos-app=false` does neither.
 - **Build (Mac app):** `macos/build.nu` (see `macos/AGENTS.md`)
 - **Test (Zig):** `zig build test`
   - Prefer to run targeted tests with `-Dtest-filter` because the full
