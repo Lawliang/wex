@@ -2,21 +2,37 @@
 import AppKit
 import SwiftUI
 
-/// Above the terminal while an agent is in it: what you asked, in your
-/// words, and under it what the agent does now. Drawn as the terminal's own
-/// first rows: its font, its background, nothing between them and the shell.
-/// Always the same height, so the terminal never moves while it works. A
-/// click shows all of it.
+/// Above the terminal while an agent is in it: your newest request, exactly
+/// as you sent it, on one row, and under it what the agent does now. A new
+/// request takes the place of the one before. Drawn as the terminal's own
+/// first rows: its font, its background, and a rule of `─` under them. One
+/// height always, so the terminal never moves.
 /// Design: docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md
 struct TurnPin: View {
-    static let height: CGFloat = 66
+    /// Rows as tall as Claude Code's own in the design's pictures.
+    @MainActor static var line: CGFloat { (font().pointSize * 1.45).rounded() }
+    static let top: CGFloat = 10
 
-    /// The terminal's font, at no more than fits three rows in `height`.
+    /// Your request and what it does now; the rule's row too where the
+    /// terminal's top margin has no room for it.
+    @MainActor static var height: CGFloat { top + 2 * line + (ruleInMargin ? 0 : line) }
+
+    /// The rule under the pin: 26 `─`, as in the design's picture.
+    static let rule = String(repeating: "─", count: 26)
+
+    /// The Lostty window style leaves the terminal a 16-point top margin:
+    /// the rule goes there, a row above the shell's first, as in the
+    /// picture. Ghostty's own 2 points have no room.
+    static var ruleInMargin: Bool { LosttyWindowStyle.isMockup }
+    static let margin: CGFloat = 16
+
+    /// The terminal's font, at no more than 14 points.
     /// Its default is one the app carries, loaded with the Mac's fonts here.
     @MainActor static func font(bold: Bool = false) -> NSFont {
         let prefs = TerminalFontPreferences.shared
         if prefs.settings == TerminalFontSettings() { prefs.refresh() }
-        let size = min(CGFloat(prefs.settings.size ?? TerminalFontSettings.defaultSize), 14)
+        // The Lostty window style's terminals are 12.5 points unless you chose a size.
+        let size = min(CGFloat(prefs.settings.size ?? (LosttyWindowStyle.isMockup ? 12.5 : TerminalFontSettings.defaultSize)), 14)
         let family = prefs.settings.family ?? TerminalFontSettings.defaultFamily
         _ = PaneFont.mono(size, bold ? .bold : .regular)
         let face = NSFontManager.shared.font(withFamily: family, traits: bold ? .boldFontMask : [], weight: bold ? 9 : 5, size: size)
@@ -29,9 +45,9 @@ struct TurnPin: View {
 
     var body: some View {
         if model.turnPinHeight > 0, let pane = model.focusedSurfaceID {
-            TurnPinLive(pane: pane, open: model.showsTurn, look: PaneTaskLook(light: ground.isLight)) { model.showsTurn.toggle() }
+            TurnPinLive(pane: pane, light: ground.isLight)
                 .id(pane)
-                .frame(height: Self.height)
+                .frame(height: model.turnPinHeight, alignment: .top)
                 .background(Color(nsColor: ground))
         }
     }
@@ -39,141 +55,127 @@ struct TurnPin: View {
 
 /// The pin with its pane's live state.
 private struct TurnPinLive: View {
-    let open: Bool
-    let look: PaneTaskLook
-    let toggle: () -> Void
+    let light: Bool
     @StateObject private var pin: PanePin
 
-    init(pane: UUID, open: Bool, look: PaneTaskLook, toggle: @escaping () -> Void) {
-        self.open = open
-        self.look = look
-        self.toggle = toggle
+    init(pane: UUID, light: Bool) {
+        self.light = light
         _pin = StateObject(wrappedValue: PanePin(pane))
     }
 
     var body: some View {
         if let turn = pin.turn {
-            TurnPinRows(ask: TurnRule.shown(turn.ask.text), note: turn.note, now: pin.now, open: open, look: look, font: TurnPin.font(), bold: TurnPin.font(bold: true), toggle: toggle)
+            TurnPinRows(ask: TurnRule.shown(turn.newest.text), now: pin.now, light: light)
         }
     }
 }
 
-/// The three rows, from plain values, as terminal rows: one font, no
-/// line or panel of their own.
+/// The pin's colors: in the dark, those of the design's pictures.
+struct TurnPinInk {
+    let bright, text, grey, working, waiting, failed: Color
+
+    init(light: Bool) {
+        let look = PaneTaskLook(light: light)
+        func hex(_ value: UInt32) -> Color {
+            Color(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
+        }
+        if light {
+            (bright, text, grey) = (look.text, look.text, look.meta)
+            (working, waiting, failed) = (look.done, look.quiet, look.failed)
+        } else {
+            (bright, text, grey) = (.white, hex(0xD9D6DC), hex(0x908A97))
+            (working, waiting, failed) = (hex(0x7FD39B), hex(0xE8C070), hex(0xFF8F98))
+        }
+    }
+}
+
+/// The rows, from plain values, as terminal rows: your request in bold,
+/// what it does now, and (where the margin has no room) the rule.
 struct TurnPinRows: View {
     let ask: String
-    let note: String?
     let now: TurnNow
     /// Pictures stop the clock.
     var date: Date?
-    let open: Bool
-    let look: PaneTaskLook
-    let font: NSFont
-    var bold: NSFont?
-    var toggle: () -> Void = {}
+    let light: Bool
 
     var body: some View {
-        Button(action: toggle) {
-            VStack(alignment: .leading, spacing: 0) {
-                TurnPinAsk(ask: ask, note: note, font: font, bold: bold ?? font, text: look.text, meta: look.meta)
-                live
+        let font = TurnPin.font(), line = TurnPin.line, ink = TurnPinInk(light: light)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(ask).font(Font(TurnPin.font(bold: true))).foregroundStyle(ink.bright)
+                .lineLimit(1).truncationMode(.tail).frame(height: line)
+            live(font, line, ink)
+            if !TurnPin.ruleInMargin {
+                TurnPinRule(light: light).frame(height: line)
             }
-            .padding(.horizontal, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(.top, 4)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .help(open ? "Hide the rest of your request" : "See all of your request and how it ended")
+        .padding(.horizontal, 12)
+        .padding(.top, TurnPin.top)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityLabel("You asked: \(ask)\(note.map { ". \($0)" } ?? ""). \(now.text)")
+        .accessibilityLabel("You asked: \(ask). \(now.text)")
     }
 
-    private var live: some View {
+    private func live(_ font: NSFont, _ line: CGFloat, _ ink: TurnPinInk) -> some View {
         HStack(spacing: 0) {
-            Text("● ").foregroundStyle(mark)
-            Text(now.text).foregroundStyle(look.text).lineLimit(1)
+            Text("● ").foregroundStyle(mark(ink))
+            Text(now.text).foregroundStyle(ink.text).lineLimit(1)
             Spacer(minLength: font.pointSize)
             // Only a clock that shows seconds ticks each second.
             TimelineView(.periodic(from: .now, by: now.mood == .working ? 1 : 30)) { clock in
                 let date = date ?? clock.date
                 if let time = now.time(now: date) {
-                    Text(time).foregroundStyle(now.isLong(now: date) ? look.quiet : look.meta)
+                    Text(time).foregroundStyle(now.isLong(now: date) ? ink.waiting : ink.text)
                 }
             }
             .fixedSize()
         }
         .font(Font(font))
-        .frame(height: TurnPinAsk.line(font))
+        .frame(height: line)
     }
 
-    private var mark: Color {
+    private func mark(_ ink: TurnPinInk) -> Color {
         switch now.mood {
-        case .working: look.done
-        case .waiting: look.quiet
-        case .failed: look.failed
-        case .done: look.dim
+        case .working: ink.working
+        case .waiting: ink.waiting
+        case .failed: ink.failed
+        case .done: ink.grey
         }
     }
 }
 
-/// What you asked, in two rows: the ask brighter, your newest words dim. A
-/// view of its own, so that finding the request in a long one is done again
-/// only when the words or the width change, not with each step and each
-/// second.
-struct TurnPinAsk: View {
-    let ask: String
-    let note: String?
-    let font: NSFont
-    /// The ask's own row.
-    let bold: NSFont
-    let text: Color
-    let meta: Color
-    /// The room it has; measured, to tell whether it fits.
-    @State private var width: CGFloat = 600
-
-    static func line(_ font: NSFont) -> CGFloat { ceil(NSLayoutManager().defaultLineHeight(for: font)) }
+/// The rule between the pin and the shell, in the terminal's font.
+struct TurnPinRule: View {
+    let light: Bool
 
     var body: some View {
-        let line = Self.line(font)
-        VStack(alignment: .leading, spacing: 0) {
-            switch Self.rows(ask: ask, note: note, width: width, font: font) {
-            case .whole(let words): Text(words).font(Font(bold)).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(minHeight: line, alignment: .topLeading)
-            case .two(let first, let second, let isNote):
-                Text(first).font(Font(bold)).lineLimit(1).frame(height: line)
-                Text(second).font(Font(isNote ? font : bold)).lineLimit(1).frame(height: line).foregroundStyle(isNote ? meta : text)
-            }
-        }
-        .foregroundStyle(text)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
-    }
-
-    enum Rows: Equatable {
-        case whole(String)
-        case two(String, String, isNote: Bool)
-    }
-
-    /// Your newest words always get row two. Else the ask takes both: whole,
-    /// or its opening and then the sentence that says what you want.
-    static func rows(ask: String, note: String?, width: CGFloat, font: NSFont = .monospacedSystemFont(ofSize: 13, weight: .regular)) -> Rows {
-        let request = TurnRule.request(in: ask)
-        let fits = { (text: String, lines: CGFloat) in Self.fits(text, width, lines: lines, font: font) }
-        if let note { return .two(fits(ask, 1) ? ask : request ?? ask, note, isNote: true) }
-        if fits(ask, 2) { return .whole(ask) }
-        guard let request else { return .whole(ask) }
-        return .two(ask, "… \(request)", isNote: false)
-    }
-
-    private static func fits(_ text: String, _ width: CGFloat, lines: CGFloat, font: NSFont) -> Bool {
-        let needed = (text as NSString).boundingRect(
-            with: NSSize(width: max(1, width), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: [.font: font])
-        return needed.height <= line(font) * lines + 1
+        Text(TurnPin.rule)
+            .font(Font(TurnPin.font())).foregroundStyle(TurnPinInk(light: light).grey)
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
-/// TurnDetail over the top of the terminal while the pin is open.
+/// The rule in the terminal's top margin, a row above its first: over the
+/// terminal, as the other overlays are.
+struct TurnPinMarginRule: View {
+    @ObservedObject var model: ExtensionSidebarModel
+
+    var body: some View {
+        if model.turnPinHeight > 0, TurnPin.ruleInMargin {
+            let ground = model.paneColor ?? model.cardColor ?? model.chromeColor ?? .windowBackgroundColor
+            // Its middle half a row up from the first row's middle, less
+            // the row the rule stands for.
+            TurnPinRule(light: ground.isLight)
+                .frame(height: TurnPin.line)
+                .offset(y: TurnPin.margin - TurnPin.line)
+        }
+    }
+}
+
+/// Not shown yet: its opener comes later. TurnDetail over the top of the terminal while the pin is open.
 struct TurnOverlay: View {
     @ObservedObject var model: ExtensionSidebarModel
 
