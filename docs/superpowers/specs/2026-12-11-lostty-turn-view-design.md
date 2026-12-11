@@ -37,6 +37,8 @@ the same height while an agent was asked something in the pane.
   scrolls): the whole ask, what you said since and to what, the last six lines
   of the reply, what still runs, the ask before, and the one switch.
 
+The scripted turn the tests use takes 57 rows without it and 27 with it.
+
 **2. Notes and steps**, in the terminal (`mods/lostty-turn-view`):
 
       I used a name that doesn't exist there, so I'm fixing it.
@@ -162,6 +164,8 @@ lines. A key in a picture or an odd-shaped one can't be caught.
 | Case | What happens |
 |---|---|
 | Narrow card (50 columns) | Same rows; step lines wrap under themselves, the state word last |
+| A note longer than the screen, sent before its step | It can keep its bullet: its first rows have scrolled off and can't change |
+| A single failure Claude stops on | The row says `failed` and not why; its reply, and ctrl+o, say why |
 | Parallel calls, helpers | A line each; helpers say `started`, since a row can't change after it scrolls |
 | Background work after the turn | The live line names it; the terminal never claims nothing runs |
 | Scrolled back to an earlier turn | The pin still shows the newest ask: it says what the agent works on, not what you look at |
@@ -187,9 +191,9 @@ The opened pin has one switch, "Show every command". It writes
 ## Measured, and not
 
 Measured: rows saved (7,583 turns); the pin rule (195 messages, one labeller);
-the failure rule (113 unseen results); the step lines over 117,078 real calls
-(no crash, slowest line 20 ms; amber in 21% of turns without pages, red in
-2.8%); the mod in real Claude Code 2.1.345 with scripted turns, beside the
+the failure rule (113 unseen results); the step lines over 117,150 real steps
+(no crash, slowest whole turn 182 ms; amber on 3.7% of steps and in 20% of
+turns, red in 2.6%); the mod in real Claude Code 2.1.345 with scripted turns, beside the
 sharpener.
 
 Not measured: clicks on the pin in the real app; a day of real work; whether

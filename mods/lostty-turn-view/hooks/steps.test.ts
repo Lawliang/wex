@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { closing, heed, line, lines, type Call } from './steps.ts'
+import { closing, heed, judged, line, lines, type Call } from './steps.ts'
 import { masked } from './mask.ts'
 import { verdict } from './verdict.ts'
 
@@ -85,6 +85,14 @@ test('what it runs through another program counts too', () => {
   expect(of('ssh box "rm -rf x"')).toBe('another computer')
   expect(of('zsh macos/install.sh')).toBe('installs')
   expect(of('curl -X DELETE https://x.dev/a')).toBe('deletes')
+})
+
+test('a command that ends with a failure it chose is failed', () => {
+  const failed = (command: string, printed: string) =>
+    judged({ id: 'a', tool: 'Bash', input: { command }, output: `Error: Exit code 2\n${printed}`, isErrored: true, isInterrupted: false, isRunning: false } as any).state
+  expect(failed('echo broke >&2; exit 2', 'broke')).toBe('failed')
+  expect(failed('[ -d out ] || { echo "no build"; exit 1; }', 'no build')).toBe('failed')
+  expect(failed('ls a; false', 'a')).toBe('fine')
 })
 
 test('a failed deploy or phone install is failed, whatever its exit said', () => {
