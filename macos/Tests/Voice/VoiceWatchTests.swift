@@ -108,6 +108,29 @@ struct VoiceWatchTests {
         #expect(words(after: ["open the", "open the canvas is", "open the can", "open the can please"]).text == "open the can")
     }
 
+    @Test func whatOnePassHeardIsAGuessUntilTheNextAgrees() {
+        let start = Date()
+        func guesses(_ passes: [String]) -> [String] { words(after: passes, from: start).guesses.map(\.text) }
+        #expect(guesses(["open the can"]) == ["open", "the", "can"])
+        #expect(guesses(["open the can", "open the canvas is"]) == ["canvas", "is"])
+        #expect(guesses(["open the can", "open the canvas is", "open the canvas is"]).isEmpty)
+        // A word that's set and one pass hears otherwise stays, and isn't guessed beside itself.
+        #expect(guesses(["run swift test", "run swift test", "run swift tests now"]) == ["now"])
+    }
+
+    @Test func aGuessThatChangesSwapsInPlace() {
+        let start = Date()
+        let shown = words(after: ["open the can", "open the canvas is"], from: start)
+        #expect(abs(shown.guesses[0].shows.timeIntervalSince(start) - 0.14) < 0.001)
+        #expect(shown.guesses[1].shows == start + 0.5)
+    }
+
+    @Test func theFinalPassLeavesNoGuesses() {
+        var shown = words(after: ["fix the header"])
+        shown.heard("Fix the header, please.", now: Date() + 1, final: true)
+        #expect(shown.guesses.isEmpty)
+    }
+
     @Test func aWordThatFlipsForOnePassStaysPut() {
         let shown = words(after: ["run swift test now", "run swift test now", "run swiftly test now", "run swift test now"])
         #expect(shown.text == "run swift test now")

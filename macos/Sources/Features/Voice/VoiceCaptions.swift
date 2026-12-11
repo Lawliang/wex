@@ -25,7 +25,7 @@ final class VoiceCaptionsModel: ObservableObject {
 }
 
 /// Live captions across the bottom of a pane while it listens: up to three
-/// lines of words, newest at the bottom, the top line fading only when
+/// lines of words, faint until they're set, newest at the bottom, the top line fading only when
 /// there's more above it; under them a red dot, the sound wave, the send
 /// bar, which fills while you're quiet and sends when it's full, and the
 /// key that throws the message away. On the colour of the pane's zone.
@@ -91,6 +91,8 @@ struct VoiceCaptionsView: View {
     static let size: CGFloat = 14
     static let spacing: CGFloat = 3
     static let lines: CGFloat = 3
+    /// How solid a word is while it's still a guess.
+    static let faint = 0.55
     private static let ink = Color(red: 0xEC / 255, green: 0xEA / 255, blue: 0xF0 / 255)
     private static let night = NSColor(srgbRed: 0x14 / 255, green: 0x13 / 255, blue: 0x18 / 255, alpha: 1)
     private static var limit: CGFloat {
@@ -132,13 +134,21 @@ struct VoiceCaptionsView: View {
 
     private func words(_ now: Date) -> Text {
         if let note = model.note { return Text(note).foregroundColor(Self.ink.opacity(0.75)) }
-        let shown = model.words.words.filter { $0.shows <= now }
-        guard !shown.isEmpty else { return Text(" ") }
-        return shown.reduce(Text("")) { line, word in
-            let coming = min(1, now.timeIntervalSince(word.shows) / 0.22)
-            let fixing = word.fixed.map { 0.5 + 0.5 * min(1, now.timeIntervalSince($0) / 0.35) } ?? 1
-            return line + Text(word.text + " ").foregroundColor(Self.ink.opacity(min(coming, fixing)))
+        guard !model.words.words.isEmpty || !model.words.guesses.isEmpty else { return Text(" ") }
+        let set = model.words.words.reduce(Text("")) { line, word in
+            // It was a faint guess until now, or it turns faint and back as it changes.
+            let setting = Self.faint + (1 - Self.faint) * Self.part(of: 0.22, since: word.shows, now)
+            let fixing = word.fixed.map { Self.faint + (1 - Self.faint) * Self.part(of: 0.35, since: $0, now) } ?? 1
+            return line + Text(word.text + " ").foregroundColor(Self.ink.opacity(min(setting, fixing)))
         }
+        return model.words.guesses.reduce(set) { line, guess in
+            line + Text(guess.text + " ").foregroundColor(Self.ink.opacity(Self.faint * Self.part(of: 0.22, since: guess.shows, now)))
+        }
+    }
+
+    /// How far into `length` seconds from `start` it is, 0 to 1.
+    private static func part(of length: TimeInterval, since start: Date, _ now: Date) -> Double {
+        min(1, max(0, now.timeIntervalSince(start) / length))
     }
 
     private func meta(_ now: Date) -> some View {
