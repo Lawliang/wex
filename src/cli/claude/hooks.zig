@@ -31,7 +31,8 @@ pub const Agent = enum { claude, codex, agy };
 /// (protocol.action); with no output it never decides anything about the
 /// call. PostToolUse (`done`) speaks the handoff's directive and,
 /// after ListAgents, which agents are in the zone, and names a background
-/// shell a Bash call started; SessionStart (`start`) the zone's brief and, after /clear, the handoff,
+/// shell a Bash call started; PostToolBatch (`batch`) says the calls made
+/// at once are over, failed ones too; SessionStart (`start`) the zone's brief and, after /clear, the handoff,
 /// and says a session started, which ends a sleeping pane's wake.
 /// The Orca edition adds why Claude waits: PermissionRequest prints
 /// nothing, which Claude Code reads as no decision (the dialog shows as
@@ -45,6 +46,7 @@ const claude_events = [_]Event{
     .{ .name = "SessionEnd", .state = "exit" },
     .{ .name = "PreToolUse", .state = "tool" },
     .{ .name = "PostToolUse", .state = "done" },
+    .{ .name = "PostToolBatch", .state = "batch" },
     .{ .name = "SessionStart", .state = "start" },
     .{ .name = "PermissionRequest", .state = "permission" },
     .{ .name = "StopFailure", .state = "failed" },
