@@ -381,7 +381,7 @@ struct CardHeaderContent: View {
     private var mockupTitle: some View {
         let topic = CardController.bareTopic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil)
         return HStack(spacing: 8) {
-            if let agent { AgentLogo(agent: agent, size: 20, ink: mockupTitleColor) }
+            TerminalLogo(agent: agent, size: 20, ink: mockupTitleColor)
             VStack(alignment: .leading, spacing: 2) {
                 if card.agentName != nil || card.ticketKey != nil { mockupName }
                 if !topic.isEmpty || card.agentName == nil {
@@ -429,7 +429,7 @@ struct CardHeaderContent: View {
                     .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                     .help("Working on \(key)")
             }
-            if let agent { AgentLogo(agent: agent, size: size + 1, ink: color) }
+            TerminalLogo(agent: agent, size: size + 1, ink: color)
             if let name = card.agentName {
                 Text(name)
                     .font(PaneFont.mono(size, .bold))
@@ -480,6 +480,26 @@ struct AgentLogo: View {
         case .claude: Color(red: 0.85, green: 0.47, blue: 0.34)
         case .codex: ink
         case .agy: Color(red: 0.19, green: 0.53, blue: 1)
+        }
+    }
+}
+
+/// What a terminal runs, before its title: its agent's logo, or a prompt for
+/// a plain shell. Never nothing.
+struct TerminalLogo: View {
+    let agent: TerminalAgent?
+    let size: CGFloat
+    let ink: Color
+
+    var body: some View {
+        if let agent {
+            AgentLogo(agent: agent, size: size, ink: ink)
+        } else {
+            PaneTaskIcon(kind: .shell)
+                .stroke(ink.opacity(0.7), style: StrokeStyle(lineWidth: size * 0.08, lineCap: .round, lineJoin: .round))
+                .frame(width: size, height: size)
+                .help("Shell")
+                .accessibilityLabel("Shell")
         }
     }
 }

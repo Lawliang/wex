@@ -43,11 +43,15 @@ enum OrcaStack {
     /// folder.
     static let slimHeight: CGFloat = 24
 
-    /// Claude, Codex or Gemini runs in `pane`, awake or asleep.
-    static func runsAgent(_ pane: Ghostty.SurfaceView) -> Bool {
-        ClaudeUsageRuntime.shared.sessions.contains(pane.id) || PaneAgentModels.shared.agents[pane.id] != nil
-            || PaneSleep.shared.phase(pane.id) != nil || CardController.launchedAgent(pane.title) != nil
+    /// The agent in `pane`, awake or asleep; nil for a plain shell.
+    static func agent(in pane: Ghostty.SurfaceView) -> TerminalAgent? {
+        if let agent = PaneAgentModels.shared.agents[pane.id] ?? CardController.launchedAgent(pane.title) { return agent }
+        // Only Claude reports its usage, and only Claude sleeps.
+        return ClaudeUsageRuntime.shared.sessions.contains(pane.id) || PaneSleep.shared.phase(pane.id) != nil ? .claude : nil
     }
+
+    /// Claude, Codex or Gemini runs in `pane`, awake or asleep.
+    static func runsAgent(_ pane: Ghostty.SurfaceView) -> Bool { agent(in: pane) != nil }
 
     /// The card is one plain shell: a slim header, and no bar.
     static func isSlim(_ card: CardController, parents: [String: String]? = nil) -> Bool {
@@ -584,11 +588,14 @@ struct OrcaStackRowsContent: View {
             let tabbed = state.showsTabs && !lone
             VStack(alignment: .leading, spacing: 0) {
                 if lone, let pane = rows.first, !OrcaStack.runsAgent(pane) {
-                    Text(topic(of: pane, royal: true))
-                        .font(.system(size: 11.5, weight: .semibold))
-                        .foregroundStyle(OrcaLook.meta)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    HStack(spacing: 6) {
+                        TerminalLogo(agent: nil, size: 13, ink: OrcaLook.text)
+                        Text(topic(of: pane, royal: true))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(OrcaLook.meta)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
                         .padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .frame(height: OrcaStack.slimHeight)
@@ -633,7 +640,8 @@ struct OrcaStackRowsContent: View {
         }
     }
 
-    /// A copy of a lone card's title bar: the agent's logo, then its job,
+    /// A copy of a lone card's title bar: its agent's logo or a shell's
+    /// prompt, then its job,
     /// tier and name above its title. A row in Thread Mode, a tab in Tab
     /// Mode.
     private func row(_ pane: Ghostty.SurfaceView, index: Int, shown: Bool, tabbed: Bool, lone: Bool) -> some View {
@@ -651,9 +659,7 @@ struct OrcaStackRowsContent: View {
         let topic = topic(of: pane, royal: royal)
         let hovered = state.hover == pane.id
         return HStack(spacing: 9) {
-            if let agent = agents.agents[pane.id] ?? CardController.launchedAgent(pane.title) {
-                AgentLogo(agent: agent, size: 20, ink: OrcaLook.text)
-            }
+            TerminalLogo(agent: OrcaStack.agent(in: pane), size: 20, ink: OrcaLook.text)
             VStack(alignment: .leading, spacing: 0) {
                 // The job its agent named (`lostty +job`), its tier, its name.
                 let job = titles.rows[pane.id.uuidString]?.job

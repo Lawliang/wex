@@ -202,7 +202,7 @@ private struct PaneTaskRow: View {
 
 /// A task's kind, drawn in a 12 pt square: a prompt, a star, an eye, a clock,
 /// or three agents joined up.
-private struct PaneTaskIcon: Shape {
+struct PaneTaskIcon: Shape {
     let kind: PaneTask.Kind
 
     func path(in rect: CGRect) -> Path {
