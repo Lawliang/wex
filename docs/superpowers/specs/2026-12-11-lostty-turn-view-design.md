@@ -194,7 +194,7 @@ live line, every step's words and error lines. A key in a picture or an odd-shap
 | Switch flipped mid-conversation | Old rows keep their look; new turns change. Changing a scrolled row makes Claude Code print everything again |
 | Restart to Update | The pin is rebuilt from the file |
 | Small card | The opened pin scrolls within it; its switch stays in reach |
-| Split card | The pin is the focused pane's |
+| Split card, or a tab with no agent | The pin is the focused pane's. On one with no request the card gives the pin's height back |
 | Codex, Gemini | The pin and live line. Their transcript can't be redrawn. Gemini's reply isn't given, so after its turn the line says `Turn ended` |
 | Permission prompts, questions, plans, to-dos | Claude Code's own, untouched |
 | Screen reader mode | The mod draws nothing; the pin reads out in full |
@@ -208,7 +208,7 @@ The opened pin has one switch, "Show every command". It writes
 ## Measured, and not
 
 Measured: rows saved (7,583 turns); the pin rule (195 messages, one labeller);
-the failure rule (113 unseen results); the step lines over 117,197 real steps
+the failure rule (113 unseen results); the step lines over 117,223 real steps
 (no crash, slowest whole turn 182 ms; amber on 3.7% of steps and in 20% of
 turns, red in 2.6%); the mod in real Claude Code 2.1.345 with scripted turns, beside the
 sharpener; the hook command with each agent's own input, in a throwaway home.

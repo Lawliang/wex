@@ -248,7 +248,8 @@ final class PaneTurns: ObservableObject {
     /// The pane closed: its words go too.
     func closed(_ pane: UUID) {
         clear(pane)
-        for file in [file(pane), file(pane).appendingPathExtension("gone")] { try? FileManager.default.removeItem(at: file) }
+        // asks.zig's three.
+        for path in ["", ".gone", ".typed"].map({ file(pane).path + $0 }) { try? FileManager.default.removeItem(atPath: path) }
     }
 
     /// It was stopped, as the app saw on the screen: Claude's hooks don't say
