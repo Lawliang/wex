@@ -112,7 +112,7 @@ struct VoiceWords: Equatable {
             let from = next == 0 ? -1 : before[next - 1]
             result += settle(
                 Array(words[shown..<old]), heard: Array(heard[next..<new]), before: Array(before[next..<new]),
-                after: from, until: new == heard.count ? ended : before[new], isEnd: old == words.count, now: now)
+                between: (from, new == heard.count ? ended : before[new]), isEnd: old == words.count, now: now)
             if old < words.count {
                 var word = words[old]
                 // Its commas and capitals change without a fade, once agreed on too.
@@ -126,16 +126,16 @@ struct VoiceWords: Equatable {
     }
 
     /// The words for a stretch where what's shown and what's heard differ:
-    /// what's heard if the last pass had it too, right after `after` and
-    /// right before `until`, else what's shown. At the end of the
+    /// what's heard if the last pass had it too, in the same place `between`
+    /// the words around it, else what's shown. At the end of the
     /// recording, as much of it as the last pass had.
     private mutating func settle(
-        _ shown: [Word], heard: [String], before: [Int?], after: Int?, until: Int?, isEnd: Bool, now: Date
+        _ shown: [Word], heard: [String], before: [Int?], between: (after: Int?, until: Int?), isEnd: Bool, now: Date
     ) -> [Word] {
-        guard let after else { return shown }
+        guard let after = between.after else { return shown }
         var agreed = 0
         while agreed < heard.count, before[agreed] == after + 1 + agreed { agreed += 1 }
-        let isWhole = agreed == heard.count && until == after + 1 + agreed
+        let isWhole = agreed == heard.count && between.until == after + 1 + agreed
         guard isWhole || (isEnd && agreed > 0 && agreed >= shown.count) else { return shown }
         return heard.prefix(agreed).enumerated().map { index, text in
             guard index < shown.count else {
