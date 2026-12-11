@@ -30,6 +30,10 @@ final class ClaudeRuntime: ObservableObject {
     /// live line: unlike `actions`, a step that ended is over.
     @Published private(set) var steps: [UUID: PaneStep] = [:]
 
+    /// The steps each pane's agent has going at once, oldest first; `steps`
+    /// shows the newest.
+    private var running: [UUID: [PaneStep]] = [:]
+
     /// Why each waiting pane's agent waits (Orca edition): set when it
     /// stops, kept until it works again or exits, seen or not.
     @Published private(set) var waits: [UUID: PaneWait] = [:]
@@ -137,9 +141,8 @@ final class ClaudeRuntime: ObservableObject {
         }
         heard[id] = now()
         if ClaudeMessage.hasAsk(value) { PaneTurns.shared.load(id) }
-        if let ended = ClaudeMessage.stepEnded(value) {
-            // Of several at once, only the newest shows, so only its end counts.
-            if steps[id]?.words == ended { steps[id] = PaneStep(words: nil, since: now()) }
+        if let ended = ClaudeMessage.stepsEnded(value) {
+            stepsEnded(ended, for: id)
             return
         }
         if ClaudeMessage.isStart(value) {
@@ -188,8 +191,9 @@ final class ClaudeRuntime: ObservableObject {
             if phase(id).isOff { apply(.busy, to: id) }
             hookTurns[id] = hookTurns[id] ?? now()
             setAction(action, for: id)
-            steps[id] = PaneStep(words: action, since: now())
-            agentSeen(id, ClaudeMessage.agentKind(value))
+            let agent = ClaudeMessage.agentKind(value)
+            if !ClaudeMessage.isHelpers(value) { stepBegan(action, for: id, alongside: agent ?? .claude == .claude) }
+            agentSeen(id, agent)
             return
         }
         guard let state = ClaudeMessage.decode(value) else {
@@ -256,7 +260,7 @@ final class ClaudeRuntime: ObservableObject {
     func surfaceClosed(_ id: UUID) {
         PaneSleep.shared.closed(id)
         PaneTurns.shared.closed(id)
-        steps[id] = nil
+        thinks(id, since: nil)
         agentGone(id)
         PaneTasks.shared.clear(id)
         pendingWork.remove(id)
@@ -322,7 +326,10 @@ final class ClaudeRuntime: ObservableObject {
             return
         }
         guard !subagents, sawSpinner.contains(id) else { return }
-        if case .racing = phase(id) { apply(.exit, to: id) }
+        if case .racing = phase(id) {
+            apply(.exit, to: id)
+            PaneTurns.shared.stopped(id)
+        }
     }
 
     /// Claude's working line left a racing pane's screen and stayed gone
@@ -330,6 +337,7 @@ final class ClaudeRuntime: ObservableObject {
     func workingLineGone(_ id: UUID) {
         guard case .racing(_, subagents: false) = phase(id) else { return }
         apply(.idle, to: id)
+        PaneTurns.shared.stopped(id)
     }
 
     private func isSubagentsOnly(_ id: UUID) -> Bool {
@@ -343,7 +351,7 @@ final class ClaudeRuntime: ObservableObject {
         let next = phase(id).applying(state, now: now())
         store(next, for: id)
         // A new turn thinks first; a finished one counts from its end.
-        steps[id] = state == .exit ? nil : PaneStep(words: nil, since: now())
+        thinks(id, since: state == .exit ? nil : now())
         let reason = state == .idle ? wait ?? .finished : nil
         if waits[id] != reason { waits[id] = reason }
 
@@ -391,6 +399,32 @@ final class ClaudeRuntime: ObservableObject {
         schedule(10) { [weak self] in self?.apply(.idle, to: id) }
     }
 
+    /// `alongside`: steps still going stay. Only Claude says when all of
+    /// them are over, so another agent's newest takes the place of the rest.
+    private func stepBegan(_ words: String, for id: UUID, alongside: Bool) {
+        let step = PaneStep(words: words, since: now())
+        running[id] = (alongside ? running[id] ?? [] : []) + [step]
+        steps[id] = step
+    }
+
+    private func stepsEnded(_ ended: ClaudeMessage.StepsEnded, for id: UUID) {
+        guard var left = running[id] else { return }
+        if case .one(let words) = ended {
+            guard let index = left.firstIndex(where: { $0.words == words }) else { return }
+            left.remove(at: index)
+        } else {
+            left = []
+        }
+        guard let newest = left.last else { return thinks(id, since: now()) }
+        running[id] = left
+        if steps[id] != newest { steps[id] = newest }
+    }
+
+    private func thinks(_ id: UUID, since: Date?) {
+        running[id] = nil
+        steps[id] = since.map { PaneStep(words: nil, since: $0) }
+    }
+
     private func setAction(_ action: String?, for id: UUID) {
         if actions[id] != action { actions[id] = action }
     }
@@ -403,7 +437,7 @@ final class ClaudeRuntime: ObservableObject {
 
 /// What an agent does, as its hook words it ("Editing Foo.swift"); nil
 /// between steps, while it thinks.
-struct PaneStep: Equatable {
+struct PaneStep: Codable, Equatable {
     var words: String?
     var since: Date
 }
@@ -419,6 +453,8 @@ struct ClaudeCarry: Codable, Equatable {
     var action: String?
     /// Why it waited (Orca edition); nil from a build before it.
     var wait: PaneWait?
+    /// The step it was on, for the pin; nil from a build before the pin.
+    var step: PaneStep?
 }
 
 extension ClaudeRuntime {
@@ -427,7 +463,7 @@ extension ClaudeRuntime {
         var carried: [UUID: ClaudeCarry] = [:]
         for (id, phase) in phases {
             guard case .racing(_, let subagents) = phase else { continue }
-            carried[id] = ClaudeCarry(activity: subagents ? .subagents : .working, action: actions[id])
+            carried[id] = ClaudeCarry(activity: subagents ? .subagents : .working, action: actions[id], step: steps[id])
         }
         for id in awaiting {
             carried[id] = ClaudeCarry(activity: .waiting, action: actions[id], wait: waits[id])
@@ -448,6 +484,8 @@ extension ClaudeRuntime {
                 waits[id] = carry.wait ?? .finished
             }
             setAction(carry.action, for: id)
+            steps[id] = carry.step
+            running[id] = carry.step?.words.map { _ in [carry.step!] }
         }
     }
 

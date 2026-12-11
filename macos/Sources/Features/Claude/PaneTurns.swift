@@ -1,10 +1,11 @@
 #if os(macOS)
+import Combine
 import Foundation
 
 /// What was said in a pane, as `+claude-state` keeps it (asks.zig): one of
 /// your messages, or how its agent ended a turn.
-struct TurnLine: Decodable, Equatable, Sendable {
-    enum By: String, Decodable, Sendable { case you, agent }
+struct TurnLine: Codable, Equatable, Sendable {
+    enum By: String, Codable, Sendable { case you, agent }
 
     let at: Double
     let by: By
@@ -40,8 +41,10 @@ struct TurnAsk: Equatable, Sendable {
     /// The ask this one took the place of, in case it shouldn't have.
     var before: Said?
     /// How the agent last answered; nil while it works on your newest
-    /// message, and after it was stopped.
+    /// message, and after a turn that ended without an answer to show.
     var reply: Said?
+    /// The turn of your newest message is over: answered, stopped or failed.
+    var hasEnded = false
 
     /// What `lines` come to, for the newest conversation in them.
     nonisolated static func replay(_ lines: [TurnLine]) -> TurnAsk? {
@@ -50,8 +53,14 @@ struct TurnAsk: Equatable, Sendable {
         for line in lines where line.session == session {
             let said = Said(text: TurnMask.masked(line.text), date: line.date)
             if line.by == .agent {
-                lastReply = said.text
-                turn?.reply = said
+                turn?.hasEnded = true
+                // With no words: it ended, and its hook doesn't say how.
+                if said.text.isEmpty {
+                    if turn?.reply == nil { lastReply = "" }
+                } else {
+                    lastReply = said.text
+                    turn?.reply = said
+                }
             } else if var current = turn {
                 current.hear(said, after: lastReply)
                 turn = current
@@ -68,8 +77,9 @@ struct TurnAsk: Equatable, Sendable {
             ask = said
             return
         }
-        let reading = TurnRule.reads(said.text, after: lastReply, isUnfinished: reply == nil)
+        let reading = TurnRule.reads(said.text, after: lastReply, isUnfinished: !hasEnded)
         reply = nil
+        hasEnded = false
         switch reading {
         case .ask: self = TurnAsk(ask: said, before: ask)
         case .goAhead: since.append(.goAhead(said, to: TurnRule.question(endingIn: lastReply)))
@@ -104,6 +114,7 @@ struct TurnNow: Equatable {
 
     /// `running` names the background tasks still going.
     static func of(phase: TracePhase, step: PaneStep?, wait: PaneWait?, asking: String?, reply: TurnAsk.Said?, running: [String]) -> TurnNow {
+        let asking = asking.map(TurnMask.masked), running = running.map(TurnMask.masked)
         let names = running.prefix(3).joined(separator: ", ") + (running.count > 3 ? " and \(running.count - 3) more" : "")
         if let wait, wait.asksOwner {
             let what = asking.map { ": " + $0.replacingOccurrences(of: "Asking: ", with: "") } ?? ""
@@ -113,7 +124,7 @@ struct TurnNow: Equatable {
             guard !subagents else {
                 return TurnNow(mood: .working, text: "Waiting for \(names.isEmpty ? "its helpers" : names)", since: step?.since ?? since)
             }
-            return TurnNow(mood: .working, text: step?.words ?? "Thinking", since: step?.since ?? since)
+            return TurnNow(mood: .working, text: step?.words.map(TurnMask.masked) ?? "Thinking", since: step?.since ?? since)
         }
         let end = reply?.date ?? step?.since
         if wait == .failed { return TurnNow(mood: .failed, text: "Stopped by an error", since: end) }
@@ -183,23 +194,36 @@ final class PaneTurns: ObservableObject {
         folder.appendingPathComponent("asks/\(pane.uuidString).jsonl")
     }
 
-    /// Panes whose file was read since Lostty started.
-    private var read: Set<UUID> = []
+    /// Counts each pane's reads since Lostty started, and what ended one: a
+    /// read that comes back late shows nothing.
+    private var reads: [UUID: Int] = [:]
 
     /// The pane shows: after a launch its agent may have been there already.
     func loadOnce(_ pane: UUID) {
-        if !read.contains(pane) { load(pane) }
+        if reads[pane] == nil { load(pane) }
     }
 
     /// Reads `pane`'s file off the main thread: a hook said it has
     /// something new.
     func load(_ pane: UUID) {
-        read.insert(pane)
-        let file = file(pane)
+        let file = file(pane), read = next(pane)
         Task.detached(priority: .userInitiated) {
-            let turn = (try? Data(contentsOf: file)).flatMap { TurnAsk.replay(Self.lines($0)) }
-            await MainActor.run { self.show(turn, on: pane) }
+            let turn = Self.data(file).flatMap { TurnAsk.replay(Self.lines($0)) }
+            await MainActor.run { if self.reads[pane] == read { self.show(turn, on: pane) } }
         }
+    }
+
+    private func next(_ pane: UUID) -> Int {
+        reads[pane, default: 0] += 1
+        return reads[pane]!
+    }
+
+    /// Waits for a hook that is writing: it holds the file's lock.
+    nonisolated static func data(_ file: URL) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: file) else { return nil }
+        defer { try? handle.close() }
+        flock(handle.fileDescriptor, LOCK_SH)
+        return try? handle.readToEnd()
     }
 
     func show(_ turn: TurnAsk?, on pane: UUID) {
@@ -208,6 +232,7 @@ final class PaneTurns: ObservableObject {
 
     /// The conversation was cleared.
     func clear(_ pane: UUID) {
+        _ = next(pane)
         if turns[pane] != nil { turns[pane] = nil }
     }
 
@@ -216,18 +241,71 @@ final class PaneTurns: ObservableObject {
     /// hook moves it there, so a shell taking the pane back does too.
     func agentGone(_ pane: UUID) {
         clear(pane)
-        try? FileManager.default.moveItem(at: file(pane), to: file(pane).appendingPathExtension("gone"))
+        // Over an older one: moveItem would refuse.
+        rename(file(pane).path, file(pane).appendingPathExtension("gone").path)
     }
 
     /// The pane closed: its words go too.
     func closed(_ pane: UUID) {
         clear(pane)
-        read.remove(pane)
         for file in [file(pane), file(pane).appendingPathExtension("gone")] { try? FileManager.default.removeItem(at: file) }
+    }
+
+    /// It was stopped, as the app saw on the screen: Claude's hooks don't say
+    /// so (asks.zig writes the same line for the agents whose hooks do).
+    func stopped(_ pane: UUID) {
+        guard turns[pane]?.hasEnded == false else { return }
+        let file = file(pane), read = next(pane)
+        Task.detached(priority: .userInitiated) {
+            let turn = Self.end(file, at: Date()).flatMap { TurnAsk.replay(Self.lines($0)) }
+            await MainActor.run { if self.reads[pane] == read { self.show(turn, on: pane) } }
+        }
+    }
+
+    /// Adds the end of the turn to `file`, unless a hook just did; all of it.
+    nonisolated static func end(_ file: URL, at date: Date) -> Data? {
+        guard let handle = try? FileHandle(forUpdating: file) else { return nil }
+        defer { try? handle.close() }
+        flock(handle.fileDescriptor, LOCK_EX)
+        guard var data = try? handle.readToEnd() else { return nil }
+        if let last = lines(data).last, last.by == .you,
+           let line = try? JSONEncoder().encode(TurnLine(at: (date.timeIntervalSince1970 * 1000).rounded(), by: .agent, session: last.session, text: "")) {
+            let end = line + Data("\n".utf8)
+            try? handle.write(contentsOf: end)
+            data += end
+        }
+        return data
     }
 
     nonisolated static func lines(_ data: Data) -> [TurnLine] {
         data.split(separator: UInt8(ascii: "\n")).compactMap { try? JSONDecoder().decode(TurnLine.self, from: Data($0)) }
+    }
+}
+
+/// One pane's pin. It changes when that pane's agent does, not each time any
+/// pane's does: a step anywhere changes `ClaudeRuntime.steps`.
+@MainActor
+final class PanePin: ObservableObject {
+    @Published private(set) var turn: TurnAsk?
+    @Published private(set) var now = TurnNow(mood: .working, text: "Thinking")
+    private var watchers: Set<AnyCancellable> = []
+
+    init(_ id: UUID, runtime: ClaudeRuntime = .shared, turns: PaneTurns = .shared, tasks: PaneTasks = .shared) {
+        let turn = turns.$turns.map { $0[id] }.removeDuplicates()
+        turn.sink { [weak self] in self?.turn = $0 }.store(in: &watchers)
+        let agent = runtime.$phases.combineLatest(runtime.$steps, runtime.$waits, runtime.$actions)
+            .map { Agent(phase: $0[id] ?? .off, step: $1[id], wait: $2[id], asking: $3[id]) }.removeDuplicates()
+        let running = tasks.$lists.map { $0[id]?.filter { $0.status == .running }.map(\.title) ?? [] }.removeDuplicates()
+        agent.combineLatest(turn, running)
+            .map { TurnNow.of(phase: $0.phase, step: $0.step, wait: $0.wait, asking: $0.asking, reply: $1?.reply, running: $2) }
+            .removeDuplicates().sink { [weak self] in self?.now = $0 }.store(in: &watchers)
+    }
+
+    private struct Agent: Equatable {
+        let phase: TracePhase
+        let step: PaneStep?
+        let wait: PaneWait?
+        let asking: String?
     }
 }
 #endif

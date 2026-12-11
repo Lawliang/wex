@@ -63,8 +63,16 @@ enum TurnRule {
     /// The question a reply ends on.
     static func question(endingIn reply: String) -> String? {
         let end = Pattern.codeBlock.replaced(in: reply, with: " ").suffix(700)
-        for mark in end.indices.reversed() where end[mark] == "?" {
-            let start = end[..<mark].lastIndex { ".!?\n\r".contains($0) }.map { end.index(after: $0) } ?? end.startIndex
+        // A mark inside a link, a file's name or `code` ends nothing.
+        let ends = { (mark: Substring.Index) in
+            let next = end.index(after: mark)
+            return next == end.endIndex || end[next].isWhitespace || "\"'”’)]*_".contains(end[next])
+        }
+        for mark in end.indices.reversed() where end[mark] == "?" && ends(mark) {
+            let line = end[..<mark].lastIndex(where: \.isNewline) ?? end.startIndex
+            guard end[line..<mark].filter({ $0 == "`" }).count.isMultiple(of: 2) else { continue }
+            let start = end[..<mark].indices.last { end[$0].isNewline || ".!?".contains(end[$0]) && ends($0) }
+                .map { end.index(after: $0) } ?? end.startIndex
             let sentence = end[start...mark]
             guard sentence.dropLast().contains(where: { !$0.isWhitespace }) else { continue }
             return Pattern.bullet.removed(from: String(sentence)).replacingOccurrences(of: "**", with: "").trimmed.nonEmpty

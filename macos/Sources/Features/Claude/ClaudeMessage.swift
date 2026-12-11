@@ -37,10 +37,21 @@ enum ClaudeMessage {
         return action
     }
 
-    /// The step a PostToolUse says is over: `{"v":1,"state":"done","action":"Editing Foo.swift"}`.
-    static func stepEnded(_ value: String) -> String? {
+    /// `"helper":true`: the tool call is a subagent's.
+    static func isHelpers(_ value: String) -> Bool {
+        object(value)?["helper"] as? Bool == true
+    }
+
+    enum StepsEnded: Equatable {
+        case one(String)
+        case all
+    }
+
+    /// The step a PostToolUse says is over, `{"v":1,"state":"done","action":"Editing Foo.swift"}`,
+    /// or with no action every one: the agent thinks.
+    static func stepsEnded(_ value: String) -> StepsEnded? {
         guard let object = object(value), object["state"] as? String == "done" else { return nil }
-        return object["action"] as? String
+        return (object["action"] as? String).map(StepsEnded.one) ?? .all
     }
 
     /// `"ask":true`: the pane's asks file has something new (PaneTurns).

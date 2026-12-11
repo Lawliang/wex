@@ -355,7 +355,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     @discardableResult
     func newCard(beside other: CardController, baseConfig: Ghostty.SurfaceConfiguration?, folder: String? = nil)
         -> (card: CardController, config: Ghostty.SurfaceConfiguration?) {
-        let frame = model.placement(beside: other.id) ?? model.placement(in: scrollView.documentVisibleRect)
+        var frame = model.placement(beside: other.id) ?? model.placement(in: scrollView.documentVisibleRect)
+        // It grows by that much itself once its own agent is asked something.
+        frame.size.height -= other.sidebar.grownForTasks
         if let home = model.card(other.id).flatMap({ model.zone(for: $0.frame) }), model.growZone(home, toHold: frame) {
             zonesDidChange()
         }

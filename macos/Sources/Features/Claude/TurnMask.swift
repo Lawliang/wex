@@ -48,7 +48,8 @@ enum TurnMask {
         TurnPattern(#"\b(?:figd|glpat|npm|hf|r8|xai|gsk|pplx|bb_live|fo1|FlyV1|phc|phx|re|tvly|fc|dop_v1)[_\-][\w\-]{20,}"#, []),
         TurnPattern(#"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*)"#, []),
         TurnPattern(#"\b\w+://[^/\s:@]+:(?<v>[^@\s/]{6,})@"#, []),
-        TurnPattern(#"\b(?:api[ _-]?key|secret|token|password|passcode|pwd|auth)\b["']?\s*(?:is|=|:)\s*["']?(?<v>(?=\S*\d)[A-Za-z0-9_\-+/=.!@#$%]{8,})"#),
+        TurnPattern(#"(?:(?:api|access|private)[ _-]?key|secret|token|password|passcode|passwd|pwd|auth)(?:_(?:access_)?key)?\b["']?\s*(?:is|=|:)\s*["']?(?<v>(?=\S*\d)[A-Za-z0-9_\-+/=.!@#$%]{8,})"#),
+        TurnPattern(#"\b(?:Bearer|Basic) (?<v>(?=\S*\d)[\w\-.~+/=]{12,})"#, []),
     ]
     // swiftlint:enable line_length
 }

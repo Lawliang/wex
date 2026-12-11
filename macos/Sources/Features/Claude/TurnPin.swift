@@ -10,14 +10,14 @@ struct TurnPin: View {
     static let height: CGFloat = 66
 
     @ObservedObject var model: ExtensionSidebarModel
-    @ObservedObject private var turns = PaneTurns.shared
 
     private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
 
     var body: some View {
-        if model.turnPinHeight > 0, let pane = model.focusedSurfaceID, let turn = turns.turns[pane] {
-            TurnPinLive(pane: pane, turn: turn, open: model.showsTurn, look: PaneTaskLook(light: chrome.isLight)) { model.showsTurn.toggle() }
+        if model.turnPinHeight > 0, let pane = model.focusedSurfaceID {
+            TurnPinLive(pane: pane, open: model.showsTurn, look: PaneTaskLook(light: chrome.isLight)) { model.showsTurn.toggle() }
                 .id(pane)
+                .frame(height: Self.height)
                 .background(Color(nsColor: chrome))
         }
     }
@@ -25,60 +25,46 @@ struct TurnPin: View {
 
 /// The pin with its pane's live state.
 private struct TurnPinLive: View {
-    let pane: UUID
-    let turn: TurnAsk
     let open: Bool
     let look: PaneTaskLook
     let toggle: () -> Void
-    @ObservedObject private var runtime = ClaudeRuntime.shared
-    @ObservedObject private var tasks = PaneTasks.shared
-    @ObservedObject private var sharpens = PaneSharpens.shared
+    @StateObject private var pin: PanePin
+
+    init(pane: UUID, open: Bool, look: PaneTaskLook, toggle: @escaping () -> Void) {
+        self.open = open
+        self.look = look
+        self.toggle = toggle
+        _pin = StateObject(wrappedValue: PanePin(pane))
+    }
 
     var body: some View {
-        let now = TurnNow.of(
-            phase: runtime.phase(pane), step: runtime.steps[pane], wait: runtime.waits[pane], asking: runtime.actions[pane],
-            reply: turn.reply, running: tasks.lists[pane]?.filter { $0.status == .running }.map(\.title) ?? [])
-        // Only a clock that shows seconds ticks each second.
-        TimelineView(.periodic(from: .now, by: now.mood == .working ? 1 : 30)) { clock in
-            TurnPinRows(
-                ask: turn.ask.typed(sharpens.entries[pane]), note: turn.note, now: now, date: clock.date, open: open, look: look, toggle: toggle)
+        if let turn = pin.turn {
+            TurnPinRows(ask: TurnRule.shown(turn.ask.text), note: turn.note, now: pin.now, open: open, look: look, toggle: toggle)
         }
-    }
-}
-
-extension TurnAsk.Said {
-    /// Your own words, when the sharpener rewrote them on the way.
-    func typed(_ entry: Sharpener.Entry?) -> String {
-        TurnRule.shown(entry.map { $0.sent.trimmed == text.trimmed ? TurnMask.masked($0.original) : text } ?? text)
     }
 }
 
 /// The three rows, from plain values.
 struct TurnPinRows: View {
-    private static let font = NSFont.systemFont(ofSize: 12.5)
-    private static let line: CGFloat = 17
-
     let ask: String
     let note: String?
     let now: TurnNow
-    let date: Date
+    /// Pictures stop the clock.
+    var date: Date?
     let open: Bool
     let look: PaneTaskLook
     var toggle: () -> Void = {}
     @State private var hovering = false
-    /// The room the request has; measured, to tell whether it fits.
-    @State private var width: CGFloat = 600
 
     var body: some View {
         Button(action: toggle) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .top, spacing: 8) {
-                    request(Self.rows(ask: ask, note: note, width: width))
-                        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
+                    TurnPinAsk(ask: ask, note: note, text: look.text, meta: look.meta)
                     Image(systemName: open ? "chevron.up" : "chevron.down")
                         .font(.system(size: 8, weight: .semibold))
                         .foregroundStyle(hovering || open ? look.text : look.dim)
-                        .frame(width: 12, height: Self.line)
+                        .frame(width: 12, height: TurnPinAsk.line)
                 }
                 live
             }
@@ -97,18 +83,62 @@ struct TurnPinRows: View {
         .accessibilityLabel("You asked: \(ask)\(note.map { ". \($0)" } ?? ""). \(now.text)")
     }
 
-    private func request(_ rows: Rows) -> some View {
+    private var live: some View {
+        HStack(spacing: 7) {
+            Circle().fill(mark).frame(width: 6, height: 6)
+            Text(now.text).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(look.text).lineLimit(1)
+            Spacer(minLength: 8)
+            // Only a clock that shows seconds ticks each second.
+            TimelineView(.periodic(from: .now, by: now.mood == .working ? 1 : 30)) { clock in
+                let date = date ?? clock.date
+                if let time = now.time(now: date) {
+                    Text(time)
+                        .font(.system(size: 11.5).monospacedDigit())
+                        .foregroundStyle(now.isLong(now: date) ? look.quiet : look.meta)
+                }
+            }
+            .fixedSize()
+        }
+        .frame(height: 18)
+    }
+
+    private var mark: Color {
+        switch now.mood {
+        case .working: look.done
+        case .waiting: look.quiet
+        case .failed: look.failed
+        case .done: look.dim
+        }
+    }
+}
+
+/// What you asked, in two rows. A view of its own, so that finding the
+/// request in a long one is done again only when the words or the width
+/// change, not with each step and each second.
+struct TurnPinAsk: View {
+    private static let font = NSFont.systemFont(ofSize: 12.5)
+    fileprivate static let line: CGFloat = 17
+
+    let ask: String
+    let note: String?
+    let text: Color
+    let meta: Color
+    /// The room it has; measured, to tell whether it fits.
+    @State private var width: CGFloat = 600
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            switch rows {
+            switch Self.rows(ask: ask, note: note, width: width) {
             case .whole(let text): Text(text).lineLimit(2).fixedSize(horizontal: false, vertical: true).frame(minHeight: Self.line)
             case .two(let first, let second, let isNote):
                 Text(first).lineLimit(1).frame(height: Self.line)
-                Text(second).lineLimit(1).frame(height: Self.line).foregroundStyle(isNote ? look.meta : look.text)
+                Text(second).lineLimit(1).frame(height: Self.line).foregroundStyle(isNote ? meta : text)
             }
         }
         .font(Font(Self.font))
-        .foregroundStyle(look.text)
+        .foregroundStyle(text)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
     }
 
     enum Rows: Equatable {
@@ -131,30 +161,6 @@ struct TurnPinRows: View {
             with: NSSize(width: max(1, width), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: [.font: font])
         return needed.height <= line * lines + 1
     }
-
-    private var live: some View {
-        HStack(spacing: 7) {
-            Circle().fill(mark).frame(width: 6, height: 6)
-            Text(now.text).font(.system(size: 12.5, weight: .semibold)).foregroundStyle(look.text).lineLimit(1)
-            Spacer(minLength: 8)
-            if let time = now.time(now: date) {
-                Text(time)
-                    .font(.system(size: 11.5).monospacedDigit())
-                    .foregroundStyle(now.isLong(now: date) ? look.quiet : look.meta)
-                    .fixedSize()
-            }
-        }
-        .frame(height: 18)
-    }
-
-    private var mark: Color {
-        switch now.mood {
-        case .working: look.done
-        case .waiting: look.quiet
-        case .failed: look.failed
-        case .done: look.dim
-        }
-    }
 }
 
 /// TurnDetail over the top of the terminal while the pin is open.
@@ -162,19 +168,19 @@ struct TurnOverlay: View {
     @ObservedObject var model: ExtensionSidebarModel
     @ObservedObject private var turns = PaneTurns.shared
     @ObservedObject private var tasks = PaneTasks.shared
-    @ObservedObject private var sharpens = PaneSharpens.shared
 
     private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
 
     var body: some View {
         if model.showsTurn, let pane = model.focusedSurfaceID, let turn = turns.turns[pane] {
-            TurnDetail(
-                turn: turn, ask: turn.ask.typed(sharpens.entries[pane]),
-                running: tasks.lists[pane]?.filter { $0.status == .running }.map(\.title) ?? [],
-                showsEveryCommand: Binding(get: { turns.showsEveryCommand }, set: { turns.setShowsEveryCommand($0) }),
-                look: PaneTaskLook(light: chrome.isLight))
-                .background(Color(nsColor: chrome))
-                .transition(.opacity)
+            GeometryReader { terminal in
+                TurnDetail(
+                    turn: turn, running: tasks.lists[pane]?.filter { $0.status == .running }.map { TurnMask.masked($0.title) } ?? [],
+                    showsEveryCommand: Binding(get: { turns.showsEveryCommand }, set: { turns.setShowsEveryCommand($0) }),
+                    look: PaneTaskLook(light: chrome.isLight), room: terminal.size.height)
+                    .background(Color(nsColor: chrome))
+            }
+            .transition(.opacity)
         }
     }
 }
@@ -182,13 +188,15 @@ struct TurnOverlay: View {
 /// The whole request, what you added, how the agent last answered and what
 /// still runs: enough to pick a terminal back up.
 struct TurnDetail: View {
-    static let maxHeight: CGFloat = 340
+    private static let maxHeight: CGFloat = 340
+    private static let switchHeight: CGFloat = 32
 
     let turn: TurnAsk
-    let ask: String
     let running: [String]
     @Binding var showsEveryCommand: Bool
     let look: PaneTaskLook
+    /// The terminal's height: on a small card the switch stays in reach.
+    var room: CGFloat = .infinity
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -196,7 +204,7 @@ struct TurnDetail: View {
                 parts
                 ScrollView { parts }
             }
-            .frame(maxHeight: Self.maxHeight, alignment: .top)
+            .frame(maxHeight: min(Self.maxHeight, max(0, room - Self.switchHeight)), alignment: .top)
             .fixedSize(horizontal: false, vertical: true)
             HStack {
                 Toggle("Show every command", isOn: $showsEveryCommand).toggleStyle(.switch).controlSize(.mini)
@@ -207,7 +215,7 @@ struct TurnDetail: View {
             .font(.system(size: 11.5))
             .foregroundStyle(look.text)
             .padding(.horizontal, 12)
-            .frame(height: 32)
+            .frame(height: Self.switchHeight)
             .overlay(alignment: .top) { look.rowLine.frame(height: 1) }
         }
         .frame(maxWidth: .infinity)
@@ -217,7 +225,7 @@ struct TurnDetail: View {
 
     private var parts: some View {
         VStack(alignment: .leading, spacing: 12) {
-            part("You asked", [ask], turn.ask.date)
+            part("You asked", [TurnRule.shown(turn.ask.text)], turn.ask.date)
             if !turn.since.isEmpty { part("Then you said", turn.since.map(Self.words)) }
             if let reply = turn.reply { part("It ended with", [Self.ending(reply.text)], reply.date) }
             if !running.isEmpty { part("Still running", running) }
