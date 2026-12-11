@@ -93,6 +93,8 @@ if [ -f "$RECORD" ]; then
     fi
   fi
 fi
+# A Mac that dozes off mid-build takes many times as long.
+caffeinate -i -w $$ &
 macos/engine.sh --release
 mkdir -p macos/build
 # The commit goes in the app, so the What's New card knows each build.
@@ -100,10 +102,11 @@ COMMIT=$(git rev-parse --short HEAD)
 # The scheme turns code coverage on for every build. An instrumented Lostty
 # drops a default.profraw wherever its Claude hooks run, so switch it off.
 # Only this Mac's own chip: the app for the other one takes as long again.
-# Downloads (macos/release.sh) have both.
+# Downloads (macos/release.sh) have both. And in a work folder of its own:
+# sharing one with Debug builds, each made the other recompile every package.
 env -i HOME="$HOME" PATH=/usr/bin:/bin:/usr/sbin:/sbin \
   xcodebuild -project macos/Lostty.xcodeproj -scheme Lostty -configuration ReleaseLocal \
-  SYMROOT="$PWD/macos/build" ARCHS="$(uname -m)" ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO \
+  SYMROOT="$PWD/macos/build" OBJROOT="$PWD/macos/build/install-work" ARCHS="$(uname -m)" ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO \
   LOSTTY_BUILD_COMMIT="$COMMIT" "$@" build > macos/build/last-install.log 2>&1 || true
 grep -q "\*\* BUILD SUCCEEDED \*\*" macos/build/last-install.log || {
   tail -20 macos/build/last-install.log
