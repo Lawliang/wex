@@ -51,7 +51,7 @@ struct NewTerminalTests {
 
     @Test func aRequestRoundTripsAndNamesItsOptions() throws {
         let request = NewTerminalRequest(
-            folder: "/Users/me/projectrepos/lostty", branch: "feature/login", agent: .claude, id: "0123456789ab")
+            folder: "/Users/me/projectrepos/lostty", branch: "feature/login", agent: .claude, cwd: "/Users/me", id: "0123456789ab")
         #expect(request.requestOption == "@lostty_new_0123456789ab")
         #expect(request.answerOption == "@lostty_made_0123456789ab")
         #expect(NewTerminalRequest(encoded: request.encoded) == request)
