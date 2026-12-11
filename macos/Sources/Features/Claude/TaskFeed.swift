@@ -44,7 +44,10 @@ enum TaskFeed {
             let lines = data.split(separator: UInt8(ascii: "\n")).map { Data($0) }
             return TaskFeedEntry(lines: numbered(subagent(lines).suffix(limit)), caption: caption(path))
         case .shell:
-            return TaskFeedEntry(lines: numbered(shell(data).suffix(limit).map { ($0, .words) }))
+            // A row has one line: what the command said, not how it ended,
+            // which its mark shows.
+            let lines = limit == 1 ? withoutEnding(shell(data)) : shell(data)
+            return TaskFeedEntry(lines: numbered(lines.suffix(limit).map { ($0, .words) }))
         }
     }
 
@@ -114,6 +117,15 @@ enum TaskFeed {
         }
         while lines.last?.trimmingCharacters(in: .whitespaces).isEmpty == true { lines.removeLast() }
         return lines
+    }
+
+    /// A shell's lines without the "[exited with code 1]" or "[killed]"
+    /// Claude Code adds at the end, unless that's all there is.
+    static func withoutEnding(_ lines: [String]) -> [String] {
+        guard let last = lines.last, last == "[killed]" || last.wholeMatch(of: /\[exited with code -?\d+\]/) != nil,
+              let said = lines.dropLast().lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
+        else { return lines }
+        return Array(lines[...said])
     }
 
     /// What a tool call does, as a person reads it at a glance (protocol.zig's
