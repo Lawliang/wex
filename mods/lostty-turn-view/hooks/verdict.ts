@@ -34,16 +34,21 @@ function bare(command: string, kept: string[]): string {
     .replace(/(^|\s)#[^\n]*/g, '$1')
 }
 /// Each simple command in order: its program, and all of it. Quoted text is
-/// "Q" unless `withQuotes`.
-export function parts(command: string, withQuotes = false): [string, string][] {
+/// "Q" unless `isWhole`, which also gives each variable set on the way, as
+/// ["=", "NAME=value"].
+export function parts(command: string, isWhole = false): [string, string][] {
   const out: [string, string][] = [], kept: string[] = []
   for (const s of bare(command, kept).replace(/\d?>&\d|\\\n/g, ' ').split(/\|\||&&|[|;\n&]|\$\(|\(|\)|`/)) {
+    const whole = (t: string) => t.replace(/Q(\d+)Q/g, (_, i) => (isWhole ? kept[Number(i)] ?? 'Q' : 'Q'))
     let w = s.trim().split(/\s+/).filter(Boolean)
+    if (isWhole) for (const set of w.slice(w[0] === 'export' ? 1 : 0)) {
+      if (!/^\w+=/.test(set)) break
+      out.push(['=', whole(set)])
+    }
     while (w[0] && (KEYWORDS.test(w[0]) || /^\w+\+?=/.test(w[0]) || /^-/.test(w[0]) || /^\d+$/.test(w[0]))) w = w.slice(1)
     if (!w[0]) continue
     const word = w[0].split('/').pop() ?? w[0]
-    const all = w.join(' ').replace(/Q(\d+)Q/g, (_, i) => (withQuotes ? kept[Number(i)] ?? 'Q' : 'Q'))
-    out.push([/^Q\d+Q$/.test(word) ? 'Q' : word, all])
+    out.push([/^Q\d+Q$/.test(word) ? 'Q' : word, whole(w.join(' '))])
   }
   return out
 }

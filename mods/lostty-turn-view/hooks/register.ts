@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { closing, line, lines, type Call, type Line } from './steps.ts'
+import { closing, line, lines, past, type Call, type Line, type Past } from './steps.ts'
 
 // Lostty's turn view. Between your request and the answer, each step of
 // Claude's shows as one plain line: its own description or the file's name,
@@ -25,10 +25,11 @@ let asked: Promise<void> | undefined
 // How each row was first drawn. It stays that way: changing a row's height
 // once it scrolled off makes Claude Code print the conversation again.
 const isOurs = new Map<string, boolean>()
-// Turns so far, and each call with the turn it came in: rows are drawn again
+// Turns so far, each call's turn, and each turn's calls: rows are drawn again
 // on a resize or a resume, and an old one must not join this turn.
 let turns = 0
-const calls = new Map<string, Call & { turn: number }>()
+const turnOf = new Map<string, number>()
+const pasts = new Map<number, Map<string, Past>>()
 // Each turn's closing line, kept as it was first drawn; none for a turn from
 // before this session, whose time Claude Code knows and the mod doesn't.
 const closings = new Map<string, string | undefined>()
@@ -57,8 +58,13 @@ async function draws($: any, e: any, id: string): Promise<boolean> {
 
 // A step came: the text before it was a note.
 function stepped($: any, all: Call[]) {
-  const isNew = all.some(c => !calls.has(c.id))
-  for (const call of all) calls.set(call.id, { ...call, turn: calls.get(call.id)?.turn ?? turns })
+  const isNew = all.some(c => !turnOf.has(c.id))
+  for (const call of all) {
+    const turn = turnOf.get(call.id) ?? turns
+    turnOf.set(call.id, turn)
+    if (!pasts.has(turn)) pasts.set(turn, new Map())
+    pasts.get(turn)!.set(call.id, past(call))
+  }
   if (!isNew) return
   if (isFresh) openers.add(all[0]!.id)
   isFresh = false
@@ -69,13 +75,9 @@ function stepped($: any, all: Call[]) {
 }
 
 // The turn's calls before `id`, for telling a second failure from a first.
-function before(id: string): Call[] {
-  const turn = calls.get(id)?.turn, own: Call[] = []
-  for (const c of calls.values()) {
-    if (c.id === id) break
-    if (c.turn === turn) own.push(c)
-  }
-  return own
+function before(id: string): Past[] {
+  const own = [...(pasts.get(turnOf.get(id) ?? turns) ?? [])]
+  return own.slice(0, own.findIndex(([other]) => other === id)).map(([, p]) => p)
 }
 
 function draw($: any, e: any, all: Line[], isOpener: boolean) {
