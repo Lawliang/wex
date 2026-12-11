@@ -146,7 +146,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   peasant's brown wool cap the same way: it's a peasant, and can't open
   more. Hover the badge to read which.
   In the Quiet Precision look the corner badge goes: every card's header
-  is a row like a stack's (logo, job, crown or cap, name, then title),
+  is a row like a stack's (logo, or a prompt for a plain shell, job, crown or cap, name, then title),
   so a lone card looks the same as one with helpers.
   A plain shell (no Claude, Codex or Gemini running) has no bottom bar;
   on its own in a card, its header slims to a strip with its folder, which
