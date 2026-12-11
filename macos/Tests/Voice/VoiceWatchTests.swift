@@ -87,19 +87,62 @@ struct VoiceWatchTests {
         #expect(watch.update(VoiceFrame(words: "fix it"), now: start + 2.5) == .wait)
     }
 
-    @Test func newWordsComeInOneByOneAndFixesStayInPlace() {
-        let start = Date()
+    /// `passes` heard one after another, half a second apart.
+    private func words(after passes: [String], from start: Date = Date()) -> VoiceWords {
         var words = VoiceWords()
-        words.heard("fix the head", now: start)
-        let gaps = words.words.map { $0.shows.timeIntervalSince(start) }
-        #expect(zip(gaps, [0, 0.07, 0.14]).allSatisfy { abs($0 - $1) < 0.001 })
-        words.heard("fix the header so", now: start + 0.3)
-        #expect(words.text == "fix the header so")
-        #expect(words.words[2].fixed == start + 0.3)
-        #expect(words.words[3].shows == start + 0.3)
-        #expect(words.words.map(\.id) == [0, 1, 2, 3])
-        words.heard("fix the", now: start + 0.6)
-        #expect(words.text == "fix the")
+        for (index, pass) in passes.enumerated() { words.heard(pass, now: start + Double(index) * 0.5) }
+        return words
+    }
+
+    @Test func wordsShowOneByOneOnceTwoPassesAgree() {
+        let start = Date()
+        #expect(words(after: ["fix the header"]).text == "")
+        let shown = words(after: ["fix the header", "fix the header so"], from: start)
+        #expect(shown.text == "fix the header")
+        let gaps = shown.words.map { $0.shows.timeIntervalSince(start) }
+        #expect(zip(gaps, [0.5, 0.57, 0.64]).allSatisfy { abs($0 - $1) < 0.001 })
+    }
+
+    @Test func aGuessTheNextPassTakesBackNeverShows() {
+        #expect(words(after: ["open the", "open the canvas is", "open the can"]).text == "open the")
+        #expect(words(after: ["open the", "open the canvas is", "open the can", "open the can please"]).text == "open the can")
+    }
+
+    @Test func aWordThatFlipsForOnePassStaysPut() {
+        let shown = words(after: ["run swift test now", "run swift test now", "run swiftly test now", "run swift test now"])
+        #expect(shown.text == "run swift test now")
+        #expect(shown.words.allSatisfy { $0.fixed == nil })
+    }
+
+    @Test func aWordPutInDoesntTouchTheOnesAfterIt() {
+        let shown = words(after: ["run test now", "run test now", "run the test now", "run the test now"])
+        #expect(shown.text == "run the test now")
+        #expect(shown.words.allSatisfy { $0.fixed == nil })
+    }
+
+    @Test func aWordTwoPassesChangeIsFixedInPlace() {
+        let start = Date()
+        let shown = words(after: ["tell codec to go", "tell codec to go", "tell codex to go", "tell codex to go"], from: start)
+        #expect(shown.text == "tell codex to go")
+        #expect(shown.words.map(\.id) == [0, 1, 2, 3])
+        #expect(shown.words.map(\.fixed) == [nil, start + 1.5, nil, nil])
+    }
+
+    @Test func capitalsAndCommasChangeWithoutAFade() {
+        let shown = words(after: ["okay so", "okay so", "Okay, so", "Okay, so"])
+        #expect(shown.text == "Okay, so")
+        #expect(shown.words.allSatisfy { $0.fixed == nil })
+    }
+
+    @Test func wordsTwoPassesDropGo() {
+        #expect(words(after: ["fix it and uh", "fix it and uh", "fix it", "fix it"]).text == "fix it")
+        #expect(words(after: ["fix it and uh", "fix it and uh", "fix it"]).text == "fix it and uh")
+    }
+
+    @Test func theFinalPassIsTakenAtItsWord() {
+        var shown = words(after: ["fix the", "fix the"])
+        shown.heard("Fix the header, please.", now: Date() + 2, final: true)
+        #expect(shown.text == "Fix the header, please.")
     }
 
     @Test func theSendBarFillsOverTheCountdownAndEmptiesOnWords() {

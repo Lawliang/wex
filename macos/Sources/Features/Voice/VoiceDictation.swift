@@ -171,7 +171,7 @@ final class VoiceDictation {
         model.sent = true
         take.captions.remove(after: Self.sendWait)
         Task {
-            if let words = try? await VoiceEngine.shared.text(of: samples) { model.words.heard(words, now: Date()) }
+            if let words = try? await VoiceEngine.shared.text(of: samples) { model.words.heard(words, now: Date(), final: true) }
             take.captions.remove(after: 0.6)
             let message = model.words.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !message.isEmpty else { return }
