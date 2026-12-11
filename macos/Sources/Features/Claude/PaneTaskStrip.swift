@@ -2,28 +2,27 @@
 import AppKit
 import SwiftUI
 
-/// Above the bottom bar while the focused pane's Claude has subagents or
-/// background shells: one line each (PaneTaskRows), on the card's own color.
+/// Above the bottom bar while the focused pane's Claude has anything going
+/// in the background: one line each (PaneTaskRows), on the card's own color.
 /// A working one's latest output is read every two seconds. Tapping a row
-/// shows its full output in the terminal's place (PaneTaskView). The window
-/// grows to make room for the rows.
+/// shows its full output in the terminal's place (PaneTaskView); a timer has
+/// none. The window grows to make room for the rows.
 struct PaneTaskStrip: View {
     @ObservedObject var model: ExtensionSidebarModel
     @ObservedObject private var tasks = PaneTasks.shared
     @StateObject private var feed = TaskFeedModel()
 
     private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
-    private var list: [PaneTask] { PaneTasks.ordered(model.focusedSurfaceID.flatMap { tasks.lists[$0] } ?? []) }
+    private var list: [PaneTask] { model.focusedSurfaceID.flatMap { tasks.lists[$0] } ?? [] }
 
     var body: some View {
         let list = list
         let look = PaneTaskLook(light: chrome.isLight)
         PaneTaskRows(
-            tasks: list, entries: feed.entries, changed: feed.stamps, openID: model.openTaskID,
-            expanded: model.tasksExpanded, look: look,
+            tasks: PaneTasks.ordered(list, stuck: feed.stuck), entries: feed.entries, changed: feed.stamps,
+            openID: model.openTaskID, look: look,
             open: { model.openTask($0.id) },
-            dismiss: { task in model.focusedSurfaceID.map { tasks.dismiss(task.id, from: $0) } },
-            toggleExpanded: { model.toggleTasksExpanded() })
+            dismiss: { task in model.focusedSurfaceID.map { tasks.dismiss(task.id, from: $0) } })
             .frame(maxWidth: .infinity)
             .frame(height: model.taskStripHeight, alignment: .top)
             .clipped()
@@ -50,7 +49,7 @@ struct PaneTaskStrip: View {
     }
 }
 
-/// The open subagent or shell in the terminal's place, following it live,
+/// The open task in the terminal's place, following it live,
 /// with a way back to the terminal (its button, or Esc).
 struct PaneTaskView: View {
     static let lines = 2000

@@ -31,7 +31,7 @@ final class CardController: BaseTerminalController {
         sidebar.focusTerminal = { [weak self] in
             if let surface = self?.focusedSurface { Ghostty.moveFocus(to: surface) }
         }
-        // The card grows down for the strip of subagents and shells.
+        // The card grows down for the strip of background tasks.
         sidebar.resizeForTasks = { [weak self] delta in
             guard let self, let canvas = self.canvas, let view = canvas.view(self.id) else { return false }
             var frame = view.frame

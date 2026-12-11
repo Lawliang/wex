@@ -88,14 +88,12 @@ final class ExtensionSidebarModel: ObservableObject {
     /// window's controller.
     var focusTerminal: @MainActor () -> Void = {}
 
-    /// The strip of the focused pane's subagents and shells shows above the
+    /// The strip of the focused pane's background tasks shows above the
     /// bottom bar (PaneTaskStrip).
     var showsTasks: Bool { taskStripHeight > 0 }
     /// The strip's height: what its rows take, so it never leaves a gap
     /// under them.
     @Published private(set) var taskStripHeight: CGFloat = 0
-    /// Whether the strip shows all its rows rather than the first few.
-    @Published private(set) var tasksExpanded = false
     /// The one shown in the terminal's place (PaneTaskView), by id.
     @Published private(set) var openTaskID: String?
     /// Grows the window (or card) by `delta`, or shrinks it for a negative
@@ -104,7 +102,6 @@ final class ExtensionSidebarModel: ObservableObject {
     var resizeForTasks: @MainActor (CGFloat) -> Bool = { _ in false }
     /// How much the window grew for the strip, to give back when it goes.
     private var grownForTasks: CGFloat = 0
-    private var tasksPane: UUID?
     private var tasksWatch: AnyCancellable?
 
     /// The Branches panel's state; idle until Branches opens.
@@ -125,11 +122,11 @@ final class ExtensionSidebarModel: ObservableObject {
         showsNotifications = notifications
         tasksWatch = PaneTasks.shared.$lists.combineLatest($focusedSurfaceID)
             .sink { [weak self] lists, pane in
-                MainActor.assumeIsolated { self?.tasksChanged(pane.flatMap { lists[$0] } ?? [], pane: pane) }
+                MainActor.assumeIsolated { self?.tasksChanged(pane.flatMap { lists[$0] } ?? []) }
             }
     }
 
-    /// Shows a subagent or shell in the terminal's place. The pane gives up
+    /// Shows a background task in the terminal's place. The pane gives up
     /// keyboard focus meanwhile, so Esc comes back rather than reaching it.
     func openTask(_ id: String) {
         openTaskID = id
@@ -148,20 +145,11 @@ final class ExtensionSidebarModel: ObservableObject {
         }
     }
 
-    /// Shows all the strip's rows, or folds it back to the first few.
-    func toggleTasksExpanded() {
-        tasksExpanded.toggle()
-        let list = focusedSurfaceID.flatMap { PaneTasks.shared.lists[$0] } ?? []
-        setTaskStripHeight(PaneTaskRows.height(rows: list.count, expanded: tasksExpanded))
-    }
-
     /// The focused pane's tasks changed: the strip comes, grows or goes,
     /// resizing the window first so the terminal is laid out once.
-    private func tasksChanged(_ list: [PaneTask], pane: UUID?) {
+    private func tasksChanged(_ list: [PaneTask]) {
         if let open = openTaskID, !list.contains(where: { $0.id == open }) { closeTask() }
-        if list.isEmpty || pane != tasksPane { tasksExpanded = false }
-        tasksPane = pane
-        setTaskStripHeight(PaneTaskRows.height(rows: list.count, expanded: tasksExpanded))
+        setTaskStripHeight(PaneTaskRows.height(rows: list.count))
     }
 
     private func setTaskStripHeight(_ height: CGFloat) {

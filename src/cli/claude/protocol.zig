@@ -17,14 +17,15 @@ pub const surface_env = "LOSTTY_SURFACE";
 /// after a /clear it sends `fresh` (the fresh window took the handoff) or
 /// `cleared` (none waited) instead.
 /// `subagent` (SubagentStart) and `subagent_done` (SubagentStop) name a
-/// subagent and its transcript, and `shell` (PostToolUse) and `shell_done`
-/// (the task notification Claude Code prompts itself with) a background
-/// shell, for the pane's strip of them; they change no state. `start`
+/// subagent and its transcript, and `task` (PostToolUse) and `task_done`
+/// (the task notification Claude Code prompts itself with, or the tool call
+/// that ended it) another background task, for the pane's strip of them;
+/// they change no state. `start`
 /// from Codex says a session began. The Orca edition's hook arguments
 /// `permission` (PermissionRequest), `failed` (StopFailure), `compacted`
 /// (PostCompact) and `interrupt` (Codex's Esc) go out as `idle` with a
 /// wait.
-pub const State = enum { busy, idle, exit, agents, resumed, tool, done, start, fresh, cleared, subagent, subagent_done, shell, shell_done, permission, failed, compacted, interrupt };
+pub const State = enum { busy, idle, exit, agents, resumed, tool, done, start, fresh, cleared, subagent, subagent_done, task, task_done, permission, failed, compacted, interrupt };
 
 /// A subagent Claude started: its id, its type ("Explore"), and its own
 /// transcript.
@@ -34,23 +35,34 @@ pub const Subagent = struct {
     transcript: []const u8,
 };
 
-/// A background shell Claude started: its task id, the description Claude
-/// gave it, its command (one line, cut short) for a name when there's no
-/// description, and the file its output goes to. `shell_done` carries the
-/// id, and `failed` when Claude Code said it failed.
-pub const Shell = struct {
+/// What a background task is: a command, a Monitor, a wakeup or cron, or a
+/// Workflow's agents.
+pub const TaskKind = enum { shell, watch, timer, team };
+
+/// How a background task ended, when it didn't just finish.
+pub const Ended = enum { failed, stopped };
+
+/// A background task Claude started, subagents aside: its id, the
+/// description Claude gave it, a shell's command (one line, cut short) for
+/// a name when there's no description, and where its output goes (a team's
+/// folder of transcripts). A timer has when it's due (seconds since 1970),
+/// and a repeating one its cron schedule and that in words. `task_done`
+/// carries the id, and `ended` unless it finished.
+pub const Task = struct {
     id: []const u8,
+    kind: ?TaskKind = null,
     description: ?[]const u8 = null,
     command: ?[]const u8 = null,
     output: ?[]const u8 = null,
-    failed: ?bool = null,
+    due: ?i64 = null,
+    cron: ?[]const u8 = null,
+    every: ?[]const u8 = null,
+    ended: ?Ended = null,
 };
 
-/// A background task Claude Code's notice says ended, and whether it failed.
-pub const Finished = struct {
-    id: []const u8,
-    failed: bool = false,
-};
+/// The id Lostty gives the session's scheduled wakeup: Claude Code keeps one
+/// at a time, and doesn't name it when it's set.
+pub const wakeup_id = "wakeup";
 
 /// A sleeping agent to wake: its pane, who messaged it and what, when the
 /// message fits in the user var.
@@ -83,8 +95,11 @@ pub const Detail = struct {
     wake: ?Wake = null,
     /// `subagent` and `subagent_done`: which subagent.
     agent: ?Subagent = null,
-    /// `shell` and `shell_done`: which background shell.
-    shell: ?Shell = null,
+    /// `task` and `task_done`: which background task.
+    task: ?Task = null,
+    /// A Stop: the ids of the session's background tasks and timers still
+    /// going (`aliveTasks`); any other the strip shows missed its end.
+    alive: ?[]const []const u8 = null,
     /// A Stop (`idle` or `agents`): whether the session has work that
     /// will come back to it (`pendingWork`), so Lostty doesn't put it to
     /// sleep. Null for anything else.
@@ -229,54 +244,169 @@ pub fn subagent(alloc: Allocator, root: std.json.Value) ?Subagent {
     return .{ .id = id, .type = kind, .transcript = transcript };
 }
 
-/// The background shell a PostToolUse hook's Bash call started
-/// (`tool_response.backgroundTaskId`), with the file its output goes to
-/// (`backgroundOutputPath`). An older Claude Code doesn't name the file: it's
-/// `tasks/<id>.output` beside the session's scratchpad. Null for anything
-/// else.
-pub fn backgroundShell(alloc: Allocator, root: std.json.Value) ?Shell {
+/// The background task a PostToolUse hook's tool call started: a Bash call
+/// left running, a Monitor, a ScheduleWakeup, a CronCreate or a Workflow.
+/// Null for anything else.
+pub fn startedTask(alloc: Allocator, root: std.json.Value) ?Task {
+    const tool = toolCalled(root) orelse return null;
+    const response = root.object.get("tool_response") orelse return null;
+    const input: std.json.Value = root.object.get("tool_input") orelse .null;
+    if (std.mem.eql(u8, tool, "Bash")) return backgroundShell(alloc, root, input, response);
+    if (std.mem.eql(u8, tool, "Monitor")) return .{
+        .id = taskId(response, "taskId") orelse return null,
+        .kind = .watch,
+        .description = words(alloc, input, "description"),
+        .command = words(alloc, input, "command"),
+    };
+    if (std.mem.eql(u8, tool, "ScheduleWakeup")) {
+        if (wakeupStopped(response)) return null;
+        return .{
+            .id = wakeup_id,
+            .kind = .timer,
+            .description = words(alloc, input, "reason"),
+            .due = seconds(response, "scheduledFor") orelse return null,
+        };
+    }
+    if (std.mem.eql(u8, tool, "CronCreate")) {
+        const repeats = if (response == .object) if (response.object.get("recurring")) |v| v == .bool and v.bool else false else false;
+        return .{
+            .id = taskId(response, "id") orelse return null,
+            .kind = .timer,
+            .description = words(alloc, input, "prompt"),
+            .due = seconds(response, "nextFireAt"),
+            .cron = if (repeats) words(alloc, input, "cron") else null,
+            .every = if (repeats) words(alloc, response, "humanSchedule") else null,
+        };
+    }
+    if (std.mem.eql(u8, tool, "Workflow")) {
+        const folder = textField(response, "transcriptDir");
+        return .{
+            .id = taskId(response, "taskId") orelse return null,
+            .kind = .team,
+            .description = words(alloc, response, "workflowName") orelse words(alloc, response, "summary"),
+            .output = if (folder) |f| if (f.len <= transcript_max) f else null else null,
+        };
+    }
+    return null;
+}
+
+/// The tool a PostToolUse hook fires for; null for any other event.
+fn toolCalled(root: std.json.Value) ?[]const u8 {
     if (root != .object) return null;
     const event = stringField(root, "hook_event_name") orelse return null;
-    const tool = stringField(root, "tool_name") orelse return null;
-    if (!std.mem.eql(u8, event, "PostToolUse") or !std.mem.eql(u8, tool, "Bash")) return null;
-    const response = root.object.get("tool_response") orelse return null;
-    const id = textField(response, "backgroundTaskId") orelse return null;
-    if (!isTaskId(id)) return null;
-    const input_value = root.object.get("tool_input");
-    const description = if (input_value) |v| textField(v, "description") else null;
-    const command = if (input_value) |v| textField(v, "command") else null;
+    if (!std.mem.eql(u8, event, "PostToolUse")) return null;
+    return stringField(root, "tool_name");
+}
+
+/// A ScheduleWakeup that ended the loop instead of setting a wakeup.
+fn wakeupStopped(response: std.json.Value) bool {
+    if (response != .object) return false;
+    const stopped = response.object.get("stopped") orelse return false;
+    return stopped == .bool and stopped.bool;
+}
+
+fn taskId(value: std.json.Value, key: []const u8) ?[]const u8 {
+    const id = textField(value, key) orelse return null;
+    return if (isTaskId(id)) id else null;
+}
+
+fn words(alloc: Allocator, value: std.json.Value, key: []const u8) ?[]const u8 {
+    return clean(alloc, textField(value, key) orelse return null) catch null;
+}
+
+/// A time Claude Code gives in milliseconds, in whole seconds.
+fn seconds(value: std.json.Value, key: []const u8) ?i64 {
+    if (value != .object) return null;
+    return switch (value.object.get(key) orelse return null) {
+        .integer => |ms| if (ms > 0) @divTrunc(ms, 1000) else null,
+        .float => |ms| if (ms > 0 and ms < 1e15) @intFromFloat(ms / 1000) else null,
+        else => null,
+    };
+}
+
+/// A Bash call's background shell (`backgroundTaskId`), with the file its
+/// output goes to (`backgroundOutputPath`). An older Claude Code doesn't
+/// name the file: it's `tasks/<id>.output` beside the session's scratchpad.
+fn backgroundShell(alloc: Allocator, root: std.json.Value, input: std.json.Value, response: std.json.Value) ?Task {
+    const id = taskId(response, "backgroundTaskId") orelse return null;
     const output = if (textField(response, "backgroundOutputPath")) |path| path else if (textField(root, "scratchpad_dir")) |dir| if (std.fs.path.dirnamePosix(dir)) |session|
         std.fmt.allocPrint(alloc, "{s}/tasks/{s}.output", .{ session, id }) catch null
     else
         null else null;
     return .{
         .id = id,
-        .description = if (description) |d| clean(alloc, d) catch null else null,
-        .command = if (command) |c| clean(alloc, c) catch null else null,
+        .kind = .shell,
+        .description = words(alloc, input, "description"),
+        .command = words(alloc, input, "command"),
         .output = if (output) |o| if (o.len <= transcript_max) o else null else null,
     };
 }
 
-/// The background tasks a UserPromptSubmit says finished: the notice Claude
-/// Code prompts itself with names each, with a `<status>` (`completed`,
-/// `failed`, `killed`, `stopped`). Null for a prompt the owner typed.
-pub fn finishedTasks(alloc: Allocator, root: std.json.Value) ?[]const Finished {
+/// The background tasks a hook says ended: those named by the notice Claude
+/// Code prompts itself with (UserPromptSubmit), each with a `<status>`
+/// (`completed`, `failed`, `killed`, `stopped`), or the one a TaskStop,
+/// CronDelete or ScheduleWakeup call ended. A Monitor's notice of an event
+/// has no status, and ends nothing unless it says the watch expired. Null
+/// for a prompt the owner typed, and for anything else.
+pub fn endedTasks(alloc: Allocator, root: std.json.Value) ?[]const Task {
+    if (toolCalled(root)) |tool| {
+        const response = root.object.get("tool_response") orelse return null;
+        const ended: Task = if (std.mem.eql(u8, tool, "TaskStop"))
+            .{ .id = taskId(response, "task_id") orelse return null, .ended = .stopped }
+        else if (std.mem.eql(u8, tool, "CronDelete"))
+            .{ .id = taskId(response, "id") orelse return null, .ended = .stopped }
+        else if (std.mem.eql(u8, tool, "ScheduleWakeup") and wakeupStopped(response))
+            .{ .id = wakeup_id, .ended = .stopped }
+        else
+            return null;
+        return alloc.dupe(Task, &.{ended}) catch null;
+    }
     if (root != .object) return null;
     const event = stringField(root, "hook_event_name") orelse return null;
     if (!std.mem.eql(u8, event, "UserPromptSubmit")) return null;
     const text = stringField(root, "prompt") orelse return null;
     if (!std.mem.startsWith(u8, std.mem.trimLeft(u8, text, " \t\r\n"), "<task-notification>")) return null;
-    var ids: std.ArrayList(Finished) = .empty;
+    var list: std.ArrayList(Task) = .empty;
     var rest = text;
     while (std.mem.indexOf(u8, rest, "<task-id>")) |start| {
         rest = rest[start + "<task-id>".len ..];
         const end = std.mem.indexOf(u8, rest, "</task-id>") orelse break;
         const id = rest[0..end];
         rest = rest[end..];
-        // Its status, before the next task's id.
+        // What it says, before the next task's id and before the watched
+        // output, which could say anything.
         const notice = rest[0 .. std.mem.indexOf(u8, rest, "<task-id>") orelse rest.len];
-        const failed = std.mem.indexOf(u8, notice, "<status>failed</status>") != null;
-        if (isTaskId(id)) ids.append(alloc, .{ .id = id, .failed = failed }) catch return null;
+        const event_at = std.mem.indexOf(u8, notice, "<event>");
+        const head = notice[0 .. event_at orelse notice.len];
+        if (event_at) |at| if (std.mem.indexOf(u8, head, "<status>") == null and
+            !std.mem.startsWith(u8, notice[at + "<event>".len ..], "[Monitor expired")) continue;
+        const ended: ?Ended = if (std.mem.indexOf(u8, head, "<status>failed</status>") != null)
+            .failed
+        else if (std.mem.indexOf(u8, head, "<status>killed</status>") != null or
+            std.mem.indexOf(u8, head, "<status>stopped</status>") != null)
+            .stopped
+        else
+            null;
+        if (isTaskId(id)) list.append(alloc, .{ .id = id, .ended = ended }) catch return null;
+    }
+    return list.toOwnedSlice(alloc) catch null;
+}
+
+/// The ids of what a Stop says is still going: `background_tasks` (running
+/// and pending only) and `session_crons`, whose scheduled wakeup is also
+/// `wakeup_id`. Null for anything but a Stop that lists them.
+pub fn aliveTasks(alloc: Allocator, root: std.json.Value) ?[]const []const u8 {
+    if (pendingWork(root) == null or root.object.get("background_tasks") == null) return null;
+    var ids: std.ArrayList([]const u8) = .empty;
+    for ([_][]const u8{ "background_tasks", "session_crons" }) |key| {
+        const list = root.object.get(key) orelse continue;
+        if (list != .array) continue;
+        for (list.array.items) |item| {
+            if (taskId(item, "id")) |id| ids.append(alloc, id) catch return null;
+            if (item != .object) continue;
+            const loop = item.object.get("loop") orelse continue;
+            if (loop == .bool and loop.bool) ids.append(alloc, wakeup_id) catch return null;
+        }
     }
     return ids.toOwnedSlice(alloc) catch null;
 }
@@ -524,7 +654,8 @@ fn encodeJson(alloc: Allocator, state: State, detail: Detail) ![]u8 {
         .sent = detail.sent,
         .wake = detail.wake,
         .agent = detail.agent,
-        .shell = detail.shell,
+        .task = detail.task,
+        .alive = detail.alive,
         .from = if (detail.agent == null) detail.from else null,
         .pending = detail.pending,
         .kind = if (detail.kind) |k| (if (k == .claude) null else @as(?[]const u8, @tagName(k))) else null,
@@ -937,15 +1068,16 @@ test "claude protocol: a background Bash call names its shell and output" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const shell = backgroundShell(a, parseInput(a,
+    const shell = startedTask(a, parseInput(a,
         \\{"scratchpad_dir":"/private/tmp/claude-501/-p/9bfe/scratchpad","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"sleep 2","description":"Print six\nticks","run_in_background":true},"tool_response":{"stdout":"","backgroundTaskId":"bbsacozcd"}}
     )).?;
     try std.testing.expectEqualStrings("bbsacozcd", shell.id);
+    try std.testing.expectEqual(TaskKind.shell, shell.kind.?);
     try std.testing.expectEqualStrings("Print six ticks", shell.description.?);
     try std.testing.expectEqualStrings("sleep 2", shell.command.?);
     try std.testing.expectEqualStrings("/private/tmp/claude-501/-p/9bfe/tasks/bbsacozcd.output", shell.output.?);
     // The file Claude Code names wins: the scratchpad may be elsewhere.
-    const named = backgroundShell(a, parseInput(a,
+    const named = startedTask(a, parseInput(a,
         \\{"scratchpad_dir":"/private/tmp/claude-501/s/5680/scratchpad","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"sleep 2"},"tool_response":{"backgroundTaskId":"b82","backgroundOutputPath":"/private/tmp/claude-501/-p/9bfe/tasks/b82.output"}}
     )).?;
     try std.testing.expectEqualStrings("/private/tmp/claude-501/-p/9bfe/tasks/b82.output", named.output.?);
@@ -957,46 +1089,144 @@ test "claude protocol: a background Bash call names its shell and output" {
         ,
         \\{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_response":{"backgroundTaskId":"../x"}}
         ,
-    }) |input| try std.testing.expect(backgroundShell(a, parseInput(a, input)) == null);
+    }) |input| try std.testing.expect(startedTask(a, parseInput(a, input)) == null);
+}
+
+test "claude protocol: watchers, timers and teams are named as Claude Code reports them" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const t = std.testing;
+    const watch = startedTask(a, parseInput(a,
+        \\{"hook_event_name":"PostToolUse","tool_name":"Monitor","tool_input":{"description":"Watch CI","timeout_ms":300000,"command":"gh run watch"},"tool_response":{"taskId":"bomhl6m9i","timeoutMs":300000,"persistent":false}}
+    )).?;
+    try t.expectEqual(TaskKind.watch, watch.kind.?);
+    try t.expectEqualStrings("bomhl6m9i", watch.id);
+    try t.expectEqualStrings("Watch CI", watch.description.?);
+    const wakeup = startedTask(a, parseInput(a,
+        \\{"hook_event_name":"PostToolUse","tool_name":"ScheduleWakeup","tool_input":{"delaySeconds":600,"reason":"Check the deploy","prompt":"hi"},"tool_response":{"scheduledFor":1796979360000,"clampedDelaySeconds":600,"wasClamped":false}}
+    )).?;
+    try t.expectEqual(TaskKind.timer, wakeup.kind.?);
+    try t.expectEqualStrings(wakeup_id, wakeup.id);
+    try t.expectEqualStrings("Check the deploy", wakeup.description.?);
+    try t.expectEqual(@as(i64, 1796979360), wakeup.due.?);
+    const cron = startedTask(a, parseInput(a,
+        \\{"hook_event_name":"PostToolUse","tool_name":"CronCreate","tool_input":{"cron":"*/20 * * * *","prompt":"Say hi."},"tool_response":{"id":"d1dafe5d","humanSchedule":"Every 20 minutes","recurring":true,"durable":false,"nextFireAt":1796980091848.6963}}
+    )).?;
+    try t.expectEqual(TaskKind.timer, cron.kind.?);
+    try t.expectEqualStrings("*/20 * * * *", cron.cron.?);
+    try t.expectEqualStrings("Every 20 minutes", cron.every.?);
+    try t.expectEqual(@as(i64, 1796980091), cron.due.?);
+    const team = startedTask(a, parseInput(a,
+        \\{"hook_event_name":"PostToolUse","tool_name":"Workflow","tool_response":{"status":"async_launched","taskId":"w1yolt94e","workflowName":"tiny-test","summary":"Two tiny agents","transcriptDir":"/h/.claude/projects/p/s/subagents/workflows/wf_1"}}
+    )).?;
+    try t.expectEqual(TaskKind.team, team.kind.?);
+    try t.expectEqualStrings("tiny-test", team.description.?);
+    try t.expectEqualStrings("/h/.claude/projects/p/s/subagents/workflows/wf_1", team.output.?);
 }
 
 test "claude protocol: a task notification prompt names the finished tasks" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
-    const finished = finishedTasks(a, parseInput(a,
+    const t = std.testing;
+    const finished = endedTasks(a, parseInput(a,
         \\{"hook_event_name":"UserPromptSubmit","prompt":"<task-notification>\n<task-id>bbsacozcd</task-id>\n<status>completed</status>\n</task-notification>\n<task-notification>\n<task-id>b2</task-id>\n</task-notification>"}
     )).?;
-    try std.testing.expectEqual(@as(usize, 2), finished.len);
-    try std.testing.expectEqualStrings("bbsacozcd", finished[0].id);
-    try std.testing.expect(!finished[0].failed);
-    try std.testing.expectEqualStrings("b2", finished[1].id);
-    const failed = finishedTasks(a, parseInput(a,
+    try t.expectEqual(@as(usize, 2), finished.len);
+    try t.expectEqualStrings("bbsacozcd", finished[0].id);
+    try t.expect(finished[0].ended == null);
+    try t.expectEqualStrings("b2", finished[1].id);
+    const failed = endedTasks(a, parseInput(a,
         \\{"hook_event_name":"UserPromptSubmit","prompt":"<task-notification>\n<task-id>b3</task-id>\n<status>failed</status>\n</task-notification>\n<task-notification>\n<task-id>b4</task-id>\n<status>killed</status>\n</task-notification>"}
     )).?;
-    try std.testing.expect(failed[0].failed);
-    try std.testing.expect(!failed[1].failed);
-    try std.testing.expect(finishedTasks(a, parseInput(a,
+    try t.expectEqual(Ended.failed, failed[0].ended.?);
+    try t.expectEqual(Ended.stopped, failed[1].ended.?);
+    try t.expect(endedTasks(a, parseInput(a,
         \\{"hook_event_name":"UserPromptSubmit","prompt":"fix the <task-id>x</task-id> parser"}
     )) == null);
-    try std.testing.expect(finishedTasks(a, parseInput(a,
+    try t.expect(endedTasks(a, parseInput(a,
         \\{"hook_event_name":"Stop"}
     )) == null);
 }
 
-test "claude protocol: a shell message carries the shell" {
+test "claude protocol: a watcher's event doesn't end it, its expiry does" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const t = std.testing;
+    const event = endedTasks(a, parseInput(a,
+        \\{"hook_event_name":"UserPromptSubmit","prompt":"<task-notification>\n<task-id>bom</task-id>\n<summary>Monitor event: \"CI\"</summary>\n<event>said <status>failed</status></event>\n</task-notification>"}
+    )).?;
+    try t.expectEqual(@as(usize, 0), event.len);
+    const over = endedTasks(a, parseInput(a,
+        \\{"hook_event_name":"UserPromptSubmit","prompt":"<task-notification>\n<task-id>bom</task-id>\n<event>[Monitor expired after 20m with no events delivered.]</event>\n</task-notification>\n<task-notification>\n<task-id>bon</task-id>\n<status>completed</status>\n<summary>Monitor \"CI\" stream ended</summary>\n<event>last words</event>\n</task-notification>"}
+    )).?;
+    try t.expectEqual(@as(usize, 2), over.len);
+    try t.expectEqualStrings("bom", over[0].id);
+    try t.expectEqualStrings("bon", over[1].id);
+}
+
+test "claude protocol: the calls that end a task, and what a Stop says still runs" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const t = std.testing;
+    for ([_][2][]const u8{
+        .{
+            \\{"hook_event_name":"PostToolUse","tool_name":"TaskStop","tool_response":{"message":"Stopped","task_id":"byw","task_type":"local_bash"}}
+            ,
+            "byw",
+        },
+        .{
+            \\{"hook_event_name":"PostToolUse","tool_name":"CronDelete","tool_response":{"id":"d1dafe5d"}}
+            ,
+            "d1dafe5d",
+        },
+        .{
+            \\{"hook_event_name":"PostToolUse","tool_name":"ScheduleWakeup","tool_response":{"scheduledFor":0,"stopped":true}}
+            ,
+            wakeup_id,
+        },
+    }) |case| {
+        const input = parseInput(a, case[0]);
+        const ended = endedTasks(a, input).?;
+        try t.expectEqualStrings(case[1], ended[0].id);
+        try t.expectEqual(Ended.stopped, ended[0].ended.?);
+        try t.expect(startedTask(a, input) == null);
+    }
+    const alive = aliveTasks(a, parseInput(a,
+        \\{"hook_event_name":"Stop","background_tasks":[{"id":"bom","type":"monitor","status":"running"}],"session_crons":[{"id":"02242086","schedule":"56 0 * * *","recurring":false,"loop":true}]}
+    )).?;
+    try t.expectEqual(@as(usize, 3), alive.len);
+    try t.expectEqualStrings("bom", alive[0]);
+    try t.expectEqualStrings("02242086", alive[1]);
+    try t.expectEqualStrings(wakeup_id, alive[2]);
+    try t.expectEqual(@as(usize, 0), aliveTasks(a, parseInput(a,
+        \\{"hook_event_name":"Stop","background_tasks":[],"session_crons":[]}
+    )).?.len);
+    // An older Claude Code lists none: that says nothing.
+    try t.expect(aliveTasks(a, parseInput(a,
+        \\{"hook_event_name":"Stop"}
+    )) == null);
+}
+
+test "claude protocol: a task message carries the task" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     try std.testing.expectEqualStrings(
-        \\{"v":1,"state":"shell","shell":{"id":"b1","description":"Dev server","output":"/t/tasks/b1.output"}}
-    , try decodeSequence(a, try encodeSequence(a, .shell, .{ .shell = .{ .id = "b1", .description = "Dev server", .output = "/t/tasks/b1.output" } }, false)));
+        \\{"v":1,"state":"task","task":{"id":"b1","kind":"shell","description":"Dev server","output":"/t/tasks/b1.output"}}
+    , try decodeSequence(a, try encodeSequence(a, .task, .{ .task = .{ .id = "b1", .kind = .shell, .description = "Dev server", .output = "/t/tasks/b1.output" } }, false)));
     try std.testing.expectEqualStrings(
-        \\{"v":1,"state":"shell_done","shell":{"id":"b1"}}
-    , try decodeSequence(a, try encodeSequence(a, .shell_done, .{ .shell = .{ .id = "b1" } }, false)));
+        \\{"v":1,"state":"task_done","task":{"id":"b1"}}
+    , try decodeSequence(a, try encodeSequence(a, .task_done, .{ .task = .{ .id = "b1" } }, false)));
     try std.testing.expectEqualStrings(
-        \\{"v":1,"state":"shell_done","shell":{"id":"b1","failed":true}}
-    , try decodeSequence(a, try encodeSequence(a, .shell_done, .{ .shell = .{ .id = "b1", .failed = true } }, false)));
+        \\{"v":1,"state":"task_done","task":{"id":"b1","ended":"failed"}}
+    , try decodeSequence(a, try encodeSequence(a, .task_done, .{ .task = .{ .id = "b1", .ended = .failed } }, false)));
+    try std.testing.expectEqualStrings(
+        \\{"v":1,"state":"idle","alive":["b1","wakeup"]}
+    , try decodeSequence(a, try encodeSequence(a, .idle, .{ .alive = &.{ "b1", wakeup_id } }, false)));
 }
 
 test "claude protocol: kindFromArgs" {

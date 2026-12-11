@@ -126,6 +126,7 @@ enum LosttyRestart {
             hookAgents: agentsWithHooks { hooks.status(agent: $0) },
             keepWindows: UserDefaults.ghostty.object(forKey: keepWindowsKey) as? Bool,
             transcripts: LosttyRestart.transcripts(TurnObserver.shared.carry(), observes: LosttyChannel.current.observesTurns),
+            tasks: Dictionary(uniqueKeysWithValues: PaneTasks.shared.lists.map { ($0.key.uuidString, $0.value) }),
             windows: windows)
     }
 
@@ -150,6 +151,9 @@ enum LosttyRestart {
         } else {
             UserDefaults.ghostty.removeObject(forKey: keepWindowsKey)
         }
+        PaneTasks.shared.restore(Dictionary(uniqueKeysWithValues: (handoff.tasks ?? [:]).compactMap { key, tasks in
+            UUID(uuidString: key).map { ($0, tasks) }
+        }))
         ClaudeRuntime.shared.restore(Dictionary(uniqueKeysWithValues: handoff.claude.compactMap { key, carry in
             UUID(uuidString: key).map { ($0, carry) }
         }), at: handoff.at)

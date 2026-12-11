@@ -1,7 +1,7 @@
 #if os(macOS)
 import Foundation
 
-/// One line of a subagent's or background shell's feed.
+/// One line of a background task's feed.
 struct FeedLine: Equatable, Identifiable, Sendable {
     enum Style: Equatable, Sendable {
         /// The subagent's brief, dimmed.
@@ -31,19 +31,27 @@ struct TaskFeedEntry: Equatable, Sendable {
 /// A subagent's transcript or a shell's output file, as lines. The
 /// transcript is Claude Code's own JSONL, worded as `+agent-watch` words it
 /// (feed.zig); its format isn't a documented API, so lines this doesn't
-/// know show nothing rather than fail.
+/// know show nothing rather than fail. So is a team's journal, which names
+/// each agent as it starts and as it finishes.
 enum TaskFeed {
     /// How much of the file's end is read.
     static let tail = 512 << 10
 
     /// Its last `limit` lines; nil when the file can't be read.
     static func read(_ task: PaneTask, limit: Int) -> TaskFeedEntry? {
-        guard let path = task.readablePath(), let data = tailData(path) else { return nil }
+        guard let path = task.readablePath() else { return nil }
+        if task.kind == .team {
+            guard let journal = try? Data(contentsOf: URL(fileURLWithPath: path + "/journal.jsonl"), options: .mappedIfSafe) else { return nil }
+            return TaskFeedEntry(lines: numbered(team(journal).suffix(limit)))
+        }
+        guard let data = tailData(path) else { return nil }
         switch task.kind {
+        case .timer, .team:
+            return nil
         case .subagent:
             let lines = data.split(separator: UInt8(ascii: "\n")).map { Data($0) }
             return TaskFeedEntry(lines: numbered(subagent(lines).suffix(limit)), caption: caption(path))
-        case .shell:
+        case .shell, .watch:
             // A row has one line: what the command said, not how it ended,
             // which its mark shows.
             let lines = limit == 1 ? withoutEnding(shell(data)) : shell(data)
@@ -51,11 +59,41 @@ enum TaskFeed {
         }
     }
 
-    /// When the file last changed, so an unchanged one isn't read again.
+    /// When the file last changed, so an unchanged one isn't read again; for
+    /// a team, when any of its agents last wrote.
     static func stamp(_ task: PaneTask) -> Date? {
-        guard let path = task.readablePath(),
-              let attributes = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
-        return attributes[.modificationDate] as? Date
+        guard let path = task.readablePath() else { return nil }
+        let changed = { (path: String) in
+            (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+        }
+        guard task.kind == .team else { return changed(path) }
+        return (try? FileManager.default.contentsOfDirectory(atPath: path))?.compactMap { changed(path + "/" + $0) }.max()
+    }
+
+    /// Whether a shell's or watcher's output says it ended, as Claude Code
+    /// writes at the end of it.
+    static func hasEnded(_ task: PaneTask) -> Bool {
+        guard task.kind == .shell || task.kind == .watch, let path = task.readablePath(), let data = tailData(path) else { return false }
+        return shell(data).last.map(isEnding) == true
+    }
+
+    /// A team's agents as lines, in the order they started, and last how
+    /// many are done: "4 of 9 agents done".
+    static func team(_ journal: Data) -> [(String, FeedLine.Style)] {
+        var started: [(id: String, label: String)] = []
+        var done: Set<String> = []
+        for line in journal.split(separator: UInt8(ascii: "\n")) {
+            guard let entry = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any],
+                  let id = entry["agentId"] as? String else { continue }
+            switch entry["type"] as? String {
+            case "started": started.append((id, entry["label"] as? String ?? "agent"))
+            case "result": done.insert(id)
+            default: continue
+            }
+        }
+        let finished = started.filter { done.contains($0.id) }.count
+        let count = started.isEmpty ? "starting" : "\(finished) of \(started.count) agents done"
+        return started.map { done.contains($0.id) ? ("✓ " + $0.label, .done) : ("▸ " + $0.label, .action) } + [(count, .words)]
     }
 
     /// A subagent's transcript lines, oldest first, as feed lines.
@@ -122,10 +160,14 @@ enum TaskFeed {
     /// A shell's lines without the "[exited with code 1]" or "[killed]"
     /// Claude Code adds at the end, unless that's all there is.
     static func withoutEnding(_ lines: [String]) -> [String] {
-        guard let last = lines.last, last == "[killed]" || last.wholeMatch(of: /\[exited with code -?\d+\]/) != nil,
+        guard let last = lines.last, isEnding(last),
               let said = lines.dropLast().lastIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty })
         else { return lines }
         return Array(lines[...said])
+    }
+
+    private static func isEnding(_ line: String) -> Bool {
+        line == "[killed]" || line.wholeMatch(of: /\[exited with code -?\d+\]/) != nil
     }
 
     /// What a tool call does, as a person reads it at a glance (protocol.zig's
@@ -230,6 +272,8 @@ final class TaskFeedModel: ObservableObject {
     @Published private(set) var entries: [String: TaskFeedEntry] = [:]
     /// When each task's file last changed: its last output.
     @Published private(set) var stamps: [String: Date] = [:]
+    /// Those that have put nothing out for so long they may be stuck.
+    @Published private(set) var stuck: Set<String> = []
 
     func watch(_ tasks: [PaneTask], limit: Int) async {
         while !Task.isCancelled {
@@ -245,6 +289,8 @@ final class TaskFeedModel: ObservableObject {
                 stamps[id] = stamp
                 if entries[id] != entry { entries[id] = entry }
             }
+            let quiet = Set(tasks.filter { $0.stuckFor(changed: stamps[$0.id], now: Date()) != nil }.map(\.id))
+            if quiet != stuck { stuck = quiet }
             try? await Task.sleep(for: .seconds(2))
         }
     }
