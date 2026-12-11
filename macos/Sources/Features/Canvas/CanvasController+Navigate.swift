@@ -53,6 +53,12 @@ extension CanvasController {
         model.zone(for: frame).flatMap { model.zone($0) }?.color.tint
     }
 
+    /// The colour of the zone pane `pane`'s card is in; nil outside every zone.
+    func zoneColor(ofPane pane: UUID) -> CanvasZone.Color? {
+        cards.first { $0.surfaceTree.contains { $0.id == pane } }
+            .flatMap { model.card($0.id) }.flatMap { model.zone(for: $0.frame) }.flatMap { model.zone($0) }?.color
+    }
+
     /// Clicking an arrow: its card at 100%, the waiting pane focused.
     func goToWaiting(_ pane: UUID) {
         guard let card = cards.first(where: { $0.surfaceTree.contains { $0.id == pane } }),

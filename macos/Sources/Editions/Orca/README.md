@@ -84,7 +84,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   before, while Lostty learns your PATH.
 - **Talk to any agent.** In a Claude, Codex or Gemini terminal, press the
   backtick key (no Shift) and talk. Your words show across the bottom of the
-  terminal. When you pause, a bar fills, and when it's full they're sent.
+  terminal, in its zone's colour. When you pause, a bar fills, and when it's full they're sent.
   Backtick again sends at once, Esc throws it away. It all runs on this Mac.
   After an update, voice takes about a minute to get ready; it starts when
   Lostty does, and says so if you talk before then.
