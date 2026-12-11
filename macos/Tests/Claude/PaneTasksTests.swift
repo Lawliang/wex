@@ -151,6 +151,13 @@ struct PaneTasksTests {
         #expect(TaskFeed.shell(output) == ["ready on :5173", "100%", "GET / 200"])
     }
 
+    @Test func aRowShowsWhatACommandSaidNotHowItEnded() {
+        #expect(TaskFeed.withoutEnding(["2 failed", "", "[exited with code 1]"]) == ["2 failed"])
+        #expect(TaskFeed.withoutEnding(["waiting", "[killed]"]) == ["waiting"])
+        #expect(TaskFeed.withoutEnding(["[exited with code 1]"]) == ["[exited with code 1]"])
+        #expect(TaskFeed.withoutEnding(["exited with code 1", "2 failed"]) == ["exited with code 1", "2 failed"])
+    }
+
     @Test func toolCallsAreWordedAsTheWatcherWordsThem() {
         #expect(TaskFeed.action("Edit", ["file_path": "/a/b/Foo.swift"]) == "Editing Foo.swift")
         #expect(TaskFeed.action("Bash", ["command": "rm -rf x", "description": "Clean up"]) == "Clean up")
