@@ -22,6 +22,9 @@ final class VoiceDictation {
     static let giveUp: TimeInterval = 20
     /// The longest the captions stay up once you've sent.
     static let sendWait: TimeInterval = 2
+    /// A second Escape this soon after the one that dropped a message goes
+    /// nowhere: in Claude it would stop the turn.
+    static let escapeAgain: TimeInterval = 0.6
     private static let loadingNote = "Getting voice ready… keep talking, your words will show up."
     private static let escape: UInt16 = 53
     private static let log = Logger(subsystem: "com.lawliang.lostty", category: "voice")
@@ -42,6 +45,7 @@ final class VoiceDictation {
     private var take: Take?
     private var timer: Timer?
     private var waveTimer: Timer?
+    private var dropped = Date.distantPast
     /// The models are loaded. Until then a dictation records and says so.
     private var ready = false
     private var loading: Task<Void, Never>?
@@ -64,11 +68,13 @@ final class VoiceDictation {
             }
             if event.keyCode == Self.escape {
                 drop()
+                dropped = Date()
                 return nil
             }
             take.watch.typed(now: Date())
             return event
         }
+        if event.keyCode == Self.escape, Date().timeIntervalSince(dropped) < Self.escapeAgain { return nil }
         guard isKey, PaneAgentModels.shared.agents[view.id] != nil else { return event }
         if !event.isARepeat {
             finish()

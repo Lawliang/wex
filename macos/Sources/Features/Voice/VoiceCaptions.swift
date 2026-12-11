@@ -15,6 +15,8 @@ final class VoiceCaptionsModel: ObservableObject {
     @Published var sent = false
     /// Recording: the dot, the wave and the send bar show.
     @Published var live = false
+    /// The pane's zone's; purple outside every zone.
+    @Published var color = CanvasZone.Color.purple
     var progress: (Date) -> Double = { _ in 0 }
 
     func level(_ level: Double) {
@@ -24,8 +26,9 @@ final class VoiceCaptionsModel: ObservableObject {
 
 /// Live captions across the bottom of a pane while it listens: up to three
 /// lines of words, newest at the bottom, the top line fading only when
-/// there's more above it; under them a red dot, the sound wave, and the
-/// send bar, which fills while you're quiet and sends when it's full.
+/// there's more above it; under them a red dot, the sound wave, the send
+/// bar, which fills while you're quiet and sends when it's full, and the
+/// key that throws the message away. On the colour of the pane's zone.
 @MainActor
 final class VoiceCaptions {
     let model = VoiceCaptionsModel()
@@ -38,6 +41,9 @@ final class VoiceCaptions {
     }
 
     func attach(to view: NSView) {
+        if let pane = (view as? Ghostty.SurfaceView)?.id, let color = CanvasController.shared?.zoneColor(ofPane: pane) {
+            model.color = color
+        }
         view.addSubview(host)
         NSLayoutConstraint.activate([
             host.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -86,10 +92,14 @@ struct VoiceCaptionsView: View {
     static let spacing: CGFloat = 3
     static let lines: CGFloat = 3
     private static let ink = Color(red: 0xEC / 255, green: 0xEA / 255, blue: 0xF0 / 255)
-    private static let dim = Color(red: 0x8C / 255, green: 0x87 / 255, blue: 0x96 / 255)
-    private static let shade = Color(red: 0x14 / 255, green: 0x13 / 255, blue: 0x18 / 255)
+    private static let night = NSColor(srgbRed: 0x14 / 255, green: 0x13 / 255, blue: 0x18 / 255, alpha: 1)
     private static var limit: CGFloat {
         NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: size)) * lines + spacing * (lines - 1)
+    }
+
+    /// The captions' ground: the zone's colour, dark enough to read on.
+    private var ground: Color {
+        Color(nsColor: Self.night.blended(withFraction: 0.4, of: model.color.pill) ?? Self.night)
     }
 
     var body: some View {
@@ -113,7 +123,7 @@ struct VoiceCaptionsView: View {
             .padding(.top, 30)
             .padding(.bottom, 12)
             .background(LinearGradient(
-                stops: [.init(color: Self.shade.opacity(0), location: 0), .init(color: Self.shade.opacity(0.98), location: 0.4)],
+                stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.98), location: 0.4)],
                 startPoint: .top, endPoint: .bottom))
         }
         // Measured on the words' own layout, which no animation moves, so the top fade never flickers.
@@ -121,7 +131,7 @@ struct VoiceCaptionsView: View {
     }
 
     private func words(_ now: Date) -> Text {
-        if let note = model.note { return Text(note).foregroundColor(Self.dim) }
+        if let note = model.note { return Text(note).foregroundColor(Self.ink.opacity(0.75)) }
         let shown = model.words.words.filter { $0.shows <= now }
         guard !shown.isEmpty else { return Text(" ") }
         return shown.reduce(Text("")) { line, word in
@@ -146,14 +156,19 @@ struct VoiceCaptionsView: View {
             .animation(.linear(duration: 0.09), value: model.levels)
             GeometryReader { geometry in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(Color.white.opacity(0.08))
-                    Capsule()
-                        .fill(LinearGradient(colors: [Self.dim, Self.ink], startPoint: .leading, endPoint: .trailing))
+                    Capsule().fill(Color.white.opacity(0.14))
+                    Capsule().fill(Color(nsColor: model.color.caption(dark: true)))
                         .frame(width: geometry.size.width * progress)
                 }
             }
             .frame(height: 3)
-            Text("↵").font(.system(size: 12)).foregroundColor(model.sent ? Self.ink : Self.dim.opacity(0.6))
+            Text("esc")
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundColor(Self.ink)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.12)))
+                .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.2), lineWidth: 1))
         }
     }
 
