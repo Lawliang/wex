@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
 const agent_out = @import("claude/agent_out.zig");
+const asks = @import("claude/asks.zig");
 const protocol = @import("claude/protocol.zig");
 const sleep = @import("claude/sleep.zig");
 const speak = @import("claude/speak.zig");
@@ -87,6 +88,7 @@ pub fn run(gpa: Allocator) !u8 {
                 return 0;
             }
             detail.model = otherModel(kind, input);
+            detail.ask = keepAsk(alloc, pane, .you, asks.prompt(kind, raw), raw);
             const note = take(alloc, pane, .zone_say);
             const others = if (note != null) othersLine(alloc, pane, input) else null;
             speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
@@ -119,6 +121,7 @@ pub fn run(gpa: Allocator) !u8 {
         // other start says `start`: a sleeping pane's resume woke it.
         .start => {
             const source = speak.sessionSource(input) orelse return 0;
+            if (asksFile(alloc, pane)) |file| asks.started(alloc, file, source, asks.session(raw));
             detail.model = otherModel(kind, input);
             const cleared = std.mem.eql(u8, source, "clear");
             if (zone.briefsAt(source)) {
@@ -149,6 +152,7 @@ pub fn run(gpa: Allocator) !u8 {
             };
             state = protocol.refine(state, input) orelse return say(alloc, stopped);
             if (state == .idle) detail.transcript = protocol.transcriptPath(input);
+            detail.ask = keepAsk(alloc, pane, .agent, asks.reply(raw), raw);
             if (kind == .codex) if (protocol.transcriptPath(input)) |log| if (agent_usage.fromCodexLog(alloc, log)) |json| {
                 limits = protocol.encodeUserVar(alloc, agent_usage.user_var_name, json, tmux) catch null;
             };
@@ -203,6 +207,17 @@ pub fn run(gpa: Allocator) !u8 {
     _ = say(alloc, both);
     record(alloc, state, detail.wait, detail.from.?);
     return 0;
+}
+
+/// Keeps what the owner asked, or how the agent answered, for the pin;
+/// true when there was something to keep.
+fn keepAsk(alloc: Allocator, pane: []const u8, by: asks.By, text: ?[]const u8, raw: std.json.Value) ?bool {
+    const file = asksFile(alloc, pane) orelse return null;
+    return if (asks.keep(alloc, file, by, text orelse return null, asks.session(raw), std.time.milliTimestamp())) true else null;
+}
+
+fn asksFile(alloc: Allocator, pane: []const u8) ?[]const u8 {
+    return asks.path(alloc, std.posix.getenv("HOME") orelse return null, pane);
 }
 
 /// `task_done` for each background task the hook says ended, as one

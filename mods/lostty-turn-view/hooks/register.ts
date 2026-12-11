@@ -2,9 +2,9 @@ import type { Register } from 'claude-code'
 import { closing, line, lines, type Call, type Line } from './steps.ts'
 
 // Lostty's turn view. Between your request and the answer, each step of
-// Claude's shows as one plain line: its own description, the file it changed,
+// Claude's shows as one plain line: its own description or the file's name,
 // and a word only when something needs an eye. Commands, diffs and output
-// stay behind ctrl+o. The turn ends with what changed and what failed.
+// stay behind ctrl+o.
 // It only draws rows: it never touches the reply as it streams, the tools or
 // what Claude remembers, so a fault here costs a plain row and nothing else.
 // Design: docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md
@@ -29,7 +29,7 @@ const closings = new Map<string, string>()
 // followed: notes on the way, not the answer.
 const texts = new Set<string>()
 const notes = new Set<string>()
-let latest: string | undefined
+let latest: string[] = []
 // The first step right under your request has a blank line above it.
 let isFresh = false
 const openers = new Set<string>()
@@ -48,17 +48,31 @@ function stepped($: any, all: Call[]) {
   if (!isNew) return
   if (isFresh) openers.add(all[0]!.id)
   isFresh = false
-  if (latest === undefined) return
-  notes.add(latest)
-  latest = undefined
+  if (!latest.length) return
+  for (const id of latest) notes.add(id)
+  latest = []
   $.ui.invalidate('ui.render')
+}
+
+// The turn's calls before `id`, for telling a second failure from a first.
+function before(id: string): Call[] {
+  const turn = calls.get(id)?.turn, own: Call[] = []
+  for (const c of calls.values()) {
+    if (c.id === id) break
+    if (c.turn === turn) own.push(c)
+  }
+  return own
 }
 
 function draw($: any, e: any, all: Line[], isOpener: boolean) {
   const { Box, Text } = $.ui.resolve(e)
   const rows = all.map(l => {
-    const bad = l.state === 'failed'
-    const tail = [l.facts, l.heed, l.state].filter(Boolean)
+    const label = Text({ color: l.heed || l.isLoud ? 'text' : 'inactive', children: l.isRaw ? `$ ${l.label}` : l.label })
+    const tail = [
+      ...(l.heed ? ['  ', Text({ color: 'warning', children: l.heed })] : []),
+      ...(l.aside ? ['  ', Text({ color: 'inactive', children: l.aside })] : []),
+      ...(l.state ? ['  ', Text({ color: l.isLoud ? 'error' : l.state === 'failed' ? 'text' : 'inactive', bold: Boolean(l.isLoud), children: l.state })] : []),
+    ]
     return Box({
       flexDirection: 'column',
       children: [
@@ -66,20 +80,13 @@ function draw($: any, e: any, all: Line[], isOpener: boolean) {
           flexDirection: 'row',
           children: [
             Box({ width: 4, flexShrink: 0, children: Text({ color: 'warning', children: l.heed ? '  ▎' : ' ' }) }),
-            Box({ flexShrink: 1, children: Text({ color: 'inactive', wrap: l.isRaw ? 'truncate-end' : 'wrap', children: l.isRaw ? `$ ${l.label}` : l.label }) }),
-            ...(tail.length ? [Box({
-              flexShrink: 0, marginLeft: 2,
-              children: Text({ children: [
-                l.facts ? Text({ color: 'inactive', children: l.facts }) : '',
-                l.facts && (l.heed || l.state) ? '  ' : '',
-                l.heed ? Text({ color: 'warning', children: l.heed }) : '',
-                l.heed && l.state ? '  ' : '',
-                l.state ? Text({ color: bad ? 'error' : 'inactive', bold: bad, children: l.state }) : '',
-              ].filter(Boolean) }),
-            })] : []),
+            // A command is cut to the row; words wrap, with the state last.
+            ...(l.isRaw
+              ? [Box({ flexShrink: 1, children: Text({ wrap: 'truncate-end', children: [label] }) }), ...(tail.length ? [Box({ flexShrink: 0, children: Text({ children: tail }) })] : [])]
+              : [Box({ flexShrink: 1, children: Text({ wrap: 'wrap', children: [label, ...tail] }) })]),
           ],
         }),
-        ...(bad && l.why ? [Box({ marginLeft: 6, children: Text({ color: 'error', maxLines: 2, children: l.why }) })] : []),
+        ...(l.why ? [Box({ marginLeft: 6, children: Text({ color: 'error', maxLines: 2, children: l.why }) })] : []),
       ],
     })
   })
@@ -99,7 +106,7 @@ export const register: Register = on => {
   on('turn.start', async ($, e, next) => {
     if (!(e as any).agentId) {
       turns += 1
-      latest = undefined
+      latest = []
       await look($).catch(() => undefined)
     }
     return next(e)
@@ -114,7 +121,7 @@ export const register: Register = on => {
     if (!texts.has(e.requestId)) {
       texts.add(e.requestId)
       isFresh = true
-      latest = undefined
+      latest = []
     }
     return next(e)
   })
@@ -122,28 +129,27 @@ export const register: Register = on => {
     if (!draws(e) || UNTOUCHED.has(e.props.tool)) return next(e)
     const call = callOf(e.props)
     stepped($, [call])
-    return draw($, e, [line(call)], openers.has(call.id))
+    return draw($, e, [line(call, before(call.id))], openers.has(call.id))
   })
   on('ui.render', { component: 'ToolGroup' }, ($, e, next) => {
     if (!draws(e)) return next(e)
-    const { calls, isCallsOnly } = e.props
+    const { calls } = e.props
     // Only thinking: "Thought for 2s" says nothing you need.
     if (!calls.length) return $.ui.resolve(e).Box({})
     const own = calls.map(callOf)
-    if (isCallsOnly === false && !own.some(c => c.isErrored || c.isInterrupted)) return next(e)
     stepped($, own)
-    return draw($, e, lines(own), openers.has(own[0]!.id))
+    return draw($, e, lines(own, before(own[0]!.id)), openers.has(own[0]!.id))
   })
   on('ui.render', { component: 'ToolResult' }, ($, e, next) => {
     if (!draws(e) || UNTOUCHED.has(e.props.tool)) return next(e)
     return $.ui.resolve(e).Box({})
   })
-  on('ui.render', { component: 'ToolProgress' }, ($, e, next) => (isOn ? $.ui.resolve(e).Box({}) : next(e)))
+  on('ui.render', { component: 'ToolProgress' }, ($, e, next) => (isOn && e.surface === 'terminal' ? $.ui.resolve(e).Box({}) : next(e)))
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     if (!isOn || e.surface !== 'terminal') return next(e)
     if (!notes.has(e.requestId)) {
-      if (!texts.has(e.requestId)) latest = e.requestId
+      if (!texts.has(e.requestId)) latest.push(e.requestId)
       texts.add(e.requestId)
       isFresh = false
       return next(e)
@@ -159,11 +165,10 @@ export const register: Register = on => {
     // Waiting on its agents: Claude Code says for how many.
     if (!draws(e) || e.props.waitingFor) return next(e)
     if (!closings.has(e.requestId)) {
-      const own = [...calls.values()].filter(c => c.turn === turns)
-      // No steps, or a conversation opened again: Claude Code's own line.
-      if (!turns || !own.length) return next(e)
+      // A conversation opened again: Claude Code's own line.
+      if (!turns) return next(e)
       const at = new Date(await $.clock.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-      closings.set(e.requestId, closing(e.props.durationMs, at, own))
+      closings.set(e.requestId, closing(e.props.durationMs, at, [...calls.values()].filter(c => c.turn === turns)))
     }
     const { Box, Text } = $.ui.resolve(e)
     return Box({ marginTop: 1, marginLeft: 2, children: Text({ color: 'inactive', children: closings.get(e.requestId)! }) })
