@@ -1,6 +1,7 @@
 #if os(macOS)
 import Foundation
 import Testing
+import LosttyRemote
 @testable import Lostty
 
 /// Real repos in a temporary folder: an "origin" (bare) and a clone of it,
@@ -41,21 +42,14 @@ struct OrcaWorktreeTests {
         Git.run(["config", "--get", key], in: dir)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    @Test func aHelperJoinsTheCardThatWorksWhereItDoes() throws {
-        let home = root.path
-        try git(["worktree", "add", "-q", "-b", "wt", clone + "/.claude/worktrees/wt"], in: clone)
-        let worktree = clone + "/.claude/worktrees/wt"
-        try FileManager.default.createDirectory(atPath: worktree + "/src", withIntermediateDirectories: true)
-        // The agent works in the worktree; its terminal sits in the home folder.
-        #expect(OrcaStack.works(in: [worktree, home], on: worktree))
-        #expect(OrcaStack.works(in: [home, worktree + "/src"], on: worktree))
-        // Given the home folder, which is in no repo.
-        #expect(OrcaStack.works(in: [worktree, home], on: home))
-        // Other work: the repo's main checkout, another repo, an unrelated folder.
-        #expect(!OrcaStack.works(in: [worktree, home], on: clone))
-        #expect(!OrcaStack.works(in: [worktree, home], on: seed))
-        #expect(!OrcaStack.works(in: [worktree], on: home))
-        #expect(!OrcaStack.works(in: [], on: worktree))
+    @Test func aHelperIsATabInTheAskersCardWhateverItsFolderUnlessItStartsABranch() {
+        let asker = "11111111-1111-1111-1111-111111111111"
+        // A review given a scratch folder, the home folder, or the asker's own.
+        for folder in ["/private/tmp/scratch/review", root.path, clone] {
+            #expect(OrcaStack.joinsAsker(NewTerminalRequest(folder: folder, agent: nil, from: asker, cwd: clone)))
+        }
+        // New work on a branch of its own gets a card.
+        #expect(!OrcaStack.joinsAsker(NewTerminalRequest(folder: clone, branch: "fix", agent: nil, from: asker, cwd: clone)))
     }
 
     @Test func ignoredFilesListedInWorktreeIncludeAreCopiedIn() throws {
