@@ -118,7 +118,8 @@ struct TurnNow: Equatable {
         let end = reply?.date ?? step?.since
         if wait == .failed { return TurnNow(mood: .failed, text: "Stopped by an error", since: end) }
         let still = names.isEmpty ? nil : "Still running: \(names)"
-        guard let reply else { return TurnNow(mood: .done, text: ["Stopped", still].compactMap(\.self).joined(separator: ". "), since: end) }
+        // Stopped by you, or an agent whose hook doesn't give its reply (Gemini).
+        guard let reply else { return TurnNow(mood: .done, text: ["Turn ended", still].compactMap(\.self).joined(separator: ". "), since: end) }
         if let question = TurnRule.question(endingIn: reply.text), reply.text.trimmed.suffix(400).contains(question.suffix(40)) {
             return TurnNow(mood: .waiting, text: ["Asks you: \(question.oneLine)", still].compactMap(\.self).joined(separator: " · "), since: end)
         }

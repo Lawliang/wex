@@ -27,7 +27,7 @@ the same height while an agent was asked something in the pane.
 |---|---|
 | 1 | Your last real ask, in your words |
 | 2 | Your newest words, when they came after the ask. Else the rest of a long ask: `… ` and the first sentence with a request in it |
-| 3, the live line | The step Claude is on and its time, `Thinking` between steps. After the turn: `Asks you: …`, `Needs your OK: …`, `Replied: <first sentence>`, `Replied. Still running: iPhone build`, `Stopped`, `Stopped by an error` |
+| 3, the live line | The step Claude is on and its time, `Thinking` between steps. After the turn: `Asks you: …`, `Needs your OK: …`, `Replied: <first sentence>`, `Replied. Still running: iPhone build`, `Turn ended`, `Stopped by an error` |
 
 - The newest words always win row two, so a wrong guess about which message is
   the ask never hides what you just said.
@@ -165,7 +165,7 @@ lines. A key in a picture or an odd-shaped one can't be caught.
 | Parallel calls, helpers | A line each; helpers say `started`, since a row can't change after it scrolls |
 | Background work after the turn | The live line names it; the terminal never claims nothing runs |
 | Scrolled back to an earlier turn | The pin still shows the newest ask: it says what the agent works on, not what you look at |
-| Esc, an API error | `stopped`; the live line says `Stopped` or `Stopped by an error` |
+| Esc, an API error | `stopped`; the live line says `Turn ended` or `Stopped by an error` |
 | 200 steps with a note each | All kept; 10.5 s against 9.4 s without |
 | Five turns of 40 steps | 5 of 5 requests and answers kept, also after a resize |
 | ctrl+o, `--verbose` | Claude Code's own drawing |
@@ -174,7 +174,7 @@ lines. A key in a picture or an odd-shaped one can't be caught.
 | Switch flipped mid-conversation | Old rows keep their look; new turns change. Changing a scrolled row makes Claude Code print everything again |
 | Restart to Update | The pin is rebuilt from the file |
 | Split card | The pin is the focused pane's |
-| Codex, Gemini | The pin and live line. Their transcript can't be redrawn. Gemini's reply isn't given, so after its turn the line says `Stopped` |
+| Codex, Gemini | The pin and live line. Their transcript can't be redrawn. Gemini's reply isn't given, so after its turn the line says `Turn ended` |
 | Permission prompts, questions, plans, to-dos | Claude Code's own, untouched |
 | Screen reader mode | The mod draws nothing; the pin reads out in full |
 | Claude Code changes its mod API | Rows it can't draw fall back to its own |
