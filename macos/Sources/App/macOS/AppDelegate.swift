@@ -564,7 +564,7 @@ class AppDelegate: NSObject,
             if TerminalController.all.isEmpty && CanvasController.shared?.window?.isVisible != true
                 && derivedConfig.initialWindow && !SessionRestore.offers {
                 undoManager.disableUndoRegistration()
-                _ = TerminalController.newWindow(ghostty)
+                _ = CanvasController.show(ghostty)
                 undoManager.enableUndoRegistration()
             }
         }
@@ -721,15 +721,15 @@ class AppDelegate: NSObject,
         // This is possible with flag set to false if there a race where the
         // window is still initializing and is not visible but the user clicked
         // the dock icon.
-        guard TerminalController.all.isEmpty else { return true }
+        guard TerminalController.all.isEmpty, CanvasController.shared?.window?.isVisible != true else { return true }
 
         // If the application isn't active yet then we don't want to process
         // this because we're not ready. This happens sometimes in Xcode runs
         // but I haven't seen it happen in releases. I'm unsure why.
         guard applicationHasBecomeActive else { return true }
 
-        // No visible windows, open a new one.
-        _ = TerminalController.newWindow(ghostty)
+        // No visible windows: the canvas.
+        _ = CanvasController.show(ghostty)
         return false
     }
 
@@ -802,7 +802,7 @@ class AppDelegate: NSObject,
                 from: TerminalController.preferredParent?.window,
                 withBaseConfig: config
             )
-        case .new_window: _ = TerminalController.newWindow(ghostty, withBaseConfig: config)
+        case .new_window: CanvasController.newWindow(ghostty, config: config)
         }
 
         return true

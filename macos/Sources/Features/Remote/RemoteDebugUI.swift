@@ -74,7 +74,7 @@ enum RemoteDebugUI {
             config.remoteIO = RemoteSurfaceIO(attacher: SSHAttacher(
                 hosts: [host], key: { key }, knownHosts: knownHosts, sessionID: session.id,
                 sessionName: session.name))
-            _ = TerminalController.newWindow(ghostty, withBaseConfig: config)
+            CanvasController.newWindow(ghostty, config: config)
         } catch {
             show(error)
         }

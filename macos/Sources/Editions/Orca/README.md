@@ -161,10 +161,13 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   In the Quiet Precision look the corner badge goes: every card's header
   is a row like a stack's (logo, or a prompt for a plain shell, job, crown or cap, name, then title),
   so a lone card looks the same as one with helpers.
-  A plain shell (no Claude, Codex or Gemini running) has no bottom bar;
-  on its own in a card, its header slims to a strip with its folder, which
-  you still drag the card by. The tabs and bar come back when an agent
-  starts.
+  A plain shell (no Claude, Codex or Gemini running) on its own in a card
+  has a top bar that shows only the shell's icon, as tall as an agent's,
+  and the bottom bar too: every card has both, always.
+- **Only the canvas.** Lostty has no terminal windows of their own: New
+  Window, the dock, a dropped folder, Services, Shortcuts, AppleScript and
+  the first launch all open the canvas, with a new card. A pane dragged out
+  of a card becomes a card, and Move to Window is gone.
 - **Change a card's tier.** Right-click a card's title bar. A peasant
   has Make Royal: its line goes and it can open terminals again (handy
   when its royal was closed). A royal has Make Peasant…: the cards it

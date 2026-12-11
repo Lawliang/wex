@@ -80,8 +80,6 @@ final class CardHeaderView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         guard let canvas, let start else { return }
-        // Off the canvas, a lone card holds still while it counts down.
-        guard start.origins.count > 1 || !CanvasUnmerge.shared.dragged(card, on: canvas) else { return }
         guard let point = documentPoint(event) else { return }
         let moved = hypot(event.locationInWindow.x - pressedAt.x, event.locationInWindow.y - pressedAt.y)
         guard dragged || moved >= Self.dragSlop else { return }
@@ -92,7 +90,6 @@ final class CardHeaderView: NSView {
     override func mouseUp(with event: NSEvent) {
         guard start != nil else { return }
         start = nil
-        CanvasUnmerge.shared.cancel()
         canvas?.endMove()
         // Orca: a click on a stack's row shows its terminal.
         if !dragged, !stack.isHidden { stack.click(at: convert(event.locationInWindow, from: nil)) }
@@ -106,7 +103,6 @@ final class CardHeaderView: NSView {
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
         menu.addItem(withTitle: "Rename…", action: #selector(renameCard), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Move to Window", action: #selector(moveToWindow), keyEquivalent: "").target = self
         let awake = menu.addItem(withTitle: "Keep Awake", action: #selector(toggleKeepAwake), keyEquivalent: "")
         awake.target = self
         awake.state = keptAwake ? .on : .off
@@ -135,10 +131,6 @@ final class CardHeaderView: NSView {
 
     @objc private func toggleKeepAwake() {
         canvas?.setKeepAwake(!keptAwake, for: card)
-    }
-
-    @objc private func moveToWindow() {
-        canvas?.moveToWindow(card)
     }
 
     private func documentPoint(_ event: NSEvent) -> CGPoint? {
@@ -376,15 +368,15 @@ struct CardHeaderContent: View {
     }
 
     /// The Mockup window style's: the agent's name and a ticket's key, and
-    /// the title under them, a little bigger. Only the title when there's
-    /// no name.
+    /// the title under them, a little bigger. A plain shell, with no agent
+    /// or ticket: its icon alone.
     private var mockupTitle: some View {
         let topic = CardController.bareTopic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil)
         return HStack(spacing: 8) {
             TerminalLogo(agent: agent, size: 20, ink: mockupTitleColor)
             VStack(alignment: .leading, spacing: 2) {
                 if card.agentName != nil || card.ticketKey != nil { mockupName }
-                if !topic.isEmpty || card.agentName == nil {
+                if !topic.isEmpty, card.agentName != nil || card.ticketKey != nil || agent != nil {
                     Text(topic)
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(mockupTitleColor)

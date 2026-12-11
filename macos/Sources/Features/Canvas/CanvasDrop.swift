@@ -33,8 +33,7 @@ final class CanvasDrop: NSObject {
     /// Whether a window's drag has brought it onto the canvas from outside:
     /// the window has been clear of the canvas, or the pointer, on its title
     /// bar, has come onto the canvas from off it. The second is for a window
-    /// that can't easily get clear, as one just dragged off as a card
-    /// (CanvasUnmerge), which opens half over the canvas.
+    /// that can't easily get clear.
     struct Arrival {
         private(set) var arrived = false
         private var pointerWasOff = false
