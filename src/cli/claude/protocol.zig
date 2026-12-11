@@ -230,20 +230,22 @@ pub fn subagent(alloc: Allocator, root: std.json.Value) ?Subagent {
 }
 
 /// The background shell a PostToolUse hook's Bash call started
-/// (`tool_response.backgroundTaskId`). Claude Code writes its output to
-/// `<session>/tasks/<id>.output`, the folder holding the session's
-/// scratchpad. Null for anything else.
+/// (`tool_response.backgroundTaskId`), with the file its output goes to
+/// (`backgroundOutputPath`). An older Claude Code doesn't name the file: it's
+/// `tasks/<id>.output` beside the session's scratchpad. Null for anything
+/// else.
 pub fn backgroundShell(alloc: Allocator, root: std.json.Value) ?Shell {
     if (root != .object) return null;
     const event = stringField(root, "hook_event_name") orelse return null;
     const tool = stringField(root, "tool_name") orelse return null;
     if (!std.mem.eql(u8, event, "PostToolUse") or !std.mem.eql(u8, tool, "Bash")) return null;
-    const id = textField(root.object.get("tool_response") orelse return null, "backgroundTaskId") orelse return null;
+    const response = root.object.get("tool_response") orelse return null;
+    const id = textField(response, "backgroundTaskId") orelse return null;
     if (!isTaskId(id)) return null;
     const input_value = root.object.get("tool_input");
     const description = if (input_value) |v| textField(v, "description") else null;
     const command = if (input_value) |v| textField(v, "command") else null;
-    const output = if (textField(root, "scratchpad_dir")) |dir| if (std.fs.path.dirnamePosix(dir)) |session|
+    const output = if (textField(response, "backgroundOutputPath")) |path| path else if (textField(root, "scratchpad_dir")) |dir| if (std.fs.path.dirnamePosix(dir)) |session|
         std.fmt.allocPrint(alloc, "{s}/tasks/{s}.output", .{ session, id }) catch null
     else
         null else null;
@@ -942,6 +944,11 @@ test "claude protocol: a background Bash call names its shell and output" {
     try std.testing.expectEqualStrings("Print six ticks", shell.description.?);
     try std.testing.expectEqualStrings("sleep 2", shell.command.?);
     try std.testing.expectEqualStrings("/private/tmp/claude-501/-p/9bfe/tasks/bbsacozcd.output", shell.output.?);
+    // The file Claude Code names wins: the scratchpad may be elsewhere.
+    const named = backgroundShell(a, parseInput(a,
+        \\{"scratchpad_dir":"/private/tmp/claude-501/s/5680/scratchpad","hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"sleep 2"},"tool_response":{"backgroundTaskId":"b82","backgroundOutputPath":"/private/tmp/claude-501/-p/9bfe/tasks/b82.output"}}
+    )).?;
+    try std.testing.expectEqualStrings("/private/tmp/claude-501/-p/9bfe/tasks/b82.output", named.output.?);
     // A foreground call, another tool, or an odd id names none.
     for ([_][]const u8{
         \\{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_response":{"stdout":"hi"}}

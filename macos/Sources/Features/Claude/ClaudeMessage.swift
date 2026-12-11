@@ -173,7 +173,7 @@ enum ClaudeMessage {
         case "shell":
             guard let shell = object["shell"] as? [String: Any], let id = shell["id"] as? String, !id.isEmpty else { return nil }
             let title = (shell["description"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-                ?? (shell["command"] as? String).flatMap(PaneTask.name(command:)) ?? "Shell"
+                ?? (shell["command"] as? String).flatMap(PaneTask.name(command:)) ?? "Background command"
             return .started(PaneTask(id: id, kind: .shell, title: title, path: shell["output"] as? String))
         case "shell_done":
             guard let shell = object["shell"] as? [String: Any], let id = shell["id"] as? String, !id.isEmpty else { return nil }

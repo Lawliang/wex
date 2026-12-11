@@ -18,7 +18,7 @@ struct PaneTasksTests {
         let shell = #"{"v":1,"state":"shell","shell":{"id":"b1","description":"Dev server","output":"/t/tasks/b1.output"}}"#
         #expect(ClaudeMessage.task(shell) == .started(PaneTask(id: "b1", kind: .shell, title: "Dev server", path: "/t/tasks/b1.output")))
         #expect(ClaudeMessage.task(#"{"v":1,"state":"shell","shell":{"id":"b2"}}"#)
-            == .started(PaneTask(id: "b2", kind: .shell, title: "Shell", path: nil)))
+            == .started(PaneTask(id: "b2", kind: .shell, title: "Background command", path: nil)))
         #expect(ClaudeMessage.task(#"{"v":1,"state":"shell_done","shell":{"id":"b1"}}"#) == .finished("b1"))
         #expect(ClaudeMessage.task(#"{"v":1,"state":"subagent","agent":{"id":"a1"}}"#) == nil)
         #expect(ClaudeMessage.task(#"{"v":1,"state":"busy"}"#) == nil)
@@ -40,25 +40,32 @@ struct PaneTasksTests {
     }
 
     @Test func aShellWithNoDescriptionIsNamedFromItsCommand() {
-        #expect(PaneTask.name(command: "cd /x/wt-3 && macos/install.sh --edition orca > log 2>&1; echo exit $?") == "install")
-        #expect(PaneTask.name(command: "zig build test -Dtest-filter=x") == "zig build")
-        #expect(PaneTask.name(command: "FOO=1 sudo npm run dev") == "npm run")
-        #expect(PaneTask.name(command: "sleep 5; echo hi") == nil)
+        #expect(PaneTask.name(command: "cd /x/wt-3 && macos/install.sh --edition orca > log 2>&1; echo exit $?")
+            == "install.sh --edition orca")
+        #expect(PaneTask.name(command: "FOO=1 sudo npm run dev 2>&1 | tail -3") == "npm run dev")
+        #expect(PaneTask.name(command: "sleep 5; echo hi") == "sleep 5")
+        #expect(PaneTask.name(command: " ") == nil)
         let shell = #"{"v":1,"state":"shell","shell":{"id":"b3","command":"cd /x && swift test --filter Y"}}"#
-        #expect(ClaudeMessage.task(shell) == .started(PaneTask(id: "b3", kind: .shell, title: "swift test", path: nil)))
+        #expect(ClaudeMessage.task(shell) == .started(PaneTask(id: "b3", kind: .shell, title: "swift test --filter Y", path: nil)))
         #expect(ClaudeMessage.task(#"{"v":1,"state":"shell_done","shell":{"id":"b3","failed":true}}"#)
             == .finished("b3", failed: true))
     }
 
-    @Test func theStripGrowsARowAtATimeUpToItsCap() {
-        #expect(PaneTaskStrip.height(rows: 0, expanded: false) == 0)
-        #expect(PaneTaskStrip.height(rows: 2, expanded: false) == 2 * PaneTaskStrip.rowHeight)
-        #expect(PaneTaskStrip.height(rows: 5, expanded: false)
-            == CGFloat(PaneTaskStrip.cap) * PaneTaskStrip.rowHeight + PaneTaskStrip.moreHeight)
-        #expect(PaneTaskStrip.height(rows: 5, expanded: true) == 5 * PaneTaskStrip.rowHeight + PaneTaskStrip.moreHeight)
-        #expect(PaneTaskStrip.duration(42) == "42s")
-        #expect(PaneTaskStrip.duration(252) == "4m 12s")
-        #expect(PaneTaskStrip.duration(3900) == "1h 5m")
+    @Test func theStripFitsItsRowsUpToItsCap() {
+        let row = PaneTaskRows.rowHeight, more = PaneTaskRows.moreHeight
+        #expect(PaneTaskRows.height(rows: 0, expanded: false) == 0)
+        #expect(PaneTaskRows.height(rows: 2, expanded: false) == 2 * row)
+        #expect(PaneTaskRows.height(rows: 5, expanded: false) == 3 * row + more)
+        #expect(PaneTaskRows.height(rows: 5, expanded: true) == 5 * row + more)
+        #expect(PaneTaskRows.height(rows: 12, expanded: true) == 8 * row + more)
+    }
+
+    @Test func timesReadAsAClock() {
+        #expect(PaneTaskTime.clock(42) == "0:42")
+        #expect(PaneTaskTime.clock(725) == "12:05")
+        #expect(PaneTaskTime.clock(3725) == "1:02:05")
+        #expect(PaneTaskTime.quiet(252) == "4m quiet")
+        #expect(PaneTaskTime.quiet(7300) == "2h quiet")
     }
 
     @Test func onlyTheNewestAreKept() {
