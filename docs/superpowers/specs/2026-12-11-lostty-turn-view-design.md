@@ -1,6 +1,6 @@
 # Turn view: your request stays up, and the middle reads as plain steps
 
-Status: proposed and built on `orca/turn-view`, 2026-12-11. Not installed.
+Status: built on `orca/turn-view`, 2026-12-11. Not installed, not pushed.
 
 ## The problem
 
@@ -16,79 +16,110 @@ Claude's own error flag marked 5.
 Two parts. Anything that can still change lives in Lostty's own rows; a row
 in the terminal is fixed once it scrolls off.
 
-**1. The pin**, above the terminal, under the card's header. Three rows,
-always the same height while an agent is in the pane:
+**1. The pin**, above the terminal, under the card's header: 66 points, always
+the same height while an agent was asked something in the pane.
 
-    the + button on the bottom bar misses clicks, fix it and try it on a copy of
-    the app                                                                    ▾
-    Build the app, to try the moved edge on a copy                            31s
+    the + button on the bottom bar misses clicks, fix it and try it on a copy ▾
+    you said “yes” to: Install it now?
+    ● Build the app, to try the moved edge on a copy                        31s
 
-- Rows one and two: your last real ask, in your words. When it fits one row,
-  the second says what came since: `you said "yes" to: Install it now?`, or
-  `+ also make it work when the card is small`.
-- Row three, the live line: the step Claude is on and its time. After the
-  turn: `Asks you: …`, `Replied · 6m ago`, `Replied. Still running: iPhone
-  build`, `Stopped`, `Failed`.
-- A click opens the rest over the terminal: the whole ask, what you added,
-  what Claude ended with, and what still runs. It is the coming-back view.
+| Row | Shows |
+|---|---|
+| 1 | Your last real ask, in your words |
+| 2 | Your newest words, when they came after the ask. Else the rest of a long ask: `… ` and the first sentence with a request in it |
+| 3, the live line | The step Claude is on and its time, `Thinking` between steps. After the turn: `Asks you: …`, `Needs your OK: …`, `Replied: <first sentence>`, `Replied. Still running: iPhone build`, `Stopped`, `Stopped by an error` |
+
+- The newest words always win row two, so a wrong guess about which message is
+  the ask never hides what you just said.
+- The live line is the boldest row: a glance at a card you remember reads that
+  alone. A time past five minutes on one step turns amber.
+- A click opens the rest over the top of the terminal (340 points, then it
+  scrolls): the whole ask, what you said since and to what, the last six lines
+  of the reply, what still runs, the ask before, and the one switch.
 
 **2. Notes and steps**, in the terminal (`mods/lostty-turn-view`):
 
-    I used a name that doesn't exist there, so I'm fixing it.
-      Edit OrcaBar.swift  +1 −1
-      Build the app again, to check the name is right
+      I used a name that doesn't exist there, so I'm fixing it.
+        Edit OrcaBar.swift
+        Build the app again
 
-- Claude's notes stay word for word, without the bullet. Only the answer has
-  the bullet.
-- Each step is one quiet line: Claude's own description, or the file's name.
-  With no description, the command itself, marked `$`.
-- A word only when something needs an eye: `running`, `started`, `failed`,
-  `refused`, `stopped`. Never a tick, and never "done".
-- A failure is red and shows the line that says why.
-- `▎` and a word for what reaches past the code: `deletes`, `installs`,
-  `pushes`, `publishes`, `your phone`, `opens a window`, `messages …`,
-  `reads a key`, `spends money`.
-- The turn closes with facts: `4m 32s, done 2:41 PM · OrcaBar.swift changed ·
-  failed once: Build the app`.
+- Claude's notes stay word for word, without the bullet. Only the answer has it.
+- Each step is one quiet line: Claude's description without its reason (the
+  live line shows that while it runs), or the file's name. With no
+  description, the command, marked `$`, without the folder it opens with.
+- Plain reads in a row share a line: `Read a.ts, b.ts, c.ts, d.ts and 2 more`.
+- A word only when needed: `running`, `started`, `failed`, `refused`,
+  `stopped`. Never a tick, and never "done".
+- A first failure is just the word. A second in a row, or one on something that
+  left the Mac, is red with the line that says why.
+- `▎` and amber words for what reaches past the code (below).
+- The turn ends on the answer. Under it, only `4m 32s, replied 2:41 PM`.
 - ctrl+o still shows every command, diff and output.
 
 ## Decisions
 
 | Decision | Why | Ruled out |
 |---|---|---|
-| One line per step, kept | 27% of today's rows; 64% of turns fit one card | One line per stretch: 23%, and loses the names. Settling it all to one line when the turn ends: looks clean, but hides what was read and steered from, and needs a hook in the text stream, where a fault loses words from the saved conversation |
+| One line per step, kept | 27% of today's rows; 64% of turns fit one card. Claude Code keeps only about the last 200–250 rows alive: with steps fully hidden, 5 turns of 40 steps kept 2 of 5 requests; with a line each, all 5 | One line per stretch: 23%, loses the names. Settling it all to one line at the end: needs a hook in the text stream, where a fault loses words from the saved conversation |
 | The mod only draws rows | A fault costs one plain row | Holding Claude's text as it streams |
-| No model writes anything | Claude's words are already there and free; an earlier AI summary confused its reader; one test summary claimed steps that hadn't run | Haiku or Sonnet summaries |
-| Pin the last real ask | Half of turns start with "yes", a finished task or another agent | The latest message, whatever it is |
-| The pin is Lostty's, not the terminal's | Survives scrolling, resets and very long turns; works for Codex and Gemini | A row drawn by the mod |
-| Failures read from the output | Caught 41 of 45, one false alarm | Claude's error flag: 5 of 45 |
-| Ask Claude for the reason | "the step, a comma, the reason": 9 of 9 in a small test, 0 of 9 before | Showing the last note as the reason: right 21 of 48 |
+| No model writes anything | Claude's words are there and free; one test summary claimed steps that hadn't run | Haiku or Sonnet summaries |
+| Pin the last real ask, by rule | Half of turns start with "yes", a finished task or another agent | The latest message. A simple "long messages are asks" rule: right for 126 of 195, against 164 |
+| The pin is Lostty's | Survives scrolling, resets and long turns; works for Codex and Gemini | A row drawn by the mod |
+| Failures read from the output | 41 of 45 caught, one false alarm | Claude's error flag: 5 of 45 |
+| Red on the second failure | 60% of first failures passed on the next try | Red on each: 15% of turns |
+| No summary of changes or failures at the end | Your eye should land on the question. Naming failures left open was right 7 times in 20 | `Bar.swift changed · failed once: …` |
+| The reason only in the live line | It's a plan written before the step, goes stale, and wraps the row | The reason on every row |
 
 ## How it works
 
     you press Return
       └─ UserPromptSubmit hook → `lostty +claude-state busy`
            ├─ appends your words to turn-view/asks/<pane>.jsonl (0600)
-           └─ `busy` with `ask: true` → the app reads the file's tail
-                 → TurnAsk: which message is the ask → PaneTurns → TurnPin
+           └─ message {"v":1,"state":"busy","ask":true}
+                 → PaneTurns reads the file off the main thread
+                 → TurnAsk.replay(lines) → TurnPin
     Claude runs a tool
-      ├─ PreToolUse hook → `tool` action (exists today) → live line
+      ├─ PreToolUse  → {"state":"tool","action":"Build the app, to …"} → live line
+      ├─ PostToolUse → {"state":"done","action":"Build the app, to …"} → Thinking
       └─ lostty-turn-view mod → one line in the terminal
     Claude stops
-      └─ Stop hook → appends the end of its reply → "Asks you: …"
+      └─ Stop hook → appends the end of its reply → `idle` with `ask` → "Asks you: …"
 
-### Core
+### The asks file
 
-- `src/cli/claude/asks.zig`: one JSON line per message or reply:
-  `{"at":…,"by":"you"|"agent","text":…}`. Claude's and Codex's `prompt`,
-  Gemini's `lastUserInput`. Text past 8,000 characters is cut. The file keeps
-  its last 40 lines once past 256 KB. Never written from a sandbox or a
-  subagent.
-- `TurnAsk.swift`: the rule, no model (below). `TurnMask.swift`: hides keys.
-- `PaneTurns.swift`: each pane's ask, what came since, its live line.
-- `TurnPin.swift`: the three rows and the opened view.
-- `ExtensionSidebarLayout`: the pin above `content()`. The card grows for it
-  as it does for task rows, so the terminal keeps its size.
+`~/Library/Application Support/Lostty/turn-view/asks/<PANE-UUID>.jsonl`, one
+line each, 0600:
+
+    {"at":1796994504262,"by":"you","session":"<id>","text":"…"}
+    {"at":1796994504670,"by":"agent","session":"<id>","text":"…"}
+
+| Agent | Your words | Its reply | Session |
+|---|---|---|---|
+| Claude | `UserPromptSubmit.prompt` | `Stop.last_assistant_message` | `session_id` |
+| Codex | `UserPromptSubmit.prompt` | `Stop.last_assistant_message` | `session_id` |
+| Gemini | `PreInvocation.lastUserInput`, the turn's first only | not given | `conversationId` |
+
+- Not kept: a subagent's, a sandboxed run's, and messages that open with a task
+  notice or another session's mark.
+- Text past 8,000 bytes keeps its start and end. Past 256 KB the file keeps its
+  last 40 lines. Writers hold its lock.
+- The agent leaves → the file becomes `.gone`. The same session opened again
+  brings it back; any other start deletes it. The pane closes → both go.
+
+### Code
+
+| File | Does |
+|---|---|
+| `src/cli/claude/asks.zig` | The file |
+| `src/cli/claude_state.zig` | Calls it on a prompt, a stop, a start and an exit; says when a step is over |
+| `TurnRule.swift` | Which message is the ask; the question a reply ends on; the sentence a long ask hangs on |
+| `TurnMask.swift`, `mask.ts` | Hide keys, in the pin and in the terminal rows |
+| `PaneTurns.swift` | `TurnLine`, `TurnAsk`, `TurnNow`, and each pane's, live |
+| `TurnPin.swift` | The three rows and the opened view |
+| `ClaudeRuntime.steps` | What each agent does now and since when |
+| `ExtensionSidebarModel` | Grows the card by the pin's height, as for task rows, so the terminal keeps its size |
+| `Sharpener.modPaths` | Both mods, copied out of the app once per launch and named in `CLAUDE_CODE_PLUGIN_DIRS` |
+| `mods/lostty-turn-view/hooks` | `register.ts` draws, `steps.ts` words a step, `verdict.ts` judges it |
 
 ### Which message is the ask
 
@@ -96,54 +127,71 @@ always the same height while an agent is in the pane:
 |---|---|
 | A task's notice, another agent's message | Stays |
 | "yes", "go ahead", "continue, with recommend" | Stays; row two: yes to what |
-| "B", "the second one", "done", "phone is connected" | Stays; row two: what you said |
-| A question | Row two for this turn; the ask comes back |
-| Sent mid-turn, or "yes, and…" | Stacks under the ask |
+| "B", "the second one", "phone is connected", a command | Stays; row two: what you said |
+| A question | Stays; row two: the question |
+| Sent mid-turn, or "yes, and…" | Stays; row two: `+ …` |
+| Stopped, edited and sent again within five minutes | Takes its place |
 | Anything else with a request in it | Becomes the pin |
-| Unsure | Stacks, so both show |
+| Unsure | Stays; row two: `+ …` |
 
-Right for 84% of 195 hand-labelled messages it had never seen. So a wrong
-call must lose nothing: your newest words always show in one of the rows, and
-the ask before is one click away. `/clear` empties it. Pictures and pastes
-show as `[picture]`, `[pasted text]`.
+Right for 162 to 164 of 195 messages (83–84%), labelled by one reader. The
+Swift port gives the same answer as the tested script on 13,506 of 13,506
+messages. `/clear` empties the pin. If the sharpener rewrote the message, the
+pin shows your own words.
 
-Long asks (a third don't fit two rows): the opening, then the first sentence
-with a request in it, joined by `…`. That showed the real ask for 83 to 86%;
-the opening alone, 55 to 61%.
+### What gets a mark
+
+| Mark | When |
+|---|---|
+| `deletes <path>` | `rm`, `trash`, `find -delete`, resets and the like, outside scratch folders, with `cd` and variables followed |
+| `pushes`, `force-pushes` | To main, or a bare push. A branch push is named in grey |
+| `publishes`, `your phone`, `installs`, `another computer` | Deploys, releases; installs and launches on the phone; global installs; ssh |
+| `stops <app>`, `stops a terminal`, `opens a window` | A named app, a Lostty terminal, a window on your screen |
+| `reads a key`, `spends money`, `sends a message` | Key files and logins; Stripe writes; mail and Slack |
+
+The list is partial and says so: it reads the command, not what a script does.
 
 ### Keys
 
 Named key shapes, signed tokens, key files, passwords in links, "password is
-…", and long random strings become `••••` in the pin. A key in a picture or an
-odd-shaped one can't be caught. Commands aren't shown unless Claude gave no
-description; those are masked too.
+…", and long random strings become `••••`, in the pin, raw commands and error
+lines. A key in a picture or an odd-shaped one can't be caught.
 
 ## Edge cases
 
 | Case | What happens |
 |---|---|
-| Narrow card (50 columns) | Same three rows; lines wrap with a hanging indent |
+| Narrow card (50 columns) | Same rows; step lines wrap under themselves, the state word last |
 | Parallel calls, helpers | A line each; helpers say `started`, since a row can't change after it scrolls |
-| Background work after the turn | The live line says what still runs; the terminal never claims nothing does |
-| Esc | `stopped`; Lostty already notices the missing working line |
-| 200 steps | Nothing lost, same speed (measured) |
-| ctrl+o, `--verbose`, `claude -p` | Claude Code's own drawing |
-| Screen reader mode | The mod draws nothing; the pin reads out in full |
-| Claude Code changes its mod API | Rows it can't draw fall back to Claude Code's own |
-| Resumed conversation | Older rows may show plain; new turns are right |
+| Background work after the turn | The live line names it; the terminal never claims nothing runs |
+| Scrolled back to an earlier turn | The pin still shows the newest ask: it says what the agent works on, not what you look at |
+| Esc, an API error | `stopped`; the live line says `Stopped` or `Stopped by an error` |
+| 200 steps with a note each | All kept; 10.5 s against 9.4 s without |
+| Five turns of 40 steps | 5 of 5 requests and answers kept, also after a resize |
+| ctrl+o, `--verbose` | Claude Code's own drawing |
+| `claude -p` | Output identical, byte for byte |
+| Resumed conversation | A short one opens folded. In a long one, rows Claude Code prints before mods load stay plain |
+| Switch flipped mid-conversation | Old rows keep their look; new turns change. Changing a scrolled row makes Claude Code print everything again |
 | Restart to Update | The pin is rebuilt from the file |
-| Codex, Gemini | The pin and live line. Their transcript can't be redrawn |
+| Split card | The pin is the focused pane's |
+| Codex, Gemini | The pin and live line. Their transcript can't be redrawn. Gemini's reply isn't given, so after its turn the line says `Stopped` |
 | Permission prompts, questions, plans, to-dos | Claude Code's own, untouched |
+| Screen reader mode | The mod draws nothing; the pin reads out in full |
+| Claude Code changes its mod API | Rows it can't draw fall back to its own |
 
 ## Turning it off
 
 The opened pin has one switch, "Show every command". It writes
 `turn-view/off`, which the mod reads as each turn starts.
 
-## What was measured, and what wasn't
+## Measured, and not
 
-Measured: rows saved (7,583 turns), the pin rule (195 unseen messages, one
-labeller), the failure rule (113 unseen results), the mod in real Claude Code
-2.1.345 with scripted turns. Not measured: whether the reason stays in
-descriptions over a long session, how the folded middle feels after a week,
-VoiceOver, and a resumed session in the owner's full setup.
+Measured: rows saved (7,583 turns); the pin rule (195 messages, one labeller);
+the failure rule (113 unseen results); the step lines over 117,078 real calls
+(no crash, slowest line 20 ms; amber in 21% of turns without pages, red in
+2.8%); the mod in real Claude Code 2.1.345 with scripted turns, beside the
+sharpener.
+
+Not measured: clicks on the pin in the real app; a day of real work; whether
+the reason stays in descriptions over a long session; VoiceOver; Codex and
+Gemini live; the owner's other plugins together.

@@ -17,14 +17,21 @@ const UNTOUCHED = new Set(['AskUserQuestion', 'ExitPlanMode', 'TodoWrite'])
 // leaves them all out, so it says "from the first".
 const DESCRIBE = `The user follows your work in Lostty, which shows each of your tool calls as one line: the call's \`description\`. Give every Bash call a description, from the first one on: the step, a comma, then the reason in a few words. At most 70 characters, plain words, no paths or flags. For example: "Run the login tests, to see if the fix holds".`
 
-// Off until a session starts in a Lostty pane with the view on.
+// Whether this is a Lostty pane with the view on: asked once before the first
+// row, as a resumed conversation draws before its session starts, then again
+// as each turn starts.
 let isOn = false
+let asked: Promise<void> | undefined
+// How each row was first drawn. It stays that way: changing a row's height
+// once it scrolled off makes Claude Code print the conversation again.
+const isOurs = new Map<string, boolean>()
 // Turns so far, and each call with the turn it came in: rows are drawn again
 // on a resize or a resume, and an old one must not join this turn.
 let turns = 0
 const calls = new Map<string, Call & { turn: number }>()
-// Each turn's closing line, kept as it was first drawn.
-const closings = new Map<string, string>()
+// Each turn's closing line, kept as it was first drawn; none for a turn from
+// before this session, whose time Claude Code knows and the mod doesn't.
+const closings = new Map<string, string | undefined>()
 // The messages seen, yours and Claude's, and those of Claude's a step
 // followed: notes on the way, not the answer.
 const texts = new Set<string>()
@@ -39,7 +46,14 @@ async function look($: any) {
   isOn = Boolean(pane && home) && !info?.isScreenReader
     && !(await $.fs.exists(`${home}/Library/Application Support/Lostty/turn-view/off`))
 }
-const draws = (e: any) => isOn && e.surface === 'terminal' && !e.props.isExpanded
+async function draws($: any, e: any, id: string): Promise<boolean> {
+  if (e.surface !== 'terminal' || e.props.isExpanded) return false
+  if (!isOurs.has(id)) {
+    await (asked ??= look($).catch(() => undefined))
+    isOurs.set(id, isOn)
+  }
+  return isOurs.get(id)!
+}
 
 // A step came: the text before it was a note.
 function stepped($: any, all: Call[]) {
@@ -100,14 +114,14 @@ const callOf = (p: any): Call => ({
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await look($).catch(() => undefined)
+    await (asked = look($).catch(() => undefined))
     return next(e)
   })
   on('turn.start', async ($, e, next) => {
     if (!(e as any).agentId) {
       turns += 1
       latest = []
-      await look($).catch(() => undefined)
+      await (asked = look($).catch(() => undefined))
     }
     return next(e)
   })
@@ -125,29 +139,29 @@ export const register: Register = on => {
     }
     return next(e)
   })
-  on('ui.render', { component: 'ToolUse' }, ($, e, next) => {
-    if (!draws(e) || UNTOUCHED.has(e.props.tool)) return next(e)
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
     const call = callOf(e.props)
+    if (UNTOUCHED.has(call.tool) || !(await draws($, e, call.id))) return next(e)
     stepped($, [call])
     return draw($, e, [line(call, before(call.id))], openers.has(call.id))
   })
-  on('ui.render', { component: 'ToolGroup' }, ($, e, next) => {
-    if (!draws(e)) return next(e)
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
     const { calls } = e.props
+    if (!(await draws($, e, calls[0]?.tool_use_id ?? e.requestId))) return next(e)
     // Only thinking: "Thought for 2s" says nothing you need.
     if (!calls.length) return $.ui.resolve(e).Box({})
     const own = calls.map(callOf)
     stepped($, own)
     return draw($, e, lines(own, before(own[0]!.id)), openers.has(own[0]!.id))
   })
-  on('ui.render', { component: 'ToolResult' }, ($, e, next) => {
-    if (!draws(e) || UNTOUCHED.has(e.props.tool)) return next(e)
+  on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
+    if (UNTOUCHED.has(e.props.tool) || !(await draws($, e, e.props.tool_use_id))) return next(e)
     return $.ui.resolve(e).Box({})
   })
-  on('ui.render', { component: 'ToolProgress' }, ($, e, next) => (isOn && e.surface === 'terminal' ? $.ui.resolve(e).Box({}) : next(e)))
+  on('ui.render', { component: 'ToolProgress' }, async ($, e, next) => ((await draws($, e, e.props.tool_use_id)) ? $.ui.resolve(e).Box({}) : next(e)))
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
-    if (!isOn || e.surface !== 'terminal') return next(e)
+    if (!(await draws($, e, e.requestId))) return next(e)
     if (!notes.has(e.requestId)) {
       if (!texts.has(e.requestId)) latest.push(e.requestId)
       texts.add(e.requestId)
@@ -163,13 +177,12 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {
     // Waiting on its agents: Claude Code says for how many.
-    if (!draws(e) || e.props.waitingFor) return next(e)
+    if (e.props.waitingFor || !(await draws($, e, e.requestId))) return next(e)
     if (!closings.has(e.requestId)) {
-      // A conversation opened again: Claude Code's own line.
-      if (!turns) return next(e)
       const at = new Date(await $.clock.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-      closings.set(e.requestId, closing(e.props.durationMs, at))
+      closings.set(e.requestId, turns ? closing(e.props.durationMs, at) : undefined)
     }
+    if (!closings.get(e.requestId)) return next(e)
     const { Box, Text } = $.ui.resolve(e)
     return Box({ marginTop: 1, marginLeft: 2, children: Text({ color: 'inactive', children: closings.get(e.requestId)! }) })
   })
