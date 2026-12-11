@@ -43,15 +43,8 @@ struct OrcaBottomBar: View {
     private var hasSession: Bool { pane.map { usage.sessions.contains($0) } ?? false }
     private var watchesResources: Bool { store.groups.installed.contains { $0 == .cpu || $0 == .ram } }
 
-    /// An agent runs in the shown pane: a plain shell has no bar.
-    private var runsAgent: Bool {
-        guard let pane else { return false }
-        return hasSession || agentModels.agents[pane] != nil || PaneSleep.shared.phase(pane) != nil
-    }
-
-    var body: some View {
-        if runsAgent { bar }
-    }
+    /// Always there, a plain shell's too: its parts say what isn't running.
+    var body: some View { bar }
 
     private var bar: some View {
         let hasApps = !model.available.isEmpty

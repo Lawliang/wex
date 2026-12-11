@@ -39,9 +39,6 @@ enum OrcaStack {
         return panes.count == 1 ? panes : []
     }
 
-    /// A lone plain shell's header: a strip to drag the card by, with its
-    /// folder.
-    static let slimHeight: CGFloat = 24
 
     /// The agent in `pane`, awake or asleep; nil for a plain shell.
     static func agent(in pane: Ghostty.SurfaceView) -> TerminalAgent? {
@@ -52,12 +49,6 @@ enum OrcaStack {
 
     /// Claude, Codex or Gemini runs in `pane`, awake or asleep.
     static func runsAgent(_ pane: Ghostty.SurfaceView) -> Bool { agent(in: pane) != nil }
-
-    /// The card is one plain shell: a slim header, and no bar.
-    static func isSlim(_ card: CardController, parents: [String: String]? = nil) -> Bool {
-        let rows = headerRows(of: card, parents: parents)
-        return rows.count == 1 && !runsAgent(rows[0])
-    }
 
     /// The terminal the card shows: its zoomed pane.
     static func shown(in card: CardController) -> Ghostty.SurfaceView? {
@@ -87,7 +78,6 @@ enum OrcaStack {
     static func headerHeight(of card: CardController, tabbed: Bool) -> CGFloat {
         let count = headerRows(of: card).count
         guard count > 0 else { return CardView.headerHeight }
-        if isSlim(card) { return slimHeight }
         return CGFloat(tabbed ? 1 : count) * rowHeight
     }
 
@@ -313,8 +303,6 @@ final class OrcaStackRows: NSView {
     private var revealPending = false
     /// A faint line along the bottom, like the bar's on its top.
     private let edge = CALayer()
-    private var slim = false
-    private var agentsChanged: AnyCancellable?
 
     init(card: CardController, canvas: CanvasController) {
         self.card = card
@@ -325,22 +313,6 @@ final class OrcaStackRows: NSView {
         wantsLayer = true
         layer?.masksToBounds = true
         addSubview(host)
-        // An agent starts or ends in a lone card: its header grows or
-        // slims.
-        slim = OrcaStack.isSlim(card)
-        agentsChanged = Publishers.Merge3(
-            PaneAgentModels.shared.$agents.map { _ in () },
-            ClaudeUsageRuntime.shared.$sessions.map { _ in () },
-            PaneSleep.shared.$phases.map { _ in () }
-        )
-        .receive(on: DispatchQueue.main)
-        .sink { [weak self] in
-            guard let self else { return }
-            let now = OrcaStack.isSlim(self.card)
-            guard now != self.slim else { return }
-            self.slim = now
-            self.relayoutCard()
-        }
         // Tabs report their places a layout after they appear: the scroll
         // waits for them, or Thread Mode's full-width rows would set it.
         state.framesChanged = { [weak self] in
@@ -588,17 +560,11 @@ struct OrcaStackRowsContent: View {
             let tabbed = state.showsTabs && !lone
             VStack(alignment: .leading, spacing: 0) {
                 if lone, let pane = rows.first, !OrcaStack.runsAgent(pane) {
-                    HStack(spacing: 6) {
-                        TerminalLogo(agent: nil, size: 13, ink: OrcaLook.text)
-                        Text(topic(of: pane, royal: true))
-                            .font(.system(size: 11.5, weight: .semibold))
-                            .foregroundStyle(OrcaLook.meta)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                    }
+                    // A plain shell: the top bar shows its icon, nothing else.
+                    TerminalLogo(agent: nil, size: 20, ink: OrcaLook.text)
                         .padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .frame(height: OrcaStack.slimHeight)
+                        .frame(height: OrcaStack.rowHeight)
                 } else if tabbed {
                     HStack(spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, pane in

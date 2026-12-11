@@ -12,10 +12,10 @@ import LosttyRemote
 /// which agent starts in it.
 @MainActor
 enum NewWindowChoice {
+    /// A new window is a card on the canvas (CanvasController.newWindow).
     static func newWindow(_ ghostty: Ghostty.App, config: Ghostty.SurfaceConfiguration?) {
-        let controller = TerminalController.newWindow(ghostty, withBaseConfig: config)
-        guard let window = controller.window as? TerminalWindow else { return }
-        ask(controller, sidebar: window.extensionSidebarModel, config: config, noun: "window")
+        let made = CanvasController.newWindow(ghostty, config: config)
+        ask(made.card, config: made.config)
     }
 
     /// A new card asks while it's the canvas's focused card: the canvas's

@@ -120,7 +120,7 @@ final class NewTerminalRequests {
                 made = canvas.newCard(beside: card, baseConfig: config, folder: folder).card
             }
         } else {
-            made = TerminalController.newWindow(ghostty, withBaseConfig: config)
+            made = CanvasController.newWindow(ghostty, config: config).card
         }
         guard let pane = joined?.id ?? made.surfaceTree.first(where: { _ in true })?.id else {
             return .failed("Couldn't open a window on your Mac.")
