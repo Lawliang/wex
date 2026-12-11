@@ -38,6 +38,9 @@ pub const Request = struct {
     promptFile: ?[]const u8 = null,
     title: ?[]const u8 = null,
     from: ?[]const u8 = null,
+    /// Where the command ran: the folder the asking agent works in, which
+    /// its terminal's own folder needn't be.
+    cwd: ?[]const u8 = null,
 };
 
 const flags = [_][]const u8{ "--branch", "--agent", "--model", "--permission", "--prompt-file", "--title" };
@@ -152,6 +155,7 @@ pub fn run(alloc: Allocator, argv: []const []const u8, out: *std.Io.Writer, err:
         .promptFile = prompt,
         .title = args.title,
         .from = std.posix.getenv("LOSTTY_SURFACE"),
+        .cwd = std.process.getCwdAlloc(alloc) catch null,
     });
     const request_option = try std.fmt.allocPrint(alloc, "@lostty_new_{s}", .{id});
     const answer_option = try std.fmt.allocPrint(alloc, "@lostty_made_{s}", .{id});
@@ -171,15 +175,24 @@ pub fn run(alloc: Allocator, argv: []const []const u8, out: *std.Io.Writer, err:
             return 1;
         },
         .made => |id_of_session| {
-            const shown = launch.runTmux(alloc, &(base ++ [_][]const u8{ "display-message", "-p", "-t", id_of_session, "#{session_name}\t#{@lostty_surface}" })) orelse "";
+            const shown = launch.runTmux(alloc, &(base ++ [_][]const u8{ "display-message", "-p", "-t", id_of_session, "#{session_name}\t#{@lostty_surface}\t#{@lostty_place}" })) orelse "";
             var parts = std.mem.splitScalar(u8, std.mem.trim(u8, shown, " \r\n"), '\t');
             const name = parts.next() orelse "";
             const pane = parts.next() orelse "";
             try out.print("opened {s} {s} pane {s}\n", .{ id_of_session, name, pane });
+            if (whereItWent(parts.next() orelse "")) |where| try out.writeAll(where);
             try out.print("Next: it works on its own. Read its screen with `tmux -L lostty capture-pane -p -t '{s}'`.\n", .{id_of_session});
             return 0;
         },
     }
+}
+
+/// What to say about where the app put it (`@lostty_place`), so an agent
+/// that meant a tab sees when it got a card.
+fn whereItWent(place: []const u8) ?[]const u8 {
+    if (std.mem.eql(u8, place, "tab")) return "It's a tab in your card.\n";
+    if (std.mem.eql(u8, place, "card")) return "It's a card of its own: that folder isn't where you or your card's tabs work.\n";
+    return null;
 }
 
 fn waitForAnswer(alloc: Allocator, base: []const []const u8, option: []const u8) ?Answer {
@@ -253,6 +266,12 @@ test "open-terminal: the request is JSON the app reads, quotes and all" {
     , json);
     const back = try std.json.parseFromSliceLeaky(Request, alloc, json, .{});
     try testing.expectEqualStrings("/Users/me/my \"app\"\\x", back.folder);
+}
+
+test "open-terminal: says where it went" {
+    try testing.expect(std.mem.indexOf(u8, whereItWent("tab").?, "tab in your card") != null);
+    try testing.expect(std.mem.indexOf(u8, whereItWent("card").?, "card of its own") != null);
+    try testing.expect(whereItWent("") == null);
 }
 
 test "open-terminal: the app's answer" {

@@ -8,7 +8,7 @@ import LosttyRemote
 /// requests waiting, makes a request's branch if it wants one, opens a
 /// window in its folder (typing its agent's command, if it has one), and
 /// answers with the new session's id, or why it couldn't. A request from a
-/// canvas card opens a card beside it instead, in its zone.
+/// canvas card opens a tab in it, or a card beside it, in its zone.
 /// The window's shell is a Lostty one, so Claude's hooks work in it.
 @MainActor
 final class NewTerminalRequests {
@@ -100,14 +100,18 @@ final class NewTerminalRequests {
             config.initialInput = start + "\n"
         }
         let made: BaseTerminalController
-        // Orca: a helper in its asker's own worktree joins the asker's card.
+        // Orca: a helper joins the asker's card, as a tab, when it works
+        // where the card does: where the asker ran the command, its
+        // terminal's folder, or another tab's. The terminal's folder alone
+        // isn't enough: an agent can work in a worktree from a terminal
+        // that sits in the home folder.
         var joined: Ghostty.SurfaceView?
         if let canvas = CanvasController.shared, let asker = request.from.flatMap(UUID.init(uuidString:)),
            let card = canvas.cards.first(where: { $0.surfaceTree.contains { $0.id == asker } }) {
             let askerView = card.surfaceTree.first { $0.id == asker }
-            let askerFolder = askerView?.pwd
+            let places = [request.cwd].compactMap { $0 } + card.surfaceTree.compactMap(\.pwd)
             let same = await Task.detached(priority: .userInitiated) { [folder] in
-                OrcaStack.sameWorktree(folder, askerFolder)
+                OrcaStack.works(in: places, on: folder)
             }.value
             if same, let askerView, let pane = OrcaStack.join(card, beside: askerView, config: config) {
                 joined = pane
@@ -135,7 +139,13 @@ final class NewTerminalRequests {
         // reads it.
         SkinsRuntime.shared.manager.pwdChanged(pane, pwd: folder)
         SpawnCap.shared.record(child: pane, parent: request.from, open: Set(LastSessionStore.openPanes().map(\.uuidString)))
-        let session = await Task.detached(priority: .userInitiated) { Self.session(showing: pane) }.value
+        let place = request.from == nil ? nil : joined == nil ? "card" : "tab"
+        let session = await Task.detached(priority: .userInitiated) {
+            let session = Self.session(showing: pane)
+            // For the command to say where it went.
+            if let session, let place { TmuxClient().run(["set-option", "-t", session, "@lostty_place", place]) }
+            return session
+        }.value
         return session.map { .made(sessionID: $0) } ?? .failed("The new terminal didn't start on your Mac.")
     }
 

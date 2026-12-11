@@ -41,6 +41,23 @@ struct OrcaWorktreeTests {
         Git.run(["config", "--get", key], in: dir)?.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    @Test func aHelperJoinsTheCardThatWorksWhereItDoes() throws {
+        let home = root.path
+        try git(["worktree", "add", "-q", "-b", "wt", clone + "/.claude/worktrees/wt"], in: clone)
+        let worktree = clone + "/.claude/worktrees/wt"
+        try FileManager.default.createDirectory(atPath: worktree + "/src", withIntermediateDirectories: true)
+        // The agent works in the worktree; its terminal sits in the home folder.
+        #expect(OrcaStack.works(in: [worktree, home], on: worktree))
+        #expect(OrcaStack.works(in: [home, worktree + "/src"], on: worktree))
+        // Given the home folder, which is in no repo.
+        #expect(OrcaStack.works(in: [worktree, home], on: home))
+        // Other work: the repo's main checkout, another repo, an unrelated folder.
+        #expect(!OrcaStack.works(in: [worktree, home], on: clone))
+        #expect(!OrcaStack.works(in: [worktree, home], on: seed))
+        #expect(!OrcaStack.works(in: [worktree], on: home))
+        #expect(!OrcaStack.works(in: [], on: worktree))
+    }
+
     @Test func ignoredFilesListedInWorktreeIncludeAreCopiedIn() throws {
         let fm = FileManager.default
         try fm.createDirectory(atPath: clone + "/zig-out/bin", withIntermediateDirectories: true)

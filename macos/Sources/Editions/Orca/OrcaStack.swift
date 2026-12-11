@@ -4,7 +4,7 @@ import Combine
 import LosttyRemote
 import SwiftUI
 
-/// Orca: a royal's helpers in its own worktree share its card. The card
+/// Orca: a royal's helpers that work where its card does share its card. The card
 /// shows one terminal at a time (its split tree zoomed to that pane), under
 /// a stack of header rows, one per terminal: the royal first, then its
 /// helpers in the order they opened. Clicking a row shows its terminal.
@@ -125,7 +125,7 @@ enum OrcaStack {
         card.surfaceTree = SplitTree(root: card.surfaceTree.root, zoomed: node)
     }
 
-    /// A helper `asker` opens in its own worktree joins `asker`'s card,
+    /// A helper `asker` opens where its card works joins `asker`'s card,
     /// hidden, after its last pane, so the rows keep the order the helpers
     /// opened in: the card keeps showing `asker`, which keeps the keyboard.
     static func join(_ card: CardController, beside asker: Ghostty.SurfaceView,
@@ -137,11 +137,13 @@ enum OrcaStack {
         return made
     }
 
-    /// Whether `folder` is in the same git worktree as `other`. Runs git:
-    /// off the main thread.
-    nonisolated static func sameWorktree(_ folder: String, _ other: String?) -> Bool {
-        guard let other, let top = worktree(of: folder) else { return false }
-        return worktree(of: other) == top
+    /// Whether `folder` is one of the `places` a card works in: the same
+    /// git worktree, or the same folder outside git. Runs git: off the main
+    /// thread.
+    nonisolated static func works(in places: [String], on folder: String) -> Bool {
+        let place = { (path: String) in worktree(of: path) ?? URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
+        let wanted = place(folder)
+        return Set(places).contains { place($0) == wanted }
     }
 
     nonisolated private static func worktree(of folder: String) -> String? {
@@ -156,7 +158,7 @@ enum OrcaStack {
         git.waitUntilExit()
         guard git.terminationStatus == 0 else { return nil }
         let path = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return path.isEmpty ? nil : URL(fileURLWithPath: path).standardizedFileURL.path
+        return path.isEmpty ? nil : URL(fileURLWithPath: path).resolvingSymlinksInPath().path
     }
 }
 
