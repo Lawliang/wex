@@ -208,7 +208,7 @@ The opened pin has one switch, "Show every command". It writes
 ## Measured, and not
 
 Measured: rows saved (7,583 turns); the pin rule (195 messages, one labeller);
-the failure rule (113 unseen results); the step lines over 117,223 real steps
+the failure rule (113 unseen results); the step lines over 117,238 real steps
 (no crash, slowest whole turn 182 ms; amber on 3.7% of steps and in 20% of
 turns, red in 2.6%); the mod in real Claude Code 2.1.345 with scripted turns, beside the
 sharpener; the hook command with each agent's own input, in a throwaway home.

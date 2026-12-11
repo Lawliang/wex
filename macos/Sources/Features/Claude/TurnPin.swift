@@ -166,13 +166,23 @@ struct TurnPinAsk: View {
 /// TurnDetail over the top of the terminal while the pin is open.
 struct TurnOverlay: View {
     @ObservedObject var model: ExtensionSidebarModel
+
+    var body: some View {
+        if model.showsTurn, let pane = model.focusedSurfaceID {
+            TurnOpened(pane: pane, chrome: model.cardColor ?? model.chromeColor ?? .windowBackgroundColor).transition(.opacity)
+        }
+    }
+}
+
+/// Follows the panes' words only while it shows.
+private struct TurnOpened: View {
+    let pane: UUID
+    let chrome: NSColor
     @ObservedObject private var turns = PaneTurns.shared
     @ObservedObject private var tasks = PaneTasks.shared
 
-    private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
-
     var body: some View {
-        if model.showsTurn, let pane = model.focusedSurfaceID, let turn = turns.turns[pane] {
+        if let turn = turns.turns[pane] {
             GeometryReader { terminal in
                 TurnDetail(
                     turn: turn, running: tasks.lists[pane]?.filter { $0.status == .running }.map { TurnMask.masked($0.title) } ?? [],
@@ -180,7 +190,6 @@ struct TurnOverlay: View {
                     look: PaneTaskLook(light: chrome.isLight), room: terminal.size.height)
                     .background(Color(nsColor: chrome))
             }
-            .transition(.opacity)
         }
     }
 }

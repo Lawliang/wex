@@ -257,8 +257,10 @@ const READS = 4
 /// A run of calls as lines: plain reads one after another share one.
 export function lines(calls: Call[], before: Past[] = []): Line[] {
   const out: (Line & { reads?: string[] })[] = []
-  for (const [i, call] of calls.entries()) {
-    const l = line(call, [...before, ...calls.slice(0, i).map(past)])
+  const so = [...before]
+  for (const call of calls) {
+    const l = line(call, so)
+    so.push(past(call))
     const last = out[out.length - 1]
     const isRead = call.tool === 'Read' && !l.state && !l.heed
     if (isRead && last?.reads) {

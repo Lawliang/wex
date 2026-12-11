@@ -68,7 +68,8 @@ struct TurnMaskTests {
         #expect(TurnMask.masked("postgres://me:s3cretpw@host/db") == "postgres://me:••••@host/db")
         #expect(TurnMask.masked("DB_PASSWORD=hunter2x9 AWS_SECRET_ACCESS_KEY=abcd1234efgh") == "DB_PASSWORD=•••• AWS_SECRET_ACCESS_KEY=••••")
         #expect(TurnMask.masked("token=\(key)") == "token=••••")
-        for plain in ["the token is missing", "commit 3c5c2095c1b2a3948576a1b2c3d4e5f60718293a", "macos/Sources/Features/Claude/PaneTurns.swift"] {
+        #expect(TurnMask.masked("authorization: Basic ZGVtbzpwYXNzd29yZA==") == "authorization: Basic ••••")
+        for plain in ["the token is missing", "PASSWORD=$PASS1234", "basic knowledgebase layout", "commit 3c5c2095c1b2a3948576a1b2c3d4e5f60718293a", "macos/Sources/Features/Claude/PaneTurns.swift"] {
             #expect(TurnMask.masked(plain) == plain)
         }
     }
