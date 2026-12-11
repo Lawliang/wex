@@ -340,7 +340,7 @@ final class CardTerminalHost: NSHostingView<CardTerminal> {
             return super.hitTest(point)
         }
         guard frame.contains(point) else { return nil }
-        for pane in card.surfaceTree where !pane.isHiddenOrHasHiddenAncestor {
+        for pane in card.surfaceTree where pane.isShown(in: self) {
             if pane.bounds.contains(pane.convert(point, from: superview)) { return pane }
         }
         return enclosingCardView
@@ -356,7 +356,7 @@ final class CardTerminalHost: NSHostingView<CardTerminal> {
             return super.accessibilityHitTest(point)
         }
         let inWindow = window.convertPoint(fromScreen: point)
-        for pane in card.surfaceTree where !pane.isHiddenOrHasHiddenAncestor {
+        for pane in card.surfaceTree where pane.isShown(in: self) {
             if pane.bounds.contains(pane.convert(inWindow, from: nil)) { return pane }
         }
         return self
