@@ -1,6 +1,7 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
+const asks = @import("claude/asks.zig");
 const protocol = @import("claude/protocol.zig");
 const claude_state = @import("claude_state.zig");
 
@@ -43,11 +44,20 @@ pub fn run(gpa: Allocator) !u8 {
     var id_bytes: [6]u8 = undefined;
     std.crypto.random.bytes(&id_bytes);
     const id = std.fmt.bytesToHex(id_bytes, .lower);
+    if (told == .show) keepTyped(alloc, home, input);
     const line = entryLine(alloc, input, &id, std.time.milliTimestamp()) catch return 0;
     append(logDir(alloc, home) catch return 0, line) catch return 0;
     std.fs.File.stdout().writeAll(&id) catch {};
 
     return tell(alloc, told, &id);
+}
+
+/// The pin above the terminal shows what you typed, not the rewrite.
+fn keepTyped(alloc: Allocator, home: []const u8, input: []const u8) void {
+    const Entry = struct { original: []const u8, sent: []const u8 };
+    const entry = std.json.parseFromSliceLeaky(Entry, alloc, input, .{ .ignore_unknown_fields = true }) catch return;
+    const file = asks.path(alloc, home, std.posix.getenv(protocol.surface_env) orelse return) orelse return;
+    asks.rewritten(alloc, file, entry.original, entry.sent);
 }
 
 fn tell(alloc: Allocator, what: PaneSignal, id: ?[]const u8) u8 {

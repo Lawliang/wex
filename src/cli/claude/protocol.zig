@@ -25,7 +25,7 @@ pub const surface_env = "LOSTTY_SURFACE";
 /// `permission` (PermissionRequest), `failed` (StopFailure), `compacted`
 /// (PostCompact) and `interrupt` (Codex's Esc) go out as `idle` with a
 /// wait.
-pub const State = enum { busy, idle, exit, agents, resumed, tool, done, start, fresh, cleared, subagent, subagent_done, task, task_done, permission, failed, compacted, interrupt };
+pub const State = enum { busy, idle, exit, agents, resumed, tool, done, batch, start, fresh, cleared, subagent, subagent_done, task, task_done, permission, failed, compacted, interrupt };
 
 /// A subagent Claude started: its id, its type ("Explore"), and its own
 /// transcript.
@@ -113,6 +113,8 @@ pub const Detail = struct {
     /// `busy` and `idle`: the pane's asks file (asks.zig) has something new,
     /// for the pin above the terminal.
     ask: ?bool = null,
+    /// `tool`: a subagent's call, not the agent's own step.
+    helper: ?bool = null,
 };
 
 /// The coding agents whose hooks call `+claude-state`.
@@ -664,6 +666,7 @@ fn encodeJson(alloc: Allocator, state: State, detail: Detail) ![]u8 {
         .kind = if (detail.kind) |k| (if (k == .claude) null else @as(?[]const u8, @tagName(k))) else null,
         .model = detail.model,
         .ask = detail.ask,
+        .helper = detail.helper,
     }, .{ .emit_null_optional_fields = false });
 }
 
@@ -1252,6 +1255,16 @@ test "claude protocol: a model id is read, and odd ones are dropped" {
     const json = try encodeJson(std.testing.allocator, .idle, .{ .kind = .codex, .model = "gpt-6.1-sol" });
     defer std.testing.allocator.free(json);
     try std.testing.expect(std.mem.indexOf(u8, json, "\"model\":\"gpt-6.1-sol\"") != null);
+}
+
+test "claude protocol: a subagent's step says so, and a kept message too" {
+    const alloc = std.testing.allocator;
+    const step = try encodeJson(alloc, .tool, .{ .action = "Reading a.zig", .helper = true });
+    defer alloc.free(step);
+    try std.testing.expectEqualStrings("{\"v\":1,\"state\":\"tool\",\"action\":\"Reading a.zig\",\"helper\":true}", step);
+    const kept = try encodeJson(alloc, .busy, .{ .ask = true });
+    defer alloc.free(kept);
+    try std.testing.expectEqualStrings("{\"v\":1,\"state\":\"busy\",\"ask\":true}", kept);
 }
 
 test "claude protocol: the message carries the agent kind, except Claude's" {
