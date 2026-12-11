@@ -128,7 +128,7 @@ struct TurnNowTests {
         #expect(now(.off, wait: .finished, reply: "It's fixed. The bar takes clicks.") == TurnNow(mood: .done, text: "Replied: It's fixed.", since: start))
         #expect(now(.off, wait: .finished, reply: "Built. Install it now?").text == "Asks you: Install it now?")
         #expect(now(.off, wait: .finished, reply: "Started it.", running: ["iPhone build"]).text == "Replied. Still running: iPhone build")
-        #expect(now(.off, wait: .finished).text == "Stopped")
+        #expect(now(.off, wait: .finished).text == "Turn ended")
         #expect(now(.off, wait: .failed) == TurnNow(mood: .failed, text: "Stopped by an error", since: start))
         #expect(now(.off, wait: .permission, asking: "Remove the folder").text == "Needs your OK: Remove the folder")
         #expect(now(.off, wait: .question, asking: "Asking: Red or blue?").text == "Asks you: Red or blue?")
