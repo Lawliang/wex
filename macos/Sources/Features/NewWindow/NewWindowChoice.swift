@@ -44,10 +44,20 @@ enum NewWindowChoice {
         guard let window = controller.window else { return }
         sidebar.newWindowPrompt = NewWindowPrompt(
             repo: repo, projectsIn: projects, worktreeAtOnce: worktreeAtOnce, window: window, noun: noun,
-            takesKeys: takesKeys
+            takesKeys: takesKeys,
+            // Esc in the popup: a new card goes away, as if never opened.
+            cancel: (controller as? CardController).map { card in { [weak card, weak sidebar] in
+                sidebar?.newWindowPrompt = nil
+                card?.closeCard(confirm: false)
+            } }
         ) { [weak controller, weak sidebar] folder, agent in
+            let job = sidebar?.newWindowPrompt?.job
             sidebar?.newWindowPrompt = nil
             guard let controller else { return }
+            // Orca: the job picked names the terminal's row from the start.
+            let label = { (pane: UUID) in
+                if let job { OrcaRowTitles.shared.setJob(job, for: pane, open: Set(LastSessionStore.openPanes().map(\.uuidString))) }
+            }
             // Orca: a new folder's .lostty/setup runs first, then the agent.
             let command = agent?.commandLine([])
             let line = folder.flatMap { RepoSetup.firstLine(in: $0, command: command) } ?? command
@@ -57,6 +67,7 @@ enum NewWindowChoice {
                 let start = ["LOSTTY_START": line, "LOSTTY_START_PROGRAM": agent.command]
                 guard let surface = restart(controller, in: folder, config: config, environment: start) else { return }
                 AgentSplash.shared.show(surface.id, agent: agent.name)
+                label(surface.id)
                 // Its card has an agent's header and bar from the start, not
                 // from its first hook: Gemini's waits for the first prompt.
                 PaneAgentModels.shared.saw(surface.id, agent)
@@ -64,6 +75,7 @@ enum NewWindowChoice {
             }
             let surface = folder.flatMap { restart(controller, in: $0, config: config) } ?? controller.focusedSurface
             guard let surface else { return }
+            label(surface.id)
             if folder == nil { Ghostty.moveFocus(to: surface) }
             if let line { SessionRestore.type(line, into: surface.id) }
             if let agent { PaneAgentModels.shared.saw(surface.id, agent) }

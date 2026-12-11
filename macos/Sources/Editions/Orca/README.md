@@ -71,8 +71,18 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   it needs right away and starts from the latest main. A repo can add a
   `.lostty/setup` script; each new card runs it before the agent starts,
   where you can see it.
-- **Pick the agent.** A new card (⌘T, ⌘N) asks which agent starts in it:
-  1 Claude, 2 Codex, 3 Gemini. Return is Claude, Esc is just a shell.
+- **Pick the folder, agent and job in one popup.** A new card (⌘T, ⌘N, +
+  New Terminal) shows a search field over three columns, read left to
+  right: Recent folders (Search results while you type, Browse… and New +
+  at the top), Agent (Claude, Codex, Gemini, Shell) and Job (Feature, Bug
+  fix, Refactor, Performance, Explore, Review, the label its row shows).
+  The most recent folder, Claude and Feature are lit, so Return starts at
+  once. Type "co hu /bug" for Codex in hustleberry on a bug fix (the
+  agent's name counts once a space follows it). Clicks, ↑↓, 1–4 and Tab
+  light a choice; Return, Start or a double-click on a folder starts it.
+  Esc clears what's typed, then cancels the new card. Typing widens the
+  folders. A card in a repo asks first what it's for (this branch, a new
+  worktree, another project).
 - **Agents start fast, behind a splash.** The agent you pick starts before
   your shell's startup files (`.zprofile`, `.zshrc`), which often take over
   a second, using the PATH your last terminal had. Until it's ready, the
@@ -167,8 +177,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 - **Only the canvas.** Lostty has no terminal windows of their own: New
   Window, the dock, a dropped folder, Services, Shortcuts, AppleScript and
   the first launch all open the canvas. Lostty opens on an empty canvas;
-  ⌘N, ⌘T and + New Terminal each make a card that asks which agent starts
-  in it: Claude, Codex, Gemini, or Shell for a plain one (4, or Esc). A pane dragged out
+  ⌘N, ⌘T and + New Terminal each make a card that asks where, which agent
+  (Claude, Codex, Gemini, or Shell for a plain one) and which job. A pane dragged out
   of a card becomes a card, and Move to Window is gone.
 - **Change a card's tier.** Right-click a card's title bar. A peasant
   has Make Royal: its line goes and it can open terminals again (handy
