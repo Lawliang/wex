@@ -69,7 +69,7 @@ const kinds = (command: string) => {
 const QUOTE = /^\s*(?:\/\/|#(?! fail)|\*(?!\*)|--? |\+(?!-)|>|\||"|'|\d+[:-]|\S+\.\w+[-:]\d+[-:](?!\d+:))|\(warn\)|\bwarning:|matching errors|exit code 0 but produced|error: 0\b|\b0 (?:failed|errors?|failures?)\b(?!.*\b[1-9]\d* failed)/i
 const FAIL = {
   test: /\*\* TEST(?: BUILD)? FAILED|^\s*✘ |Test run with .* failed|with [1-9]\d* (?:issue|failure)|\b[1-9]\d* (?:tests? )?(?:failed|failing)\b|^\s*# fail [1-9]|^not ok |^\s*FAIL(?:ED)?\b|^\s*[×✗] |Testing failed|run test .*failure|' failed:|AssertionError|^error: Exited|unexpected signal/,
-  build: /\*\* (?:BUILD|ARCHIVE|TEST BUILD) FAILED|:\d+:\d+: error: |`- error: |\berror TS\d+|^\s*(?:fatal )?error: |\b[1-9]\d* errors?\b(?! that)|transitive failure|[1-9]\d* serious\b|✗ .*fail|^\s*FAILED\b|^npm (?:ERR!|error)|[Bb]uild failed|linker command failed|The following build commands failed/,
+  build: /\*\* (?:BUILD|ARCHIVE|TEST BUILD) FAILED|:\d+:\d+: error: |`- error: |\berror TS\d+|^\s*(?:fatal )?error: |\b[1-9]\d* errors?\b(?! that)|transitive failure|[1-9]\d* serious\b|✗ .*fail|^\s*FAILED\b|^npm (?:ERR!|error)|[Bb]uild failed|^make(?:\[\d+\])?: \*\*\* |linker command failed|The following build commands failed/,
   git: /^CONFLICT\b|Automatic merge failed|^fatal: (?!no upstream|not a git)|^error: (?:could not|failed to|pathspec|Your local|the branch|cannot)|! \[(?:remote )?rejected\]|^Aborting\b|needs merge$|^(?:UU|AA|DU|UD) \S/,
   script: /^Traceback \(most recent call last\)|^\w*(?:Error|Exception)\b.*: |^\s*FAIL(?:ED)?\b|: FAILED\b|\b[1-9]\d* (?:of \d+ )?(?:checks? )?failed\b|^\s*✗ |execution error: |^\S*: ?(?:line \d+: )?.*command not found|^error: |:\d+:\d+: error: |`- error: |^[\w.-]+\.py: error: |, [1-9]\d* wrong\b|✘ \[ERROR\]|token has expired/,
 }
