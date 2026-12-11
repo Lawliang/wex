@@ -37,6 +37,17 @@ enum ClaudeMessage {
         return action
     }
 
+    /// The step a PostToolUse says is over: `{"v":1,"state":"done","action":"Editing Foo.swift"}`.
+    static func stepEnded(_ value: String) -> String? {
+        guard let object = object(value), object["state"] as? String == "done" else { return nil }
+        return object["action"] as? String
+    }
+
+    /// `"ask":true`: the pane's asks file has something new (PaneTurns).
+    static func hasAsk(_ value: String) -> Bool {
+        object(value)?["ask"] as? Bool == true
+    }
+
     /// The agent a SendMessage was for, when the hook kept it inside the
     /// pane's zone: `{"v":1,"state":"tool","action":"SendMessage","denied":"name"}`.
     static func denied(_ value: String) -> String? {

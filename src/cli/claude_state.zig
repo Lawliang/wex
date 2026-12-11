@@ -96,8 +96,8 @@ pub fn run(gpa: Allocator) !u8 {
         },
         // After a tool call: speak the handoff's directive (Claude's own
         // calls, not a subagent's), say Claude works again when the call
-        // was one it waited on you for, and name a background task it
-        // started or ended.
+        // was one it waited on you for, else which step is over, and name a
+        // background task it started or ended.
         .done => {
             if (speak.isSubagent(input)) return 0;
             speakTexts(alloc, kind, "PostToolUse", &.{ take(alloc, pane, .say), zoneAgents(alloc, pane, input) });
@@ -106,6 +106,8 @@ pub fn run(gpa: Allocator) !u8 {
                 const working = orca.action(alloc, input) orelse "Working";
                 out = protocol.encodeSequence(alloc, .tool, .{ .action = working, .from = detail.from }, tmux) catch null;
                 record(alloc, .busy, null, detail.from.?);
+            } else if (orca.action(alloc, input)) |step| {
+                out = protocol.encodeSequence(alloc, .done, .{ .action = step, .from = detail.from }, tmux) catch null;
             }
             if (sayEnded(alloc, input, tmux)) |ended| out = std.mem.concat(alloc, u8, &.{ out orelse "", ended }) catch ended;
             var task = protocol.startedTask(alloc, input) orelse return say(alloc, out);
@@ -200,7 +202,10 @@ pub fn run(gpa: Allocator) !u8 {
         detail.wait = detail.wait orelse .finished;
         if (detail.wait == .finished or detail.wait == .failed) unmark(marker);
     }
-    if (state == .exit) unmark(marker);
+    if (state == .exit) {
+        unmark(marker);
+        if (asksFile(alloc, pane)) |file| asks.ended(alloc, file);
+    }
 
     const seq = protocol.encodeSequence(alloc, state, detail, tmux) catch return say(alloc, stopped);
     const both = std.mem.concat(alloc, u8, &.{ stopped orelse "", limits orelse "", seq }) catch seq;

@@ -12,7 +12,7 @@ pub const surface_env = "LOSTTY_SURFACE";
 /// shells are still working, so it carries on by itself when they finish.
 /// `resumed`: the last of them finished, so Claude itself works again. `tool`: Claude (or one of
 /// its subagents) is about to run a tool; it carries the action, not a
-/// change of state. `done` (PostToolUse) only speaks queued text. `start`
+/// change of state. `done` (PostToolUse) says that step is over. `start`
 /// (SessionStart) says a session started, which wakes a sleeping pane;
 /// after a /clear it sends `fresh` (the fresh window took the handoff) or
 /// `cleared` (none waited) instead.

@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Puts the bottom bar (Claude's usage, or the apps) below the terminal
 /// content, and between the two the line for a sharpened prompt and, while
-/// the focused pane's Claude has background tasks, their strip (the window
-/// grows for both). An open one
+/// the focused pane's Claude has background tasks, their strip; above it,
+/// the pin with what you asked (the window grows for all three). An open one
 /// covers the terminal content, as an open overlay extension (Skins) does;
 /// an open window extension (Branches) covers everything here, the bottom
 /// bar included, until closed. The terminal never changes size for an app.
@@ -14,7 +14,9 @@ struct ExtensionSidebarLayout<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            TurnPin(model: model)
             content()
+                .overlay(alignment: .top) { TurnOverlay(model: model) }
                 .overlay { PaneTaskOverlay(model: model) }
                 .overlay(alignment: .bottom) { SharpenedOverlay(model: model) }
                 .overlay {
@@ -42,6 +44,7 @@ struct ExtensionSidebarLayout<Content: View>: View {
         .animation(.easeOut(duration: 0.18), value: model.active)
         .animation(.easeOut(duration: 0.15), value: model.openTaskID)
         .animation(.easeOut(duration: 0.15), value: model.showsSharpened)
+        .animation(.easeOut(duration: 0.15), value: model.showsTurn)
     }
 }
 #endif

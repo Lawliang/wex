@@ -2,7 +2,9 @@
 //! above the terminal: one JSON line each in
 //! `~/Library/Application Support/Lostty/turn-view/asks/<pane>.jsonl`. The
 //! app reads it when a hook's message says `ask`, as a prompt can outgrow
-//! what a message holds, and at launch. Only the owner can read it.
+//! what a message holds, and when it first shows the pane after a launch.
+//! Only the owner can read it. Once the agent leaves, it waits as `.gone`,
+//! in case the same conversation is opened again.
 //! See docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md.
 
 const std = @import("std");
@@ -21,6 +23,8 @@ const text_max = 8000;
 /// Past this the file keeps only its last lines.
 const file_max = 256 << 10;
 const kept_lines = 40;
+/// `PaneTurns` (macOS) gives it the same one when a shell takes the pane back.
+const gone_suffix = ".gone";
 
 /// The words of the prompt a hook's input names, unless another agent or a
 /// finished task sent them: `raw` is as the agent sent it, as only Claude's
@@ -28,7 +32,7 @@ const kept_lines = 40;
 pub fn prompt(kind: Kind, raw: Value) ?[]const u8 {
     if (speak.isSubagent(raw)) return null;
     const text = field(raw, if (kind == .agy) "lastUserInput" else "prompt") orelse return null;
-    for ([_][]const u8{ "<task-notification>", "<cross-session-message", "<teammate-message", "Another Claude session sent a message" }) |mark| {
+    for ([_][]const u8{ "<task-notification>", "<cross-session-message", "<teammate-message", "Another Claude session sent a message", "[SYSTEM NOTIFICATION" }) |mark| {
         if (std.mem.startsWith(u8, text, mark)) return null;
     }
     return text;
@@ -65,10 +69,18 @@ pub fn keep(alloc: Allocator, file: []const u8, by: By, text: []const u8, id: []
     return true;
 }
 
+/// The agent left the pane.
+pub fn ended(alloc: Allocator, file: []const u8) void {
+    const gone = std.mem.concat(alloc, u8, &.{ file, gone_suffix }) catch return;
+    std.fs.renameAbsolute(file, gone) catch {};
+}
+
 /// A session started in the pane: what was asked stays only when it is the
 /// same conversation, opened again.
 pub fn started(alloc: Allocator, file: []const u8, source: []const u8, id: []const u8) void {
     if (std.mem.eql(u8, source, "compact")) return;
+    const gone = std.mem.concat(alloc, u8, &.{ file, gone_suffix }) catch return;
+    std.fs.renameAbsolute(gone, file) catch {};
     if (std.mem.eql(u8, source, "resume")) {
         const text = std.fs.cwd().readFileAlloc(alloc, file, 4 << 20) catch return;
         const trimmed = std.mem.trimRight(u8, text, "\n");
@@ -176,6 +188,10 @@ test "asks: the same conversation opened again keeps them, a new one doesn't" {
     const file = try std.fs.path.join(a, &.{ root, "p.jsonl" });
     try testing.expect(keep(a, file, .you, "fix it", "s1", 1));
     started(a, file, "compact", "s1");
+    started(a, file, "resume", "s1");
+    try tmp.dir.access("p.jsonl", .{});
+    ended(a, file);
+    try testing.expectError(error.FileNotFound, tmp.dir.access("p.jsonl", .{}));
     started(a, file, "resume", "s1");
     try tmp.dir.access("p.jsonl", .{});
     started(a, file, "resume", "s2");
