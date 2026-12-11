@@ -6,7 +6,8 @@ import Foundation
 /// Speech to text on this Mac: NVIDIA's Parakeet (English, v2) through
 /// FluidAudio, with a word list that fixes names it mishears. The models
 /// download once (to Application Support/FluidAudio) on the first
-/// dictation and stay loaded after it.
+/// dictation; after that they load when Lostty starts, since the first
+/// load of each new build takes a minute or more.
 actor VoiceEngine {
     static let shared = VoiceEngine()
     /// Names Parakeet hears as other words without help.
@@ -21,17 +22,33 @@ actor VoiceEngine {
     }
 
     private var loading: Task<Loaded, Error>?
+    private var last: Task<String, Error>?
+
+    /// The models are on this Mac, so loading them downloads nothing.
+    static var isDownloaded: Bool {
+        AsrModels.modelsExist(at: AsrModels.defaultCacheDirectory(for: .v2), version: .v2)
+    }
 
     /// Loads the models, downloading them the first time.
     func prepare() async throws {
         _ = try await loaded()
     }
 
-    /// The words in `samples` (16 kHz mono).
+    /// The words in `samples` (16 kHz mono). One pass at a time: FluidAudio
+    /// lets go of its models when a pass ends, under any other still going.
     func text(of samples: [Float]) async throws -> String {
         guard samples.count >= Self.shortest else { return "" }
+        let before = last
+        let pass = Task {
+            _ = try? await before?.value
+            return try await self.pass(over: samples)
+        }
+        last = pass
+        return try await pass.value
+    }
+
+    private func pass(over samples: [Float]) async throws -> String {
         let loaded = try await loaded()
-        // FluidAudio's manager lets go of its models after each pass.
         try await loaded.manager.loadModels(loaded.models)
         var state = TdtDecoderState.make(decoderLayers: await loaded.manager.decoderLayerCount)
         let result = try await loaded.manager.transcribe(samples, decoderState: &state)

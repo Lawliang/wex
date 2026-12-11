@@ -13,6 +13,8 @@ final class VoiceCaptionsModel: ObservableObject {
     @Published var levels = [Double](repeating: 0, count: waveBars)
     @Published var note: String?
     @Published var sent = false
+    /// Recording: the dot, the wave and the send bar show.
+    @Published var live = false
     var progress: (Date) -> Double = { _ in 0 }
 
     func level(_ level: Double) {
@@ -53,6 +55,13 @@ final class VoiceCaptions {
                 host.animator().alphaValue = 0
             }, completionHandler: { host.removeFromSuperview() })
         }
+    }
+
+    /// Not recording any more: `note` in place of everything, then gone.
+    func leave(saying note: String, after delay: TimeInterval) {
+        model.live = false
+        model.note = note
+        remove(after: delay)
     }
 
     /// A note across the bottom of the pane for a few seconds.
@@ -98,7 +107,7 @@ struct VoiceCaptionsView: View {
                     .mask(LinearGradient(
                         stops: [.init(color: tall ? .clear : .black, location: 0), .init(color: .black, location: tall ? 0.3 : 0)],
                         startPoint: .top, endPoint: .bottom))
-                if model.note == nil { meta(now) }
+                if model.live { meta(now) }
             }
             .padding(.horizontal, 18)
             .padding(.top, 30)
