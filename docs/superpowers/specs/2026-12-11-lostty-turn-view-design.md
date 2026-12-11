@@ -82,7 +82,8 @@ The scripted turn the tests use takes 57 rows without it and 27 with it.
                  → TurnAsk.replay(lines) → TurnPin
     Claude runs a tool
       ├─ PreToolUse  → {"state":"tool","action":"Build the app, to …"} → live line
-      ├─ PostToolUse → {"state":"done","action":"Build the app, to …"} → Thinking
+      ├─ PostToolUse → {"state":"done","action":"Build the app, to …"} → the step still going, else Thinking
+      ├─ PostToolBatch → {"state":"done"}: every step sent at once is over, failed ones too
       └─ lostty-turn-view mod → one line in the terminal
     Claude stops
       └─ Stop hook → appends the end of its reply → `idle` with `ask` → "Asks you: …"
@@ -101,12 +102,27 @@ line each, 0600:
 | Codex | `UserPromptSubmit.prompt` | `Stop.last_assistant_message` | `session_id` |
 | Gemini | `PreInvocation.lastUserInput`, the turn's first only | not given | `conversationId` |
 
+A turn that ends with no words to keep writes its line with an empty `text`:
+Gemini's `Stop`, Claude's `StopFailure`, Codex's `Interrupt`. Esc in Claude
+fires no hook, so the app writes that line when the working line leaves the
+screen. The next message then reads as a new turn, not as words sent
+mid-turn. An empty line never replaces a reply.
+
 - Not kept: a subagent's, a sandboxed run's, and messages that open with a task
-  notice or another session's mark.
-- Text past 8,000 bytes keeps its start and end. Past 256 KB the file keeps its
-  last 40 lines. Writers hold its lock.
-- The agent leaves → the file becomes `.gone`. The same session opened again
-  brings it back; any other start deletes it. The pane closes → both go.
+  notice or another session's mark. Nor anything from a Claude that a command
+  of the pane's Claude started (`claude -p`): the Claude that ran the hook has
+  no terminal of its own then, and its hooks say nothing at all.
+- A prompt the sharpener rewrote is kept as you typed it: `+sharpen-log` leaves
+  both versions beside the file just before the prompt's own hook.
+- Text past 8,000 bytes keeps its start and end. Past 256 KB the file is cut to
+  half: its last 10 lines whole, and before them your messages with only the
+  last 400 bytes of each reply, the oldest going first. Writers hold its lock,
+  and the app waits for it to read.
+- The agent leaves → the file becomes `.gone`. The same session opened again,
+  or Ctrl-Z and `fg`, brings it back; any other start deletes it. The pane
+  closes → both go.
+- It is plain text, as Claude's own transcript of the same words is: keys are
+  hidden when shown, not in the file. Only your account can read it.
 
 ### Code
 
@@ -116,10 +132,10 @@ line each, 0600:
 | `src/cli/claude_state.zig` | Calls it on a prompt, a stop, a start and an exit; says when a step is over |
 | `TurnRule.swift` | Which message is the ask; the question a reply ends on; the sentence a long ask hangs on |
 | `TurnMask.swift`, `mask.ts` | Hide keys, in the pin and in the terminal rows |
-| `PaneTurns.swift` | `TurnLine`, `TurnAsk`, `TurnNow`, and each pane's, live |
+| `PaneTurns.swift` | `TurnLine`, `TurnAsk`, `TurnNow`; `PanePin` is one pane's, so a step anywhere redraws only its own pin |
 | `TurnPin.swift` | The three rows and the opened view |
-| `ClaudeRuntime.steps` | What each agent does now and since when |
-| `ExtensionSidebarModel` | Grows the card by the pin's height, as for task rows, so the terminal keeps its size |
+| `ClaudeRuntime.steps` | What each agent does now and since when: the newest of the steps going at once. A helper's steps don't count. A restart hands it on |
+| `ExtensionSidebarModel` | Grows the card by the pin's height, as for task rows, so the terminal keeps its size. Saved sizes, and a new card beside it, leave the growth out |
 | `Sharpener.modPaths` | Both mods, copied out of the app once per launch and named in `CLAUDE_CODE_PLUGIN_DIRS` |
 | `mods/lostty-turn-view/hooks` | `register.ts` draws, `steps.ts` words a step, `verdict.ts` judges it |
 
@@ -156,8 +172,8 @@ The list is partial and says so: it reads the command, not what a script does.
 ### Keys
 
 Named key shapes, signed tokens, key files, passwords in links, "password is
-…", and long random strings become `••••`, in the pin, raw commands and error
-lines. A key in a picture or an odd-shaped one can't be caught.
+…", `DB_PASSWORD=…` and long random strings become `••••`, in the pin, the
+live line, every step's words and error lines. A key in a picture or an odd-shaped one can't be caught.
 
 ## Edge cases
 
@@ -166,7 +182,7 @@ lines. A key in a picture or an odd-shaped one can't be caught.
 | Narrow card (50 columns) | Same rows; step lines wrap under themselves, the state word last |
 | A note longer than the screen, sent before its step | It can keep its bullet: its first rows have scrolled off and can't change |
 | A single failure Claude stops on | The row says `failed` and not why; its reply, and ctrl+o, say why |
-| Parallel calls, helpers | A line each; helpers say `started`, since a row can't change after it scrolls |
+| Parallel calls, helpers | A line each; the live line shows the newest still going, with its own time; helpers say `started`, since a row can't change after it scrolls |
 | Background work after the turn | The live line names it; the terminal never claims nothing runs |
 | Scrolled back to an earlier turn | The pin still shows the newest ask: it says what the agent works on, not what you look at |
 | Esc, an API error | `stopped`; the live line says `Turn ended` or `Stopped by an error` |
@@ -177,6 +193,7 @@ lines. A key in a picture or an odd-shaped one can't be caught.
 | Resumed conversation | A short one opens folded. In a long one, rows Claude Code prints before mods load stay plain |
 | Switch flipped mid-conversation | Old rows keep their look; new turns change. Changing a scrolled row makes Claude Code print everything again |
 | Restart to Update | The pin is rebuilt from the file |
+| Small card | The opened pin scrolls within it; its switch stays in reach |
 | Split card | The pin is the focused pane's |
 | Codex, Gemini | The pin and live line. Their transcript can't be redrawn. Gemini's reply isn't given, so after its turn the line says `Turn ended` |
 | Permission prompts, questions, plans, to-dos | Claude Code's own, untouched |
@@ -191,11 +208,13 @@ The opened pin has one switch, "Show every command". It writes
 ## Measured, and not
 
 Measured: rows saved (7,583 turns); the pin rule (195 messages, one labeller);
-the failure rule (113 unseen results); the step lines over 117,150 real steps
+the failure rule (113 unseen results); the step lines over 117,197 real steps
 (no crash, slowest whole turn 182 ms; amber on 3.7% of steps and in 20% of
 turns, red in 2.6%); the mod in real Claude Code 2.1.345 with scripted turns, beside the
-sharpener.
+sharpener; the hook command with each agent's own input, in a throwaway home.
 
 Not measured: clicks on the pin in the real app; a day of real work; whether
 the reason stays in descriptions over a long session; VoiceOver; Codex and
-Gemini live; the owner's other plugins together.
+Gemini live; the owner's other plugins together; a plain
+window (not a card) that macOS itself brings back after a reboot, whose saved
+height still includes the pin.
