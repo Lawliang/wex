@@ -138,12 +138,11 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// Opens the canvas, making it the first time; an empty canvas gets a
     /// fresh card unless panes are about to move in.
     @discardableResult
-    static func show(_ ghostty: Ghostty.App, freshCard: Bool = true) -> CanvasController {
+    static func show(_ ghostty: Ghostty.App) -> CanvasController {
         let canvas = shared ?? CanvasController(ghostty)
         shared = canvas
         canvas.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
-        if freshCard, canvas.isEmpty { canvas.newCard() }
         return canvas
     }
 
@@ -152,13 +151,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     @discardableResult
     static func newWindow(_ ghostty: Ghostty.App, config: Ghostty.SurfaceConfiguration? = nil)
         -> (card: CardController, config: Ghostty.SurfaceConfiguration?) {
-        show(ghostty, freshCard: false).newCard(baseConfig: config)
+        show(ghostty).newCard(baseConfig: config)
     }
 
     /// Panes that once made a window of their own: a card of them.
     @discardableResult
     static func newWindow(_ ghostty: Ghostty.App, tree: SplitTree<Ghostty.SurfaceView>) -> CardController {
-        let canvas = show(ghostty, freshCard: false)
+        let canvas = show(ghostty)
         let card = canvas.addCard(tree: tree, focused: tree.root?.leftmostLeaf())
         canvas.focus(card)
         return card
@@ -461,7 +460,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     private func add(_ item: CanvasAddMenuView.Item) {
         drawsZone = false
         switch item {
-        case .terminal: newCard()
+        case .terminal:
+            let made = newCard()
+            NewWindowChoice.ask(made.card, config: made.config)
         case .agent: surface.addMenu.openAgents()
         case .zone: startDrawingZone()
         case .race: showRaceSheet()

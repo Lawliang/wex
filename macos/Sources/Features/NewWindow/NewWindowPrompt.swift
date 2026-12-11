@@ -11,7 +11,7 @@ import SwiftUI
 /// about it, and any other folder starts the terminal there. A terminal
 /// outside any repo (a zone with no folder) starts on that list. Last, it
 /// asks which agent starts in the terminal: 1 Claude, 2 Codex, 3 Gemini,
-/// or Esc for just a shell. A terminal with no project to ask about asks
+/// or 4 (or Esc) for a plain shell. A terminal with no project to ask about asks
 /// only that.
 @MainActor
 final class NewWindowPrompt: ObservableObject, Identifiable {
@@ -252,6 +252,8 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
                 pickAgent(agents.first)
             } else if let number = event.charactersIgnoringModifiers.flatMap(Int.init), agents.indices.contains(number - 1) {
                 pickAgent(agents[number - 1])
+            } else if event.charactersIgnoringModifiers == "\(agents.count + 1)" {
+                pickAgent(nil)
             }
             return true
         case .creating, .working:
@@ -309,10 +311,17 @@ private struct NewWindowPromptCard: View {
     /// Which agent starts in the terminal: one big symbol each.
     private var agentChoice: some View {
         VStack(alignment: .leading, spacing: 14) {
-            header("Start which agent?", "Return for Claude, Esc for just a shell.")
+            header("Start which agent?", "Return for Claude, or a plain shell.")
             HStack(spacing: 10) {
                 ForEach(Array(NewWindowPrompt.agents.enumerated()), id: \.element) { index, agent in
-                    NewWindowAgentButton(agent: agent, key: "\(index + 1)") { prompt.pickAgent(agent) }
+                    NewWindowAgentButton(name: agent.name, key: "\(index + 1)") { prompt.pickAgent(agent) } mark: {
+                        NewWindowAgentMark(agent: agent)
+                    }
+                }
+                NewWindowAgentButton(name: "Shell", key: "\(NewWindowPrompt.agents.count + 1)") { prompt.pickAgent(nil) } mark: {
+                    // The prompt a plain shell's card shows in its top bar.
+                    PaneTaskIcon(kind: .shell)
+                        .stroke(Color.primary, style: StrokeStyle(lineWidth: 2.6, lineCap: .round, lineJoin: .round))
                 }
             }
         }
@@ -373,18 +382,20 @@ private struct NewWindowPromptCard: View {
     }
 }
 
-/// One agent: its symbol, name and number key; lit on hover.
-private struct NewWindowAgentButton: View {
-    let agent: TerminalAgent
+/// One agent, or the plain shell: its symbol, name and number key; lit on
+/// hover.
+private struct NewWindowAgentButton<Mark: View>: View {
+    let name: String
     let key: String
     let action: () -> Void
+    @ViewBuilder let mark: () -> Mark
     @State private var hovered = false
 
     var body: some View {
         Button(action: action) {
             VStack(spacing: 8) {
-                NewWindowAgentMark(agent: agent).frame(width: 34, height: 34)
-                Text(agent.name).font(.system(size: 13, weight: .medium))
+                mark().frame(width: 34, height: 34)
+                Text(name).font(.system(size: 13, weight: .medium))
                 Text(key)
                     .font(ClaudeUsageFont.font(size: 11))
                     .foregroundStyle(.secondary)
@@ -402,7 +413,7 @@ private struct NewWindowAgentButton: View {
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .accessibilityLabel("Start \(agent.name)")
+        .accessibilityLabel(name == "Shell" ? "Start a plain shell" : "Start \(name)")
     }
 }
 
