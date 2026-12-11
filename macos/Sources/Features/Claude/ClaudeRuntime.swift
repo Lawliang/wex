@@ -26,6 +26,10 @@ final class ClaudeRuntime: ObservableObject {
     /// it finishes its turn or exits, and on a new prompt.
     @Published private(set) var actions: [UUID: String] = [:]
 
+    /// What each pane's agent does right now and since when, for the pin's
+    /// live line: unlike `actions`, a step that ended is over.
+    @Published private(set) var steps: [UUID: PaneStep] = [:]
+
     /// Why each waiting pane's agent waits (Orca edition): set when it
     /// stops, kept until it works again or exits, seen or not.
     @Published private(set) var waits: [UUID: PaneWait] = [:]
@@ -132,7 +136,14 @@ final class ClaudeRuntime: ObservableObject {
             PaneAgentModels.shared.seen(id, agent, model)
         }
         heard[id] = now()
+        if ClaudeMessage.hasAsk(value) { PaneTurns.shared.load(id) }
+        if let ended = ClaudeMessage.stepEnded(value) {
+            // Of several at once, only the newest shows, so only its end counts.
+            if steps[id]?.words == ended { steps[id] = PaneStep(words: nil, since: now()) }
+            return
+        }
         if ClaudeMessage.isStart(value) {
+            PaneTurns.shared.load(id)
             agentSeen(id, ClaudeMessage.agentKind(value))
             PaneSleep.shared.started(id)
             AgentSplash.shared.started(id)
@@ -158,6 +169,7 @@ final class ClaudeRuntime: ObservableObject {
             CanvasController.shared?.conversationEnded(id)
             PaneTasks.shared.clear(id)
             PaneSharpens.shared.clear(id)
+            PaneTurns.shared.clear(id)
             pendingWork.remove(id)
             return
         }
@@ -176,6 +188,7 @@ final class ClaudeRuntime: ObservableObject {
             if phase(id).isOff { apply(.busy, to: id) }
             hookTurns[id] = hookTurns[id] ?? now()
             setAction(action, for: id)
+            steps[id] = PaneStep(words: action, since: now())
             agentSeen(id, ClaudeMessage.agentKind(value))
             return
         }
@@ -234,6 +247,7 @@ final class ClaudeRuntime: ObservableObject {
     /// Claude quit in the pane: its conversation, claims and recap go,
     /// unless it went to sleep, which keeps them for the wake.
     private func exited(_ id: UUID) {
+        PaneTurns.shared.agentGone(id)
         guard !PaneSleep.shared.exited(id) else { return }
         LastSessionStore.shared.agentGone(id)
         CanvasController.shared?.conversationEnded(id)
@@ -241,6 +255,8 @@ final class ClaudeRuntime: ObservableObject {
 
     func surfaceClosed(_ id: UUID) {
         PaneSleep.shared.closed(id)
+        PaneTurns.shared.closed(id)
+        steps[id] = nil
         agentGone(id)
         PaneTasks.shared.clear(id)
         pendingWork.remove(id)
@@ -326,6 +342,8 @@ final class ClaudeRuntime: ObservableObject {
     func apply(_ state: ClaudeState, to id: UUID, wait: PaneWait? = nil) {
         let next = phase(id).applying(state, now: now())
         store(next, for: id)
+        // A new turn thinks first; a finished one counts from its end.
+        steps[id] = state == .exit ? nil : PaneStep(words: nil, since: now())
         let reason = state == .idle ? wait ?? .finished : nil
         if waits[id] != reason { waits[id] = reason }
 
@@ -381,6 +399,13 @@ final class ClaudeRuntime: ObservableObject {
         let value: TracePhase? = phase.isOff ? nil : phase
         if phases[id] != value { phases[id] = value }
     }
+}
+
+/// What an agent does, as its hook words it ("Editing Foo.swift"); nil
+/// between steps, while it thinks.
+struct PaneStep: Equatable {
+    var words: String?
+    var since: Date
 }
 
 /// A pane's Claude as a restart hands it on (`LosttyRestart`): hooks fired

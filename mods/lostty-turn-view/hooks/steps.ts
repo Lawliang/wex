@@ -26,8 +26,7 @@ export type Line = {
   // "running", "started", "failed", "refused", "stopped", "exit 1".
   state?: string
   // It failed twice in a row, or on something that left the Mac. Most first
-  // failures pass on the next try, so they stay quiet, and the closing line
-  // names one that was never run again.
+  // failures pass on the next try, so they stay quiet.
   isLoud?: boolean
   // The line that says what went wrong, when it is loud.
   why?: string
@@ -41,11 +40,11 @@ const host = (url: unknown) => String(url ?? '').replace(/^\w+:\/\//, '').split(
 /// from the command alone, so the list is partial: a delete inside a script
 /// it runs isn't seen.
 export function heed(tool: string, input: any): string | undefined {
-  if (tool.startsWith('mcp__') || tool === 'Artifact') {
+  if (tool.startsWith('mcp__')) {
     if (/stripe/i.test(tool) && !/list|get|search|fetch|retrieve|read/i.test(tool)) return 'spends money'
     if (/delete|remove/i.test(tool)) return 'deletes'
     if (/(?:slack|gmail|mail).*(?:send|post|reply)/i.test(tool)) return 'sends a message'
-    if (/publish|deploy|^Artifact$/i.test(tool)) return 'publishes'
+    if (/publish|deploy/i.test(tool)) return 'publishes'
     return undefined
   }
   if (tool === 'Read') return SECRETS.test(String(input?.file_path)) ? 'reads a key' : undefined
@@ -56,8 +55,8 @@ export function heed(tool: string, input: any): string | undefined {
     if (isHelp(rest)) continue
     const git = word === 'git' ? rest.replace(/^git (?:-[Cc] \S+ )*/, '') : ''
     const gone = /^(?:rm|trash|unlink)$/.test(word) ? removed(rest, folder) : []
-    if (gone.length) found.add(`deletes ${home(gone[0]!)}${gone.length > 1 ? ` and ${gone.length - 1} more` : ''}`)
-    const isOwn = isScratch(folder) || /^(?:rm|trash|unlink)$/.test(word)
+    if (gone.length) found.add(`deletes ${brief(gone[0]!)}${gone.length > 1 ? ` and ${gone.length - 1} more` : ''}`)
+    const isOwn = isScratch(folder) || (/^worktree remove/.test(git) && isScratch(git)) || /^(?:rm|trash|unlink)$/.test(word)
     if (/^push .*--delete/.test(git) || (word === 'curl' && /-X ?DELETE\b/.test(rest))) found.add('deletes')
     if (!isOwn && (/^(?:reset .*--hard|clean -\w*f|branch (?:-\w+ )*-D|worktree remove|stash (?:drop|clear)|checkout (?:-f|.*-- )|restore (?!--staged))/.test(git)
       || (word === 'mv' && /\/\.Trash\b/.test(rest)) || (word === 'find' && / -delete\b/.test(rest) && !isScratch(rest))
@@ -65,9 +64,10 @@ export function heed(tool: string, input: any): string | undefined {
     if (/^(?:xcrun )?simctl (?:delete|erase)\b/.test(rest)) found.add('deletes')
     if (/^push\b/.test(git) && / (?:--force|-f\b)/.test(git)) found.add('force-pushes')
     else if (/^push\b/.test(git) && !/--delete/.test(git) && !branch(git)) found.add('pushes')
-    const stopped = rest.match(/^(?:pkill|killall) (?:-\S+ )*["']?([\w. -]+)/)?.[1] ?? rest.match(/(?:application|app) \\?["']([^"'\\]+)\\?["'] to quit/)?.[1]
-    if (stopped) found.add(`stops ${stopped.trim()}`)
-    if (/^tmux (?!.*-L (?!lostty\b)).*\bkill-(?:server|session|pane|window)\b/.test(rest)) found.add('stops a terminal')
+    // `pkill -f` ends a script or a server of Claude's own nearly every time.
+    const stopped = rest.match(/^(?:pkill|killall) (?!.*(?:-\w*f\b|\/))(?:-\S+ )*["']?([\w. -]+)/)?.[1] ?? rest.match(/(?:application|app) \\?["']([^"'\\]+)\\?["'] to quit/)?.[1]
+    if (stopped && !isScratch(stopped) && !/\/build\//.test(stopped)) found.add(`stops ${name(stopped.trim()).replace(/\.app$/, '')}`)
+    if (!/\bTMUX_TMPDIR=/.test(command) && /^tmux (?!.*-L (?!lostty\b)).*\bkill-(?:server|session|pane|window)\b/.test(rest)) found.add('stops a terminal')
     if (word === 'ssh') found.add('another computer')
     if (/^(?:psql|sqlite3|supabase|wrangler)$/.test(word) && /\b(?:DROP TABLE|TRUNCATE|DELETE FROM)\b/i.test(rest)) found.add('deletes')
     if (/devicectl device (?:(?:un)?install|process launch|copy to)/.test(rest) || /^(?:ios-deploy|ship-(?:ios|phone)\.sh)$/.test(word)) found.add('your phone')
@@ -135,7 +135,11 @@ function removed(command: string, folder: string): string[] {
     // A variable the command doesn't set is nearly always Claude's own.
     && !/^\$(?!\{?(?:HOME|PWD)\b)/.test(w))
 }
-const home = (path: string) => path.replace(/^(?:\$\{?HOME\}?|\/Users\/[^/]+)(?=\/)/, '~')
+// "~/Library/Preferences/com.x.plist", and a long one by its ends.
+function brief(path: string): string {
+  const short = path.replace(/^(?:\$\{?HOME\}?|\/Users\/[^/]+)(?=\/)/, '~')
+  return short.length > 44 ? `${short.split('/').slice(0, 2).join('/')}/…/${name(short)}` : short
+}
 
 /// A command with no description, without the folder and the variables it
 /// opens with, and long paths by their last part: what it does fits the row.
@@ -168,7 +172,7 @@ function words(call: Call): { label: string; isRaw?: boolean } {
     case 'Skill': return is(`Use the ${oneLine(i.skill)} skill`)
     case 'SendMessage': return is(oneLine(i.summary) || 'Send a message')
     case 'ToolSearch': return is('Look up a tool')
-    case 'Artifact': return is(`Publish a page: ${oneLine(i.title) || oneLine(i.label) || name(i.file_path) || 'untitled'}`)
+    case 'Artifact': return is(!i.action || i.action === 'publish' ? `Publish a private page: ${oneLine(i.title) || oneLine(i.label) || name(i.file_path) || 'untitled'}` : `Pages: ${oneLine(i.action).replace(/_/g, ' ')}`)
     case 'ScheduleWakeup': return is(`Wait, then check again${i.reason ? `: ${oneLine(i.reason)}` : ''}`)
   }
   const said = oneLine(i.description)
@@ -197,14 +201,14 @@ export function judged(call: Call): Verdict {
   const v = verdict({ tool: call.tool, command: String(call.input?.command ?? ''), output: text(call.output), isError: call.isErrored, isInterrupted: call.isInterrupted, fields })
   if (v.state !== 'fine' || !OUTWARD.test(reaches(call))) return v
   const error = text(call.output).split('\n').find(l => /^\s*(?:\S+: )?(?:error|fatal)\b:? /i.test(l))
-  return error ? { state: 'failed', why: error.trim().slice(0, 120) } : v
+  return error ? { state: 'failed', why: error.trim().slice(0, 400) } : v
 }
 
 // A crash's last line says why, not its first; a compiler's file needs no
 // folders before it.
 function reason(call: Call, why: string | undefined): string {
   const crash = /^Traceback/.test(why ?? '') ? text(call.output).split('\n').findLast(l => /^[\w.]*(?:Error|Exception|Exit|Interrupt)\b/.test(l)) : undefined
-  return masked(oneLine(crash ?? why).replace(/(?:\/[^\s/:]+)+\/(?=[^\s/:]+:\d+)/, ''))
+  return masked(oneLine(crash ?? why).replace(/(?:\/[^\s/:]+)+\/(?=[^\s/:]+:\d+)/, '')).slice(0, 160)
 }
 
 /// What a call is a run of, so the next one can be told a second try.
@@ -258,25 +262,10 @@ export function duration(ms: number): string {
 }
 
 /// The turn's closing line. Your eye should land on the answer's last line,
-/// so it says only how long and when, and a build, test or push that failed
-/// and was never run again. It can't change once it scrolls off, so it never
-/// says the work is done.
-export function closing(ms: number, at: string, calls: Call[]): string {
-  const open = new Map<string, string>()
-  for (const call of calls) {
-    const kind = kindOf(call)
-    if (!/^(?:test$|build$|git )/.test(kind) && !OUTWARD.test(reaches(call))) continue
-    const l = line(call)
-    if (l.state === 'failed') open.set(kind, l.label)
-    else if (!l.state) {
-      open.delete(kind)
-      // A commit, or going on, settles a merge or a rebase.
-      if (/^git commit|--continue/.test(kind)) for (const k of open.keys()) if (k.startsWith('git ')) open.delete(k)
-    }
-  }
-  const left = [...open.values()].pop()
-  return `${duration(ms)}, replied ${at}${left ? ` · failed and not run again: ${left}` : ''}`
-}
+/// so it says only how long and when. It can't change once it scrolls off,
+/// so it never says the work is done; and whether a failure on the way was
+/// settled can't be told from text (right 7 times in 20 when tried).
+export const closing = (ms: number, at: string) => `${duration(ms)}, replied ${at}`
 
 /// "Build the app, to try it on a copy" → "Build the app". The reason is what
 /// the live line in the pin shows while the step runs; kept in the terminal it

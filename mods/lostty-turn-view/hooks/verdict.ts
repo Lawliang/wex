@@ -130,7 +130,7 @@ export function verdict({ tool, command = '', output = '', isError = false, isIn
     if (/File does not exist|File not found|No such file|not found/i.test(output.slice(0, 300)) && /Read|Grep|Glob|get|read|list/i.test(tool || '')) return is('found-nothing', 'not there')
     // Claude reads the file again and retries: nothing for you to see to.
     if (/String to replace not found|has not been read|has been (?:modified|unexpectedly)/.test(output)) return is('fine', 'tried again')
-    return is('failed', output.replace(/<\/?tool_use_error>/g, '').split('\n')[0]?.slice(0, 120) || 'the tool returned an error')
+    return is('failed', output.replace(/<\/?tool_use_error>/g, '').split('\n')[0]?.slice(0, 400) || 'the tool returned an error')
   }
   const k = kinds(command), text = trimmed(output), looked = k.p.some(([w]) => SEARCH.has(w) || /^(?:ls|cat|head|tail|stat)$/.test(w))
   const [last = '', lastAll = ''] = k.p[k.p.length - 1] ?? []
@@ -138,14 +138,14 @@ export function verdict({ tool, command = '', output = '', isError = false, isIn
     const tables = [k.test && FAIL.test, (k.build || k.test) && FAIL.build, k.git && FAIL.git, k.script && FAIL.script].filter((t): t is RegExp => t instanceof RegExp)
     if (tables.length) {
       const f = failure(text, tables)
-      if (f.bad) return is('failed', f.bad.slice(0, 120))
+      if (f.bad) return is('failed', f.bad.slice(0, 400))
       if (f.cleared && !isError && !fields.hiddenRunFailure) return is('fine', 'failed, then passed')
     }
   }
   // Claude Code read the failure itself, in a command this doesn't know.
-  if (fields.hiddenRunFailure) return is('failed', text.split('\n').find(l => /error|fail/i.test(l))?.trim().slice(0, 120))
+  if (fields.hiddenRunFailure) return is('failed', text.split('\n').find(l => /error|fail/i.test(l))?.trim().slice(0, 400))
   const broken = text.split('\n').find((l) => BROKEN.test(l))
-  if (broken) return is('failed', broken.slice(0, 120))
+  if (broken) return is('failed', broken.slice(0, 400))
   if (isError) {
     if (!k.only && SHELL_BROKE.test(text)) return is('failed', (text.match(SHELL_BROKE) || [''])[0])
     if (k.only && /^(?:parse error|syntax error|.*command not found|fatal: )/m.test(text)) return is('failed', 'the command is broken')
@@ -154,7 +154,7 @@ export function verdict({ tool, command = '', output = '', isError = false, isIn
     if (k.only || SEARCH.has(last) || LOOK.has(last) || /git (?:merge-base|diff|rev-parse|status|log|branch)\b/.test(lastAll)) return is('fine', 'the last check said no')
     return is('cant-tell', 'nonzero exit, no reason given')
   }
-  if (/^(?:fatal|usage|parse error)\b/i.test(text) && text.split('\n').length < 4) return is('failed', text.slice(0, 120))
+  if (/^(?:fatal|usage|parse error)\b/i.test(text) && text.split('\n').length < 4) return is('failed', text.slice(0, 400))
   if (!text && (fields.returnCodeInterpretation === 'No matches found' || (k.only && SEARCH.has(k.p[0]?.[0] ?? '')))) return is('found-nothing', 'no match')
   return is('fine')
 }

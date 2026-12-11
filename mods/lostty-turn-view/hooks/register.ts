@@ -168,7 +168,7 @@ export const register: Register = on => {
       // A conversation opened again: Claude Code's own line.
       if (!turns) return next(e)
       const at = new Date(await $.clock.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-      closings.set(e.requestId, closing(e.props.durationMs, at, [...calls.values()].filter(c => c.turn === turns)))
+      closings.set(e.requestId, closing(e.props.durationMs, at))
     }
     const { Box, Text } = $.ui.resolve(e)
     return Box({ marginTop: 1, marginLeft: 2, children: Text({ color: 'inactive', children: closings.get(e.requestId)! }) })

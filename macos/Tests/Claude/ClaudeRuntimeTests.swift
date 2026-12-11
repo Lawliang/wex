@@ -566,5 +566,25 @@ struct ClaudeRuntimeTests {
         runtime.apply(.idle, to: pane)
         #expect(claude.awaiting)
     }
+
+    /// The pin's live line: a step, then thinking once that step is over.
+    @Test func aStepIsOverWhenItsHookSaysSo() {
+        var time = Date(timeIntervalSince1970: 100)
+        let runtime = ClaudeRuntime(now: { time }), pane = UUID(), name = ClaudeConstants.userVarName
+        let say = { runtime.userVarChanged(pane, name: name, value: $0) }
+        say(#"{"v":1,"state":"busy"}"#)
+        #expect(runtime.steps[pane] == PaneStep(words: nil, since: time))
+        time += 5
+        say(#"{"v":1,"state":"tool","action":"Build the app"}"#)
+        #expect(runtime.steps[pane] == PaneStep(words: "Build the app", since: time))
+        say(#"{"v":1,"state":"done","action":"Read Foo.swift"}"#)
+        #expect(runtime.steps[pane]?.words == "Build the app")
+        time += 5
+        say(#"{"v":1,"state":"done","action":"Build the app"}"#)
+        #expect(runtime.steps[pane] == PaneStep(words: nil, since: time))
+        #expect(runtime.phase(pane) == .racing(since: Date(timeIntervalSince1970: 100)))
+        say(#"{"v":1,"state":"exit"}"#)
+        #expect(runtime.steps[pane] == nil)
+    }
 }
 #endif

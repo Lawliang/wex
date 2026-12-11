@@ -97,6 +97,11 @@ final class ExtensionSidebarModel: ObservableObject {
     /// The height of the line that says the focused pane's prompt was
     /// sharpened (SharpenLine); 0 while there's none.
     @Published private(set) var sharpenLineHeight: CGFloat = 0
+    /// The pin with the focused pane's request, above the terminal
+    /// (TurnPin); 0 while no agent was asked anything.
+    @Published private(set) var turnPinHeight: CGFloat = 0
+    /// All of the request shows over the top of the terminal.
+    @Published var showsTurn = false
     /// What was typed shows beside what Claude got, over the terminal.
     @Published var showsSharpened = false
     /// The one shown in the terminal's place (PaneTaskView), by id.
@@ -105,7 +110,7 @@ final class ExtensionSidebarModel: ObservableObject {
     /// one, so the terminal keeps its size as the strip comes and goes;
     /// false when it can't. Set by the window's controller.
     var resizeForTasks: @MainActor (CGFloat) -> Bool = { _ in false }
-    /// How much the window grew for the rows and the line, to give back
+    /// How much the window grew for the rows, the line and the pin, to give back
     /// when they go.
     private var grownForTasks: CGFloat = 0
     private var tasksWatch: AnyCancellable?
@@ -128,10 +133,14 @@ final class ExtensionSidebarModel: ObservableObject {
         self.branches = branches ?? BranchesModel()
         available = LosttyExtension.available(in: channel, skinsPaused: skinsPaused, branchesHidden: branchesHidden)
         showsNotifications = notifications
-        tasksWatch = PaneTasks.shared.$lists.combineLatest(PaneSharpens.shared.$entries, $focusedSurfaceID)
-            .sink { [weak self] lists, sharpens, pane in
+        tasksWatch = PaneTasks.shared.$lists
+            .combineLatest(PaneSharpens.shared.$entries, PaneTurns.shared.$turns, $focusedSurfaceID)
+            .sink { [weak self] lists, sharpens, turns, pane in
                 MainActor.assumeIsolated {
-                    self?.rowsChanged(pane.flatMap { lists[$0] } ?? [], sharpened: pane.flatMap { sharpens[$0] }?.id)
+                    if let pane { PaneTurns.shared.loadOnce(pane) }
+                    self?.rowsChanged(
+                        pane.flatMap { lists[$0] } ?? [], sharpened: pane.flatMap { sharpens[$0] }?.id,
+                        hasAsk: pane.flatMap { turns[$0] } != nil)
                 }
             }
     }
@@ -155,28 +164,32 @@ final class ExtensionSidebarModel: ObservableObject {
         }
     }
 
-    /// The focused pane's tasks or its sharpened prompt changed: the rows
-    /// and the line come, grow or go, resizing the window first so the
+    /// The focused pane's tasks, its sharpened prompt or its request changed:
+    /// the rows, the line and the pin come, grow or go, resizing the window first so the
     /// terminal is laid out once.
-    private func rowsChanged(_ list: [PaneTask], sharpened: String?) {
+    private func rowsChanged(_ list: [PaneTask], sharpened: String?, hasAsk: Bool) {
+        if !hasAsk { showsTurn = false }
         if let open = openTaskID, !list.contains(where: { $0.id == open }) { closeTask() }
         if sharpened != sharpenedID {
             sharpenedID = sharpened
             showsSharpened = false
         }
-        setHeights(tasks: PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil ? 0 : PaneTaskRows.rowHeight)
+        setHeights(
+            tasks: PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil ? 0 : PaneTaskRows.rowHeight,
+            pin: hasAsk ? TurnPin.height : 0)
     }
 
-    private func setHeights(tasks: CGFloat, sharpen: CGFloat) {
-        guard tasks != taskStripHeight || sharpen != sharpenLineHeight else { return }
-        let delta = tasks + sharpen - grownForTasks
+    private func setHeights(tasks: CGFloat, sharpen: CGFloat, pin: CGFloat) {
+        guard tasks != taskStripHeight || sharpen != sharpenLineHeight || pin != turnPinHeight else { return }
+        let delta = tasks + sharpen + pin - grownForTasks
         // Grow only from a window that grew for them already, or for the
         // first one; shrink by no more than it grew.
-        if delta != 0, grownForTasks > 0 || taskStripHeight + sharpenLineHeight == 0 || delta < 0, resizeForTasks(delta) {
+        if delta != 0, grownForTasks > 0 || taskStripHeight + sharpenLineHeight + turnPinHeight == 0 || delta < 0, resizeForTasks(delta) {
             grownForTasks += delta
         }
         if taskStripHeight != tasks { taskStripHeight = tasks }
         if sharpenLineHeight != sharpen { sharpenLineHeight = sharpen }
+        if turnPinHeight != pin { turnPinHeight = pin }
     }
 
     /// Clicking an icon opens its extension; clicking the open one closes it.

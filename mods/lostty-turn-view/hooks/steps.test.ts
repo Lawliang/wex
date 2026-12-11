@@ -77,7 +77,11 @@ test('what it runs through another program counts too', () => {
   expect(of('git checkout main')).toBe(undefined)
   expect(of('tmux -L lostty kill-server')).toBe('stops a terminal')
   expect(of('tmux -L tv kill-server; kill -0 $P')).toBe(undefined)
-  expect(of('pkill -f Lostty')).toBe('stops Lostty')
+  expect(of('TMUX_TMPDIR=/tmp/x tmux kill-server')).toBe(undefined)
+  expect(of('killall Lostty')).toBe('stops Lostty')
+  expect(of('pkill -f "wrangler dev --port 8799"')).toBe(undefined)
+  expect(of(`osascript -e 'tell application "/r/build/Debug/Lostty.app" to quit'`)).toBe(undefined)
+  expect(of(`osascript -e 'tell application "Notes" to quit'`)).toBe('stops Notes')
   expect(of('ssh box "rm -rf x"')).toBe('another computer')
   expect(of('zsh macos/install.sh')).toBe('installs')
   expect(of('curl -X DELETE https://x.dev/a')).toBe('deletes')
@@ -138,11 +142,7 @@ test('a key never shows', () => {
     expect(masked(plain)).toBe(plain)
 })
 
-test('the closing line says how long, when, and what failed and was left', () => {
-  const bad = bash('zig build', 'error: nope', 'Build it, to check the name'), good = bash('zig build', '', 'Build it again')
-  expect(closing(272000, '2:41 PM', [bad, good])).toBe('4m 32s, replied 2:41 PM')
-  expect(closing(900, '2:41 PM', [good, bad])).toBe('1s, replied 2:41 PM · failed and not run again: Build it')
-  const merge = bash('git merge x', 'CONFLICT (content): Merge conflict in a\nAutomatic merge failed; fix conflicts', 'Merge x')
-  expect(closing(900, '2:41 PM', [merge, bash('git status', '', 'Look')])).toBe('1s, replied 2:41 PM · failed and not run again: Merge x')
-  expect(closing(900, '2:41 PM', [merge, bash('git commit -am x', '', 'Commit')])).toBe('1s, replied 2:41 PM')
+test('the closing line says how long and when', () => {
+  expect(closing(272000, '2:41 PM')).toBe('4m 32s, replied 2:41 PM')
+  expect(closing(900, '2:41 PM')).toBe('1s, replied 2:41 PM')
 })
