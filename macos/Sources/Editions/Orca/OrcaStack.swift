@@ -141,28 +141,11 @@ enum OrcaStack {
         return made
     }
 
-    /// Whether `folder` is one of the `places` a card works in: the same
-    /// git worktree, or the same folder outside git. Runs git: off the main
-    /// thread.
-    nonisolated static func works(in places: [String], on folder: String) -> Bool {
-        let place = { (path: String) in worktree(of: path) ?? URL(fileURLWithPath: path).resolvingSymlinksInPath().path }
-        let wanted = place(folder)
-        return Set(places).contains { place($0) == wanted }
-    }
-
-    nonisolated private static func worktree(of folder: String) -> String? {
-        let git = Process()
-        git.executableURL = URL(fileURLWithPath: "/usr/bin/git")
-        git.arguments = ["-C", folder, "rev-parse", "--show-toplevel"]
-        let out = Pipe()
-        git.standardOutput = out
-        git.standardError = FileHandle.nullDevice
-        guard (try? git.run()) != nil else { return nil }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
-        git.waitUntilExit()
-        guard git.terminationStatus == 0 else { return nil }
-        let path = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return path.isEmpty ? nil : URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+    /// Whether an agent's new terminal joins the asker's card as a tab.
+    /// Only new work on a branch of its own gets a card: a review, a check
+    /// or research is a tab, whatever folder it was given.
+    nonisolated static func joinsAsker(_ request: NewTerminalRequest) -> Bool {
+        request.branch == nil
     }
 }
 
