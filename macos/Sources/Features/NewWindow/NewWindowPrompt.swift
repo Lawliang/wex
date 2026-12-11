@@ -6,13 +6,20 @@ import SwiftUI
 /// The question over a new window or canvas card from a repo: what's it
 /// for? Its keys are the question's while it shows (1, 2, 3, Return for a
 /// new worktree, Esc to go back or continue), so typing never reaches the
-/// terminal under it; ⌘ shortcuts still work. 3 lists the other folders
-/// beside this one, and can make a new one: picking a repo asks the same
-/// about it, and any other folder starts the terminal there. A terminal
-/// outside any repo (a zone with no folder) starts on that list. Last, it
-/// asks which agent starts in the terminal: 1 Claude, 2 Codex, 3 Gemini,
-/// or 4 (or Esc) for a plain shell. A terminal with no project to ask about asks
-/// only that.
+/// terminal under it; ⌘ shortcuts still work. 3 asks where and which agent
+/// in one popup: a search field over three columns, left to right the
+/// folders beside this one (most recent first), the agents (Claude, Codex,
+/// Gemini, Shell) and the job the terminal starts on (Feature, Bug fix…,
+/// its row's label). Typing "co hu" picks Codex (once a space follows its
+/// name) and searches the folders for "hu", and "/bug" picks the job; 1–4
+/// (with nothing typed) and clicks pick too, Tab moves the job, ↑↓ the
+/// folder. Return, the Start button or a double-click starts it; Esc clears
+/// what's typed, then cancels the new terminal.
+/// Picking a repo asks the same about it (or makes its worktree, in a
+/// zone), and any other folder starts the terminal there. A terminal
+/// outside any repo (a zone with no folder) starts on that popup. A
+/// terminal with no project to ask about asks only which agent: 1 Claude,
+/// 2 Codex, 3 Gemini, or 4 (or Esc) for a plain shell.
 @MainActor
 final class NewWindowPrompt: ObservableObject, Identifiable {
     enum Stage: Equatable { case choosing, projects, naming, creating, working, agent }
@@ -27,7 +34,18 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
     var projectsFolderName: String { (projectsFolder as NSString).abbreviatingWithTildeInPath }
     /// The projects 3 lists, and the search typed over them.
     private(set) var projects: [NewWindowProject] = []
-    @Published var query = "" { didSet { selected = 0 } }
+    @Published var query = "" { didSet { if typedFolder(query) != typedFolder(oldValue) { selected = 0 } } }
+    /// The agent clicked in the popup's agent column, into `choices`.
+    @Published private(set) var clickedAgent = 0
+    /// The job picked in the popup's last column, into `jobs`.
+    @Published private(set) var jobIndex = 0
+    /// The job the terminal starts on, once picked in the popup; nil when
+    /// the popup wasn't asked.
+    private(set) var job: String?
+    /// The agent picked with the folder, so it starts without asking again:
+    /// nil until then, `.some(nil)` for a plain shell.
+    private var agentPicked: TerminalAgent??
+    private var ended = false
     /// Into `shown`; one past its end is the new folder's row.
     @Published private(set) var selected = 0
     /// A new folder's name, as typed.
@@ -50,6 +68,9 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
     /// Ends the question: the folder to start the terminal over in, or nil
     /// to keep it, and the agent to start there, or nil for a shell.
     private let finish: (String?, TerminalAgent?) -> Void
+    /// Takes the new terminal away (Esc in the popup); nil starts a plain
+    /// shell there instead.
+    private let cancel: (() -> Void)?
     private weak var window: NSWindow?
     /// Whether the question takes the window's keys now: a card's only
     /// while it's the focused card.
@@ -60,8 +81,10 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
         repo: NewWindowRepo?, projectsIn folder: String? = nil, worktreeAtOnce: Bool = false, window: NSWindow,
         noun: String = "window", takesKeys: @escaping () -> Bool = { true },
         makeRepo: @escaping @Sendable (String) -> NewProjectRepo.Failure? = { NewProjectRepo.make(in: $0) },
+        cancel: (() -> Void)? = nil,
         finish: @escaping (String?, TerminalAgent?) -> Void
     ) {
+        self.cancel = cancel
         self.makeRepo = makeRepo
         self.worktreeAtOnce = worktreeAtOnce
         self.repo = repo
@@ -86,10 +109,112 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
 
     /// The agents the last question offers, its keys 1, 2, 3 in this order.
     static var agents: [TerminalAgent] { TerminalAgent.allCases }
+    /// The popup's agent column: the agents, then nil for a plain shell.
+    static var choices: [TerminalAgent?] { agents.map { $0 } + [nil] }
+
+    static func name(_ choice: TerminalAgent?) -> String { choice?.name ?? "Shell" }
+
+    /// The jobs a terminal starts on, as its row names them (`lostty +job`).
+    static let jobs = ["Feature", "Bug fix", "Refactor", "Performance", "Explore", "Review"]
+
+    /// A Finder panel for a folder the list doesn't show; the folder picked
+    /// starts like one clicked in the list.
+    func browse() {
+        guard stage == .projects, let window else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.directoryURL = URL(fileURLWithPath: projectsFolder)
+        panel.prompt = "Open Here"
+        panel.beginSheetModal(for: window) { [weak self] answer in
+            guard answer == .OK, let url = panel.url, let self else { return }
+            self.choose(NewWindowProject(name: url.lastPathComponent, path: url.path))
+        }
+    }
+
+    func pickJob(_ index: Int) {
+        guard Self.jobs.indices.contains(index) else { return }
+        jobIndex = index
+        if Self.split(query).job != nil { dropTyped(agent: false) }
+    }
+
+    /// The agent a first word typed starts the name of ("co" is Codex), and
+    /// the rest, which searches the folders. A first word no agent starts
+    /// with searches the folders too.
+    /// What's typed in the popup, read: an agent, the folder search, a job.
+    struct Typed: Equatable {
+        /// The agent named, `.some(nil)` for the shell; nil if none.
+        var agent: TerminalAgent??
+        var agentWord = ""
+        var folder = ""
+        /// Into `jobs`, for a last word like "/bug".
+        var job: Int?
+        var jobWord = ""
+    }
+
+    /// The agent a first word starts the name of, once a space follows it
+    /// ("co " is Codex, while "core" still searches the folders); a last
+    /// word after a slash, a job ("/bug"); the rest searches the folders.
+    static func split(_ typed: String) -> Typed {
+        var out = Typed()
+        var rest = typed
+        if let slash = rest.range(of: " /", options: .backwards) ?? (rest.hasPrefix("/") ? rest.startIndex..<rest.index(after: rest.startIndex) : nil) {
+            let word = rest[slash.upperBound...].trimmingCharacters(in: .whitespaces)
+            if !word.isEmpty, !word.contains(" "),
+               let job = jobs.firstIndex(where: { $0.lowercased().hasPrefix(word.lowercased()) }) {
+                out.job = job
+                out.jobWord = word
+                rest = String(rest[..<slash.lowerBound])
+            }
+        }
+        if let space = rest.firstIndex(of: " ") {
+            let first = rest[..<space].lowercased()
+            if !first.isEmpty, let agent = choices.first(where: { name($0).lowercased().hasPrefix(first) }) {
+                out.agent = .some(agent)
+                out.agentWord = String(rest[..<space])
+                rest = String(rest[rest.index(after: space)...])
+            }
+        }
+        out.folder = rest.trimmingCharacters(in: .whitespaces)
+        return out
+    }
+
+    private func typedFolder(_ typed: String) -> String { Self.split(typed).folder }
+
+    /// Whether something is typed: the popup's folders widen to show what it found.
+    var searching: Bool { !query.trimmingCharacters(in: .whitespaces).isEmpty }
+    /// The folder search typed, after any agent's name.
+    var folderQuery: String { typedFolder(query) }
+    /// The agent the popup will start: the one typed, else the one clicked.
+    var agentChoice: TerminalAgent? { Self.split(query).agent ?? Self.choices[clickedAgent] }
+    /// The job the popup will start on: the one typed, else the one picked.
+    var jobChoice: Int { Self.split(query).job ?? jobIndex }
+
+    /// What's typed, less the agent's or the job's word: a click gives way to it.
+    private func dropTyped(agent: Bool) {
+        let typed = Self.split(query)
+        query = [agent ? nil : (typed.agent == nil ? nil : typed.agentWord), typed.folder,
+                 agent ? (typed.job == nil ? nil : "/" + typed.jobWord) : nil]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// Picks an agent in the popup; the folder picks when it starts.
+    func click(_ agent: TerminalAgent?) {
+        guard let index = Self.choices.firstIndex(of: agent) else { return }
+        clickedAgent = index
+        if Self.split(query).agent != nil { dropTyped(agent: true) }
+    }
+
+    /// Lights a folder in the popup's list; Return or a double-click starts it.
+    func select(_ index: Int) {
+        if shown.indices.contains(index) { selected = index }
+    }
 
     /// Starts `agent` in the terminal, or nil for just a shell.
     func pickAgent(_ agent: TerminalAgent?) {
-        guard stage == .agent else { return }
+        guard stage == .agent, !ended else { return }
+        ended = true
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         finish(chosenFolder, agent)
@@ -118,14 +243,16 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
         stage = .projects
     }
 
-    /// The projects whose names hold what's typed.
+    /// The projects whose names hold the folder search typed.
     var shown: [NewWindowProject] {
-        let typed = query.trimmingCharacters(in: .whitespaces)
+        let typed = folderQuery
         return typed.isEmpty ? projects : projects.filter { $0.name.localizedCaseInsensitiveContains(typed) }
     }
 
-    /// A repo asks what the terminal is for there; anything else starts it there.
+    /// A repo asks what the terminal is for there; anything else starts it
+    /// there, with the agent picked beside it.
     func choose(_ project: NewWindowProject) {
+        if stage == .projects { pickedInPopup() }
         guard let picked = NewWindowRepo.read(pwd: project.path) else { return done(project.path) }
         repo = picked
         stage = .choosing
@@ -140,7 +267,8 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
     /// Asks a new folder's name, starting from what was searched for.
     func nameFolder() {
         error = nil
-        folderName = query.trimmingCharacters(in: .whitespaces)
+        if stage == .projects { pickedInPopup() }
+        folderName = folderQuery
         stage = .naming
     }
 
@@ -212,11 +340,18 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
         }
     }
 
-    /// The folder is settled: next, which agent.
+    private func pickedInPopup() {
+        agentPicked = .some(agentChoice)
+        job = Self.jobs[jobChoice]
+    }
+
+    /// The folder is settled: next, which agent, unless it was picked with
+    /// the folder.
     private func done(_ folder: String?) {
         error = nil
         chosenFolder = folder
         stage = .agent
+        if let agentPicked { pickAgent(agentPicked) }
     }
 
     /// Whether the card took `event`.
@@ -225,12 +360,34 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
         let escape = event.keyCode == 53
         switch stage {
         case .projects:
-            // The search field types and Return picks; arrows move, Esc goes back.
+            // The search field types and Return starts; arrows move. With
+            // nothing typed, a number starts that agent in the folder lit.
+            // Esc clears what's typed, then starts a plain shell where the
+            // terminal is (or goes back to what it's for).
             switch event.keyCode {
-            case 125: selected = min(selected + 1, shown.count)
+            case 125: selected = min(selected + 1, max(shown.count - 1, 0))
             case 126: selected = max(selected - 1, 0)
-            case 53: back()
-            default: return false
+            case 48:
+                let step = event.modifierFlags.contains(.shift) ? Self.jobs.count - 1 : 1
+                jobIndex = (jobIndex + step) % Self.jobs.count
+            case 53:
+                if searching {
+                    query = ""
+                } else if repo == nil, let cancel {
+                    ended = true
+                    if let monitor { NSEvent.removeMonitor(monitor) }
+                    monitor = nil
+                    cancel()
+                } else if repo == nil {
+                    agentPicked = .some(nil)
+                    done(nil)
+                } else {
+                    back()
+                }
+            default:
+                guard !searching, let number = event.charactersIgnoringModifiers.flatMap(Int.init),
+                      Self.choices.indices.contains(number - 1) else { return false }
+                clickedAgent = number - 1
             }
             return true
         case .naming:
@@ -281,6 +438,9 @@ private struct NewWindowPromptCard: View {
     @ObservedObject var prompt: NewWindowPrompt
     let chrome: NSColor
 
+    /// Whether it shows where and which agent, in one popup.
+    private var onPopup: Bool { prompt.stage == .projects }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let repo = prompt.repo, prompt.stage == .working, prompt.worktreeAtOnce {
@@ -296,7 +456,7 @@ private struct NewWindowPromptCard: View {
             }
         }
         .padding(20)
-        .frame(width: 420)
+        .frame(width: onPopup ? NewWindowProjectList.width : 420)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(Color(nsColor: chrome)))
