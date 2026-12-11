@@ -82,6 +82,12 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   Agents that open agents (`lostty +open-terminal`) start the same way.
   The first terminal after an install starts the agent at the prompt, as
   before, while Lostty learns your PATH.
+- **Talk to any agent.** In a Claude, Codex or Gemini terminal, press the
+  backtick key (no Shift) and talk. Your words show across the bottom of the
+  terminal. When you pause, a bar fills, and when it's full they're sent.
+  Backtick again sends at once, Esc throws it away. It all runs on this Mac.
+  After an update, voice takes about a minute to get ready; it starts when
+  Lostty does, and says so if you talk before then.
 - **Agents can open agents.** An agent can open another agent's card beside
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so

@@ -20,6 +20,9 @@ final class VoiceDictation {
     static let waveTick: TimeInterval = 0.05
     /// How long it listens to nothing before it gives up.
     static let giveUp: TimeInterval = 20
+    /// The longest the captions stay up once you've sent.
+    static let sendWait: TimeInterval = 2
+    private static let loadingNote = "Getting voice ready… keep talking, your words will show up."
     private static let escape: UInt16 = 53
     private static let log = Logger(subsystem: "com.lawliang.lostty", category: "voice")
 
@@ -29,7 +32,7 @@ final class VoiceDictation {
         let pane: UUID
         let recorder = VoiceRecorder()
         let captions = VoiceCaptions()
-        let started = Date()
+        var started = Date()
         var watch = VoiceWatch()
         var listening = false
 
@@ -39,8 +42,13 @@ final class VoiceDictation {
     private var take: Take?
     private var timer: Timer?
     private var waveTimer: Timer?
+    /// The models are loaded. Until then a dictation records and says so.
+    private var ready = false
+    private var loading: Task<Void, Never>?
 
     func start() {
+        let isTesting = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !isTesting, VoiceEngine.isDownloaded { load() }
         _ = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             MainActor.assumeIsolated { VoiceDictation.shared.keyDown(event) }
         }
@@ -69,6 +77,20 @@ final class VoiceDictation {
         return nil
     }
 
+    private func load() {
+        guard !ready, loading == nil else { return }
+        loading = Task {
+            do {
+                try await VoiceEngine.shared.prepare()
+                ready = true
+            } catch {
+                Self.log.error("voice: models didn't load: \(error.localizedDescription, privacy: .public)")
+                end()?.captions.leave(saying: "Voice couldn't load. Press backtick to try again.", after: 4)
+            }
+            loading = nil
+        }
+    }
+
     private func begin(_ view: Ghostty.SurfaceView) {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: break
@@ -91,6 +113,9 @@ final class VoiceDictation {
             return
         }
         self.take = take
+        load()
+        take.captions.model.live = true
+        if !ready { take.captions.model.note = Self.loadingNote }
         take.captions.model.progress = { [weak take] now in take?.watch.progress(now: now) ?? 0 }
         take.captions.attach(to: view)
         timer = Timer.scheduledTimer(withTimeInterval: Self.tick, repeats: true) { _ in
@@ -108,8 +133,12 @@ final class VoiceDictation {
     private func listen() {
         guard let take else { return }
         guard PaneTyping.surface(take.pane) != nil else { return drop() }
-        let heard = take.recorder.heard
+        guard ready else {
+            take.started = Date()
+            return
+        }
         guard !take.listening else { return }
+        let heard = take.recorder.heard
         take.listening = true
         Task {
             let words = try? await VoiceEngine.shared.text(of: heard.samples)
@@ -117,8 +146,10 @@ final class VoiceDictation {
             guard self.take === take else { return }
             let model = take.captions.model
             let now = Date()
-            model.note = words == nil && model.words.words.isEmpty ? "Getting voice ready…" : nil
-            if let words { model.words.heard(words, now: now) }
+            if let words {
+                model.note = nil
+                model.words.heard(words, now: now)
+            }
             let step = take.watch.update(VoiceFrame(words: model.words.text, level: heard.level), now: now)
             if step == .send { finish() }
             if model.words.words.isEmpty && now.timeIntervalSince(take.started) > Self.giveUp { drop() }
@@ -126,14 +157,21 @@ final class VoiceDictation {
     }
 
     /// Stops listening and types what it heard into the pane, then Return.
+    /// Before the models are loaded nothing was heard, so nothing is sent:
+    /// words landing a minute later would go into whatever you're doing then.
     private func finish() {
         guard let take = end() else { return }
+        guard ready else {
+            take.captions.leave(saying: "Voice wasn't ready yet, so nothing was sent.", after: 1.5)
+            return
+        }
         let samples = take.recorder.heard.samples
         let model = take.captions.model
+        model.note = nil
+        model.sent = true
+        take.captions.remove(after: Self.sendWait)
         Task {
             if let words = try? await VoiceEngine.shared.text(of: samples) { model.words.heard(words, now: Date()) }
-            model.note = nil
-            model.sent = true
             take.captions.remove(after: 0.6)
             let message = model.words.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !message.isEmpty else { return }
