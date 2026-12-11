@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Puts the bottom bar (Claude's usage, or the apps) below the terminal
 /// content, and between the two, while the focused pane's Claude has
-/// subagents or shells, their strip (the window grows for it). An open one
+/// background tasks, their strip (the window grows for it). An open one
 /// covers the terminal content, as an open overlay extension (Skins) does;
 /// an open window extension (Branches) covers everything here, the bottom
 /// bar included, until closed. The terminal never changes size for an app.

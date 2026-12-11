@@ -182,6 +182,7 @@ final class ClaudeRuntime: ObservableObject {
         if let pending = ClaudeMessage.pending(value) {
             if pending { pendingWork.insert(id) } else { pendingWork.remove(id) }
         }
+        if let alive = ClaudeMessage.alive(value) { PaneTasks.shared.settle(id, alive: alive) }
         if state == .exit { agentGone(id) } else { agentSeen(id, ClaudeMessage.agentKind(value)) }
         // Only a turn that was under way ends: anything printed in a pane can
         // carry this user var, so an idle out of nowhere names no file.
@@ -195,9 +196,6 @@ final class ClaudeRuntime: ObservableObject {
             hookTurns[id] = hookTurns[id] ?? now()
             typed.remove(id)
             SleepSignals.shared.turnStarted(id)
-        case .idle where !asks:
-            // A Stop with subagents or shells still working says `agents`.
-            PaneTasks.shared.settle(id)
         case .exit: hookTurns[id] = nil
         default: break
         }
