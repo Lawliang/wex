@@ -166,7 +166,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   and the bottom bar too: every card has both, always.
 - **Only the canvas.** Lostty has no terminal windows of their own: New
   Window, the dock, a dropped folder, Services, Shortcuts, AppleScript and
-  the first launch all open the canvas, with a new card. A pane dragged out
+  the first launch all open the canvas. Lostty opens on an empty canvas;
+  ⌘N, ⌘T and + New Terminal each make a card that asks which agent starts
+  in it: Claude, Codex, Gemini, or Shell for a plain one (4, or Esc). A pane dragged out
   of a card becomes a card, and Move to Window is gone.
 - **Change a card's tier.** Right-click a card's title bar. A peasant
   has Make Royal: its line goes and it can open terminals again (handy
