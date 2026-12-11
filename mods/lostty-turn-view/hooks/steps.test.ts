@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 import { closing, heed, line, lines, type Call } from './steps.ts'
+import { masked } from './mask.ts'
 import { verdict } from './verdict.ts'
 
 const call = (tool: string, input: unknown, more: Partial<Call> = {}): Call =>
@@ -8,16 +9,21 @@ const bash = (command: string, stdout = '', description?: string, more: Partial<
   call('Bash', { command, description }, { output: { stdout, stderr: '' }, ...more })
 
 test('a step shows its description, and nothing when it went fine', () => {
-  expect(line(bash('ls -la', 'a\nb', 'List the files'))).toEqual({ label: 'List the files', facts: undefined, heed: undefined })
+  expect(line(bash('ls -la', 'a\nb', 'List the files'))).toEqual({ label: 'List the files', heed: undefined })
 })
 
 test('a command with no description shows itself', () => {
   expect(line(bash('git status --short'))).toMatchObject({ label: 'git status --short', isRaw: true })
 })
 
-test('a failed build behind a pipe is failed, with the line that says why', () => {
+test('a failed build behind a pipe is failed, quietly once and with its reason the second time', () => {
   const out = 'CompileSwift A.swift\n/r/Bar.swift:5:1: error: cannot find \'edge\' in scope\n** BUILD FAILED **'
-  expect(line(bash('xcodebuild build 2>&1 | tail -20', out, 'Build the app'))).toMatchObject({ state: 'failed', why: "/r/Bar.swift:5:1: error: cannot find 'edge' in scope" })
+  const build = bash('xcodebuild build 2>&1 | tail -20', out, 'Build the app, to see the edge')
+  expect(line(build)).toEqual({ label: 'Build the app', heed: undefined, state: 'failed' })
+  // Twice in a row is worth red; a pass between starts over.
+  const again = line(bash('xcodebuild build | tail', out, 'Build it again'), [build, bash('ls', '', 'List')])
+  expect(again).toMatchObject({ state: 'failed', isLoud: true, why: "Bar.swift:5:1: error: cannot find 'edge' in scope" })
+  expect(line(build, [build, bash('xcodebuild build', '** BUILD SUCCEEDED **', 'Build it')]).isLoud).toBe(undefined)
 })
 
 test('a search that finds nothing, and a log that mentions failures, stay quiet', () => {
@@ -44,8 +50,10 @@ test('a step sent to the background says started, as its row cannot change later
 
 test('what reaches past the code is named, wherever it sits in the command', () => {
   const of = (command: string) => heed('Bash', { command })
-  expect(of('git commit -m "hi" && rm -rf src/important')).toBe('deletes')
-  expect(of('rm foo.swift')).toBe('deletes')
+  expect(of('git commit -m "hi" && rm -rf src/important')).toBe('deletes src/important')
+  expect(of('rm foo.swift')).toBe('deletes foo.swift')
+  expect(of('rm "$HOME/Library/Application Support/x" b/c')).toBe('deletes ~/Library/Application Support/x and 1 more')
+  expect(of('D=$HOME/work; rm -rf $D/old')).toBe('deletes ~/work/old')
   expect(of('git push')).toBe('pushes')
   expect(of('git push --force origin main')).toBe('force-pushes')
   expect(of('git push origin --delete old')).toBe('deletes')
@@ -53,12 +61,38 @@ test('what reaches past the code is named, wherever it sits in the command', () 
   expect(of('xcrun devicectl device install app --device X a.ipa')).toBe('your phone')
   expect(of('open -n /tmp/A.app')).toBe('opens a window')
   expect(of('brew install jq')).toBe('installs')
-  expect(heed('SendMessage', { to: 'wt-3' })).toBe('messages wt-3')
+  expect(of('bash macos/install.sh --edition orca')).toBe('installs')
+  expect(of('rm -rf /tmp/../../etc/x')).toBe('deletes /tmp/../../etc/x')
+  expect(of('git push origin HEAD:main 2>&1')).toBe('pushes')
   expect(heed('Read', { file_path: '/r/.env' })).toBe('reads a key')
 })
 
-test('talking about a delete, or clearing a trial folder, is not one', () => {
+test('what it runs through another program counts too', () => {
   const of = (command: string) => heed('Bash', { command })
+  expect(of('ls | xargs rm')).toBe('deletes')
+  expect(of('git checkout -- .')).toBe('deletes: git checkout -- .')
+  expect(of('/r/macos/hb-slot sim x -- ship-ios.sh')).toBe('your phone')
+  expect(of("zsh -c 'brew install jq'")).toBe('installs')
+  expect(of('ship-ios.sh --help')).toBe(undefined)
+  expect(of('git checkout main')).toBe(undefined)
+  expect(of('tmux -L lostty kill-server')).toBe('stops a terminal')
+  expect(of('tmux -L tv kill-server; kill -0 $P')).toBe(undefined)
+  expect(of('pkill -f Lostty')).toBe('stops Lostty')
+  expect(of('ssh box "rm -rf x"')).toBe('another computer')
+  expect(of('zsh macos/install.sh')).toBe('installs')
+  expect(of('curl -X DELETE https://x.dev/a')).toBe('deletes')
+})
+
+test('a failed deploy or phone install is failed, whatever its exit said', () => {
+  expect(line(bash('flyctl deploy | tail -5', 'Error: failed to fetch an image', 'Put it online'))).toMatchObject({ heed: 'publishes', state: 'failed' })
+  expect(line(bash('xcrun devicectl device install app a.ipa | tail', 'ERROR: The application failed to install.', 'Put it on the phone'))).toMatchObject({ heed: 'your phone', state: 'failed' })
+})
+
+test('talking about a delete, or clearing a trial file, is not one; nor is a branch push', () => {
+  const of = (command: string) => heed('Bash', { command })
+  expect(of('cd /private/tmp/x && rm -rf frames pp.html')).toBe(undefined)
+  expect(of('S=/private/tmp/x; rm $S/p19.png $T/a')).toBe(undefined)
+  expect(of('git push -u origin my-branch')).toBe(undefined)
   expect(of('echo "rm -rf /"')).toBe(undefined)
   expect(of("cat <<'EOF'\nrm -rf src\nEOF")).toBe(undefined)
   expect(of('rm -rf /tmp/x/build 2>/dev/null')).toBe(undefined)
@@ -66,21 +100,49 @@ test('talking about a delete, or clearing a trial folder, is not one', () => {
   expect(of('cat .env.example')).toBe(undefined)
 })
 
-test('a change names its file and lines, once', () => {
-  const diff = { changedFiles: ['/r/Bar.swift'], changedLines: [{ added: 4, removed: 2 }], files: [], moreFiles: 0 }
-  expect(line(bash('sed -i s/a/b/ Bar.swift', '', 'Move the edge', { output: { stdout: '', stderr: '', bashEditDiff: diff } })).facts).toBe('Bar.swift +4 −2')
-  const edit = call('Edit', { file_path: '/r/Bar.swift' }, { output: { filePath: '/r/Bar.swift', structuredPatch: [{ lines: ['+a', '-b', ' c'] }] } })
-  expect(line(edit)).toMatchObject({ label: 'Edit Bar.swift', facts: '+1 −1' })
-})
-
 test('plain reads in a row share a line', () => {
   const read = (f: string) => call('Read', { file_path: `/r/${f}` })
   expect(lines([read('a.ts'), read('b.ts'), bash('ls', '', 'List'), read('c.ts')]).map(l => l.label)).toEqual(['Read a.ts, b.ts', 'List', 'Read c.ts'])
 })
 
-test('the closing line names what changed and what failed', () => {
-  const edit = call('Edit', { file_path: '/r/Bar.swift' }, { output: { filePath: '/r/Bar.swift', structuredPatch: [] } })
-  const bad = bash('zig build', 'error: nope', 'Build it')
-  expect(closing(272000, '2:41 PM', [edit, bad])).toBe('4m 32s, done 2:41 PM · Bar.swift changed · failed once: Build it')
-  expect(closing(900, '2:41 PM', [])).toBe('1s, done 2:41 PM')
+test('a branch push is said quietly, a bare one loudly', () => {
+  expect(line(bash('git push -u origin my-branch', '', 'Push it'))).toMatchObject({ heed: undefined, aside: 'pushes my-branch' })
+  expect(line(bash('git push', '', 'Push it'))).toMatchObject({ heed: 'pushes', aside: undefined })
+})
+
+test('a raw command drops the folder it opens with', () => {
+  expect(line(bash('cd /Users/me/projects/app && S=/private/tmp/x; grep -n foo /Users/me/projects/app/src/Bar.swift')).label).toBe('grep -n foo …/Bar.swift')
+  expect(line(bash('curl http://localhost:8787/status')).label).toBe('curl http://localhost:8787/status')
+})
+
+test('a crash says its last line', () => {
+  const out = 'Traceback (most recent call last):\n  File "a.py", line 1\nValueError: bad row'
+  expect(line(bash('python3 a.py', out, 'Run it'), [bash('python3 a.py', out, 'Run it')]).why).toBe('ValueError: bad row')
+  // Another script's failure isn't this one's second.
+  expect(line(bash('python3 a.py', out, 'Run it'), [bash('python3 b.py', out, 'Run it')]).isLoud).toBe(undefined)
+})
+
+test('many reads name the first few', () => {
+  const reads = ['a', 'b', 'c', 'd', 'e', 'f'].map(f => call('Read', { file_path: `/r/${f}.ts` }))
+  expect(lines(reads).map(l => l.label)).toEqual(['Read a.ts, b.ts, c.ts, d.ts and 2 more'])
+})
+
+test('a key never shows', () => {
+  const key = 'sk-ant-' + 'a1B2'.repeat(8)
+  expect(line(bash(`ANTHROPIC_API_KEY=${key} curl x`)).label).toBe('ANTHROPIC_API_KEY=•••• curl x')
+  expect(masked('password: hunter2x9 then go')).toBe('password: •••• then go')
+  expect(masked('postgres://me:s3cretpw9@db')).toBe('postgres://me:••••@db')
+  expect(masked('curl -H "Authorization: Bearer abcDEF123456"')).toBe('curl -H "Authorization: Bearer ••••"')
+  expect(masked('kZ3'.repeat(14))).toBe('••••')
+  for (const plain of ['git show 3c5c2095c1b2a3948576a1b2c3d4e5f60718293a', 'the token is missing', 'macos/Sources/Features/Claude/PaneTurns.swift', 'echo "$TOKEN" password=$PW'])
+    expect(masked(plain)).toBe(plain)
+})
+
+test('the closing line says how long, when, and what failed and was left', () => {
+  const bad = bash('zig build', 'error: nope', 'Build it, to check the name'), good = bash('zig build', '', 'Build it again')
+  expect(closing(272000, '2:41 PM', [bad, good])).toBe('4m 32s, replied 2:41 PM')
+  expect(closing(900, '2:41 PM', [good, bad])).toBe('1s, replied 2:41 PM · failed and not run again: Build it')
+  const merge = bash('git merge x', 'CONFLICT (content): Merge conflict in a\nAutomatic merge failed; fix conflicts', 'Merge x')
+  expect(closing(900, '2:41 PM', [merge, bash('git status', '', 'Look')])).toBe('1s, replied 2:41 PM · failed and not run again: Merge x')
+  expect(closing(900, '2:41 PM', [merge, bash('git commit -am x', '', 'Commit')])).toBe('1s, replied 2:41 PM')
 })

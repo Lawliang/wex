@@ -42,3 +42,4 @@ macos/LosttyRemote/.swiftpm/
 # pstack run state: orchestrate folders and decision trails stay local.
 /orchestrate/
 /.audit/
+mods/*/tsconfig.json

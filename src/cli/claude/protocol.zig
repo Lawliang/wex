@@ -110,6 +110,9 @@ pub const Detail = struct {
     /// Codex's and Gemini's model id, which every hook names, for the
     /// bar's model menu. Claude's comes with its usage report instead.
     model: ?[]const u8 = null,
+    /// `busy` and `idle`: the pane's asks file (asks.zig) has something new,
+    /// for the pin above the terminal.
+    ask: ?bool = null,
 };
 
 /// The coding agents whose hooks call `+claude-state`.
@@ -660,6 +663,7 @@ fn encodeJson(alloc: Allocator, state: State, detail: Detail) ![]u8 {
         .pending = detail.pending,
         .kind = if (detail.kind) |k| (if (k == .claude) null else @as(?[]const u8, @tagName(k))) else null,
         .model = detail.model,
+        .ask = detail.ask,
     }, .{ .emit_null_optional_fields = false });
 }
 

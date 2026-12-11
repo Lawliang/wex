@@ -101,6 +101,21 @@ function failure(output: string, tables: RegExp[]): { bad: string; cleared: bool
   const open = [...bad].filter(([name, b]) => !((passed.get(name) ?? -1) > b.last))
   return { bad: open[0]?.[1].first ?? '', cleared: bad.size > 0 && !open.length }
 }
+/// What kind of run a command is, so the next one can be told a second try:
+/// "build", "test", "git merge", a script by its name, or a program. None
+/// for a script typed into the command: two of those have nothing in common.
+export function runKind(command: string): string | undefined {
+  const k = kinds(command)
+  if (k.test) return 'test'
+  if (k.build) return 'build'
+  const run = k.p.find(([w]) => !LOOK.has(w) && !SEARCH.has(w) && w !== 'Q' && w !== 'HEREDOC')
+  if (!run) return undefined
+  const [word, rest] = run
+  if (word === 'git') return rest.replace(/^git (?:-[Cc] \S+ )*/, 'git ').split(/\s+/).slice(0, 2).join(' ') + (/--continue/.test(rest) ? ' --continue' : '')
+  if (/^(?:python[\d.]*|node|ruby|bun|deno|osascript|npx|(?:ba|z)?sh)$/.test(word)) return rest.match(/[\w.-]+\.(?:py|[mc]?js|ts|sh|zsh|swift|rb)\b/)?.[0]
+  return word
+}
+
 export function verdict({ tool, command = '', output = '', isError = false, isInterrupted = false, fields = {} }: Step): Verdict {
   const is = (state: State, why?: string): Verdict => ({ state, why })
   if (isInterrupted || /^Cancelled: parallel/.test(output)) return is('stopped', 'you stopped it')
