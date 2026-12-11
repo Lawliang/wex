@@ -455,15 +455,16 @@ private struct NewWindowPromptCard: View {
                 NewWindowProjectList(prompt: prompt)
             }
         }
-        .padding(20)
+        .padding(onPopup ? NewWindowProjectList.padding : 20)
         .frame(width: onPopup ? NewWindowProjectList.width : 420)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(nsColor: chrome)))
+                .fill(onPopup ? NewWindowPopupInk(dark: !chrome.isLightColor).popup : Color(nsColor: chrome)))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1))
-        .shadow(color: .black.opacity(0.35), radius: 24, y: 8)
+                .strokeBorder(onPopup ? NewWindowPopupInk(dark: !chrome.isLightColor).edge : Color.primary.opacity(0.14),
+                              lineWidth: 1))
+        .shadow(color: .black.opacity(onPopup ? 0.6 : 0.35), radius: onPopup ? 25 : 24, y: onPopup ? 18 : 8)
         .environment(\.colorScheme, chrome.isLightColor ? .light : .dark)
         .padding(16)
     }
