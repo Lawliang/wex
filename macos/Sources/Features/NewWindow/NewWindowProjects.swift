@@ -90,49 +90,72 @@ struct NewWindowProject: Equatable {
 struct NewWindowProjectList: View {
     @ObservedObject var prompt: NewWindowPrompt
     @FocusState private var fieldFocused: Bool
+    @Environment(\.colorScheme) private var scheme
 
     static let width: CGFloat = 640
+    /// Inside the popup's edge, on every side.
+    static let padding: CGFloat = 16
     private static let rowHeight: CGFloat = 30
     private static let rowSpacing: CGFloat = 2
     private static let columnGap: CGFloat = 10
-    /// The text an agent or folder name shares with what's typed.
-    private static let match = Color(red: 0.95, green: 0.82, blue: 0.54)
+    /// The columns' height, with their labels.
+    private static let columnsHeight: CGFloat = 228
+
+    private var ink: NewWindowPopupInk { NewWindowPopupInk(dark: scheme == .dark) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            NewWindowField(symbol: "magnifyingglass", placeholder: "Type an agent and a folder, like \u{201C}co hu\u{201D}",
-                           text: $prompt.query) {
-                Button(action: prompt.chooseSelected) {
-                    Text("Start \u{21A9}")
-                        .font(.system(size: 12, weight: .medium))
-                        .padding(.horizontal, 9)
-                        .frame(height: 22)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Color.primary.opacity(0.1)))
-                }
-                .buttonStyle(.plain)
-            }
-                .focused($fieldFocused)
-                .onSubmit { prompt.chooseSelected() }
-                .onAppear { DispatchQueue.main.async { fieldFocused = true } }
+        VStack(alignment: .leading, spacing: 12) {
+            field
             HStack(alignment: .top, spacing: Self.columnGap) {
                 column(prompt.searching ? "Search results" : "Recent folders", actions: {
                     action("Browse\u{2026}", prompt.browse)
                     action("New +", prompt.nameFolder)
                 }) { folders }
-                    .frame(maxWidth: .infinity)
-                column("Agent") { agents }.frame(width: sideWidth)
-                column("Job") { jobs }.frame(width: sideWidth)
+                    .frame(width: width(prompt.searching ? 0.5 : 0.44))
+                column("Agent") { agents }.frame(width: width(prompt.searching ? 0.25 : 0.28))
+                column("Job") { jobs }.frame(width: width(prompt.searching ? 0.25 : 0.28))
             }
-            .frame(height: 18 + CGFloat(NewWindowPrompt.jobs.count) * (Self.rowHeight + Self.rowSpacing), alignment: .top)
+            .frame(height: Self.columnsHeight, alignment: .top)
             .animation(.easeOut(duration: 0.16), value: prompt.searching)
         }
+        .foregroundStyle(ink.text)
     }
 
-    /// The agent and job columns: 28% of the popup's inside while nothing's
-    /// typed, a quarter while typing.
-    private var sideWidth: CGFloat {
-        let inside = Self.width - 40 - 2 * Self.columnGap
-        return (inside * (prompt.searching ? 0.25 : 0.28)).rounded()
+    /// A column's share of the popup's inside, less its part of the gaps.
+    private func width(_ share: CGFloat) -> CGFloat {
+        ((Self.width - 2 * Self.padding) * share - 7).rounded()
+    }
+
+    /// The search field, its Start button at the right end inside it.
+    private var field: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(ink.icon)
+            TextField("", text: $prompt.query,
+                      prompt: Text("Type an agent and a folder, like \u{201C}co hu\u{201D}").foregroundStyle(ink.placeholder))
+                .textFieldStyle(.plain)
+                .font(.system(size: 14))
+                .focused($fieldFocused)
+                .onSubmit { prompt.chooseSelected() }
+                .onAppear { DispatchQueue.main.async { fieldFocused = true } }
+            Button(action: prompt.chooseSelected) {
+                Text("Start \u{21A9}")
+                    .font(.system(size: 12))
+                    .foregroundStyle(ink.text)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(ink.button))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 6)
+        .frame(height: 34)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ink.field))
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(fieldFocused ? ink.fieldFocus : ink.fieldEdge, lineWidth: 1))
     }
 
     private func column<Content: View, Actions: View>(
@@ -140,21 +163,20 @@ struct NewWindowProjectList: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
-                Text(title)
+                Text(title).foregroundStyle(ink.label)
                 Spacer(minLength: 0)
                 actions()
             }
             .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 9)
-            .frame(height: 14)
+            .padding(.leading, 9)
+            .frame(height: 16)
             content()
         }
     }
 
     /// A small button in a column's header.
     private func action(_ title: String, _ perform: @escaping () -> Void) -> some View {
-        Button(title, action: perform).buttonStyle(.plain).foregroundStyle(.secondary)
+        Button(title, action: perform).buttonStyle(.plain).foregroundStyle(ink.headerButton)
     }
 
     private var jobs: some View {
@@ -172,21 +194,19 @@ struct NewWindowProjectList: View {
 
     private var agents: some View {
         VStack(spacing: Self.rowSpacing) {
-            let typed = NewWindowPrompt.split(prompt.query).agent
-            let typedWord = NewWindowPrompt.split(prompt.query).agentWord
+            let typed = NewWindowPrompt.split(prompt.query)
             ForEach(Array(NewWindowPrompt.choices.enumerated()), id: \.offset) { index, agent in
-                let name = NewWindowPrompt.name(agent)
                 row(lit: agent == prompt.agentChoice, { prompt.click(agent) }) {
                     Group {
                         if let agent {
                             NewWindowAgentMark(agent: agent)
                         } else {
                             PaneTaskIcon(kind: .shell)
-                                .stroke(Color.primary, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+                                .stroke(ink.text, style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
                         }
                     }
-                    .frame(width: 14, height: 14)
-                    Text(highlight(name, typed == .some(agent) ? typedWord : ""))
+                    .frame(width: 15, height: 15)
+                    Text(highlight(NewWindowPrompt.name(agent), typed.agent == .some(agent) ? typed.agentWord : ""))
                 } detail: {
                     Text("\(index + 1)")
                 }
@@ -203,29 +223,37 @@ struct NewWindowProjectList: View {
                     if shown.isEmpty {
                         Text("No folders match \u{201C}\(typed)\u{201D}.")
                             .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(ink.label)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 9)
                             .frame(height: Self.rowHeight)
                         row(lit: true, prompt.nameFolder) {
-                            Image(systemName: "folder.badge.plus").frame(width: 16).foregroundStyle(.secondary)
+                            folderIcon("folder")
                             Text("Create \u{201C}\(typed)\u{201D}\u{2026}")
                         } detail: {
-                            Text(prompt.projectsFolderName)
+                            EmptyView()
                         }
                         row(lit: false, prompt.browse) {
-                            Image(systemName: "folder").frame(width: 16).foregroundStyle(.secondary)
+                            folderIcon("folder")
                             Text("Browse in Finder\u{2026}")
                         } detail: {
                             EmptyView()
                         }
                     }
                     ForEach(Array(shown.enumerated()), id: \.element.path) { index, project in
-                        folderRow(project, lit: index == prompt.selected)
-                            // One click lights it; two start it.
-                            .onTapGesture(count: 2) { prompt.choose(project) }
-                            .onTapGesture { prompt.select(index) }
-                            .id(project.path)
+                        rowLook(lit: index == prompt.selected) {
+                            folderIcon(project.isHome ? "house" : "folder")
+                            Text(highlight(project.name, typed)).truncationMode(.middle)
+                        } detail: {
+                            Text(detail(project))
+                        }
+                        // One click lights it; two start it.
+                        .onTapGesture(count: 2) { prompt.choose(project) }
+                        .onTapGesture { prompt.select(index) }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityAction { prompt.choose(project) }
+                        .id(project.path)
                     }
                 }
             }
@@ -236,39 +264,23 @@ struct NewWindowProjectList: View {
         }
     }
 
-    private func folderRow(_ project: NewWindowProject, lit: Bool) -> some View {
-        HStack(spacing: 8) {
-            Image(systemName: project.isHome ? "house" : "folder")
-                .frame(width: 16)
-                .foregroundStyle(.secondary)
-            Text(highlight(project.name, prompt.folderQuery)).truncationMode(.middle)
-            Spacer(minLength: 6)
-            Text(detail(project))
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-        }
-        .font(.system(size: 13))
-        .lineLimit(1)
-        .padding(.horizontal, 9)
-        .frame(height: Self.rowHeight)
-        .background(
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(Color.primary.opacity(lit ? 0.12 : 0)))
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { prompt.choose(project) }
+    private func folderIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 12))
+            .foregroundStyle(ink.icon)
+            .frame(width: 15)
     }
 
     /// Where a found folder is while typing; how long since it was used before.
     private func detail(_ project: NewWindowProject) -> String {
-        if project.isHome { return "~" }
+        if project.isHome { return prompt.searching ? "~" : "" }
         if prompt.searching {
             return ((project.path as NSString).deletingLastPathComponent as NSString).abbreviatingWithTildeInPath
         }
         guard project.used > .distantPast else { return "" }
         let format = RelativeDateTimeFormatter()
         format.unitsStyle = .short
+        format.dateTimeStyle = .named
         return format.localizedString(for: project.used, relativeTo: Date())
     }
 
@@ -276,7 +288,7 @@ struct NewWindowProjectList: View {
     private func highlight(_ text: String, _ typed: String) -> AttributedString {
         var out = AttributedString(text)
         guard !typed.isEmpty, let range = out.range(of: typed, options: .caseInsensitive) else { return out }
-        out[range].foregroundColor = Self.match
+        out[range].foregroundColor = ink.match
         out[range].font = .system(size: 13, weight: .semibold)
         return out
     }
@@ -284,25 +296,66 @@ struct NewWindowProjectList: View {
     private func row<Label: View, Detail: View>(
         lit: Bool, _ action: @escaping () -> Void, @ViewBuilder label: () -> Label, @ViewBuilder detail: () -> Detail
     ) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                label()
-                Spacer(minLength: 6)
-                detail()
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-            }
+        Button(action: action) { rowLook(lit: lit, label: label, detail: detail) }.buttonStyle(.plain)
+    }
+
+    private func rowLook<Label: View, Detail: View>(
+        lit: Bool, @ViewBuilder label: () -> Label, @ViewBuilder detail: () -> Detail
+    ) -> some View {
+        NewWindowPopupRow(lit: lit, ink: ink, content: HStack(spacing: 8) {
+            label()
+            Spacer(minLength: 8)
+            detail()
+                .font(.system(size: 11))
+                .foregroundStyle(ink.label)
+        })
+    }
+}
+
+/// A row of the popup: lit when chosen, faintly on hover.
+private struct NewWindowPopupRow<Content: View>: View {
+    let lit: Bool
+    let ink: NewWindowPopupInk
+    let content: Content
+    @State private var hovered = false
+
+    var body: some View {
+        content
             .font(.system(size: 13))
             .lineLimit(1)
             .padding(.horizontal, 9)
-            .frame(height: Self.rowHeight)
+            .frame(height: 30)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(Color.primary.opacity(lit ? 0.12 : 0)))
+                    .fill(lit ? ink.lit : hovered ? ink.hover : .clear))
             .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+            .onHover { hovered = $0 }
     }
+}
+
+/// The popup's colors, as its design has them in dark; light keeps the
+/// system's.
+struct NewWindowPopupInk {
+    let dark: Bool
+
+    private static func rgb(_ hex: UInt32) -> Color {
+        Color(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+
+    var popup: Color { dark ? Self.rgb(0x232027) : Color(nsColor: .windowBackgroundColor) }
+    var edge: Color { dark ? Self.rgb(0x3A3640) : Color.primary.opacity(0.14) }
+    var text: Color { dark ? Self.rgb(0xE8E2EE) : .primary }
+    var label: Color { dark ? Self.rgb(0x857D8D) : .secondary }
+    var headerButton: Color { dark ? Self.rgb(0xA39BA9) : .secondary }
+    var icon: Color { dark ? Self.rgb(0xA39BA9) : .secondary }
+    var placeholder: Color { dark ? Self.rgb(0x7D7685) : .secondary }
+    var field: Color { dark ? Self.rgb(0x17151A) : Color.primary.opacity(0.05) }
+    var fieldEdge: Color { dark ? Self.rgb(0x3D3944) : Color.primary.opacity(0.15) }
+    var fieldFocus: Color { dark ? Self.rgb(0x7A7085) : Color.accentColor.opacity(0.6) }
+    var button: Color { dark ? Self.rgb(0x35313C) : Color.primary.opacity(0.08) }
+    var lit: Color { dark ? Self.rgb(0x3A3542) : Color.primary.opacity(0.12) }
+    var hover: Color { dark ? Self.rgb(0x2C2932) : Color.primary.opacity(0.06) }
+    var match: Color { dark ? Self.rgb(0xF2D08A) : Color(red: 0.72, green: 0.45, blue: 0.05) }
 }
 
 /// A new folder's name, typed, and whether it gets a GitHub repo; Return
