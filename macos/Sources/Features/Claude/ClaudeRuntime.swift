@@ -143,7 +143,11 @@ final class ClaudeRuntime: ObservableObject {
             return
         }
         if ClaudeMessage.sharpenCleared(value) {
-            PaneSharpens.shared.clear(id)
+            PaneSharpens.shared.clear(id, ClaudeMessage.sharpenClean(value) ? .clean : nil)
+            return
+        }
+        if ClaudeMessage.sharpening(value) {
+            PaneSharpens.shared.setPhase(.reading, on: id)
             return
         }
         if let event = ClaudeMessage.task(value) {

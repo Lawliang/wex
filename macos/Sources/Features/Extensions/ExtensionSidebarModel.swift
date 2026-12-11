@@ -94,15 +94,23 @@ final class ExtensionSidebarModel: ObservableObject {
     /// The strip's height: what its rows take, so it never leaves a gap
     /// under them.
     @Published private(set) var taskStripHeight: CGFloat = 0
+    /// The height of the line that says the focused pane's prompt was
+    /// sharpened (SharpenLine); 0 while there's none.
+    @Published private(set) var sharpenLineHeight: CGFloat = 0
+    /// What was typed shows beside what Claude got, over the terminal.
+    @Published var showsSharpened = false
     /// The one shown in the terminal's place (PaneTaskView), by id.
     @Published private(set) var openTaskID: String?
     /// Grows the window (or card) by `delta`, or shrinks it for a negative
     /// one, so the terminal keeps its size as the strip comes and goes;
     /// false when it can't. Set by the window's controller.
     var resizeForTasks: @MainActor (CGFloat) -> Bool = { _ in false }
-    /// How much the window grew for the strip, to give back when it goes.
+    /// How much the window grew for the rows and the line, to give back
+    /// when they go.
     private var grownForTasks: CGFloat = 0
     private var tasksWatch: AnyCancellable?
+    /// The rewrite the line is for.
+    private var sharpenedID: String?
 
     /// The Branches panel's state; idle until Branches opens.
     let branches: BranchesModel
@@ -120,9 +128,11 @@ final class ExtensionSidebarModel: ObservableObject {
         self.branches = branches ?? BranchesModel()
         available = LosttyExtension.available(in: channel, skinsPaused: skinsPaused, branchesHidden: branchesHidden)
         showsNotifications = notifications
-        tasksWatch = PaneTasks.shared.$lists.combineLatest($focusedSurfaceID)
-            .sink { [weak self] lists, pane in
-                MainActor.assumeIsolated { self?.tasksChanged(pane.flatMap { lists[$0] } ?? []) }
+        tasksWatch = PaneTasks.shared.$lists.combineLatest(PaneSharpens.shared.$entries, $focusedSurfaceID)
+            .sink { [weak self] lists, sharpens, pane in
+                MainActor.assumeIsolated {
+                    self?.rowsChanged(pane.flatMap { lists[$0] } ?? [], sharpened: pane.flatMap { sharpens[$0] }?.id)
+                }
             }
     }
 
@@ -145,23 +155,28 @@ final class ExtensionSidebarModel: ObservableObject {
         }
     }
 
-    /// The focused pane's tasks changed: the strip comes, grows or goes,
-    /// resizing the window first so the terminal is laid out once.
-    private func tasksChanged(_ list: [PaneTask]) {
+    /// The focused pane's tasks or its sharpened prompt changed: the rows
+    /// and the line come, grow or go, resizing the window first so the
+    /// terminal is laid out once.
+    private func rowsChanged(_ list: [PaneTask], sharpened: String?) {
         if let open = openTaskID, !list.contains(where: { $0.id == open }) { closeTask() }
-        setTaskStripHeight(PaneTaskRows.height(rows: list.count))
+        if sharpened != sharpenedID {
+            sharpenedID = sharpened
+            showsSharpened = false
+        }
+        setHeights(tasks: PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil ? 0 : PaneTaskRows.rowHeight)
     }
 
-    private func setTaskStripHeight(_ height: CGFloat) {
-        guard height != taskStripHeight else { return }
-        let target = height > 0 ? height : 0
-        let delta = target - grownForTasks
-        // Grow only from a window that grew for the strip already, or for
-        // its first rows; shrink by no more than it grew.
-        if delta != 0, grownForTasks > 0 || taskStripHeight == 0 || delta < 0, resizeForTasks(delta) {
+    private func setHeights(tasks: CGFloat, sharpen: CGFloat) {
+        guard tasks != taskStripHeight || sharpen != sharpenLineHeight else { return }
+        let delta = tasks + sharpen - grownForTasks
+        // Grow only from a window that grew for them already, or for the
+        // first one; shrink by no more than it grew.
+        if delta != 0, grownForTasks > 0 || taskStripHeight + sharpenLineHeight == 0 || delta < 0, resizeForTasks(delta) {
             grownForTasks += delta
         }
-        taskStripHeight = target
+        if taskStripHeight != tasks { taskStripHeight = tasks }
+        if sharpenLineHeight != sharpen { sharpenLineHeight = sharpen }
     }
 
     /// Clicking an icon opens its extension; clicking the open one closes it.

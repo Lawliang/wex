@@ -129,7 +129,11 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   agent running in it: Claude's from its status line, Codex's sent by its
   hook at each turn's end, Gemini's asked of `agy usage` every two minutes
   while a Gemini tab shows), the model (click to switch) and
-  the prompt wand (click to sharpen prompts). Click the empty middle of
+  Sharpen. Click Sharpen for its switch in this terminal and your latest
+  messages; it says "Reading…" while it reads one and "Sent as is" when
+  it was fine. A message it rewrote gets a line above the bar, "Sharpened
+  your message", with what it added; click the line to see what you typed
+  beside what Claude got. Click the empty middle of
   the bar to edit it: every module shows a red X to remove it, and the
   ones the bar lacks (context window, CPU, RAM) drop down as pills under
   the card. Drag a pill into either lane to add it, drag a module to

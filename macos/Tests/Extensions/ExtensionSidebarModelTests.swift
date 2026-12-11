@@ -139,5 +139,27 @@ struct ExtensionSidebarModelTests {
         model.close()
         #expect(focused == 0)
     }
+
+    /// The line for a sharpened prompt and the task rows share one growth:
+    /// the window gives back exactly what it took.
+    @Test func theWindowGrowsForASharpenedPromptAndGivesItBack() {
+        let model = ExtensionSidebarModel(notifications: false), pane = UUID()
+        var grown: CGFloat = 0
+        model.resizeForTasks = { grown += $0; return true }
+        model.focusedSurfaceID = pane
+        let row = PaneTaskRows.rowHeight
+        PaneSharpens.shared.show(.init(id: "a", original: "um hi", sent: "hi"), on: pane)
+        #expect(model.sharpenLineHeight == row && grown == row)
+        PaneTasks.shared.apply(.started(PaneTask(id: "t", kind: .shell, title: "Build", path: nil)), to: pane)
+        #expect(model.taskStripHeight == row && grown == 2 * row)
+
+        model.showsSharpened = true
+        PaneSharpens.shared.show(.init(id: "b", original: "um yes", sent: "yes"), on: pane)
+        #expect(!model.showsSharpened && grown == 2 * row)
+        PaneSharpens.shared.clear(pane)
+        #expect(model.sharpenLineHeight == 0 && model.taskStripHeight == row && grown == row)
+        PaneTasks.shared.clear(pane)
+        #expect(grown == 0)
+    }
 }
 #endif
