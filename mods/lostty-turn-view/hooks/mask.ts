@@ -5,7 +5,7 @@ const WITHIN = /\b(?:sk-(?:ant-|proj-|svcacct-)?[\w-]{20,}|(?:sk|rk|pk|whsec)_(?
 // The value after a word that says it's one: it has a digit, as "the token is
 // expired" hides nothing.
 const AFTER = /((?:(?:api|access|private)[ _-]?key|secret|token|password|passcode|passwd|pwd|auth)(?:_(?:access_)?key)?\b["']?\s*(?:is|=|:)\s*["']?)(?=\S*\d)(?!\$)[^\s"'”]{8,}/gi
-const HEADER = /\b(Bearer|Basic) (?=\S*\d)(?!\$)[\w\-.~+/=]{12,}/g
+const HEADER = /\b(authorization: *\w+ |(?:bearer|basic) (?=\S*\d))(?!\$)[\w\-.~+/=]{12,}/gi
 const LINK = /(\w+:\/\/[^/\s:@]+:)(?!\$)[^@\s/]{6,}(?=@)/g
 // Anything else long and random.
 const LONG = /(?<![\w/.=-])[\w+/-]{32,}={0,2}(?![\w/.-])/g
@@ -15,5 +15,5 @@ const isRandom = (s: string) =>
   && (s.match(/[a-z]{4,}/g) ?? []).length < 3 && !/^[0-9a-f-]+$/i.test(s)
 
 export function masked(text: string): string {
-  return text.replace(WITHIN, '••••').replace(LINK, '$1••••').replace(HEADER, '$1 ••••').replace(AFTER, '$1••••').replace(LONG, s => (isRandom(s) ? '••••' : s))
+  return text.replace(WITHIN, '••••').replace(LINK, '$1••••').replace(HEADER, '$1••••').replace(AFTER, '$1••••').replace(LONG, s => (isRandom(s) ? '••••' : s))
 }

@@ -75,7 +75,7 @@ pub fn keep(alloc: Allocator, file: []const u8, by: By, text: []const u8, id: []
     // Set aside by mistake: a suspended agent is back, with no new session.
     if (std.fs.accessAbsolute(file, .{})) {} else |_| {
         const gone = beside(alloc, file, gone_suffix) catch return false;
-        if (std.mem.eql(u8, lastSession(alloc, gone) orelse "", id)) std.fs.renameAbsolute(gone, file) catch {};
+        if (isFrom(alloc, gone, id)) std.fs.renameAbsolute(gone, file) catch {};
     }
     const own = if (by == .you) takeTyped(alloc, file, text) orelse text else text;
     const line = entry(alloc, by, own, id, at_ms) catch return false;
@@ -119,15 +119,16 @@ pub fn started(alloc: Allocator, file: []const u8, source: []const u8, id: []con
     const gone = beside(alloc, file, gone_suffix) catch return;
     std.fs.renameAbsolute(gone, file) catch {};
     // The id alone says it's the same one: agy calls every start a new one.
-    if (!std.mem.eql(u8, source, "clear") and std.mem.eql(u8, lastSession(alloc, file) orelse "", id)) return;
+    if (!std.mem.eql(u8, source, "clear") and isFrom(alloc, file, id)) return;
     std.fs.deleteFileAbsolute(file) catch {};
 }
 
-/// The conversation the file's last line is from; null when it can't be read.
-fn lastSession(alloc: Allocator, file: []const u8) ?[]const u8 {
-    const text = std.fs.cwd().readFileAlloc(alloc, file, 4 << 20) catch return null;
-    const value = std.json.parseFromSliceLeaky(Value, alloc, std.mem.trim(u8, lastLines(text, 1), "\n"), .{}) catch return null;
-    return field(value, "session");
+/// Whether the file's last line is from conversation `id`; not when it can't
+/// be read, or names none.
+fn isFrom(alloc: Allocator, file: []const u8, id: []const u8) bool {
+    const text = std.fs.cwd().readFileAlloc(alloc, file, 4 << 20) catch return false;
+    const value = std.json.parseFromSliceLeaky(Value, alloc, std.mem.trim(u8, lastLines(text, 1), "\n"), .{}) catch return false;
+    return std.mem.eql(u8, field(value, "session") orelse return false, id);
 }
 
 fn entry(alloc: Allocator, by: By, text: []const u8, id: []const u8, at_ms: i64) ![]u8 {

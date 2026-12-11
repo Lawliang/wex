@@ -100,6 +100,7 @@ test('a command that ends with a failure it chose is failed', () => {
     judged({ id: 'a', tool: 'Bash', input: { command }, output: `Error: Exit code 2\n${printed}`, isErrored: true, isInterrupted: false, isRunning: false } as any).state
   expect(failed('echo broke >&2; exit 2', 'broke')).toBe('failed')
   expect(failed('[ -d out ] || { echo "no build"; exit 1; }', 'no build')).toBe('failed')
+  expect(failed('do_work || false', 'no room')).toBe('failed')
   expect(failed('ls a; false', 'a')).toBe('fine')
 })
 
@@ -153,6 +154,7 @@ test('a key never shows', () => {
   expect(masked('password: hunter2x9 then go')).toBe('password: •••• then go')
   expect(masked('postgres://me:s3cretpw9@db')).toBe('postgres://me:••••@db')
   expect(masked('curl -H "Authorization: Bearer abcDEF123456"')).toBe('curl -H "Authorization: Bearer ••••"')
+  expect(masked('authorization: Basic ZGVtbzpwYXNzd29yZA==')).toBe('authorization: Basic ••••')
   for (const plain of ['the password is forgotten', 'the token is expired_now', 'Basic layout, two columns']) expect(masked(plain)).toBe(plain)
   expect(masked('DB_PASSWORD=hunter2x9 AWS_SECRET_ACCESS_KEY=abcd1234efgh')).toBe('DB_PASSWORD=•••• AWS_SECRET_ACCESS_KEY=••••')
   expect(masked('kZ3'.repeat(14))).toBe('••••')

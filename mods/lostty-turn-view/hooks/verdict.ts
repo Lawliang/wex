@@ -156,8 +156,8 @@ export function verdict({ tool, command = '', output = '', isError = false, isIn
     if (k.only && /^(?:parse error|syntax error|.*command not found|fatal: )/m.test(text)) return is('failed', 'the command is broken')
     if ((k.build || k.test) && NOT_THERE.test(text.split('\n').pop())) return is('failed', 'what it should have made is not there')
     if (!text || (NOT_THERE.test(text) && text.split('\n').length < 4)) return looked ? is('found-nothing', 'no match') : is('cant-tell', 'no output')
-    // It ends with a failure of its own choosing: `|| exit 2`.
-    if (/^exit [1-9]/.test(lastAll) && text) return is('failed', text.split('\n').pop()!.trim().slice(0, 400))
+    // It ends with a failure of its own choosing: `|| exit 2`, `|| false`.
+    if ((/^exit [1-9]/.test(lastAll) || /\|\| *false\W*$/.test(command)) && text) return is('failed', text.split('\n').pop()!.trim().slice(0, 400))
     if (k.only || SEARCH.has(last) || LOOK.has(last) || /git (?:merge-base|diff|rev-parse|status|log|branch)\b/.test(lastAll)) return is('fine', 'the last check said no')
     return is('cant-tell', 'nonzero exit, no reason given')
   }
