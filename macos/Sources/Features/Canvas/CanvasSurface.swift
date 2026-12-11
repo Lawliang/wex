@@ -160,6 +160,18 @@ final class CanvasScrollView: NSScrollView {
         CATransaction.commit()
     }
 
+    /// To exactly 100%, at once, with what's at `point` (in the window)
+    /// staying under it.
+    func zoomToActual(around point: NSPoint) {
+        settleDrawn()
+        guard magnification != 1 else { return }
+        let under = document.convert(point, from: nil)
+        let shown = contentView.bounds.origin, zoom = magnification
+        magnification = 1
+        contentView.scroll(to: CGPoint(x: under.x - (under.x - shown.x) * zoom, y: under.y - (under.y - shown.y) * zoom))
+        reflectScrolledClipView(contentView)
+    }
+
     /// The transform that draws `layer` mapped by `scale` then `move`, in
     /// its superlayer's coordinates, whatever its anchor point.
     static func transform(for layer: CALayer, scale: CGFloat, move: CGPoint) -> CGAffineTransform {

@@ -649,6 +649,11 @@ enum CanvasZoom {
         min(max(zoom, minimum), maximum)
     }
 
+    /// Close enough to 100% to look like it: a click on a card's controls,
+    /// which only take clicks at 100%, is meant for them, so the canvas goes
+    /// to 100% under it. Further off, the click goes to the card.
+    static let nearActual: ClosedRange<CGFloat> = 0.8...1.25
+
     /// The document rect a `viewport` of screen points shows at `zoom`,
     /// centered on `center`.
     static func rect(centeredOn center: CGPoint, zoom: CGFloat, viewport: CGSize) -> CGRect {
