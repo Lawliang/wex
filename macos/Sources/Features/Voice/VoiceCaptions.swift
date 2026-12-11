@@ -126,7 +126,7 @@ struct VoiceCaptionsView: View {
         guard !shown.isEmpty else { return Text(" ") }
         return shown.reduce(Text("")) { line, word in
             let coming = min(1, now.timeIntervalSince(word.shows) / 0.22)
-            let fixing = word.fixed.map { 0.25 + 0.75 * min(1, now.timeIntervalSince($0) / 0.35) } ?? 1
+            let fixing = word.fixed.map { 0.5 + 0.5 * min(1, now.timeIntervalSince($0) / 0.35) } ?? 1
             return line + Text(word.text + " ").foregroundColor(Self.ink.opacity(min(coming, fixing)))
         }
     }
