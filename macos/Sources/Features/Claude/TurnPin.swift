@@ -119,15 +119,16 @@ struct TurnPinRows: View {
         HStack(spacing: 0) {
             Text("● ").foregroundStyle(mark(ink))
             Text(now.text).foregroundStyle(ink.text).lineLimit(1)
-            Spacer(minLength: font.pointSize)
-            // Only a clock that shows seconds ticks each second.
+            // The time a tab's width after the words, as in the design.
             TimelineView(.periodic(from: .now, by: now.mood == .working ? 1 : 30)) { clock in
                 let date = date ?? clock.date
                 if let time = now.time(now: date) {
-                    Text(time).foregroundStyle(now.isLong(now: date) ? ink.waiting : ink.text)
+                    Text("      " + time).foregroundStyle(now.isLong(now: date) ? ink.waiting : ink.text)
                 }
             }
             .fixedSize()
+            .layoutPriority(1)
+            Spacer(minLength: 0)
         }
         .font(Font(font))
         .frame(height: line)
