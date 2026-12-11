@@ -50,7 +50,11 @@ export function heed(tool: string, input: any): string | undefined {
   if (tool === 'Read') return SECRETS.test(String(input?.file_path)) ? 'reads a key' : undefined
   if (tool !== 'Bash') return undefined
   const command = String(input?.command ?? ''), found = new Set<string>()
-  const isHelp = (rest: string) => / (?:--help|-h|--dry-run)\b/.test(rest)
+  // `psql -h host` names a computer: -h asks for help only at the end.
+  const isHelp = (rest: string) => {
+    const args = split(rest).slice(1).filter(w => !/^\d?>/.test(w))
+    return args.includes('--help') || args.includes('--dry-run') || (args.at(-1) === '-h' && args.slice(0, -1).every(w => /^[a-z][\w-]*$/.test(w)))
+  }
   for (const { word, rest, folder } of runs(command)) {
     if (isHelp(rest)) continue
     const git = word === 'git' ? rest.replace(/^git (?:-[Cc] \S+ )*/, '') : ''
@@ -98,15 +102,25 @@ function branch(git: string): string | undefined {
 
 type Run = { word: string; rest: string; folder: string }
 // Each program a command runs, looking through what only wraps one (a build
-// slot, `zsh x.sh`, `sh -c '…'`), with variables filled in and the folder it
-// runs in, as far as the command says.
+// slot, `zsh x.sh`, `sh -c '…'`), with variables filled in as they stand
+// there and the folder it runs in, as far as the command says.
 function runs(command: string, inFolder = '', depth = 0): Run[] {
   const vars = new Map<string, string>()
-  for (const [, key, value] of command.matchAll(/(?:^|[\s;&(])(\w+)=("[^"\n]*"|'[^'\n]*'|[^\s;&|()`]+)/g)) if (!vars.has(key!) && !/\$\(|\$$/.test(value!)) vars.set(key!, value!.replace(/^["']|["']$/g, ''))
-  const fill = (t: string, n = 0): string => n > 4 ? t : t.replace(/\$\{?(\w+)\}?/g, (whole, key) => vars.has(key) ? fill(vars.get(key)!, n + 1) : whole)
+  // A path with a space stays one word; a program with its options doesn't.
+  const fill = (t: string) => t.replace(/\$\{?(\w+)\}?/g, (whole, key, i) => {
+    const value = vars.get(key) ?? whole
+    return i && /^[~/]/.test(value) ? value.replace(/(?<!\\) /g, '\\ ') : value
+  })
   const out: Run[] = []
   let folder = inFolder
-  for (const [, raw] of parts(command, true)) {
+  for (const [program, raw] of parts(command, true)) {
+    if (program === '=') {
+      const at = raw.indexOf('='), value = fill(raw.slice(at + 1).replace(/^["']|["']$/g, ''))
+      // Set from what another command prints: not known here.
+      if (!value || /\$$|\$\(|`/.test(value)) vars.delete(raw.slice(0, at))
+      else vars.set(raw.slice(0, at), value)
+      continue
+    }
     let rest = fill(raw).replace(/^\S*-slot .*? -- /, '')
     const script = rest.match(/^\S*\b(?:ba|z)?sh (?:-\w+ )*-\w*c (["'])([\s\S]*)\1/)
     if (script && depth < 3) {
@@ -154,11 +168,11 @@ function tidy(command: string): string {
 
 function words(call: Call): { label: string; isRaw?: boolean } {
   const i = call.input ?? {}
-  const is = (label: string) => ({ label })
+  const is = (label: string) => ({ label: masked(label) })
   switch (call.tool) {
     case 'Bash': {
       const said = oneLine(i.description)
-      return said ? is(short(said)) : { label: tidy(String(i.command ?? '')), isRaw: true }
+      return said ? is(short(masked(said))) : { label: tidy(String(i.command ?? '')), isRaw: true }
     }
     case 'Read': return is(`Read ${name(i.file_path)}`)
     case 'Edit': case 'MultiEdit': return is(`Edit ${name(i.file_path)}`)
@@ -215,17 +229,21 @@ function reason(call: Call, why: string | undefined): string {
 const kindOf = (call: Call) =>
   (call.tool === 'Bash' ? runKind(String(call.input?.command ?? '')) : undefined) ?? `${call.tool} ${words(call).label}`
 
+/// All a later step needs to know of this one.
+export type Past = { kind: string; isFailed: boolean }
+export const past = (call: Call): Past => ({ kind: kindOf(call), isFailed: judged(call).state === 'failed' })
+
 /// `before`: the turn's calls so far, oldest first.
-export function line(call: Call, before: Call[] = []): Line {
+export function line(call: Call, before: Past[] = []): Line {
   const v = judged(call)
   const base: Line = { ...words(call), heed: heed(call.tool, call.input), aside: pushed(call) }
   const isAgent = call.tool === 'Agent' || call.tool === 'Task'
   switch (v.state) {
     case 'running': return { ...base, state: call.isRunning ? 'running' : 'started' }
     case 'failed': {
-      const kind = kindOf(call), last = before.findLast(c => kindOf(c) === kind)
-      const isLoud = OUTWARD.test(reaches(call)) || (last !== undefined && judged(last).state === 'failed')
-      return { ...base, state: 'failed', ...(isLoud ? { isLoud, why: reason(call, v.why) } : {}) }
+      const kind = kindOf(call)
+      const isLoud = OUTWARD.test(reaches(call)) || before.findLast(p => p.kind === kind)?.isFailed
+      return { ...base, state: 'failed', ...(isLoud ? { isLoud: true, why: reason(call, v.why) } : {}) }
     }
     case 'refused': return { ...base, state: 'refused' }
     case 'stopped': return { ...base, state: 'stopped' }
@@ -237,10 +255,10 @@ export function line(call: Call, before: Call[] = []): Line {
 
 const READS = 4
 /// A run of calls as lines: plain reads one after another share one.
-export function lines(calls: Call[], before: Call[] = []): Line[] {
+export function lines(calls: Call[], before: Past[] = []): Line[] {
   const out: (Line & { reads?: string[] })[] = []
   for (const [i, call] of calls.entries()) {
-    const l = line(call, [...before, ...calls.slice(0, i)])
+    const l = line(call, [...before, ...calls.slice(0, i).map(past)])
     const last = out[out.length - 1]
     const isRead = call.tool === 'Read' && !l.state && !l.heed
     if (isRead && last?.reads) {

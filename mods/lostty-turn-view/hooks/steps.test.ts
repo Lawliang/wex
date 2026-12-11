@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { closing, heed, judged, line, lines, type Call } from './steps.ts'
+import { closing, heed, judged, line, lines, past, type Call } from './steps.ts'
 import { masked } from './mask.ts'
 import { verdict } from './verdict.ts'
 
@@ -21,9 +21,9 @@ test('a failed build behind a pipe is failed, quietly once and with its reason t
   const build = bash('xcodebuild build 2>&1 | tail -20', out, 'Build the app, to see the edge')
   expect(line(build)).toEqual({ label: 'Build the app', heed: undefined, state: 'failed' })
   // Twice in a row is worth red; a pass between starts over.
-  const again = line(bash('xcodebuild build | tail', out, 'Build it again'), [build, bash('ls', '', 'List')])
+  const again = line(bash('xcodebuild build | tail', out, 'Build it again'), [build, bash('ls', '', 'List')].map(past))
   expect(again).toMatchObject({ state: 'failed', isLoud: true, why: "Bar.swift:5:1: error: cannot find 'edge' in scope" })
-  expect(line(build, [build, bash('xcodebuild build', '** BUILD SUCCEEDED **', 'Build it')]).isLoud).toBe(undefined)
+  expect(line(build, [build, bash('xcodebuild build', '** BUILD SUCCEEDED **', 'Build it')].map(past)).isLoud).toBe(undefined)
 })
 
 test('a search that finds nothing, and a log that mentions failures, stay quiet', () => {
@@ -87,6 +87,14 @@ test('what it runs through another program counts too', () => {
   expect(of('curl -X DELETE https://x.dev/a')).toBe('deletes')
 })
 
+test('a variable means what it last said when a delete uses it', () => {
+  const of = (command: string) => heed('Bash', { command })
+  expect(of('D=/tmp/a; rm -rf $D; D=~/Projects/real; rm -rf $D')).toBe('deletes ~/Projects/real')
+  expect(of('D=~/Projects; E="$D/my app"; rm -rf "$E"')).toBe('deletes ~/Projects/my app')
+  expect(of('export D=~/Projects/real && rm -rf "$D"')).toBe('deletes ~/Projects/real')
+  expect(of('D=$(mktemp -d); rm -rf "$D"')).toBe(undefined)
+})
+
 test('a command that ends with a failure it chose is failed', () => {
   const failed = (command: string, printed: string) =>
     judged({ id: 'a', tool: 'Bash', input: { command }, output: `Error: Exit code 2\n${printed}`, isErrored: true, isInterrupted: false, isRunning: false } as any).state
@@ -129,9 +137,9 @@ test('a raw command drops the folder it opens with', () => {
 
 test('a crash says its last line', () => {
   const out = 'Traceback (most recent call last):\n  File "a.py", line 1\nValueError: bad row'
-  expect(line(bash('python3 a.py', out, 'Run it'), [bash('python3 a.py', out, 'Run it')]).why).toBe('ValueError: bad row')
+  expect(line(bash('python3 a.py', out, 'Run it'), [past(bash('python3 a.py', out, 'Run it'))]).why).toBe('ValueError: bad row')
   // Another script's failure isn't this one's second.
-  expect(line(bash('python3 a.py', out, 'Run it'), [bash('python3 b.py', out, 'Run it')]).isLoud).toBe(undefined)
+  expect(line(bash('python3 a.py', out, 'Run it'), [past(bash('python3 b.py', out, 'Run it'))]).isLoud).toBe(undefined)
 })
 
 test('many reads name the first few', () => {
@@ -145,9 +153,23 @@ test('a key never shows', () => {
   expect(masked('password: hunter2x9 then go')).toBe('password: •••• then go')
   expect(masked('postgres://me:s3cretpw9@db')).toBe('postgres://me:••••@db')
   expect(masked('curl -H "Authorization: Bearer abcDEF123456"')).toBe('curl -H "Authorization: Bearer ••••"')
+  for (const plain of ['the password is forgotten', 'the token is expired_now', 'Basic layout, two columns']) expect(masked(plain)).toBe(plain)
+  expect(masked('DB_PASSWORD=hunter2x9 AWS_SECRET_ACCESS_KEY=abcd1234efgh')).toBe('DB_PASSWORD=•••• AWS_SECRET_ACCESS_KEY=••••')
   expect(masked('kZ3'.repeat(14))).toBe('••••')
   for (const plain of ['git show 3c5c2095c1b2a3948576a1b2c3d4e5f60718293a', 'the token is missing', 'macos/Sources/Features/Claude/PaneTurns.swift', 'echo "$TOKEN" password=$PW'])
     expect(masked(plain)).toBe(plain)
+})
+
+test('a search for a key hides it too', () => {
+  expect(line(call('Grep', { pattern: 'password=hunter2x9' })).label).toBe('Search for “password=••••”')
+  expect(line(bash('x', '', 'Try token=abcd1234efgh')).label).toBe('Try token=••••')
+})
+
+test('-h names a host unless it ends the command', () => {
+  const of = (command: string) => heed('Bash', { command })
+  expect(of('psql -h db.example.com -c "DROP TABLE users"')).toBe('deletes')
+  expect(of('git push -h')).toBe(undefined)
+  expect(of('npm publish --dry-run 2>&1 | tail')).toBe(undefined)
 })
 
 test('the closing line says how long and when', () => {
