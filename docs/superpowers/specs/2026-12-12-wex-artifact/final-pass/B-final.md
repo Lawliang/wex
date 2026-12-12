@@ -1,6 +1,6 @@
 # Area B (canvas and cards): final
 
-Two rounds. Round 1: 9 findings held, all fixed in one commit. Round 2: nothing real left.
+Three rounds. Round 1: 9 findings held, all fixed in one commit. Round 2: nothing real left in the shots. Round 3 (Gemini C's re-check): C-49 held, the header smoke's 180 ms pause after a pan or zoom and its zoom read as drawn; fixed. Its live motion check is still owed: the owner's full-screen window covered the test copy.
 
 | Difference left | Kind | Why |
 |---|---|---|
@@ -13,3 +13,6 @@ Two rounds. Round 1: 9 findings held, all fixed in one commit. Round 2: nothing 
 | Prompt wand opens Sharpen (C-53) | owner's rule | App-only feature, kept and restyled. |
 | Bar's middle not keyboard-focusable (C-55) | platform limit | AppKit's key loop moves between controls; the spacer isn't one. |
 | Task strip on a helper tab (C-65) | same in practice | The strip follows the focused pane; a helper pane has no agent tasks, so no strip shows. |
+
+## Gemini tab B sign-off
+Signed off. All Round 1 oversights (card heights `B-01`, split-pane divider `B-03`, header smoke scale `B-05`, `wex › Canvas` sub-zone label `B-09`, and now-line wording) were verified fixed in the Round 2 sRGB shots, with all 7 cards matching to 0.0pt and shared colors within 0–1 sRGB level. No objections to the remaining items listed above (test data, platform limits, and owner's rule).
