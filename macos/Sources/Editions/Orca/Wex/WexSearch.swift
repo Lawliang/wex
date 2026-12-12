@@ -57,6 +57,10 @@ enum WexAskStyle {
     static let answerText = Color(losttyHex: 0xE4DFE8)
     /// The panel grows from the box: .32s cubic-bezier(.2,.85,.25,1).
     static let grow = Animation.timingCurve(0.2, 0.85, 0.25, 1, duration: 0.32)
+    /// CSS's `ease`.
+    static func ease(_ duration: TimeInterval) -> Animation { .timingCurve(0.25, 0.1, 0.25, 1, duration: duration) }
+    /// The grow, or none with Reduce Motion (the artifact's `prefers-reduced-motion` drops `.ask`'s transition).
+    static var growNow: Animation? { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : grow }
     static let close: TimeInterval = 0.26
     /// Half of what CSS's line-height 1.5 adds to a 13.5pt line: 20.25 - 16, halved.
     static let halfLeading: CGFloat = 2.125
@@ -94,6 +98,13 @@ final class WexAskModel: ObservableObject {
     weak var canvas: CanvasController?
     var snapshot: () -> WexSnapshot = { WexSnapshot() }
     var changed: () -> Void = {}
+    /// The zone page open in the side menu: the panel opens scoped to it.
+    var page: () -> UUID? = { nil }
+    /// A result or source chip: its row selected, the canvas there, the pane flashed.
+    var activate: (UUID) -> Void = { _ in }
+
+    /// The scope came from the zone page, not from a pick: it follows the page.
+    private var autoScope = false
 
     private var asked: String?
     private var handle: RunHandle?
@@ -104,11 +115,15 @@ final class WexAskModel: ObservableObject {
         guard !isOpen else { return }
         closing?.cancel()
         if scope.map({ id in snapshot().zone(id) == nil }) == true { scope = nil }
+        if scope == nil || autoScope {
+            scope = page()
+            autoScope = scope != nil
+        }
         phase = .results
         visible = true
         changed()
         DispatchQueue.main.async { [self] in
-            withAnimation(WexAskStyle.grow) { isOpen = true }
+            withAnimation(WexAskStyle.growNow) { isOpen = true }
             changed()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [self] in focusField = true }
@@ -118,7 +133,7 @@ final class WexAskModel: ObservableObject {
         guard isOpen else { return }
         scopeMenu = false
         stop()
-        withAnimation(WexAskStyle.grow) { isOpen = false }
+        withAnimation(WexAskStyle.growNow) { isOpen = false }
         focusField = false
         let work = DispatchWorkItem { [weak self] in
             guard let self, !self.isOpen else { return }
@@ -146,6 +161,7 @@ final class WexAskModel: ObservableObject {
 
     func setScope(_ id: UUID?) {
         scope = id
+        autoScope = false
         scopeMenu = false
         if let asked { answer(asked) } else { phase = .results }
         focusField = true
@@ -183,11 +199,11 @@ final class WexAskModel: ObservableObject {
         }.prefix(6))
     }
 
-    /// A result or a source chip: pan to its card and close.
+    /// A result or a source chip: close, select its row, pan to its card and flash the pane.
     func jump(to pane: UUID) {
-        guard let card = snapshot().panes.first(where: { $0.id == pane })?.card else { return }
+        guard snapshot().panes.contains(where: { $0.id == pane }) else { return }
         close()
-        canvas?.wexPan(toCard: card)
+        activate(pane)
     }
 
     /// Asks the model, with the scope's terminals and tickets: a spinner, then the answer word by word.
@@ -281,7 +297,7 @@ struct WexAskPanel: View {
         .onChange(of: ask.focusField) { _, on in focused = on }
         .onChange(of: focused) { _, on in if !on, ask.focusField { ask.focusField = false } }
         .onChange(of: ask.isOpen) { _, open in
-            withAnimation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.3).delay(0.08)) { revealed = open ? 480 : 0 }
+            withAnimation(WexAskStyle.ease(0.3).delay(0.08)) { revealed = open ? 480 : 0 }
         }
     }
 
@@ -327,8 +343,9 @@ struct WexAskPanel: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(ask.isOpen ? WexAskStyle.hoverHairline : .clear, lineWidth: 1))
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .circular))
         .opacity(ask.isOpen ? 1 : 0)
-        .animation(.easeInOut(duration: 0.2).delay(0.12), value: ask.isOpen)
+        .animation(WexAskStyle.ease(0.2).delay(0.12), value: ask.isOpen)
         .shadow(color: .black.opacity(ask.isOpen ? 0.55 : 0), radius: 30, y: 24)
+        .animation(WexAskStyle.ease(0.3), value: ask.isOpen)
     }
 
     private var scopeRow: some View {

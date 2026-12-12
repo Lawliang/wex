@@ -30,6 +30,11 @@ final class WexListModel: ObservableObject {
     @Published var reveal: String?
     /// The zone page's agent menu is open; a click anywhere else closes it.
     @Published var recipesOpen = false
+    /// The zone page's bounds in the side menu: a click outside them closes the agent menu.
+    var pageRect: CGRect = .zero
+    /// The search panel's close, for ⌃⌘J, and the canvas's toast.
+    var closeAsk: () -> Void = {}
+    var toast: (String) -> Void = { _ in }
     private var lastJump: UUID?
     private var watch: AnyCancellable?
     private var clicks: Any?
@@ -92,12 +97,13 @@ final class WexListModel: ObservableObject {
         canvas.wexFlash(pane: id)
     }
 
-    /// A zone's header or row: selects it and pans to the zone.
+    /// A zone's header or row: selects it, pans to the zone and flashes its edge.
     func activate(zone id: UUID) {
         selection = .zone(id)
         recipesOpen = false
         guard let frame = model.snapshot.zone(id)?.frame else { return }
         canvas?.wexPan(to: frame)
+        canvas?.wexFlash(zone: id)
     }
 
     /// › on a zone: its page slides in.
@@ -119,6 +125,7 @@ final class WexListModel: ObservableObject {
     /// ⌃⌘J: the next terminal waiting on you, in the app's order (needs permission, failed, then the
     /// oldest wait), round and round. The canvas pans there and its row is selected.
     func jump() {
+        closeAsk()
         guard let canvas else { return }
         let panes = Set(canvas.cards.flatMap { $0.surfaceTree.map(\.id) })
         let from = lastJump ?? canvas.focusedCard?.focusedSurface?.id
@@ -133,8 +140,12 @@ final class WexListModel: ObservableObject {
     /// The zone page's "New agent in …": `recipe` started in a new card in the zone.
     func newAgent(_ recipe: AgentRecipe, in zone: UUID) {
         guard let canvas else { return }
+        let before = canvas.focusedCard
         canvas.newAgent(recipe, inZone: zone)
-        if let card = canvas.focusedCard { canvas.wexPan(toCard: card.id) }
+        guard let card = canvas.focusedCard, card !== before else { return }
+        canvas.wexPan(toCard: card.id)
+        canvas.wexFlash(card: card.id)
+        if let name = model.snapshot.zone(zone)?.name { toast("\(recipe.name) started in \(name)") }
     }
 
     func branch(of zone: UUID) -> String? {

@@ -318,9 +318,13 @@ struct WexZoneHeader: View {
     let folded: Bool
     let fold: () -> Void
     @State private var hovering = false
+    @FocusState private var focused: Bool
+    @State private var keyboard = false
 
     var body: some View {
         let color = zone.map { snapshot.color(of: $0) }
+        // The keyboard on the header shows › as the pointer does (the artifact's :focus-within).
+        let reveal = hovering || (focused && keyboard)
         let ink = color.map(WexTheme.nsZone) ?? WexListColors.nsNoZone
         let fill = WexListColors.over(ink, hovering ? 0.24 : 0.15, WexListColors.nsSurface)
         let name = zone?.name ?? "No zone"
@@ -348,11 +352,11 @@ struct WexZoneHeader: View {
             // accessibility, which drops a view at opacity 0.
             ZStack(alignment: .trailing) {
                 WexCountPills(panes: panes, ink: ink, base: fill)
-                    .opacity(hovering && zone != nil ? 0 : 1)
+                    .opacity(reveal && zone != nil ? 0 : 1)
                 if let zone {
                     WexMoreButton(name: zone.name) { list.open(zone: zone.id) }
-                        .opacity(hovering ? 1 : 0.001)
-                        .allowsHitTesting(hovering)
+                        .opacity(reveal ? 1 : 0.001)
+                        .allowsHitTesting(reveal)
                 }
             }
         }
@@ -360,9 +364,26 @@ struct WexZoneHeader: View {
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, minHeight: 30)
         .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: fill)))
+        .overlay {
+            if focused && keyboard {
+                RoundedRectangle(cornerRadius: 7).strokeBorder(WexTheme.accent, lineWidth: 2)
+            }
+        }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { if let zone { list.activate(zone: zone.id) } }
+        .focusable()
+        .wexNoFocusEffect()
+        .focused($focused)
+        .onChange(of: focused) { now in keyboard = now && NSApp.currentEvent?.type == .keyDown }
+        .backport.onKeyPress(.return) { _ in
+            if let zone { list.activate(zone: zone.id) }
+            return .handled
+        }
+        .backport.onKeyPress(.space) { _ in
+            if let zone { list.activate(zone: zone.id) }
+            return .handled
+        }
         .help(zone.map { "Show \($0.name)" } ?? "")
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name)
