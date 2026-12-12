@@ -3,7 +3,7 @@
 #   app.sh <name> start <worktree>   build must exist: <worktree>/macos/build/Debug/Lostty.app
 #   app.sh <name> pid | shot <out.png> | ax <args...> | quit | clean
 # Never touches /Applications/Lostty.app or the shared `tmux -L lostty` server.
-# Never deletes anything: each start gets a fresh run folder; `clean` queues the old ones in
+# Never deletes anything: each start reuses one run folder and overwrites the app copy in place (ditto); `clean` queues the old ones in
 # pending-deletions.md for the owner's OK at the end (owner's rule: no rm -rf during work).
 NAME=$1; CMD=$2; shift 2
 T=${0:A:h}
@@ -20,8 +20,9 @@ case "$CMD" in
 start)
   WT=${1:?give your worktree path}
   [ -s $S/pid ] && kill -0 $(cat $S/pid) 2>/dev/null && { echo "already running $(cat $S/pid)"; exit 1; }
-  R=$S/run-$(date +%s); echo $R > $S/run; A=$R/Wex$NAME.app; SOCK=$R/tmux/tmux-501/lostty
-  mkdir -p $R && cp -R $WT/macos/build/Debug/Lostty.app $A || exit 1
+  [ -n "$R" ] || { R=$S/run-1; echo $R > $S/run; }
+  A=$R/Wex$NAME.app; SOCK=$R/tmux/tmux-501/lostty
+  mkdir -p $R && ditto $WT/macos/build/Debug/Lostty.app $A || exit 1
   P=$A/Contents/Info.plist
   cp $A/Contents/MacOS/lostty $A/Contents/MacOS/wex$NAME
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BID" -c "Set :CFBundleName Wex$NAME" -c "Set :LosttyEdition orca" -c "Set :CFBundleExecutable wex$NAME" $P
