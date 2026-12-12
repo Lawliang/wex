@@ -140,9 +140,9 @@ final class WexListModel: ObservableObject {
     /// The zone page's "New agent in …": `recipe` started in a new card in the zone.
     func newAgent(_ recipe: AgentRecipe, in zone: UUID) {
         guard let canvas else { return }
-        let before = canvas.focusedCard
+        let before = Set(canvas.cards.map(\.id))
         canvas.newAgent(recipe, inZone: zone)
-        guard let card = canvas.focusedCard, card !== before else { return }
+        guard let card = canvas.cards.first(where: { !before.contains($0.id) }) else { return }
         canvas.wexPan(toCard: card.id)
         canvas.wexFlash(card: card.id)
         if let name = model.snapshot.zone(zone)?.name { toast("\(recipe.name) started in \(name)") }

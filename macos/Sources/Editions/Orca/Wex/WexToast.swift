@@ -34,6 +34,7 @@ struct WexToastView: View {
             .opacity(toast.shown ? 1 : 0)
             .padding(.top, 14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea()
             .accessibilityHidden(!toast.shown)
     }
 }
