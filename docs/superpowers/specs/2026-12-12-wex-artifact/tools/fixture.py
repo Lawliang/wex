@@ -37,7 +37,14 @@ for z in zones:
          'frame': [[O + z['x'], O + z['y']], [z['w'], z['h']]]}
     if z.get('parent'): e['parent'] = byKey[z['parent']]['id']
     out_zones.append(e)
-saved = {'visible': True, 'zoom': 0.6, 'center': [O + 1000, O + 760], 'zones': out_zones, 'cards': out_cards, 'board': {'panels': [], 'tickets': []}}
+# The artifact's tickets, each in its zone, the ones being worked on tied to their pane.
+paneOf = {f'{cid}:{i}': pid for pid, (cid, name) in names.items() for i, (n, _) in enumerate(next(c for c in cards if c[0] == cid)[5]) if n == name}
+tickets = [('LT-41', 'lostty', 'Side menu', 'working', 'c1:0'), ('LT-39', 'lostty', 'Pasted prompts and Sharpen', 'review', 'c2:0'),
+           ('LT-42', 'canvasz', 'wex look: self-check', 'working', 'c3:0'), ('LT-37', 'canvasz', 'Pan stutter at 30%', 'blocked', None),
+           ('LT-43', 'lostty', 'Phone shows zones', 'queued', None), ('BE-12', 'berry', 'Sync deletes', 'working', 'c5:0'),
+           ('BE-13', 'berry', 'Widget push', 'review', 'c6:0'), ('WE-5', 'web', 'Custom page copy', 'queued', None)]
+out_tickets = [dict({'key': k, 'summary': t, 'state': st, 'zone': byKey[z]['id']}, **({'agentPane': paneOf[p]} if p else {})) for k, z, t, st, p in tickets]
+saved = {'visible': True, 'zoom': 0.6, 'center': [O + 1000, O + 760], 'zones': out_zones, 'cards': out_cards, 'board': {'panels': [], 'tickets': out_tickets}}
 state = base64.b64encode(json.dumps({'saved': saved}).encode()).decode()
 sess = {'at': 1797066711.0, 'panes': panes, 'conversations': {},
         'windows': {'groups': [{'selected': 0, 'miniaturized': False, 'tabs': [], 'frame': [[60, 60], [1600, 1000]],
