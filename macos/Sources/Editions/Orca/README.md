@@ -123,14 +123,27 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).
 - **Your request stays up.** Once you ask an agent something, its card has a
-  pin above the terminal: your last real request in your words, your newest
-  words when they came after it ("you said “yes” to: Install it now?"), and
-  what the agent does right now with its time, or how its turn ended. Click
-  it for all of it, with the agent's last lines and what still runs. In
-  Claude's terminals the steps between your request and the answer read as
-  one plain line each; ctrl+o still shows every command. "Show every
-  command" in the opened pin turns that off. Design:
+  pin at the top of the terminal: "Task:" and what you asked in a few
+  words, with a rule of `─` under it. Hover it for your request as you sent
+  it. Haiku (or Codex) writes the few words, once per request, kept across
+  restarts (`task-summaries.json`, by a hash of the request); until it
+  answers, the request's first line stands in, and a short one-line request
+  is its own summary with no call. At the bottom of the terminal, above any
+  background task rows, a rule and the now line: a status mark (green
+  working, amber waiting, red failed, grey done), what the agent does right
+  now with the step's time, or "Asks you: …", "Replied: …", "Turn ended".
+  The terminal's top row fades in under the pin. In Claude's terminals the
+  steps between your request and the answer read as one plain line each;
+  ctrl+o still shows every command. Design: the wex artifact
+  (`docs/superpowers/specs/2026-12-12-wex-artifact`) and
   `docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md`.
+- **Background tasks above the bar.** While an agent has shells,
+  subagents, watchers, timers or teams going, each has a 26-point row above
+  the bottom bar: how it's doing, its kind, its name, its latest line and
+  its time ("quiet 6m · 12:41" when it may be stuck). Failed ones come
+  first, then maybe-stuck ones, then the newest; a failed one has × to
+  dismiss it. Click a row for its full output in the terminal's place,
+  "‹ Terminal" or Esc to go back.
 - **A bottom bar you arrange.** A card's bottom bar is as tall as a tab
   and holds modules in two lanes, one from each edge. It starts with the
   usage ring (upper arc: what's left of the 5-hour limit; lower arc: the
@@ -142,7 +155,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   messages; it says "Reading…" while it reads one and "Sent as is" when
   it was fine. A message it rewrote gets a line above the bar, "Sharpened
   your message", with what it added; click the line to see what you typed
-  beside what Claude got. Click the empty middle of
+  beside what Claude got. In the Lostty window style (wex) that line is
+  hidden for now, as in the wex artifact, until its look is redone; its
+  code and data stay. Click the empty middle of
   the bar to edit it: every module shows a red X to remove it, and the
   ones the bar lacks (context window, CPU, RAM) drop down as pills under
   the card. Drag a pill into either lane to add it, drag a module to

@@ -17,6 +17,7 @@ enum OrcaUsage {
         case .observer: "notes"
         case .branchSummary: "branch summaries"
         case .recapTitle: "tab titles"
+        case .taskSummary: "task lines"
         }
     }
 

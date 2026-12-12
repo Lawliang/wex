@@ -82,6 +82,7 @@ private struct PaneTaskRow: View {
     let look: PaneTaskLook
     let dismiss: () -> Void
     @State private var hovering = false
+    @State private var hoveringX = false
     @State private var faded = false
 
     private var isOver: Bool { task.status == .done || task.status == .stopped }
@@ -180,13 +181,15 @@ private struct PaneTaskRow: View {
         case .done, .stopped:
             Text(took).foregroundStyle(look.meta)
         case .failed:
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 Text(took).foregroundStyle(look.meta)
                 Button(action: dismiss) {
-                    Text("×").foregroundStyle(hovering ? look.text : look.dim)
-                        .frame(width: 12, height: PaneTaskRows.rowHeight)
+                    Text("×").font(.system(size: 12)).foregroundStyle(hoveringX ? look.text : look.dim)
+                        .padding(.leading, 2)
+                        .frame(height: PaneTaskRows.rowHeight)
                         .contentShape(Rectangle())
                 }
+                .onHover { hoveringX = $0 }
                 .buttonStyle(.plain)
                 .help("Dismiss")
                 .accessibilityLabel("Dismiss")
@@ -269,8 +272,8 @@ enum PaneTaskTime {
     }
 }
 
-/// Mark, kind, name, output, time. The name takes what it needs up to 220 pt and
-/// 40% of the row, the time what it needs, and the output the rest.
+/// Mark, kind, name, output, time. The name takes what it needs up to 40%
+/// of the row, the time what it needs, and the output the rest.
 private struct PaneTaskRowLayout: Layout {
     private static let gap: CGFloat = 8
 
@@ -282,7 +285,7 @@ private struct PaneTaskRowLayout: Layout {
         guard subviews.count == 5 else { return }
         let mark = subviews[0].sizeThatFits(.unspecified).width
         let kind = subviews[1].sizeThatFits(.unspecified).width
-        let name = min(subviews[2].sizeThatFits(.unspecified).width, 220, bounds.width * 0.4)
+        let name = min(subviews[2].sizeThatFits(.unspecified).width, bounds.width * 0.4)
         let time = subviews[4].sizeThatFits(.unspecified).width
         let widths = [mark, kind, name, max(0, bounds.width - mark - kind - name - time - 4 * Self.gap), time]
         var x = bounds.minX
