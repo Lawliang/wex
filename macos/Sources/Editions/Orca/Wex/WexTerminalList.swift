@@ -28,8 +28,11 @@ final class WexListModel: ObservableObject {
     @Published private(set) var branches: [String: String] = [:]
     /// A row to scroll into view: the canvas focused its pane, or Jump went there.
     @Published var reveal: String?
+    /// The zone page's agent menu is open; a click anywhere else closes it.
+    @Published var recipesOpen = false
     private var lastJump: UUID?
     private var watch: AnyCancellable?
+    private var clicks: Any?
     private static let foldedKey = "WexListFolded"
 
     init(model: WexMenuModel) {
@@ -37,26 +40,42 @@ final class WexListModel: ObservableObject {
         folded = Set(UserDefaults.standard.stringArray(forKey: Self.foldedKey) ?? [])
     }
 
+    deinit { if let clicks { NSEvent.removeMonitor(clicks) } }
+
     var canvas: CanvasController? { model.canvas }
 
-    /// The selected row follows the canvas: a card clicked selects its pane's row.
+    /// The selected row follows the canvas: a card clicked, or a pane given the keyboard, selects
+    /// its pane's row.
     func attach() {
         guard watch == nil, let canvas else { return }
-        watch = canvas.sidebar.$focusedSurfaceID.dropFirst().removeDuplicates().sink { [weak self] pane in
-            DispatchQueue.main.async {
-                guard let self else { return }
-                if let pane {
-                    self.selection = .pane(pane)
-                    self.reveal = "p" + pane.uuidString
-                }
-                self.model.refresh()
-            }
+        watch = canvas.sidebar.$focusedSurfaceID.dropFirst().removeDuplicates().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.followCanvas() }
         }
+        // A click on the card already focused changes no focus, and still selects its row.
+        clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            guard let self, let canvas = self.canvas, event.window === canvas.window,
+                  let surface = (canvas.window?.contentView as? WexCanvasContent)?.surface,
+                  surface.bounds.contains(surface.convert(event.locationInWindow, from: nil)) else { return event }
+            DispatchQueue.main.async {
+                self.recipesOpen = false
+                self.followCanvas()
+            }
+            return event
+        }
+    }
+
+    private func followCanvas() {
+        if let pane = canvas?.focusedCard?.focusedSurface?.id {
+            selection = .pane(pane)
+            reveal = "p" + pane.uuidString
+        }
+        model.refresh()
     }
 
     func setMode(_ next: Mode) {
         mode = next
         page = nil
+        recipesOpen = false
     }
 
     func toggleFold(_ key: String) {
@@ -67,6 +86,7 @@ final class WexListModel: ObservableObject {
     /// A terminal's row: selects it, pans to its card, and flashes the pane.
     func activate(pane id: UUID) {
         selection = .pane(id)
+        recipesOpen = false
         guard let canvas, let card = model.snapshot.panes.first(where: { $0.id == id })?.card else { return }
         canvas.wexPan(toCard: card)
         canvas.wexFlash(pane: id)
@@ -75,6 +95,7 @@ final class WexListModel: ObservableObject {
     /// A zone's header or row: selects it and pans to the zone.
     func activate(zone id: UUID) {
         selection = .zone(id)
+        recipesOpen = false
         guard let frame = model.snapshot.zone(id)?.frame else { return }
         canvas?.wexPan(to: frame)
     }
@@ -82,6 +103,7 @@ final class WexListModel: ObservableObject {
     /// › on a zone: its page slides in.
     func open(zone id: UUID) {
         page = id
+        recipesOpen = false
         slide(from: 18)
         activate(zone: id)
         loadBranch(of: id)
@@ -90,6 +112,7 @@ final class WexListModel: ObservableObject {
     /// ‹ on a page: to its parent's page, or home.
     func back() {
         page = model.snapshot.zone(page)?.parent
+        recipesOpen = false
         slide(from: -18)
     }
 
