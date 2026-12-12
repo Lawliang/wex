@@ -4,7 +4,8 @@ import SwiftUI
 /// Puts the bottom bar (Claude's usage, or the apps) below the terminal
 /// content, and between the two the line for a sharpened prompt and, while
 /// the focused pane's Claude has background tasks, their strip; above it,
-/// the pin with what you asked (the window grows for all three). An open one
+/// the pin with what you asked, and under it what the agent does now (the
+/// window grows for all of them). An open one
 /// covers the terminal content, as an open overlay extension (Skins) does;
 /// an open window extension (Branches) covers everything here, the bottom
 /// bar included, until closed. The terminal never changes size for an app.
@@ -15,21 +16,26 @@ struct ExtensionSidebarLayout<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             TurnPin(model: model)
-            content()
-                .overlay(alignment: .top) { TurnPinMarginRule(model: model) }
-                .overlay { PaneTaskOverlay(model: model) }
-                .overlay(alignment: .bottom) { SharpenedOverlay(model: model) }
-                .overlay {
-                    if let ext = model.active, ext.presentation == .overlay {
-                        ExtensionContentView(ext: ext, model: model)
-                            .transition(.opacity)
-                    }
+            VStack(spacing: 0) {
+                content()
+                    .overlay(alignment: .top) { TurnPinMarginRule(model: model) }
+                    .overlay(alignment: .bottom) { SharpenedOverlay(model: model) }
+                TurnNowLine(model: model)
+            }
+            // An open task covers the now line too, and starts under the pin's rule.
+            .overlay { PaneTaskOverlay(model: model).padding(.top, model.turnPinHeight > 0 ? TurnPin.overlap : 0) }
+            .overlay {
+                if let ext = model.active, ext.presentation == .overlay {
+                    ExtensionContentView(ext: ext, model: model)
+                        .transition(.opacity)
                 }
-                // Above an open app, so it never hides a notification.
-                .overlay(alignment: .topTrailing) {
-                    if model.showsNotifications { NotificationStackView() }
-                }
-            SharpenLine(model: model)
+            }
+            // Above an open app, so it never hides a notification.
+            .overlay(alignment: .topTrailing) {
+                if model.showsNotifications { NotificationStackView() }
+            }
+            // The Lostty window style (wex) has no Sharpened line for now: its look gets redone later.
+            if model.showsSharpenLine { SharpenLine(model: model) }
             if model.showsTasks { PaneTaskStrip(model: model) }
             // Orca: the Mockup style's bar is the edition's (OrcaBottomBar).
             if LosttyWindowStyle.isMockup { OrcaBottomBar(model: model) } else { ClaudeUsageBar(model: model) }
