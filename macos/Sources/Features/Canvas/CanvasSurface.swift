@@ -4,9 +4,9 @@ import SwiftUI
 
 /// The canvas's scroll view: two-finger scrolling pans it, over a card too
 /// (but scrolls the focused pane over it; ⌥ swaps the two over a pane), in
-/// any direction (not locked to the swipe's main axis), pinching or ⌘ and
-/// scrolling zooms it 25%–200% (its clip view scales, so clicks still land
-/// on the right cell), and it has no scrollers.
+/// any direction (not locked to the swipe's main axis), pinching or ⌃ or ⌘
+/// and scrolling zooms it 15%–150% (its clip view scales, so clicks still
+/// land on the right cell), and it has no scrollers.
 final class CanvasScrollView: NSScrollView {
     let document = CanvasDocumentView(frame: NSRect(x: 0, y: 0, width: CanvasModel.size, height: CanvasModel.size))
 
@@ -73,10 +73,10 @@ final class CanvasScrollView: NSScrollView {
         if Self.startsScroll(event) {
             panEnded = false
             // Started over the canvas, or a pane or ticket handed it on: it
-            // pans, or zooms with ⌘.
+            // pans, or zooms with ⌃ or ⌘.
             scrollingPane = nil
             scrollingTicket = nil
-            scrollZooming = event.modifierFlags.contains(.command)
+            scrollZooming = !event.modifierFlags.isDisjoint(with: [.command, .control])
         } else if let pane = scrollingPane {
             pane.scrollWheel(with: event)
             return
@@ -104,10 +104,8 @@ final class CanvasScrollView: NSScrollView {
     private var pinching = false
     /// `settleDrawn` is scrolling to where the canvas is drawn already.
     private(set) var settling = false
-    /// The scroll under way started with ⌘ down: it zooms.
+    /// The scroll under way started with ⌃ or ⌘ down: it zooms.
     private var scrollZooming = false
-    /// How much a point of ⌘-scroll zooms: finer than a pinch.
-    static let scrollZoomStep: CGFloat = 0.003
 
     /// What's on screen of the canvas, as drawn.
     var shownRect: CGRect {
@@ -183,7 +181,8 @@ final class CanvasScrollView: NSScrollView {
     /// A trackpad pan draws the canvas where it goes and scrolls once it
     /// stops (`drawn`).
     private func pans(_ event: NSEvent) -> Bool {
-        guard event.hasPreciseScrollingDeltas, !(event.phase.isEmpty && event.momentumPhase.isEmpty) else { return false }
+        if !event.hasPreciseScrollingDeltas { return wheelPans(event) }
+        guard !(event.phase.isEmpty && event.momentumPhase.isEmpty) else { return false }
         if panEnded { return true }
         if !panning {
             userMoves?()
@@ -204,6 +203,16 @@ final class CanvasScrollView: NSScrollView {
         return true
     }
 
+    /// A mouse wheel's click pans as far as a browser scrolls it.
+    private func wheelPans(_ event: NSEvent) -> Bool {
+        userMoves?()
+        settleDrawn()
+        let step = WexCanvas.wheelClick / magnification, from = contentView.bounds.origin
+        contentView.scroll(to: CGPoint(x: from.x - event.scrollingDeltaX * step, y: from.y - event.scrollingDeltaY * step))
+        reflectScrolledClipView(contentView)
+        return true
+    }
+
     /// A pinch draws the canvas zoomed about the pointer and zooms once it
     /// stops (`drawn`), as a pan does.
     override func magnify(with event: NSEvent) {
@@ -214,13 +223,12 @@ final class CanvasScrollView: NSScrollView {
         }
     }
 
-    /// ⌘ and a two-finger scroll zooms the same way, finer: fingers up zoom
-    /// in. Its momentum is left out, so the zoom stops with your fingers.
+    /// ⌃ or ⌘ and a two-finger scroll zooms the same way, as wex's canvas
+    /// does (`WexCanvas.scrollZoomFactor`). Its momentum is left out, so
+    /// the zoom stops with your fingers.
     private func zooms(_ event: NSEvent) {
         guard event.momentumPhase.isEmpty else { return }
-        let up = event.isDirectionInvertedFromDevice ? -event.scrollingDeltaY : event.scrollingDeltaY
-        let step = event.hasPreciseScrollingDeltas ? Self.scrollZoomStep : Self.scrollZoomStep * 10
-        zoom(to: shownZoom * exp(up * step), at: event)
+        zoom(to: shownZoom * WexCanvas.scrollZoomFactor(event), at: event)
         if event.phase.isEmpty || event.phase.contains(.ended) || event.phase.contains(.cancelled) {
             pinching = false
             settleDrawn()
@@ -248,8 +256,9 @@ final class CanvasScrollView: NSScrollView {
 /// points, y down. Draws nothing. Takes the keyboard when no card has it,
 /// so keys go nowhere but ⌘A, which selects every card, Escape, which
 /// deselects them, ⌘Z and ⇧⌘Z, which undo and redo, and the canvas's
-/// one-letter shortcuts (`typed`). Dragging on it between the cards draws
-/// a marquee.
+/// one-letter shortcuts (`typed`). Dragging on it between the cards pans
+/// it, as wex's does (`WexCanvasPan`); with ⇧, or drawing a zone, it draws
+/// a marquee. A tap on it lets go of the focused card; a pan keeps it.
 final class CanvasDocumentView: NSView {
     /// A click between the cards (CanvasController.canvasClicked), with ⇧
     /// or not.
@@ -261,11 +270,21 @@ final class CanvasDocumentView: NSView {
     var deselected: (() -> Void)?
     /// A letter typed with no modifier: true when it was a shortcut.
     var typed: ((String) -> Bool)?
+    /// Whether a press here draws a marquee rather than panning.
+    var marquees: ((NSEvent) -> Bool)?
     /// Where the last click between the cards landed, in document points.
     private(set) var start: CGPoint?
+    private var pan: WexCanvasPan?
 
     override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
+
+    /// Not for a press that pans: the focused card keeps the keyboard
+    /// through it. A tap takes it (`clicked`).
+    override var acceptsFirstResponder: Bool {
+        guard let event = NSApp.currentEvent, event.type == .leftMouseDown, event.window === window,
+              let superview, hitTest(superview.convert(event.locationInWindow, from: nil)) === self else { return true }
+        return marquees?(event) ?? true
+    }
 
     /// Back to front: the zones, their labels, the cards in `stackIndex`
     /// order, so a card over a zone's label hides it. Reorders without
@@ -299,10 +318,17 @@ final class CanvasDocumentView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         start = convert(event.locationInWindow, from: nil)
+        if marquees?(event) == false, let scrollView = enclosingScrollView as? CanvasScrollView {
+            pan = WexCanvasPan(event, in: scrollView)
+            return
+        }
         clicked?(event.modifierFlags.contains(.shift))
     }
 
     override func mouseDragged(with event: NSEvent) {
+        if let pan, let scrollView = enclosingScrollView as? CanvasScrollView {
+            return pan.dragged(event, in: scrollView)
+        }
         guard let start else { return }
         let point = convert(event.locationInWindow, from: nil)
         dragged?(CGRect(x: min(start.x, point.x), y: min(start.y, point.y),
@@ -310,6 +336,14 @@ final class CanvasDocumentView: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if let pan, let scrollView = enclosingScrollView as? CanvasScrollView {
+            self.pan = nil
+            guard pan.ended(event, in: scrollView) else {
+                start = nil
+                return
+            }
+            clicked?(false)
+        }
         guard start != nil else { return }
         start = nil
         dragEnded?()
@@ -489,7 +523,7 @@ final class CanvasSurfaceView: NSView {
     let zones = CanvasZoneLayer(frame: NSRect(x: 0, y: 0, width: CanvasModel.size, height: CanvasModel.size))
     /// Orca: royal cards to the peasant cards they opened.
     let kin = OrcaKinLines(frame: NSRect(x: 0, y: 0, width: CanvasModel.size, height: CanvasModel.size))
-    private let grid = CanvasGridView(frame: .zero)
+    private let grid = WexCanvasGrid(frame: .zero)
     private let notifications = CanvasNotificationsView(rootView: NotificationStackView())
     let arrows = CanvasArrowsView()
     let trail = MessageTrailView()
