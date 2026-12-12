@@ -99,10 +99,10 @@ enum WexCanvas {
                 borderWidth = 1
                 radius = 12
                 labelSize = 14
-                square = zone.blended(withFraction: 0.55, of: .white) ?? zone
+                square = WexCanvas.mix(zone, 0.45, .white)
             } else {
                 border = zone
-                fill = WexCanvas.background.blended(withFraction: 0.06, of: zone) ?? zone
+                fill = WexCanvas.mix(zone, 0.06, WexCanvas.background)
                 borderWidth = 2
                 radius = 16
                 labelSize = 15
@@ -113,7 +113,22 @@ enum WexCanvas {
         }
 
         /// The label row's height: the page's line height, 1.35.
-        var labelHeight: CGFloat { (labelSize * 1.35).rounded(.up) }
+        var labelHeight: CGFloat { labelSize * 1.35 }
+
+        /// Where the label's baseline sits in its row, as a browser puts it: the line's
+        /// ascent and descent each rounded to whole points, the rest split above and below.
+        func baseline(of font: NSFont) -> CGFloat {
+            let ascent = font.ascender.rounded(), descent = (-font.descender).rounded()
+            return (labelHeight - ascent - descent) / 2 + ascent
+        }
+    }
+
+    /// CSS `color-mix(in srgb, a share, b)`: mixed channel by channel in sRGB.
+    static func mix(_ a: NSColor, _ share: CGFloat, _ b: NSColor) -> NSColor {
+        guard let a = a.usingColorSpace(.sRGB), let b = b.usingColorSpace(.sRGB) else { return a }
+        func channel(_ x: CGFloat, _ y: CGFloat) -> CGFloat { x * share + y * (1 - share) }
+        return NSColor(srgbRed: channel(a.redComponent, b.redComponent), green: channel(a.greenComponent, b.greenComponent),
+                       blue: channel(a.blueComponent, b.blueComponent), alpha: 1)
     }
 
     /// The label's name: `#F4F1F6`; what the app adds after it (the folder, the brief, the

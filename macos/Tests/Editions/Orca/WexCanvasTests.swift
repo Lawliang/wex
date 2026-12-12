@@ -36,5 +36,15 @@ struct WexCanvasTests {
         #expect(abs(sub.border.alphaComponent - 0.55) < 0.001)
         #expect(abs(sub.fill.alphaComponent - 0.07) < 0.001)
     }
+
+    @Test func colorsMixInSRGBAsCSSColorMixDoes() {
+        func hex(_ color: NSColor) -> [Int] {
+            let rgb = color.usingColorSpace(.sRGB)!
+            return [rgb.redComponent, rgb.greenComponent, rgb.blueComponent].map { Int(($0 * 255).rounded()) }
+        }
+        // color-mix(in srgb, #4C8DF6 6%, #0C0B0E) and color-mix(in srgb, #4C8DF6 45%, #fff).
+        #expect(hex(WexCanvas.ZoneStyle(color: .blue, sub: false).fill) == [16, 19, 28])
+        #expect(hex(WexCanvas.ZoneStyle(color: .blue, sub: true).square) == [174, 204, 251])
+    }
 }
 #endif
