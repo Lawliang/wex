@@ -67,8 +67,8 @@ struct WexMap: View {
             }
             .frame(width: size.width, height: size.height)
             .padding(1)
-            .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.background))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.hairline, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 8, style: .circular).fill(WexTheme.background))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { value in
                 guard let fit else { return }
@@ -103,19 +103,19 @@ struct WexMap: View {
     private func draw(_ ctx: GraphicsContext, snap: WexSnapshot, fit: Fit) {
         for zone in snap.zones {
             let color = WexTheme.zone(snap.zone(zone.parent)?.color ?? zone.color)
-            let rect = Path(roundedRect: fit.map(zone.frame), cornerRadius: 3)
+            let rect = Path(roundedRect: fit.map(zone.frame), cornerRadius: 3, style: .circular)
             ctx.fill(rect, with: .color(color.opacity(0.08)))
             ctx.stroke(rect, with: .color(color), lineWidth: 1.2)
         }
         for card in snap.cards {
             let status = WexTheme.Status.allCases.first { s in card.panes.contains { $0.status == s } } ?? .idle
-            let rect = Path(roundedRect: fit.map(card.frame), cornerRadius: 1.5)
+            let rect = Path(roundedRect: fit.map(card.frame), cornerRadius: 1.5, style: .circular)
             ctx.fill(rect, with: .color(Self.tone(status).opacity(status == .asleep ? 0.5 : 0.75)))
             if card.id == snap.focusedCard {
                 ctx.stroke(rect, with: .color(Color(losttyHex: 0xE8E2EE).opacity(0.75)), lineWidth: 1.5)
             }
         }
-        let view = Path(roundedRect: fit.map(viewport.shown), cornerRadius: 3)
+        let view = Path(roundedRect: fit.map(viewport.shown), cornerRadius: 3, style: .circular)
         ctx.fill(view, with: .color(WexTheme.textPrimary.opacity(0.07)))
         ctx.stroke(view, with: .color(WexTheme.textPrimary), lineWidth: 1.5)
     }
