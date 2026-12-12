@@ -265,6 +265,17 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   the phone app with push turned on. Phone Access → Push to iPhone on the
   Mac lists them, with where to get each.
 
+### The wex look (side menu, canvas and cards)
+
+Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-wex-artifact/`).
+
+- **A side menu left of the canvas.** It pushes the canvas over rather than
+  covering it. Drag its edge to resize it (200–440pt; the width is
+  remembered). ⌃⌘S or the button beside the traffic lights hides it, and
+  the wex logo then shows in the title bar.
+- **The wex logo.** The X tile and "wex" sit at the top of the menu. Tap it
+  to switch to the block WEX; the choice is remembered.
+
 ### Gemini (from Core)
 
 - Gemini terminals (the Antigravity CLI, `agy`) show when Gemini works, its

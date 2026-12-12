@@ -1,0 +1,13 @@
+# Deletions waiting for the owner's OK
+
+Owner's rule (2026-12-12): never approve an `rm -rf` prompt, and never block work on one. Cancel it,
+ask whether it's needed at all (write to a new name instead, or leave it). If it is needed, add a
+row here with the exact command and literal paths, and carry on. The owner approves the list at the
+end; drop rows that stopped being relevant before showing it.
+
+| What | Command | Why (summary) | Pros | Cons | Still needed? |
+|---|---|---|---|---|---|
+| wexkit pin | `rm -rf /private/tmp/claude-501/s/928343410144/scratchpad/wexkit/pin` | Test copies of the 'pin' builder: app copies, scratch homes, tmux sockets | Frees disk; AGENTS.md asks test copies to be cleaned | None: nothing in it is used after the run; the scratchpad is temporary anyway | yes |
+| Pin builder's Xcode cache | `rm -rf ~/Library/Developer/Xcode/DerivedData/Lostty-cymksecwqehbctbmwnqijjresxdp` | The finished pin builder's DerivedData (1.7 GB); its work is merged | Frees 1.7 GB; disk was at 16 GB free mid-run | None: Xcode rebuilds it if wex-pin is ever built again | yes |
+| Pin builder's build folder | `rm -rf /Users/lawliang/projectrepos/lostty/.claude/worktrees/wex-pin/macos/build` | The finished pin builder's app build (1 GB) | Frees up to 1 GB | None: rebuildable | yes (or remove the whole wex-pin worktree: `git worktree remove .claude/worktrees/wex-pin`) |
+| wexkit canvas | `rm -rf /private/tmp/claude-501/s/928343410144/scratchpad/wexkit/canvas` | Test copies of the 'canvas' builder: app copies, scratch homes, tmux sockets | Frees disk; AGENTS.md asks test copies to be cleaned | None: nothing in it is used after the run; the scratchpad is temporary anyway | yes |
