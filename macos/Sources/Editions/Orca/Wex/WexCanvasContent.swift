@@ -8,9 +8,11 @@ final class WexCanvasContent: NSView {
     let surface: NSView
     let sideMenu = WexSideMenuState()
     private let menuHost: NSHostingView<WexSideMenu>
-    private let chromeHost: NSHostingView<WexChrome>
+    private let chromeHost: WexChromeHost
+    private let askHost: WexAskHost
     private let grip = WexGrip()
     private var keys: Any?
+    private var clicks: Any?
 
     private static let widthKey = "WexSideMenuWidth"
     private static let hiddenKey = "WexSideMenuHidden"
@@ -25,7 +27,8 @@ final class WexCanvasContent: NSView {
         menuHidden = UserDefaults.standard.bool(forKey: Self.hiddenKey)
         sideMenu.canvas = canvas
         menuHost = NSHostingView(rootView: WexSideMenu(state: sideMenu))
-        chromeHost = NSHostingView(rootView: WexChrome(state: sideMenu))
+        chromeHost = WexChromeHost(rootView: WexChrome(state: sideMenu))
+        askHost = WexAskHost(rootView: WexAskPanel(ask: sideMenu.ask, model: sideMenu.model))
         super.init(frame: NSRect(x: 0, y: 0, width: 1280, height: 820))
         wantsLayer = true
         layer?.backgroundColor = NSColor(losttyHex: 0x0C0B0E).cgColor
@@ -35,7 +38,14 @@ final class WexCanvasContent: NSView {
         addSubview(menuHost)
         addSubview(grip)
         addSubview(chromeHost)
+        addSubview(askHost)
         grip.resized = { [weak self] dx, began in self?.resize(by: dx, began: began) }
+        let ask = sideMenu.ask
+        askHost.ask = ask
+        chromeHost.menuHidden = { [weak self] in self?.menuHidden ?? false }
+        ask.canvas = canvas
+        ask.snapshot = { [weak self] in self?.sideMenu.model.snapshot ?? WexSnapshot() }
+        ask.changed = { [weak self] in self?.askChanged() }
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.window else { return event }
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
@@ -43,14 +53,57 @@ final class WexCanvasContent: NSView {
                 self.toggleMenu()
                 return nil
             }
+            if event.keyCode == 53, ask.isOpen {
+                ask.escape()
+                return nil
+            }
             return event
         }
+        clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            guard let self, event.window === self.window, ask.isOpen else { return event }
+            let point = self.askHost.convert(event.locationInWindow, from: nil)
+            if ask.scopeMenu, !ask.menuRect.contains(point), !ask.scopeRect.contains(point) { ask.scopeMenu = false }
+            if !ask.panelRect.contains(point), !ask.menuRect.contains(point) { ask.close() }
+            return event
+        }
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(canvasMoved), name: NSView.boundsDidChangeNotification,
+            object: canvas.scrollView.contentView)
+        canvas.wexShownMoved = { [weak self] in self?.canvasMoved() }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    deinit { if let keys { NSEvent.removeMonitor(keys) } }
+    deinit {
+        if let keys { NSEvent.removeMonitor(keys) }
+        if let clicks { NSEvent.removeMonitor(clicks) }
+    }
+
+    /// An empty compact toolbar makes the title bar 40pt tall, the chrome row's height, so AppKit
+    /// centers the traffic lights in it as the artifact does (moving the buttons by hand doesn't
+    /// hold: AppKit lays them out again).
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        guard let window, window.toolbar == nil else { return }
+        let toolbar = NSToolbar(identifier: "WexCanvas")
+        toolbar.allowsUserCustomization = false
+        toolbar.displayMode = .iconOnly
+        window.toolbar = toolbar
+        window.toolbarStyle = .unifiedCompact
+    }
+
+    @objc private func canvasMoved() { sideMenu.viewport.update(from: sideMenu.canvas) }
+
+    /// The panel opened or closed: it takes the keys while open, the focused terminal after.
+    private func askChanged() {
+        needsLayout = true
+        let ask = sideMenu.ask
+        askHost.isHidden = !ask.visible
+        if !ask.isOpen, let responder = window?.firstResponder as? NSView, responder.isDescendant(of: askHost) {
+            window?.makeFirstResponder(sideMenu.canvas?.focusedCard?.focusedSurface)
+        }
+    }
 
     override var isFlipped: Bool { true }
 
@@ -64,12 +117,20 @@ final class WexCanvasContent: NSView {
         surface.frame = NSRect(x: w, y: 0, width: max(bounds.width - w, 0), height: bounds.height)
         grip.frame = NSRect(x: w - 3, y: 0, width: 6, height: bounds.height)
         grip.isHidden = menuHidden
-        chromeHost.frame = NSRect(x: 0, y: 0, width: menuHidden ? 210 : 124, height: 40)
+        chromeHost.frame = NSRect(x: 0, y: 0, width: 240, height: 40)
+        let ask = sideMenu.ask
+        let full = max(min(640, bounds.width - 10 - 24), menuWidth - 20)
+        if ask.boxWidth != menuWidth - 20 { ask.boxWidth = menuWidth - 20 }
+        if ask.fullWidth != full { ask.fullWidth = full }
+        askHost.frame = NSRect(x: 10, y: 40, width: full + 40, height: max(bounds.height - 40, 0))
+        askHost.isHidden = !ask.visible
+        sideMenu.viewport.update(from: sideMenu.canvas)
     }
 
     /// ⌃⌘S and the title bar button: the menu's width goes to 0 over .2s, the canvas takes the room.
     func toggleMenu() {
         menuHidden.toggle()
+        if menuHidden { sideMenu.ask.close() }
         sideMenu.hidden = menuHidden
         UserDefaults.standard.set(menuHidden, forKey: Self.hiddenKey)
         NSAnimationContext.runAnimationGroup { ctx in
@@ -123,43 +184,117 @@ final class WexSideMenuState: ObservableObject {
         didSet { model.canvas = canvas; model.refresh() }
     }
     let model = WexMenuModel(canvas: nil)
+    let ask = WexAskModel()
+    let viewport = WexViewport()
     @Published var hidden = false
     var toggle: () -> Void = {}
 }
 
 /// The title bar's own part, right of the traffic lights: the side menu button, and the wex logo
-/// once the menu is hidden, on a dark plate.
+/// once the menu is hidden, on a dark plate (the artifact's .chrome).
 struct WexChrome: View {
     @ObservedObject var state: WexSideMenuState
+    @State private var hover = false
+
+    /// The button sits 18pt right of the last traffic light, as in the artifact (gap 8 + margin 10);
+    /// AppKit's lights end at x 72 in a compact title bar.
+    static let buttonX: CGFloat = 90
+    static let logoX: CGFloat = buttonX + 28 + 8 + 4
+    static let plateWidth: CGFloat = logoX + 17 * WexLogoArt.tileBox.width / WexLogoArt.tileBox.height + 8
 
     var body: some View {
-        HStack(spacing: 8) {
+        ZStack(alignment: .topLeading) {
+            WexChromePlate()
+                .fill(Color(losttyHex: 0x17151B).opacity(state.hidden ? 0.85 : 0))
+                .overlay(WexChromePlate(edgesOnly: true).stroke(state.hidden ? WexTheme.hairline : .clear, lineWidth: 1))
+                .frame(width: state.hidden ? Self.plateWidth : Self.logoX, height: 40)
+                .animation(.easeInOut(duration: 0.2), value: state.hidden)
             Button(action: state.toggle) {
-                Image(systemName: "sidebar.left")
-                    .font(.system(size: 13, weight: .regular))
-                    .foregroundStyle(state.hidden ? WexTheme.textSecondary : WexTheme.textPrimary)
+                WexSidebarIcon()
+                    .foregroundStyle(hover || !state.hidden ? WexTheme.textPrimary : WexTheme.textSecondary)
                     .frame(width: 28, height: 24)
+                    .background(RoundedRectangle(cornerRadius: 6).fill(hover ? WexTheme.surfaceRaised : .clear))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onHover { hover = $0 }
             .help(state.hidden ? "Show Side Menu (⌃⌘S)" : "Hide Side Menu (⌃⌘S)")
+            .accessibilityLabel(state.hidden ? "Show Side Menu" : "Hide Side Menu")
+            .offset(x: Self.buttonX, y: 8)
             if state.hidden {
                 WexLogoView(height: 17)
-                    .transition(.opacity.combined(with: .offset(x: 8)))
+                    .frame(height: 40)
+                    .offset(x: Self.logoX)
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 8)), removal: .identity))
             }
         }
-        .padding(.leading, 84)
-        .padding(.trailing, 8)
-        .frame(height: 40)
-        .background(alignment: .leading) {
-            if state.hidden {
-                UnevenRoundedRectangle(bottomTrailingRadius: 12)
-                    .fill(Color(losttyHex: 0x17151B).opacity(0.85))
-                    .overlay(UnevenRoundedRectangle(bottomTrailingRadius: 12).stroke(WexTheme.hairline, lineWidth: 1))
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: state.hidden)
+        .animation(.easeInOut(duration: 0.2), value: state.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
+    }
+}
+
+/// The plate's shape: square but for its bottom right corner (radius 12); the border runs only
+/// down its right side and along its bottom.
+struct WexChromePlate: Shape {
+    var edgesOnly = false
+
+    func path(in rect: CGRect) -> Path {
+        let r: CGFloat = 12
+        var path = Path()
+        if edgesOnly {
+            let x = rect.maxX - 0.5, y = rect.maxY - 0.5
+            path.move(to: CGPoint(x: x, y: rect.minY))
+            path.addLine(to: CGPoint(x: x, y: y - r))
+            path.addArc(center: CGPoint(x: x - r, y: y - r), radius: r, startAngle: .zero, endAngle: .degrees(90), clockwise: false)
+            path.addLine(to: CGPoint(x: rect.minX, y: y))
+            return path
+        }
+        path.move(to: rect.origin)
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY - r))
+        path.addArc(center: CGPoint(x: rect.maxX - r, y: rect.maxY - r), radius: r, startAngle: .zero, endAngle: .degrees(90), clockwise: false)
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// The artifact's 16×14 side menu icon: a 14×12 rounded frame, radius 2.5, split at x 6, stroked 1.4.
+struct WexSidebarIcon: View {
+    var body: some View {
+        Canvas { ctx, _ in
+            var path = Path(roundedRect: CGRect(x: 1, y: 1, width: 14, height: 12), cornerRadius: 2.5)
+            path.move(to: CGPoint(x: 6, y: 1))
+            path.addLine(to: CGPoint(x: 6, y: 13))
+            ctx.stroke(path, with: .foreground, lineWidth: 1.4)
+        }
+        .frame(width: 16, height: 14)
+    }
+}
+
+/// The chrome's host: only the button and, with the menu hidden, the plate take clicks; the rest
+/// of its strip passes them to the side menu under it.
+final class WexChromeHost: NSHostingView<WexChrome> {
+    var menuHidden: () -> Bool = { false }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let p = convert(point, from: superview)
+        let button = NSRect(x: WexChrome.buttonX, y: 8, width: 28, height: 24)
+        let plate = NSRect(x: 0, y: 0, width: WexChrome.plateWidth, height: 40)
+        guard button.contains(p) || (menuHidden() && plate.contains(p)) else { return nil }
+        return super.hitTest(point)
+    }
+}
+
+/// The search panel's host: clicks outside the panel and its scope menu pass through.
+final class WexAskHost: NSHostingView<WexAskPanel> {
+    weak var ask: WexAskModel?
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let ask, ask.visible else { return nil }
+        let p = convert(point, from: superview)
+        guard ask.panelRect.contains(p) || ask.menuRect.contains(p) else { return nil }
+        return super.hitTest(point)
     }
 }
