@@ -22,6 +22,8 @@ struct WexSideMenu: View {
             WexMinimap(state: state)
                 .frame(height: 150)
         }
+        // The content stops at the 1pt right border, as the artifact's box sizing has it.
+        .padding(.trailing, 1)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(WexTheme.surface)
         .overlay(alignment: .trailing) {
