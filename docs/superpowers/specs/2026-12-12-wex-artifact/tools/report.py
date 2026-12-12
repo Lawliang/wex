@@ -28,6 +28,15 @@ for k in ['matches', 'close', 'not done']:
     c, label = chip[k]
     out.append(f'<span style="color:{c};background:{c}22">{counts.get(k, 0)} {label.lower()}</span>')
 out.append('</div>')
+if data.get('rounds'):
+    out.append('<h2>Rounds and blind scores</h2><p class="line">Each scorer worked blind (never saw an earlier score); "held" is what measuring proved real.</p><div class="card"><table style="width:100%;border-collapse:collapse;font-size:13px">')
+    out.append('<tr style="color:#A39CAA;text-align:left"><th>Area</th><th>Round</th><th>Gemini</th><th>Claude</th><th>Held up</th></tr>')
+    def bar(v, c):
+        if v is None: return '<span style="color:#5C5563">—</span>'
+        return f'<span style="display:inline-block;width:{v*1.2:.0f}px;height:8px;border-radius:4px;background:{c};margin-right:6px;vertical-align:middle"></span>{v}'
+    for r in data['rounds']:
+        out.append(f'<tr style="border-top:1px solid #2C2833"><td style="padding:7px 0">{e(r["area"])}</td><td>{r["round"]}</td><td>{bar(r["gemini"], "#6FA8FF")}</td><td>{bar(r["claude"], "#E8875A")}</td><td>{e(r["held"])}</td></tr>')
+    out.append('</table></div>')
 def media(p):
     if not p: return '<div style="color:#A39CAA;padding:30px;text-align:center;border:1px dashed #2C2833;border-radius:8px">—</div>'
     if p.endswith(('.mp4', '.webm', '.mov')):

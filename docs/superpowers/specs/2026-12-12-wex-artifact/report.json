@@ -1,37 +1,199 @@
-{"title": "wex: the app beside the artifact",
- "lede": "Overnight port, 2026-12-12. Each card: the artifact and the app, side by side, measured in pixels. Gemini Neon reviewed every part; the builders measured each of its notes before fixing.",
- "sections": [
-  {"name": "Whole window", "items": [
-   {"name": "Canvas, side menu and cards together", "status": "close", "line": "The final Debug copy, left open for you, against the artifact's first screen.", "artifact": "shots/a01-initial.png", "app": "shots/final-app.png"}]},
-  {"name": "Side menu: top", "items": [
-   {"name": "Logo, tile and block", "status": "matches", "line": "Within 0.5pt; a tap switches and is remembered.", "both": "shots/top-logo-tile-block.png", "caption": "Artifact on top, app below"},
-   {"name": "Hidden menu: toggle and plate", "status": "close", "line": "macOS spaces the traffic lights 23pt apart (artifact 20), so the toggle and plate sit 6pt further right.", "both": "shots/top-hidden-chrome.png", "caption": "Artifact on top, app below"},
-   {"name": "Search: suggestions", "status": "matches", "line": "The panel grows from the box with the artifact's timing; third suggestion fits real data.", "both": "shots/top-suggestions.png", "caption": "Artifact on top, app below"},
-   {"name": "Search: scope menu", "status": "matches", "line": "Sub-zones indented with their squares; Esc closes the menu, then the panel.", "both": "shots/top-scope-menu.png", "caption": "Artifact on top, app below"},
-   {"name": "Ask: a real answer", "status": "matches", "line": "One headless Haiku run over the scope's terminals and tickets; chips pan to terminals.", "both": "shots/top-ask-real-haiku.png", "caption": "Artifact on top, app below"},
-   {"name": "Minimap", "status": "matches", "line": "Follows glides, pans and pinches live; press glides there, drag moves live.", "both": "shots/top-minimap.png", "caption": "Artifact on top, app below"}]},
-  {"name": "Side menu: terminal list", "items": [
-   {"name": "By zone", "status": "matches", "line": "Groups, tints, pills, smoke, marks and rows to the pixel; tints mixed in sRGB.", "both": "shots/list-zone.png", "caption": "Artifact left, app right"},
-   {"name": "By status", "status": "close", "line": "Within about 1pt; row order differs where two waited the same minute.", "both": "shots/list-status.png", "caption": "Artifact left, app right"},
-   {"name": "Zone page", "status": "matches", "line": "Within half a point. Branch, ticket prefix and manager pill differ only because of the test data.", "both": "shots/list-page.png", "caption": "Artifact left, app right"},
-   {"name": "New agent menu", "status": "matches", "line": "Button stays pink while open; closes on any other click.", "both": "shots/list-menu.png", "caption": "Artifact left, app right"},
-   {"name": "Row click: pan and flash", "status": "matches", "line": "Pans to the card, zoom kept, then flashes the pane.", "both": "shots/list-flash.png", "caption": "Artifact left, app right"},
-   {"name": "⌃⌘J jump", "status": "matches", "line": "Steps through waiting terminals, pans with zoom kept, selects each row.", "both": "shots/list-jump.png", "caption": "Artifact left, app right"}]},
-  {"name": "Canvas", "items": [
-   {"name": "Zone frames and labels", "status": "matches", "line": "Fills within 1 level in sRGB; borders 2.4/1.2px as the artifact; squares within 0.14px.", "both": "shots/canvas-cmp-zone-label.png", "caption": "Artifact and app"},
-   {"name": "Sub-zone label", "status": "close", "line": "The name sits 0.84px (2x) below the artifact's: under half a point.", "both": "shots/canvas-cmp-subzone-label.png", "caption": "Artifact and app"},
-   {"name": "Dot grid at 15%", "status": "matches", "line": "Dot ink 9.61 vs 9.73.", "both": "shots/canvas-cmp-grid-15pct.png", "caption": "Artifact and app"},
-   {"name": "Drag pans, tap clears", "status": "matches", "line": "1:1 pan; drag keeps the active card, a tap clears it; ⇧-drag still selects.", "both": "shots/canvas-drag-keeps-tap-clears.png", "caption": "App"},
-   {"name": "Zoom and glide", "status": "close", "line": "Same curve as the artifact (error 0.0005). ⌃/⌘-scroll stops zooming when fingers lift; the artifact keeps going.", "both": "shots/canvas-cursor-grab-grabbing.png", "caption": "Grab cursors"}]},
-  {"name": "Cards", "items": [
-   {"name": "Card, header and terminal", "status": "matches", "line": "#121015 terminal, 54pt header, circular corners within 1px.", "both": "shots/cards-c1-artifact-vs-app.png", "caption": "Artifact and app"},
-   {"name": "Active card", "status": "matches", "line": "Near-white edge and faint ring within 1–2 levels; fades over .22s.", "both": "shots/cards-focus-artifact-vs-app.png", "caption": "Artifact and app"},
-   {"name": "Waiting chip", "status": "matches", "line": "22px at 2x like the artifact; no dimming veil; corner badge hidden.", "both": "shots/cards-r2-waiting-artifact-vs-app.png", "caption": "Artifact and app"},
-   {"name": "Bottom bar", "status": "close", "line": "Prompt left, usage and model right. Test terminals weren't real agents, so it shows No agent.", "both": "shots/cards-bar-artifact-vs-app.png", "caption": "Artifact and app"},
-   {"name": "Helper rows", "status": "matches", "line": "Rows under the header; a click shows the helper. Tab Mode kept as a right-click option.", "both": "shots/cards-fold-helpers-tabmode.png", "caption": "App"}]},
-  {"name": "Inside the terminal", "items": [
-   {"name": "Pin: the task in a few words", "status": "matches", "line": "Text and rule on the artifact's pixel rows; Haiku writes the line once per request.", "both": "shots/pin-pin-compare.png", "caption": "Artifact and app"},
-   {"name": "Now line and task rows", "status": "matches", "line": "Rows 26pt; marks, step and time as drawn.", "both": "shots/pin-now-rows-compare.png", "caption": "Artifact and app"},
-   {"name": "Open task view", "status": "close", "line": "Layout matches; Esc not tested with a real key press.", "both": "shots/pin-taskview-compare.png", "caption": "Artifact and app"}]}
+{
+ "title": "wex: the app beside the artifact",
+ "lede": "Overnight port, 2026-12-12. Five builders built it; then 3 Gemini Neon and 2 Claude tabs ran rounds of find, measure and fix until nothing real was left. Every picture: artifact left, app right, same scale.",
+ "rounds": [
+  {
+   "area": "Side menu",
+   "round": 1,
+   "gemini": 82,
+   "claude": 70,
+   "held": "4 of 6 from pictures + 15 of 15 behaviors"
+  },
+  {
+   "area": "Side menu",
+   "round": 2,
+   "gemini": 97,
+   "claude": 96,
+   "held": "0"
+  },
+  {
+   "area": "Canvas and cards",
+   "round": 1,
+   "gemini": 68,
+   "claude": 78,
+   "held": "9 of 21"
+  },
+  {
+   "area": "Canvas and cards",
+   "round": 2,
+   "gemini": 96,
+   "claude": 95,
+   "held": "0 from pictures; 1 behavior left (smoke pause)"
+  },
+  {
+   "area": "Canvas and cards",
+   "round": 3,
+   "gemini": null,
+   "claude": 95,
+   "held": "1, fixed"
+  },
+  {
+   "area": "Behaviors (code audit)",
+   "round": 3,
+   "gemini": 98,
+   "claude": null,
+   "held": "0 of 68 behaviors left"
+  }
  ],
- "left": []}
+ "sections": [
+  {
+   "name": "Whole window",
+   "items": [
+    {
+     "name": "Canvas, side menu and cards",
+     "status": "matches",
+     "line": "Same layout, colors and sizes; cards differ only in test data (shells, not agents).",
+     "both": "final-pass/shots/B-r2-a01-initial.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "No card focused",
+     "status": "matches",
+     "line": "Tap on empty canvas clears the ring; drag keeps it.",
+     "both": "final-pass/shots/B-r2-a05-nofocus.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    }
+   ]
+  },
+  {
+   "name": "Side menu",
+   "items": [
+    {
+     "name": "By zone",
+     "status": "matches",
+     "line": "Within 0.5pt and 1 sRGB level. Ages and names are test data.",
+     "both": "final-pass/shots/A-r2-a02-side.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "By status",
+     "status": "matches",
+     "line": "Same groups and rows; no Asleep group because no test pane is asleep.",
+     "both": "final-pass/shots/A-r2-a03-side-status.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Row click: pan and flash",
+     "status": "matches",
+     "line": "Pans keeping zoom, flashes the pane.",
+     "both": "final-pass/shots/A-r2-a04-rowclick.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Hidden menu",
+     "status": "close",
+     "line": "macOS draws its own traffic lights (shaded, 23pt apart), so the toggle sits 6pt right.",
+     "both": "final-pass/shots/A-r2-a06-hidden.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Logo: tile",
+     "status": "matches",
+     "line": "Within 0.5pt.",
+     "both": "final-pass/shots/A-r2-a07-logo-tile.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Logo: block",
+     "status": "matches",
+     "line": "40×12pt as the artifact.",
+     "both": "final-pass/shots/A-r2-a07-logo-block.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Search or ask",
+     "status": "matches",
+     "line": "Panel, suggestions, scope; the third suggestion fits real data.",
+     "both": "final-pass/shots/A-r2-a08-search.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Zone page",
+     "status": "matches",
+     "line": "Branch line, ticket prefix and manager pill differ only in test data.",
+     "both": "final-pass/shots/A-r2-a09-zonepage.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    }
+   ]
+  },
+  {
+   "name": "Cards",
+   "items": [
+    {
+     "name": "Card c1",
+     "status": "matches",
+     "line": "To the pixel; bar shows No agent because test panes aren't agents.",
+     "both": "final-pass/shots/B-r2-a10-card-c1.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Card c2",
+     "status": "matches",
+     "line": "To the pixel; bar shows No agent because test panes aren't agents.",
+     "both": "final-pass/shots/B-r2-a10-card-c2.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Card c3",
+     "status": "matches",
+     "line": "To the pixel; bar shows No agent because test panes aren't agents.",
+     "both": "final-pass/shots/B-r2-a10-card-c3.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Card c4",
+     "status": "matches",
+     "line": "To the pixel; bar shows No agent because test panes aren't agents.",
+     "both": "final-pass/shots/B-r2-a10-card-c4.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Card c5",
+     "status": "matches",
+     "line": "Task rows in a different order: the fake started them differently.",
+     "both": "final-pass/shots/B-r2-a10-card-c5.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Card c6",
+     "status": "matches",
+     "line": "To the pixel; bar shows No agent because test panes aren't agents.",
+     "both": "final-pass/shots/B-r2-a10-card-c6.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Card c7",
+     "status": "matches",
+     "line": "To the pixel; bar shows No agent because test panes aren't agents.",
+     "both": "final-pass/shots/B-r2-a10-card-c7.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    },
+    {
+     "name": "Open task view",
+     "status": "matches",
+     "line": "Header, body colors and going back as drawn.",
+     "both": "final-pass/shots/B-r2-a11-taskview.png",
+     "caption": "Artifact left, app right (final pass, last round)"
+    }
+   ]
+  }
+ ],
+ "left": [
+  "Hand test owed: card header smoke holds still while the canvas moves (code matches; your full-screen window covered the test copy). Claude B asked you for 15 seconds of screen; your yes is typed in its tab, not sent.",
+  "Kept on purpose (your rule: app-only features stay): new agent cards 740×700 (artifact 420×300), folded zones remembered, Prompt opens the Sharpen panel, Tab Mode for helpers, ⇧-drag marquee.",
+  "Platform limits: macOS traffic lights; clicking a zoomed card's controls zooms to 100%; the bar's middle isn't in the Tab key loop; colors can round 1 level through the window's color space.",
+  "Not merged: orca/canvas-only (wt-3-db's canvas-only app and new-terminal popup); its popup keeps the design you approved.",
+  "Deletions waiting for your OK: pending-deletions.md (test copies, the cards builder's caches, two stray files in your turn-view asks folder).",
+  "Nothing merged into edition/orca or main; nothing installed or pushed."
+ ]
+}
