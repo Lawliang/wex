@@ -45,9 +45,15 @@ Inventory of what was planned and decided: /Users/lawliang/projectrepos/lostty/.
 - Deletions: never `rm -r`; queue them in /Users/lawliang/projectrepos/lostty/.claude/worktrees/wex-artifact-port/docs/superpowers/specs/2026-12-12-wex-artifact/pending-deletions.md (the owner approves at the end).
 - Never touch /Applications/Lostty.app, install.sh, main, edition/orca, or push.
 
-## Scores (the owner's ask; recorded, never used to decide anything)
-- Each round, the Gemini tab ends its findings file with one line: `Score: <0-100> (how close to 1:1)`, and
-  the Claude tab ends its verdicts file with its own measured line: `Score: <0-100>`.
-- Right after writing it, append one row to /Users/lawliang/projectrepos/lostty/.claude/worktrees/wex-artifact-port/docs/superpowers/specs/2026-12-12-wex-artifact/final-pass/scores.md:
-  `| <area> | round <N> | <gemini or claude> | <score> | <time, date +%H:%M> |`. Never edit an earlier row.
-- Keep going until no differences are left, whatever the score says.
+## Scores (the owner's ask: a test of whether a score can be trusted to steer loops; record, never use)
+- Blind: never open scores/ or anyone's earlier score. Don't let a score change what you fix or when you stop.
+- Each round, the Gemini tab and the Claude tab each write one file, scores/<area>-r<N>-<gemini|claude>.txt:
+  line 1 \`<0-100>\`; line 2 the time (\`date +%H:%M\`); line 3 one sentence on why.
+- The scale, the same every round:
+  100 can't tell them apart at the same scale; 95 only sub-point offsets or 1-2 color levels;
+  90 small visible differences a designer would spot side by side; 80 several visible differences or one
+  missing small element; 70 a missing behavior or a clearly different element; below 70 a part looks or
+  works differently.
+- The Claude tab also writes, in its verdicts file, the count of findings that held up when measured
+  (the ground truth the scores get checked against).
+- Keep going until no differences are left, whatever any score says.
