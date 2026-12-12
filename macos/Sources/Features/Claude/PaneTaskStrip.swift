@@ -128,11 +128,13 @@ struct PaneTaskView: View {
     }
 
     /// The artifact's rule on top of the feed's own: output that says error
-    /// or failed is red, and one that says passed (or just Done) green.
+    /// or failed is red, one that says passed (or just Done) green, and the
+    /// rest white at .7.
     static func color(_ style: FeedLine.Style, text: String, ink: Color) -> Color {
         if style == .action || style == .words {
             if text.range(of: "error|failed", options: [.regularExpression, .caseInsensitive]) != nil { return color(.failed, ink: ink) }
             if text == "Done" || text.contains("passed") { return color(.done, ink: ink) }
+            return ink.opacity(0.7)
         }
         return color(style, ink: ink)
     }
