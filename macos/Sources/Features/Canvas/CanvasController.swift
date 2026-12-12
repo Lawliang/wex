@@ -370,11 +370,12 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         return newCard(at: frame, zone: model.startZone(beside: other.id, at: frame), baseConfig: baseConfig, folder: folder)
     }
 
-    /// Where a new card goes in zone `id`: in its middle, the zone
+    /// Where a new agent's card goes in zone `id`: in its middle, the zone
     /// growing to hold it if it can.
     func newCardSpot(in id: UUID) -> CGRect {
-        guard let zone = model.zone(id) else { return model.placement(in: scrollView.documentVisibleRect) }
-        let frame = model.placement(in: zone.frame)
+        let size = WexCanvas.agentCardSize
+        guard let zone = model.zone(id) else { return model.placement(size: size, in: scrollView.documentVisibleRect) }
+        let frame = model.placement(size: size, in: zone.frame)
         if model.growZone(id, toHold: frame) { zonesDidChange() }
         return frame
     }
