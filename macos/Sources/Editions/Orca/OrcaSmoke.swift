@@ -50,15 +50,18 @@ struct OrcaSmoke: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        OrcaSmokeRepresentable(
-            working: working,
-            shape: OrcaSmokeSim.Shape(size: size, textRight: textRight, virtualHeight: virtualHeight, fine: fine, full: full),
-            ink: ink,
-            reduceMotion: reduceMotion)
-            .frame(width: size.width, height: size.height)
-            .clipped()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        // With Reduce Motion on, wex draws no smoke at all.
+        if !reduceMotion {
+            OrcaSmokeRepresentable(
+                working: working,
+                shape: OrcaSmokeSim.Shape(size: size, textRight: textRight, virtualHeight: virtualHeight, fine: fine, full: full),
+                ink: ink,
+                reduceMotion: reduceMotion)
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -286,7 +289,7 @@ private final class OrcaSmokeNSView: NSView {
         if !hasConfigured {
             hasConfigured = true
             if working && size.width > 1 && size.height > 1 {
-                sim.warm(shape)
+                sim.warm(drawn)
                 hasWarmedInitial = true
             }
             if reduceMotion {
@@ -302,7 +305,7 @@ private final class OrcaSmokeNSView: NSView {
         if working && !hasWarmedInitial && !wasWorking {
             hasWarmedInitial = true
         } else if working && !hasWarmedInitial && size.width > 1 && size.height > 1 && sim.isEmpty {
-            sim.warm(shape)
+            sim.warm(drawn)
             hasWarmedInitial = true
         }
 
@@ -310,7 +313,7 @@ private final class OrcaSmokeNSView: NSView {
             if reduceMotion {
                 stopClock()
                 if working {
-                    if sim.isEmpty && size.width > 1 && size.height > 1 { sim.warm(shape) }
+                    if sim.isEmpty && size.width > 1 && size.height > 1 { sim.warm(drawn) }
                 } else {
                     sim.clear()
                 }
@@ -323,7 +326,7 @@ private final class OrcaSmokeNSView: NSView {
 
         if working && !wasWorking {
             if reduceMotion {
-                if sim.isEmpty && size.width > 1 && size.height > 1 { sim.warm(shape) }
+                if sim.isEmpty && size.width > 1 && size.height > 1 { sim.warm(drawn) }
                 needsDisplay = true
             } else {
                 syncClock()
@@ -340,6 +343,19 @@ private final class OrcaSmokeNSView: NSView {
         } else if (shapeChanged || inkChanged) && !sim.isEmpty {
             needsDisplay = true
         }
+    }
+
+    /// A card's header draws its smoke at screen size, as wex's does: its
+    /// glyphs stay 6 points apart at any zoom.
+    private var screenZoom: CGFloat {
+        guard shape.full, let zoom = enclosingScrollView?.magnification, zoom > 0 else { return 1 }
+        return zoom
+    }
+
+    /// The shape the smoke is laid out in: the row's own, or on screen.
+    private var drawn: OrcaSmokeSim.Shape {
+        let zoom = screenZoom
+        return zoom == 1 ? shape : shape.onScreen(zoom: zoom)
     }
 
     private var isVisibleOnScreen: Bool {
@@ -377,7 +393,8 @@ private final class OrcaSmokeNSView: NSView {
             return
         }
 
-        let zoom = enclosingScrollView?.magnification ?? 1
+        // The zoom as drawn, mid-pinch too, as wex checks its view.
+        let zoom = CanvasSelectionRing.shownZoom(of: self)
         // Below 0.22 zoom a 46 pt row is under 10 px tall and 9 pt glyphs are
         // subpixel; a card's header hides below 0.45, as wex's does.
         if zoom < (shape.full ? 0.45 : 0.22) {
@@ -398,7 +415,7 @@ private final class OrcaSmokeNSView: NSView {
             return
         }
 
-        sim.step(to: now, emitting: working, shape)
+        sim.step(to: now, emitting: working, drawn)
         needsDisplay = true
         if !working && sim.isEmpty {
             stopClock()
@@ -410,7 +427,11 @@ private final class OrcaSmokeNSView: NSView {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let scale = window?.backingScaleFactor ?? 2.0
         let palette = OrcaSmokeGlyphCache.shared.palette(for: ink, backingScale: scale, fine: shape.fine)
-        sim.draw(in: ctx, shape, palette: palette)
+        let zoom = screenZoom
+        ctx.saveGState()
+        ctx.scaleBy(x: 1 / zoom, y: 1 / zoom)
+        sim.draw(in: ctx, drawn, palette: palette)
+        ctx.restoreGState()
     }
 }
 
@@ -455,6 +476,13 @@ final class OrcaSmokeSim {
         }
 
         var longestLife: Double { 5.5 * root }
+
+        /// The same row as drawn on screen at `zoom`, its vertical math still in the design's height.
+        func onScreen(zoom: CGFloat) -> Shape {
+            let z = Double(zoom)
+            return Shape(size: CGSize(width: width * z, height: height * z), textRight: textRight.map { CGFloat(($0 - 4) * z) },
+                         virtualHeight: CGFloat(virtualHeight), fine: fine, full: full)
+        }
     }
 
     private struct Wisp {

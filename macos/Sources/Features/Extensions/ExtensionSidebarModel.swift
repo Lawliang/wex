@@ -156,7 +156,9 @@ final class ExtensionSidebarModel: ObservableObject {
 
     /// Shows a background task in the terminal's place. The pane gives up
     /// keyboard focus meanwhile, so Esc comes back rather than reaching it.
+    /// A click on the open one's row closes it, as in wex.
     func openTask(_ id: String) {
+        if openTaskID == id { return closeTask() }
         openTaskID = id
         if let pane = focusedSurfaceID, let window = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: pane)?.window {
             window.makeFirstResponder(nil)
@@ -164,13 +166,10 @@ final class ExtensionSidebarModel: ObservableObject {
     }
 
     func closeTask() {
-        guard let id = openTaskID else { return }
+        guard openTaskID != nil else { return }
         openTaskID = nil
         focusTerminal()
-        // A failed one stays until the owner has looked at it.
-        if let pane = focusedSurfaceID, PaneTasks.shared.lists[pane]?.first(where: { $0.id == id })?.status == .failed {
-            PaneTasks.shared.dismiss(id, from: pane)
-        }
+        // A failed one stays, as in wex, until its × takes it away.
     }
 
     /// The focused pane's tasks, its sharpened prompt or its request changed:

@@ -121,6 +121,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   in a low band, so the words stay readable; past the words they rise to
   full height, then fade out a little further on. A thin line along the
   bottom glows with them. The smoke takes the color of the card's zone.
+  On a card's header it keeps its screen size at any zoom, as wex draws
+  it, and with Reduce Motion on there is no smoke at all.
   When the work ends, no new wisps start and the last ones drift out. It
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).
@@ -133,7 +135,10 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   is its own summary with no call. At the bottom of the terminal, above any
   background task rows, a rule and the now line: a status mark (green
   working, amber waiting, red failed, grey done), what the agent does right
-  now with the step's time, or "Asks you: …", "Replied: …", "Turn ended".
+  now with the step's time (in the step lines' own words: "Edit
+  index.html"), or "Asks you: …", "Replied: …", "Turn ended". The card
+  keeps its size: the pin, the now line and the task rows take their room
+  from the terminal, so a card never grows over the one below it.
   The terminal's top row fades in under the pin. In Claude's terminals the
   steps between your request and the answer read as one plain line each;
   ctrl+o still shows every command. Design: the wex artifact
@@ -144,8 +149,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   the bottom bar: how it's doing, its kind, its name, its latest line and
   its time ("quiet 6m · 12:41" when it may be stuck). Failed ones come
   first, then maybe-stuck ones, then the newest; a failed one has × to
-  dismiss it. Click a row for its full output in the terminal's place,
-  "‹ Terminal" or Esc to go back.
+  dismiss it, and stays until you do. Click a row for its full output in
+  the terminal's place; click it again, "‹ Terminal" or Esc to go back.
 - **A bottom bar you arrange.** A card's bottom bar is as tall as a tab
   and holds modules in two lanes, one from each edge. It starts with the
   usage ring (upper arc: what's left of the 5-hour limit; lower arc: the

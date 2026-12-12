@@ -93,6 +93,7 @@ enum LosttyWindowStyle {
         faint-opacity = 0.5
         cursor-color = #E8E2EE
         selection-background = #3A3442
+        split-divider-color = #26222C
         palette = 0=#2C2832
         palette = 1=#E8737E
         palette = 2=#5FCB8A

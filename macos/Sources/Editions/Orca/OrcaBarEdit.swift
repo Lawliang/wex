@@ -143,7 +143,8 @@ final class OrcaBarEdit: ObservableObject {
             ghost.place(NSRect(x: mouse.x - size.width / 2, y: mouse.y - size.height / 2, width: size.width, height: size.height))
         }
         var next: Target?
-        if anchor.bounds.contains(point) {
+        // wex takes a drop 6 points above or below the bar too.
+        if anchor.bounds.insetBy(dx: 0, dy: -6).contains(point) {
             let lane = lane(at: point.x)
             // Over the gap it opened, it stays: the gap moving under the
             // pointer would otherwise flip it back and forth.
@@ -387,19 +388,20 @@ struct OrcaBarPills: View {
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .padding(.top, 3)
-                                .offset(y: lit ? 0 : -20)
+                                .offset(y: lit ? 0 : -8)
                                 .opacity(lit ? 1 : 0)
                                 .frame(width: 110, height: 22, alignment: .top)
                                 .clipped()
                                 .offset(y: 22)
-                                .animation(reduceMotion ? nil : .timingCurve(0.2, 0.75, 0.25, 1, duration: 0.14), value: lit)
+                                // CSS `ease`, as wex fades and slides it in.
+                                .animation(reduceMotion ? nil : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.14), value: lit)
                                 .allowsHitTesting(false)
                         }
                         .animation(OrcaLook.quick, value: hovered)
                         .onHover { inside in
                             if inside { hovered = module } else if hovered == module { hovered = nil }
                         }
-                        .gesture(DragGesture(minimumDistance: 3)
+                        .gesture(DragGesture(minimumDistance: 4)
                             .onChanged { _ in edit.dragChanged(module, installed: false) }
                             .onEnded { _ in edit.dragEnded() })
                         .modifier(drop(index))

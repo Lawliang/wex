@@ -583,7 +583,8 @@ private struct OrcaBarTarget: View {
             .accessibilityHidden(true)
             .onAppear {
                 guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.475).repeatForever(autoreverses: true)) { high = true }
+                // wex: `breathe .95s ease-in-out infinite alternate`, .95s each way.
+                withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) { high = true }
             }
     }
 }
