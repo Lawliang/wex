@@ -108,9 +108,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   it never snowballs.
 - **Helpers share their royal's card.** When an agent opens a helper for
   its own work, the helper doesn't get a card of its own: it joins the
-  royal's card. That's when the helper's folder is in the same worktree as
-  the folder the agent works in, its terminal's folder, or another tab's.
-  The command says whether it made a tab or a card. The card's title bar becomes a stack of rows, one per
+  royal's card, whatever folder it was given. Only a helper that starts a
+  new branch (`--branch`) gets a card. The command says whether it made a
+  tab or a card. The card's title bar becomes a stack of rows, one per
   terminal: the royal (crown) on top, then each helper (wool cap) in the
   order it opened. Each row shows the agent's logo, its job (Feature,
   Build, Verify…), its title and its session name. An agent names its job
@@ -124,9 +124,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   short for its rows shows tabs. Tabs that don't fit scroll sideways.
   Whichever terminal gets the keyboard (a closed helper's neighbour, a
   split key) is the one shown, and when a card stops being a stack every
-  terminal shows again. A helper opened with `--branch`, or in
-  another repo or worktree, still gets its own card; the skill has agents
-  ask you before opening one.
+  terminal shows again. A helper opened with `--branch` gets its
+  own card; the skill has agents ask you before opening one.
 - **Smoke on a working tab.** While a terminal's Claude works, wisps of
   ASCII smoke drift across its row or title bar. Under the words they stay
   in a low band, so the words stay readable; past the words they rise to
