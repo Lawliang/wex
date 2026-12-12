@@ -11,13 +11,14 @@ import SwiftUI
 /// its card's controller in the responder chain, so menu actions reach the
 /// card.
 final class CardView: NSView, CanvasStacked {
-    /// A standard title bar's height, or the Mockup window style's.
-    /// The Mockup style's has two rows: the agent's name, its title under it.
-    static var headerHeight: CGFloat { LosttyWindowStyle.isMockup ? 46 : ClaudeUsageBar.height }
+    /// A standard title bar's height, or the Mockup window style's (wex's
+    /// 54). The Mockup style's has two rows: the agent's job and name, its
+    /// title under it.
+    static var headerHeight: CGFloat { LosttyWindowStyle.isMockup ? WexTheme.cardHeader : ClaudeUsageBar.height }
     /// The header and bottom bar: a card's height past its panes'.
     static var chromeHeight: CGFloat { headerHeight + ClaudeUsageBar.height }
-    /// The Mockup style's is the Quiet Precision design's 12.
-    static var cornerRadius: CGFloat { LosttyWindowStyle.isMockup ? 12 : 10 }
+    /// The Mockup style's is wex's 12.
+    static var cornerRadius: CGFloat { LosttyWindowStyle.isMockup ? WexTheme.cardRadius : 10 }
 
     /// Live: the terminals draw. Hidden: out of view or the canvas is; the
     /// terminals pause.
@@ -48,7 +49,8 @@ final class CardView: NSView, CanvasStacked {
     var zoneTint: NSColor? {
         didSet {
             tint.layer?.backgroundColor = zoneTint?.withAlphaComponent(Self.tintStrength).cgColor
-            tint.isHidden = zoneTint == nil
+            // wex's cards keep their own colors, exactly.
+            tint.isHidden = zoneTint == nil || LosttyWindowStyle.isMockup
         }
     }
     /// Very slight: the terminal's text keeps its colors.
@@ -103,8 +105,7 @@ final class CardView: NSView, CanvasStacked {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        // Orca: the active card's border is OrcaKinLines' ring, not a white edge.
-        Self.updateWindowLook(self, content: content, focused: isFocusedCard, focusEdge: false)
+        Self.updateWindowLook(self, content: content, focused: isFocusedCard)
         updateRing()
     }
 
@@ -122,32 +123,81 @@ final class CardView: NSView, CanvasStacked {
     }
 
     /// A Mac window's hairline edge, white on the active card, and its
-    /// shadow: deeper on the active one. The Mockup window style's: a thin
-    /// edge, off-white on the active card, so you see which one has the
-    /// keyboard, and a short soft shadow, the same on every card.
-    static func updateWindowLook(_ card: NSView, content: NSView, focused: Bool, focusEdge: Bool = true) {
+    /// shadow: deeper on the active one. The Mockup window style's is wex's:
+    /// a hairline edge, near-white on the active card with a faint ring
+    /// just outside it, both fading in and out over .22s as focus moves, and
+    /// a soft shadow, the same on every card.
+    static func updateWindowLook(_ card: NSView, content: NSView, focused: Bool) {
         let dark = card.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        layOutFocusRing(on: card)
         if LosttyWindowStyle.isMockup {
-            let edge = focused && focusEdge ? LosttyWindowStyle.mockupText : LosttyWindowStyle.mockupEdge
-            content.layer?.borderColor = LosttyWindowStyle.nsColor(edge).cgColor
+            let active = focused
+            let edge = active ? activeEdge : LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupEdge)
+            fade(content.layer, to: edge.cgColor)
             content.layer?.borderWidth = LosttyWindowStyle.mockupEdgeWidth
-            // Quiet Precision's `0 15px 45px rgba(0, 0, 0, .27)`.
-            card.layer?.shadowOffset = CGSize(width: 0, height: -15)
-            card.layer?.shadowOpacity = 0.27
-            card.layer?.shadowRadius = 22.5
+            fade(focusRing(on: card), to: activeRing.withAlphaComponent(active ? 0.24 : 0).cgColor)
+            // wex's `0 10px 30px rgba(0,0,0,.45)`.
+            card.layer?.shadowOffset = CGSize(width: 0, height: -10)
+            card.layer?.shadowOpacity = 0.45
+            card.layer?.shadowRadius = 15
             return
         }
+        focusRing(on: card).isHidden = true
         card.layer?.shadowOffset = CGSize(width: 0, height: -6)
-        let edge = focused && focusEdge ? NSColor.white : dark ? NSColor(white: 1, alpha: 0.18) : NSColor(white: 0, alpha: 0.22)
+        let edge = focused ? NSColor.white : dark ? NSColor(white: 1, alpha: 0.18) : NSColor(white: 0, alpha: 0.22)
         content.layer?.borderColor = edge.cgColor
         content.layer?.borderWidth = 0.5
         card.layer?.shadowOpacity = focused ? 0.45 : 0.25
         card.layer?.shadowRadius = focused ? 18 : 8
     }
 
+    /// wex's active card: its edge rgba(240,236,244,.8), and a 1 point ring
+    /// round it at .24.
+    private static let activeRing = NSColor(srgbRed: 240 / 255, green: 236 / 255, blue: 244 / 255, alpha: 1)
+    private static let activeEdge = activeRing.withAlphaComponent(0.8)
+    private static let ringName = "wex.focusRing"
+
+    /// The ring just outside a card's edge, made on first use.
+    private static func focusRing(on card: NSView) -> CALayer {
+        if let ring = card.layer?.sublayers?.first(where: { $0.name == ringName }) { return ring }
+        let ring = CALayer()
+        ring.name = ringName
+        ring.borderWidth = 1
+        ring.cornerCurve = .continuous
+        ring.borderColor = NSColor.clear.cgColor
+        card.layer?.addSublayer(ring)
+        return ring
+    }
+
+    /// Lays the ring out round `card`'s bounds.
+    static func layOutFocusRing(on card: NSView) {
+        let ring = focusRing(on: card)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        ring.isHidden = !LosttyWindowStyle.isMockup
+        ring.frame = card.bounds.insetBy(dx: -1, dy: -1)
+        ring.cornerRadius = cornerRadius + 1
+        CATransaction.commit()
+    }
+
+    /// A border color change, eased out over .22s (none with Reduce Motion).
+    private static func fade(_ layer: CALayer?, to color: CGColor) {
+        guard let layer, layer.borderColor != color else { return }
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, layer.borderColor != nil {
+            let fade = CABasicAnimation(keyPath: "borderColor")
+            fade.fromValue = layer.presentation()?.borderColor ?? layer.borderColor
+            fade.toValue = color
+            fade.duration = WexTheme.focusFade
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "wex.focusFade")
+        }
+        layer.borderColor = color
+    }
+
     override func layout() {
         super.layout()
         content.frame = bounds
+        Self.layOutFocusRing(on: self)
         tint.frame = bounds
         layer?.shadowPath = CGPath(
             roundedRect: bounds, cornerWidth: Self.cornerRadius, cornerHeight: Self.cornerRadius, transform: nil)
