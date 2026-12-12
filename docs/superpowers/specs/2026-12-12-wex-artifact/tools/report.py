@@ -21,7 +21,7 @@ h2{{font-size:17px;margin:34px 0 12px;color:#F4F1F6}}
 .hd{{display:flex;align-items:center;gap:10px;margin-bottom:4px}}.hd b{{font-size:15px}}
 .chip{{font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px}}.line{{color:#A39CAA;margin:0 0 10px}}
 .pair{{display:grid;grid-template-columns:1fr 1fr;gap:12px}}.pair figure{{margin:0}}.pair figcaption{{font-size:11.5px;color:#A39CAA;margin-bottom:4px;font-weight:600}}
-.pair img,.pair video{{width:100%;border-radius:8px;border:1px solid #2C2833;background:#000;display:block}}
+.pair img,.pair video,.card figure img{{width:100%;border-radius:8px;border:1px solid #2C2833;background:#000;display:block}}
 .left li{{margin:4px 0}}details summary{{cursor:pointer;color:#A39CAA}}
 </style></head><body><main><h1>{e(data['title'])}</h1><p class="lede">{e(data['lede'])}</p><div class="sum">"""]
 for k in ['matches', 'close', 'not done']:
@@ -39,7 +39,10 @@ for s in data['sections']:
         c, label = chip[it['status']]
         out.append(f'<div class="card"><div class="hd"><b>{e(it["name"])}</b><span class="chip" style="color:{c};background:{c}22">{label}</span></div>')
         out.append(f'<p class="line">{e(it.get("line", ""))}</p>')
-        out.append(f'<div class="pair"><figure><figcaption>Artifact</figcaption>{media(it.get("artifact"))}</figure><figure><figcaption>App</figcaption>{media(it.get("app"))}</figure></div></div>')
+        if it.get('both'):
+            out.append(f'<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">{e(it.get("caption", "Artifact and app"))}</figcaption>{media(it["both"])}</figure></div>')
+        else:
+            out.append(f'<div class="pair"><figure><figcaption>Artifact</figcaption>{media(it.get("artifact"))}</figure><figure><figcaption>App</figcaption>{media(it.get("app"))}</figure></div></div>')
 out.append('<h2>What\'s left</h2><ul class="left">' + ''.join(f'<li>{e(x)}</li>' for x in data['left']) + '</ul>')
 out.append('</main></body></html>')
 open(os.path.join(root, 'report.html'), 'w').write('\n'.join(out))

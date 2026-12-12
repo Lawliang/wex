@@ -1,0 +1,37 @@
+{"title": "wex: the app beside the artifact",
+ "lede": "Overnight port, 2026-12-12. Each card: the artifact and the app, side by side, measured in pixels. Gemini Neon reviewed every part; the builders measured each of its notes before fixing.",
+ "sections": [
+  {"name": "Whole window", "items": [
+   {"name": "Canvas, side menu and cards together", "status": "close", "line": "The final Debug copy, left open for you, against the artifact's first screen.", "artifact": "shots/a01-initial.png", "app": "shots/final-app.png"}]},
+  {"name": "Side menu: top", "items": [
+   {"name": "Logo, tile and block", "status": "matches", "line": "Within 0.5pt; a tap switches and is remembered.", "both": "shots/top-logo-tile-block.png", "caption": "Artifact on top, app below"},
+   {"name": "Hidden menu: toggle and plate", "status": "close", "line": "macOS spaces the traffic lights 23pt apart (artifact 20), so the toggle and plate sit 6pt further right.", "both": "shots/top-hidden-chrome.png", "caption": "Artifact on top, app below"},
+   {"name": "Search: suggestions", "status": "matches", "line": "The panel grows from the box with the artifact's timing; third suggestion fits real data.", "both": "shots/top-suggestions.png", "caption": "Artifact on top, app below"},
+   {"name": "Search: scope menu", "status": "matches", "line": "Sub-zones indented with their squares; Esc closes the menu, then the panel.", "both": "shots/top-scope-menu.png", "caption": "Artifact on top, app below"},
+   {"name": "Ask: a real answer", "status": "matches", "line": "One headless Haiku run over the scope's terminals and tickets; chips pan to terminals.", "both": "shots/top-ask-real-haiku.png", "caption": "Artifact on top, app below"},
+   {"name": "Minimap", "status": "matches", "line": "Follows glides, pans and pinches live; press glides there, drag moves live.", "both": "shots/top-minimap.png", "caption": "Artifact on top, app below"}]},
+  {"name": "Side menu: terminal list", "items": [
+   {"name": "By zone", "status": "matches", "line": "Groups, tints, pills, smoke, marks and rows to the pixel; tints mixed in sRGB.", "both": "shots/list-zone.png", "caption": "Artifact left, app right"},
+   {"name": "By status", "status": "close", "line": "Within about 1pt; row order differs where two waited the same minute.", "both": "shots/list-status.png", "caption": "Artifact left, app right"},
+   {"name": "Zone page", "status": "matches", "line": "Within half a point. Branch, ticket prefix and manager pill differ only because of the test data.", "both": "shots/list-page.png", "caption": "Artifact left, app right"},
+   {"name": "New agent menu", "status": "matches", "line": "Button stays pink while open; closes on any other click.", "both": "shots/list-menu.png", "caption": "Artifact left, app right"},
+   {"name": "Row click: pan and flash", "status": "matches", "line": "Pans to the card, zoom kept, then flashes the pane.", "both": "shots/list-flash.png", "caption": "Artifact left, app right"},
+   {"name": "⌃⌘J jump", "status": "matches", "line": "Steps through waiting terminals, pans with zoom kept, selects each row.", "both": "shots/list-jump.png", "caption": "Artifact left, app right"}]},
+  {"name": "Canvas", "items": [
+   {"name": "Zone frames and labels", "status": "matches", "line": "Fills within 1 level in sRGB; borders 2.4/1.2px as the artifact; squares within 0.14px.", "both": "shots/canvas-cmp-zone-label.png", "caption": "Artifact and app"},
+   {"name": "Sub-zone label", "status": "close", "line": "The name sits 0.84px (2x) below the artifact's: under half a point.", "both": "shots/canvas-cmp-subzone-label.png", "caption": "Artifact and app"},
+   {"name": "Dot grid at 15%", "status": "matches", "line": "Dot ink 9.61 vs 9.73.", "both": "shots/canvas-cmp-grid-15pct.png", "caption": "Artifact and app"},
+   {"name": "Drag pans, tap clears", "status": "matches", "line": "1:1 pan; drag keeps the active card, a tap clears it; ⇧-drag still selects.", "both": "shots/canvas-drag-keeps-tap-clears.png", "caption": "App"},
+   {"name": "Zoom and glide", "status": "close", "line": "Same curve as the artifact (error 0.0005). ⌃/⌘-scroll stops zooming when fingers lift; the artifact keeps going.", "both": "shots/canvas-cursor-grab-grabbing.png", "caption": "Grab cursors"}]},
+  {"name": "Cards", "items": [
+   {"name": "Card, header and terminal", "status": "matches", "line": "#121015 terminal, 54pt header, circular corners within 1px.", "both": "shots/cards-c1-artifact-vs-app.png", "caption": "Artifact and app"},
+   {"name": "Active card", "status": "matches", "line": "Near-white edge and faint ring within 1–2 levels; fades over .22s.", "both": "shots/cards-focus-artifact-vs-app.png", "caption": "Artifact and app"},
+   {"name": "Waiting chip", "status": "matches", "line": "22px at 2x like the artifact; no dimming veil; corner badge hidden.", "both": "shots/cards-r2-waiting-artifact-vs-app.png", "caption": "Artifact and app"},
+   {"name": "Bottom bar", "status": "close", "line": "Prompt left, usage and model right. Test terminals weren't real agents, so it shows No agent.", "both": "shots/cards-bar-artifact-vs-app.png", "caption": "Artifact and app"},
+   {"name": "Helper rows", "status": "matches", "line": "Rows under the header; a click shows the helper. Tab Mode kept as a right-click option.", "both": "shots/cards-fold-helpers-tabmode.png", "caption": "App"}]},
+  {"name": "Inside the terminal", "items": [
+   {"name": "Pin: the task in a few words", "status": "matches", "line": "Text and rule on the artifact's pixel rows; Haiku writes the line once per request.", "both": "shots/pin-pin-compare.png", "caption": "Artifact and app"},
+   {"name": "Now line and task rows", "status": "matches", "line": "Rows 26pt; marks, step and time as drawn.", "both": "shots/pin-now-rows-compare.png", "caption": "Artifact and app"},
+   {"name": "Open task view", "status": "close", "line": "Layout matches; Esc not tested with a real key press.", "both": "shots/pin-taskview-compare.png", "caption": "Artifact and app"}]}
+ ],
+ "left": []}
