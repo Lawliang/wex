@@ -131,7 +131,9 @@ final class WexMenuModel: ObservableObject {
         for card in canvas.cards {
             guard let frame = model.card(card.id)?.frame else { continue }
             let zone = model.zone(for: frame)
-            let rows = OrcaStack.rows(of: card)
+            // A stack's rows in its order; a lone pane or the owner's splits as the card holds them.
+            let stack = OrcaStack.rows(of: card)
+            let rows = stack.isEmpty ? Array(card.surfaceTree) : stack
             var panes: [WexSnapshot.Pane] = []
             for (index, pane) in rows.enumerated() {
                 let status = status(of: pane.id)
