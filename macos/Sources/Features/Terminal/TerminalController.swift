@@ -605,6 +605,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
 
         // Lostty: the extensions sidebar matches the title bar's color.
         window.extensionSidebarModel.chromeColor = window.preferredBackgroundColor.map(LosttyWindowStyle.bar(over:))
+        window.extensionSidebarModel.paneColor = window.preferredBackgroundColor
     }
 
     /// Adjusts the given frame for the configured window position.

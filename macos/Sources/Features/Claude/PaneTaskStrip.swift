@@ -47,6 +47,15 @@ struct PaneTaskStrip: View {
         window.setFrame(frame, display: false)
         return true
     }
+
+    /// The frame to save for `window`, without what it grew.
+    static func savedFrame(_ window: NSWindow) -> CGRect {
+        var frame = window.frame
+        guard !window.styleMask.contains(.fullScreen), let grown = (window as? TerminalWindow)?.extensionSidebarModel.grownForTasks else { return frame }
+        frame.origin.y += grown
+        frame.size.height -= grown
+        return frame
+    }
 }
 
 /// The open task in the terminal's place, following it live,
