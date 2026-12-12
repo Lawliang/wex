@@ -517,7 +517,7 @@ private struct OrcaBarAction<Icon: View>: View {
             }
             if showsChevron {
                 OrcaGlyph(path: OrcaBarArt.chevron, box: CGRect(x: 0, y: 0, width: 10, height: 10))
-                    .stroke(style: StrokeStyle(lineWidth: 1.4))
+                    .stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
                     .frame(width: 10, height: 10)
                     .opacity(0.75)
             }
