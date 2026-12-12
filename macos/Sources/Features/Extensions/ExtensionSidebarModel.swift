@@ -97,11 +97,14 @@ final class ExtensionSidebarModel: ObservableObject {
     /// The strip's height: what its rows take, so it never leaves a gap
     /// under them.
     @Published private(set) var taskStripHeight: CGFloat = 0
+    /// The line for a sharpened prompt shows. Not in the Lostty window style
+    /// (wex) for now: its look gets redone later, so the line keeps its code.
+    let showsSharpenLine: Bool
     /// The height of the line that says the focused pane's prompt was
     /// sharpened (SharpenLine); 0 while there's none.
     @Published private(set) var sharpenLineHeight: CGFloat = 0
-    /// The pin with the focused pane's request, above the terminal
-    /// (TurnPin); 0 while no agent was asked anything.
+    /// What the pin with the focused pane's request (TurnPin) and its now
+    /// line (TurnNowLine) take together; 0 while no agent was asked anything.
     @Published private(set) var turnPinHeight: CGFloat = 0
     /// All of the request shows over the top of the terminal.
     @Published var showsTurn = false
@@ -132,8 +135,10 @@ final class ExtensionSidebarModel: ObservableObject {
 
     init(
         branches: BranchesModel? = nil, channel: LosttyChannel = .current, notifications: Bool = true,
-        skinsPaused: Bool = SkinsRuntime.paused, branchesHidden: Bool = LosttyExtension.branchesHidden
+        skinsPaused: Bool = SkinsRuntime.paused, branchesHidden: Bool = LosttyExtension.branchesHidden,
+        sharpenLine: Bool = !LosttyWindowStyle.isMockup
     ) {
+        showsSharpenLine = sharpenLine
         self.branches = branches ?? BranchesModel()
         available = LosttyExtension.available(in: channel, skinsPaused: skinsPaused, branchesHidden: branchesHidden)
         showsNotifications = notifications
@@ -179,7 +184,7 @@ final class ExtensionSidebarModel: ObservableObject {
             showsSharpened = false
         }
         setHeights(
-            tasks: PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil ? 0 : PaneTaskRows.rowHeight,
+            tasks: PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil || !showsSharpenLine ? 0 : PaneTaskRows.rowHeight,
             pin: hasAsk ? TurnPin.height : 0)
     }
 
