@@ -1,0 +1,51 @@
+#!/bin/zsh
+# A wex-port test copy, isolated: its own bundle id and process name (wex<name>), home, tmux socket.
+#   app.sh <name> start [worktree]   build must exist: <worktree>/macos/build/Debug/Lostty.app
+#   app.sh <name> pid | shot <out.png> | ax <args...> | quit | clean
+# Never touches /Applications/Lostty.app or the shared `tmux -L lostty` server.
+NAME=$1; CMD=$2; shift 2
+T=${0:A:h}
+S=/private/tmp/claude-501/s/928343410144/scratchpad/wexkit/$NAME
+A=$S/Wex$NAME.app
+SOCK=$S/tmux/tmux-501/lostty
+BID=com.lawliang.lostty.wex$NAME
+mkdir -p $S
+[ -x $S/../ax ] || swiftc -O $T/ax.swift -o $S/../ax 2>/dev/null
+case "$CMD" in
+start)
+  WT=${1:-$(git -C $T rev-parse --show-toplevel)}
+  [ -f $S/pid ] && kill -0 $(cat $S/pid) 2>/dev/null && { echo "already running $(cat $S/pid)"; exit 1; }
+  rm -rf $A $S/home $S/tmux && cp -R $WT/macos/build/Debug/Lostty.app $A || exit 1
+  P=$A/Contents/Info.plist
+  cp $A/Contents/MacOS/lostty $A/Contents/MacOS/wex$NAME
+  /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BID" -c "Set :CFBundleName Wex$NAME" -c "Set :LosttyEdition orca" -c "Set :CFBundleExecutable wex$NAME" $P
+  codesign --force --deep -s - $A >/dev/null 2>&1 || { echo sign failed; exit 1; }
+  mkdir -p $S/home $S/tmux
+  python3 -I $T/fixture.py $S/home $BID >/dev/null
+  cd $S/home
+  env -i HOME=$S/home CFFIXED_USER_HOME=$S/home TMUX_TMPDIR=$S/tmux USER=$USER LOGNAME=$LOGNAME SHELL=/bin/zsh TERM=xterm-256color \
+    PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 \
+    $A/Contents/MacOS/wex$NAME > $S/app.log 2>&1 &
+  echo $! > $S/pid
+  # The "Continue your last session?" prompt: press Continue.
+  for i in {1..20}; do sleep 0.5; [ "$($S/../ax $(cat $S/pid) press Continue 2>/dev/null)" = pressed ] && break; done
+  sleep 3
+  # Clear the shells' startup noise.
+  for s in $(env -u TMUX tmux -S $SOCK ls -F '#{session_name}' 2>/dev/null); do env -u TMUX tmux -S $SOCK send-keys -t "$s:" clear Enter; done
+  echo "started $(cat $S/pid) ($BID); tmux: env -u TMUX tmux -S $SOCK ...";;
+pid) cat $S/pid;;
+shot) python3 -I $T/shot.py $(cat $S/pid) "$1";;
+ax) $S/../ax $(cat $S/pid) "$@";;
+tmux) env -u TMUX tmux -S $SOCK "$@";;
+quit)
+  pid=$(cat $S/pid 2>/dev/null)
+  [ -n "$pid" ] && osascript -e "tell application \"$A\" to quit" >/dev/null 2>&1
+  for i in {1..20}; do kill -0 $pid 2>/dev/null || break; sleep 0.5; done
+  kill -0 $pid 2>/dev/null && echo "STILL RUNNING $pid" || echo "quit $pid"
+  [ -S $SOCK ] && env -u TMUX tmux -S $SOCK kill-server 2>/dev/null
+  rm -f $S/pid;;
+clean)
+  $0 $NAME quit; rm -rf $S
+  tmux -L lostty ls -F '#{session_name} #{pane_current_path}' 2>/dev/null | grep -F "$S" && echo "LEFTOVER SESSIONS in the shared server" || echo "clean";;
+*) echo "app.sh <name> start|pid|shot|ax|tmux|quit|clean";;
+esac

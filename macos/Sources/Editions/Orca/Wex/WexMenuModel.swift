@@ -1,0 +1,182 @@
+import AppKit
+import Combine
+import LosttyRemote
+import SwiftUI
+
+/// What the side menu, its search and its minimap read: the canvas's zones, cards and
+/// terminals, each terminal's status, as one value. Rebuilt twice a second and whenever
+/// attention changes; views redraw only when it differs.
+struct WexSnapshot: Equatable {
+    struct Zone: Equatable, Identifiable {
+        let id: UUID
+        var name: String
+        var color: CanvasZone.Color
+        var parent: UUID?
+        var frame: CGRect
+        var folder: String?
+        var brief: String
+        var prefix: String
+    }
+
+    struct Pane: Equatable, Identifiable {
+        let id: UUID
+        let card: UUID
+        /// Its place in the card (0 is the card's main terminal).
+        var index: Int
+        var name: String
+        var status: WexTheme.Status
+        /// A plain shell: the prompt icon, not the status mark.
+        var isShell: Bool
+        var agent: TerminalAgent?
+        /// When it started waiting on you, for "4m".
+        var waitingSince: Date?
+        var job: String?
+        /// The zone it sits in (the smallest that holds its card), nil for none.
+        var zone: UUID?
+    }
+
+    struct Card: Equatable, Identifiable {
+        let id: UUID
+        var frame: CGRect
+        var panes: [Pane]
+    }
+
+    var zones: [Zone] = []
+    var cards: [Card] = []
+    var focusedCard: UUID?
+    var focusedPane: UUID?
+
+    var panes: [Pane] { cards.flatMap(\.panes) }
+
+    func zone(_ id: UUID?) -> Zone? { id.flatMap { id in zones.first { $0.id == id } } }
+
+    /// Top-level zones by name, each followed by its sub-zones by name (the artifact's `ordered`).
+    var ordered: [Zone] {
+        let tops = zones.filter { $0.parent == nil }.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+        return tops.flatMap { top in
+            [top] + zones.filter { $0.parent == top.id }.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+        }
+    }
+
+    func subZones(of id: UUID) -> [Zone] {
+        zones.filter { $0.parent == id }.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
+    }
+
+    /// The zone and its sub-zones.
+    func deep(_ id: UUID) -> [UUID] { [id] + zones.filter { $0.parent == id }.map(\.id) }
+
+    /// A zone's terminals in reading order: top to bottom, left to right, then pane order.
+    func panes(in zone: UUID?) -> [Pane] {
+        cards.sorted { $0.frame.minY != $1.frame.minY ? $0.frame.minY < $1.frame.minY : $0.frame.minX < $1.frame.minX }
+            .flatMap(\.panes)
+            .filter { $0.zone == zone }
+    }
+
+    func card(_ id: UUID) -> Card? { cards.first { $0.id == id } }
+
+    /// The minutes a pane has waited, at least 1.
+    func waitedMinutes(_ pane: Pane, now: Date = Date()) -> Int {
+        guard let since = pane.waitingSince else { return 0 }
+        return max(1, Int(now.timeIntervalSince(since) / 60))
+    }
+}
+
+@MainActor
+final class WexMenuModel: ObservableObject {
+    @Published private(set) var snapshot = WexSnapshot()
+    weak var canvas: CanvasController?
+    private var timer: Timer?
+    private var watch: AnyCancellable?
+    private var waitingSince: [UUID: Date] = [:]
+
+    init(canvas: CanvasController?) {
+        self.canvas = canvas
+        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        watch = CanvasAttention.shared.$byPane.sink { [weak self] _ in
+            DispatchQueue.main.async { self?.refresh() }
+        }
+        refresh()
+    }
+
+    func refresh() {
+        guard let canvas else { return }
+        let next = Self.snapshot(of: canvas, waitingSince: &waitingSince)
+        if next != snapshot { snapshot = next }
+    }
+
+    /// The status the side menu shows for a pane: asleep, else its attention.
+    static func status(of pane: UUID) -> WexTheme.Status {
+        if let phase = PaneSleep.shared.phase(pane), case .asleep = phase { return .asleep }
+        if case .racing = ClaudeRuntime.shared.phases[pane] { return .working }
+        switch CanvasAttention.shared.byPane[pane] {
+        case .working, .quiet: return .working
+        case .needsYou, .failed, .needsPermission: return .waiting
+        case .done, nil: return .idle
+        }
+    }
+
+    private static func snapshot(of canvas: CanvasController, waitingSince: inout [UUID: Date]) -> WexSnapshot {
+        var out = WexSnapshot()
+        let model = canvas.model
+        out.zones = model.zones.map { zone in
+            WexSnapshot.Zone(
+                id: zone.id, name: zone.name.isEmpty ? "Untitled" : zone.name, color: zone.color, parent: zone.parent,
+                frame: zone.frame, folder: zone.folder, brief: zone.brief, prefix: model.ticketPrefix(ofZone: zone.id))
+        }
+        let titles = OrcaRowTitles.shared
+        let now = Date()
+        var seen = Set<UUID>()
+        for card in canvas.cards {
+            guard let frame = model.card(card.id)?.frame else { continue }
+            let zone = model.zone(for: frame)
+            let rows = OrcaStack.rows(of: card)
+            var panes: [WexSnapshot.Pane] = []
+            for (index, pane) in rows.enumerated() {
+                let status = status(of: pane.id)
+                seen.insert(pane.id)
+                if status == .waiting {
+                    if waitingSince[pane.id] == nil { waitingSince[pane.id] = now }
+                } else {
+                    waitingSince[pane.id] = nil
+                }
+                let agent = OrcaStack.agent(in: pane)
+                let name: String = {
+                    if index == 0, let title = card.titleOverride, !title.isEmpty { return title }
+                    if let title = titles.rows[pane.id.uuidString]?.title, !title.isEmpty { return title }
+                    let topic = CardController.bareTopic(
+                        title: pane.title, claim: canvas.featureClaims[pane.id]?.first,
+                        recap: RecapTitles.shared.titles[pane.id])
+                    return topic.isEmpty ? (agent == nil ? "zsh" : "agent") : topic
+                }()
+                panes.append(WexSnapshot.Pane(
+                    id: pane.id, card: card.id, index: index, name: name, status: status,
+                    isShell: agent == nil, agent: agent, waitingSince: waitingSince[pane.id],
+                    job: titles.rows[pane.id.uuidString]?.job, zone: zone))
+            }
+            out.cards.append(WexSnapshot.Card(id: card.id, frame: frame, panes: panes))
+            if card === canvas.focusedCard {
+                out.focusedCard = card.id
+                out.focusedPane = card.focusedSurface?.id
+            }
+        }
+        waitingSince = waitingSince.filter { seen.contains($0.key) }
+        return out
+    }
+}
+
+extension CanvasController {
+    /// The side menu's pan: `rect`'s center to the view's center, zoom and focus unchanged,
+    /// gliding .45s.
+    func wexPan(to rect: CGRect) {
+        let zoom = (glide?.to ?? currentView).zoom
+        glide(to: CanvasView(center: CGPoint(x: rect.midX, y: rect.midY), zoom: zoom))
+    }
+
+    /// The side menu's pan to a card.
+    func wexPan(toCard id: UUID) {
+        guard let frame = model.card(id)?.frame else { return }
+        wexPan(to: frame)
+    }
+}
