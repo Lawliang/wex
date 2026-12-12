@@ -76,11 +76,17 @@ final class CanvasZoneLabelLayer: NSView {
 final class CanvasZoneView: NSView {
     private var handles: [CardEdgeHandle] = []
     private var isDomain = false
+    /// The border as a stroked path, not the layer's border, which snaps to whole pixels:
+    /// a browser draws wex's 2pt at 60% as 2.4px.
+    private let edge = CAShapeLayer()
+    private var style: WexCanvas.ZoneStyle?
 
     init(id: UUID, canvas: CanvasController) {
         super.init(frame: .zero)
         wantsLayer = true
         layer?.cornerCurve = .circular
+        edge.fillColor = nil
+        layer?.addSublayer(edge)
         for edges in CanvasModel.handleEdges {
             let handle = CardEdgeHandle(
                 edges: edges,
@@ -110,15 +116,26 @@ final class CanvasZoneView: NSView {
         CATransaction.setDisableActions(true)
         layer?.cornerRadius = style.radius
         layer?.backgroundColor = style.fill.cgColor
-        layer?.borderColor = style.border.cgColor
-        layer?.borderWidth = style.borderWidth
+        edge.strokeColor = style.border.cgColor
+        edge.lineWidth = style.borderWidth
         CATransaction.commit()
+        self.style = style
         needsLayout = true
     }
 
     override func layout() {
         super.layout()
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
+        guard let style else { return }
+        // Stroked down the middle of the CSS border box: inset half its width, the corner too.
+        let half = style.borderWidth / 2, rect = bounds.insetBy(dx: half, dy: half)
+        guard rect.width > 0, rect.height > 0 else { return }
+        let corner = max(0, min(style.radius - half, rect.width / 2, rect.height / 2))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        edge.frame = bounds
+        edge.path = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
+        CATransaction.commit()
     }
 }
 
@@ -229,8 +246,9 @@ final class CanvasZoneLabel: NSView {
         style.square.setFill()
         NSBezierPath(roundedRect: box, xRadius: square * 0.3, yRadius: square * 0.3).fill()
         let size = text.size(), left = square + Self.squareGap
+        let font = NSFont.systemFont(ofSize: style.labelSize, weight: .semibold)
         text.draw(with: CGRect(
-            x: left, y: (bounds.height - size.height) / 2, width: max(0, bounds.width - left), height: size.height),
+            x: left, y: style.baseline(of: font) - font.ascender, width: max(0, bounds.width - left), height: size.height),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
