@@ -123,6 +123,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     var settleWork: DispatchWorkItem?
     /// The glide to a card under way (CanvasController+Glide).
     var glide: CanvasGlide?
+    /// The canvas was drawn somewhere new (a glide, a pinch): the wex minimap follows.
+    var wexShownMoved: (() -> Void)?
     var waits = CanvasWaits()
     /// The view to show when the window first opens (a restored canvas's).
     var pendingView: (center: CGPoint, zoom: CGFloat)?
@@ -238,6 +240,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         surface.shownMoved = { [weak self] in
             self?.updateVisibility()
             self?.updateHairlines()
+            self?.wexShownMoved?()
         }
         scrollView.userMoves = { [weak self] in self?.stopGlide(keep: true) }
         scrollView.focusedPane = { [weak self] in self?.focusedCard?.focusedSurface }
