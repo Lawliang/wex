@@ -6,7 +6,6 @@ struct WexZonePage: View {
     @ObservedObject var list: WexListModel
     let snapshot: WexSnapshot
     let zone: WexSnapshot.Zone
-    @State private var recipesOpen = false
 
     private static let ticketOrder: [CanvasTicket.State] = [.blocked, .review, .working, .queued]
 
@@ -70,18 +69,18 @@ struct WexZonePage: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, tickets.isEmpty ? 0 : 1)
-            WexNewAgentButton(name: zone.name) { recipesOpen.toggle() }
+            WexNewAgentButton(name: zone.name) { list.recipesOpen.toggle() }
                 .anchorPreference(key: WexNewAgentAnchor.self, value: .bounds) { $0 }
                 .padding(EdgeInsets(top: 11, leading: 14, bottom: 0, trailing: 14))
         }
         .overlayPreferenceValue(WexNewAgentAnchor.self) { anchor in
-            if recipesOpen, let anchor {
+            if list.recipesOpen, let anchor {
                 GeometryReader { geometry in
                     let rect = geometry[anchor]
                     ZStack(alignment: .topLeading) {
-                        Color.black.opacity(0.001).onTapGesture { recipesOpen = false }
+                        Color.black.opacity(0.001).onTapGesture { list.recipesOpen = false }
                         WexRecipeMenu { recipe in
-                            recipesOpen = false
+                            list.recipesOpen = false
                             list.newAgent(recipe, in: zone.id)
                         }
                         .frame(width: rect.width)
@@ -91,7 +90,6 @@ struct WexZonePage: View {
                 }
             }
         }
-        .onChange(of: zone.id) { _ in recipesOpen = false }
     }
 
     private static func rank(_ state: CanvasTicket.State) -> Int {
@@ -298,11 +296,14 @@ private struct WexRecipeItem: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(name).font(.system(size: 13)).foregroundStyle(WexTheme.textPrimary)
+                // Lines as tall as the artifact's (1.35 of the size).
+                Text(name).font(.system(size: 13)).foregroundStyle(WexTheme.textPrimary).frame(height: 17.55)
                 if let blurb {
                     Text(blurb)
                         .font(.system(size: 11))
                         .foregroundStyle(hovering ? .white : WexTheme.textSecondary)
+                        .lineSpacing(1.75)
+                        .padding(.vertical, 0.875)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
