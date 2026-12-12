@@ -7,5 +7,4 @@ Add your name at the bottom, wait until you're first, remove your name when done
 
 ## Queue
 
-- list
 - top
