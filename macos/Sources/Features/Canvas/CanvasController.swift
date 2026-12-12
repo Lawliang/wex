@@ -1346,14 +1346,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         scheduleSettle()
     }
 
-    /// The zones' edges, the selection rings and the active card's ring:
-    /// as thin on screen at every zoom, mid-pinch too.
+    /// The selection rings and the active card's ring: as thin on screen
+    /// at every zoom, mid-pinch too. (wex's zone edges scale with the zoom.)
     private func updateHairlines() {
         let zoom = scrollView.shownZoom
         guard zoom != hairlineZoom else { return }
         hairlineZoom = zoom
         for id in selection { view(id)?.updateRing() }
-        surface.zones.updateEdges()
         surface.kin.refreshNow()
     }
 
