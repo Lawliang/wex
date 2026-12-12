@@ -31,8 +31,17 @@ You are one of five builders making the Lostty Mac app (Orca edition) match the 
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Small commits.
 - Comments: plain words, only where the why isn't obvious. No commented-out code.
 
+## Deletions (owner's rule, strict)
+- Never run `rm -r`/`rm -rf`, and never approve a permission prompt about a dangerous `rm`.
+  If one appears, cancel, and ask whether the deletion is needed at all (write to a new file name
+  instead, or leave the file). If it is needed, don't run it: add a row (exact command with literal
+  paths, why, pros, cons) to
+  `/Users/lawliang/projectrepos/lostty/.claude/worktrees/wex-artifact-port/docs/superpowers/specs/2026-12-12-wex-artifact/pending-deletions.md`
+  and carry on. The owner approves that list at the end. Nothing may block on a deletion.
+
 ## Testing your work (strict rules)
-- `docs/.../tools/app.sh <name> start` launches an isolated test copy of your worktree's build with
+- Use the port's copy of the tool, which never deletes anything:
+  `/Users/lawliang/projectrepos/lostty/.claude/worktrees/wex-artifact-port/docs/superpowers/specs/2026-12-12-wex-artifact/tools/app.sh <name> start <your worktree path>` launches an isolated test copy of your worktree's build with
   its own bundle id (`com.lawliang.lostty.wex<name>`), process name, scratch home and tmux socket,
   loaded with a canvas laid out like the artifact (zones wex/Canvas/Berry/Website, 8 cards, a split).
   Use YOUR name (given below). Then: `app.sh <name> shot <out.png>` (window screenshot),
