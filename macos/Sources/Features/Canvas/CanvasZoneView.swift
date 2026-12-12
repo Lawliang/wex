@@ -245,10 +245,11 @@ final class CanvasZoneLabel: NSView {
         let box = CGRect(x: 0, y: (bounds.height - square) / 2, width: square, height: square)
         style.square.setFill()
         NSBezierPath(roundedRect: box, xRadius: square * 0.3, yRadius: square * 0.3).fill()
+        // Centered in the row: a browser snaps the name's baseline to whole pixels, so
+        // it lands within half a pixel of this either way.
         let size = text.size(), left = square + Self.squareGap
-        let font = NSFont.systemFont(ofSize: style.labelSize, weight: .semibold)
         text.draw(with: CGRect(
-            x: left, y: style.baseline(of: font) - font.ascender, width: max(0, bounds.width - left), height: size.height),
+            x: left, y: (bounds.height - size.height) / 2, width: max(0, bounds.width - left), height: size.height),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 

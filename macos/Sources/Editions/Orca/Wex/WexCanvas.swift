@@ -114,13 +114,6 @@ enum WexCanvas {
 
         /// The label row's height: the page's line height, 1.35.
         var labelHeight: CGFloat { labelSize * 1.35 }
-
-        /// Where the label's baseline sits in its row, as a browser puts it: the line's
-        /// ascent and descent each rounded to whole points, the rest split above and below.
-        func baseline(of font: NSFont) -> CGFloat {
-            let ascent = font.ascender.rounded(), descent = (-font.descender).rounded()
-            return (labelHeight - ascent - descent) / 2 + ascent
-        }
     }
 
     /// CSS `color-mix(in srgb, a share, b)`: mixed channel by channel in sRGB.
