@@ -12,8 +12,14 @@ struct PaneTaskStrip: View {
     @ObservedObject private var tasks = PaneTasks.shared
     @StateObject private var feed = TaskFeedModel()
 
-    private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
+    private var chrome: NSColor { PaneTaskStrip.ground(model.cardColor ?? model.chromeColor) }
     private var list: [PaneTask] { model.focusedSurfaceID.flatMap { tasks.lists[$0] } ?? [] }
+
+    /// What the rows and an open task sit on: in the Lostty window style
+    /// (wex), the card's own surface, a shade above the terminal's.
+    static func ground(_ color: NSColor?) -> NSColor {
+        LosttyWindowStyle.isMockup ? NSColor(LosttyTheme.surface) : color ?? .windowBackgroundColor
+    }
 
     var body: some View {
         let list = list
@@ -67,7 +73,7 @@ struct PaneTaskView: View {
     @ObservedObject var model: ExtensionSidebarModel
     @StateObject private var feed = TaskFeedModel()
 
-    private var chrome: NSColor { model.chromeColor ?? .windowBackgroundColor }
+    private var chrome: NSColor { PaneTaskStrip.ground(model.chromeColor) }
     private var ink: Color { chrome.isLight ? .black : .white }
     private var entry: TaskFeedEntry? { feed.entries[task.id] }
 
@@ -75,8 +81,7 @@ struct PaneTaskView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Button { model.closeTask() } label: {
-                    Label("Terminal", systemImage: "chevron.left")
-                        .font(.system(size: 12, weight: .semibold))
+                    Text("‹ Terminal").font(.system(size: 12, weight: .semibold))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(ink.opacity(0.9))
@@ -90,14 +95,17 @@ struct PaneTaskView: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 30)
-            .overlay(alignment: .bottom) { Rectangle().fill(ink.opacity(0.08)).frame(height: 0.5) }
+            .overlay(alignment: .bottom) { PaneTaskLook(light: chrome.isLight).line.frame(height: 1) }
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
+                    // 12 points at 1.55 line height, as the artifact's.
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(entry?.lines ?? []) { line in
                             Text(line.text)
-                                .font(ClaudeUsageFont.font(size: 12))
-                                .foregroundStyle(Self.color(line.style, ink: ink))
+                                .font(.system(size: 12, design: .monospaced))
+                                .lineSpacing(4.3)
+                                .padding(.vertical, 2.15)
+                                .foregroundStyle(Self.color(line.style, text: line.text, ink: ink))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         Color.clear.frame(height: 1).id(Self.end)
@@ -117,6 +125,16 @@ struct PaneTaskView: View {
     private var heading: String {
         guard task.kind == .subagent, let caption = entry?.caption else { return task.title }
         return "\(task.title) · \(caption)"
+    }
+
+    /// The artifact's rule on top of the feed's own: output that says error
+    /// or failed is red, and one that says passed (or just Done) green.
+    static func color(_ style: FeedLine.Style, text: String, ink: Color) -> Color {
+        if style == .action || style == .words {
+            if text.range(of: "error|failed", options: [.regularExpression, .caseInsensitive]) != nil { return color(.failed, ink: ink) }
+            if text == "Done" || text.contains("passed") { return color(.done, ink: ink) }
+        }
+        return color(style, ink: ink)
     }
 
     static func color(_ style: FeedLine.Style, ink: Color) -> Color {
