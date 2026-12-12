@@ -10,6 +10,8 @@ const zone = @import("claude/zone.zig");
 const peers = @import("peers.zig");
 const wire = @import("guard/wire.zig");
 const orca = @import("editions/orca/state.zig");
+const outbox = @import("claude/outbox.zig");
+const agent_usage = @import("claude/agent_usage.zig");
 
 pub const Options = struct {
     pub fn deinit(self: Options) void {
@@ -35,10 +37,11 @@ pub const Options = struct {
 /// SendMessage to an agent outside the pane's zone, or to one asleep,
 /// which Lostty wakes to pass the message on. `subagent`
 /// (SubagentStart) names the subagent and its transcript, and a SubagentStop
-/// says `subagent_done` for it before anything else; `done` after a Bash
-/// call that started a background shell says `shell`, and a prompt that is
-/// Claude Code's notice of finished tasks says `shell_done` for each, for
-/// the pane's strip of them. It never fails,
+/// says `subagent_done` for it before anything else; `done` after a call
+/// that started another background task (a shell, a Monitor, a timer, a
+/// Workflow) says `task`, and one that ended it, or a prompt that is Claude
+/// Code's notice of finished tasks, says `task_done` for each, for the
+/// pane's strip of them. A Stop names the ones still going. It never fails,
 /// and prints only what the Mac app keeps for the pane (speak.Kind): the
 /// queued texts on `busy`, the handoff's directive on `done` (a zone
 /// move's note waits for the next prompt) and, after ListAgents, which
@@ -57,15 +60,20 @@ pub fn run(gpa: Allocator) !u8 {
     var state = protocol.stateFromArgs(args.items) orelse return 0;
     const pane = std.posix.getenv(protocol.surface_env) orelse return 0;
     if (orca.isForeignRun(std.posix.getenv)) return 0;
+    // What the agent's commands queued from a sandbox goes first: it came
+    // before this hook.
+    if (outbox.take(alloc, pane)) |queued| _ = say(alloc, queued);
     const kind = protocol.kindFromArgs(args.items);
     const raw = rawInput(alloc);
     const input = agent_out.normalize(alloc, kind, raw) catch return 0;
     var detail: protocol.Detail = .{ .from = orca.agentFrom(args.items, input), .kind = kind };
-    const tmux = std.posix.getenv("TMUX") != null;
+    const tmux = inTmux();
     const marker = waitMarker(alloc, pane);
     // A subagent or background task finishing is said first, then whatever
     // its stop or prompt means.
     var stopped: ?[]u8 = null;
+    // Codex's plan limits from its session log, said with its turn's end.
+    var limits: ?[]u8 = null;
     switch (state) {
         // A prompt: give Claude what's queued for it, then say busy. A
         // zone's note comes with the zone's other agents as they are now,
@@ -82,15 +90,12 @@ pub fn run(gpa: Allocator) !u8 {
             const note = take(alloc, pane, .zone_say);
             const others = if (note != null) othersLine(alloc, pane, input) else null;
             speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
-            if (protocol.finishedTasks(alloc, input)) |ids| for (ids) |id| {
-                const seq = protocol.encodeSequence(alloc, .shell_done, .{ .shell = .{ .id = id } }, tmux) catch continue;
-                stopped = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch first else seq;
-            };
+            stopped = sayEnded(alloc, input, tmux);
         },
         // After a tool call: speak the handoff's directive (Claude's own
         // calls, not a subagent's), say Claude works again when the call
-        // was one it waited on you for, and name a background shell it
-        // started.
+        // was one it waited on you for, and name a background task it
+        // started or ended.
         .done => {
             if (speak.isSubagent(input)) return 0;
             speakTexts(alloc, kind, "PostToolUse", &.{ take(alloc, pane, .say), zoneAgents(alloc, pane, input) });
@@ -100,8 +105,12 @@ pub fn run(gpa: Allocator) !u8 {
                 out = protocol.encodeSequence(alloc, .tool, .{ .action = working, .from = detail.from }, tmux) catch null;
                 record(alloc, .busy, null, detail.from.?);
             }
-            const shell = protocol.backgroundShell(alloc, input) orelse return say(alloc, out);
-            const seq = protocol.encodeSequence(alloc, .shell, .{ .shell = shell }, tmux) catch return say(alloc, out);
+            if (sayEnded(alloc, input, tmux)) |ended| out = std.mem.concat(alloc, u8, &.{ out orelse "", ended }) catch ended;
+            var task = protocol.startedTask(alloc, input) orelse return say(alloc, out);
+            if (task.kind == .watch) task.output = watchOutput(alloc, input, task.id);
+            // A long output path leaves no room for the command.
+            if (!protocol.fits(alloc, .task, .{ .task = task })) task.command = null;
+            const seq = protocol.encodeSequence(alloc, .task, .{ .task = task }, tmux) catch return say(alloc, out);
             return say(alloc, if (out) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq);
         },
         // A session starting without the zone's brief gets it. After
@@ -121,8 +130,11 @@ pub fn run(gpa: Allocator) !u8 {
             }
         },
         // A subagent starting, for the pane's list (Claude's own internal
-        // agents aren't listed).
-        .subagent => detail.agent = protocol.subagent(alloc, input) orelse return 0,
+        // agents aren't listed, and a Workflow's are one row, its own).
+        .subagent => {
+            detail.agent = protocol.subagent(alloc, input) orelse return 0;
+            if (inTeam(alloc, detail.agent.?)) return 0;
+        },
         .idle, .resumed => {
             // An agy stop with background work still going isn't done yet.
             if (kind == .agy and !agent_out.fullyIdle(raw)) return 0;
@@ -137,7 +149,12 @@ pub fn run(gpa: Allocator) !u8 {
             };
             state = protocol.refine(state, input) orelse return say(alloc, stopped);
             if (state == .idle) detail.transcript = protocol.transcriptPath(input);
+            if (kind == .codex) if (protocol.transcriptPath(input)) |log| if (agent_usage.fromCodexLog(alloc, log)) |json| {
+                limits = protocol.encodeUserVar(alloc, agent_usage.user_var_name, json, tmux) catch null;
+            };
             detail.pending = protocol.pendingWork(input);
+            detail.alive = protocol.aliveTasks(alloc, input);
+            if (!protocol.fits(alloc, state, detail)) detail.alive = null;
         },
         .tool => tool: {
             if (input == .null) return 0;
@@ -182,10 +199,59 @@ pub fn run(gpa: Allocator) !u8 {
     if (state == .exit) unmark(marker);
 
     const seq = protocol.encodeSequence(alloc, state, detail, tmux) catch return say(alloc, stopped);
-    const both = if (stopped) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch seq else seq;
+    const both = std.mem.concat(alloc, u8, &.{ stopped orelse "", limits orelse "", seq }) catch seq;
     _ = say(alloc, both);
     record(alloc, state, detail.wait, detail.from.?);
     return 0;
+}
+
+/// `task_done` for each background task the hook says ended, as one
+/// sequence; null when none did.
+fn sayEnded(alloc: Allocator, input: std.json.Value, tmux: bool) ?[]u8 {
+    var out: ?[]u8 = null;
+    for (protocol.endedTasks(alloc, input) orelse return null) |task| {
+        const seq = protocol.encodeSequence(alloc, .task_done, .{ .task = task }, tmux) catch continue;
+        out = if (out) |first| std.mem.concat(alloc, u8, &.{ first, seq }) catch first else seq;
+    }
+    return out;
+}
+
+/// Where a Monitor's output goes. Claude Code doesn't say: it's
+/// `<folder>/<session>/tasks/<id>.output` in its temporary folder, the
+/// folder named after where the session started, not where it is now.
+fn watchOutput(alloc: Allocator, input: std.json.Value, id: []const u8) ?[]const u8 {
+    if (input != .object) return null;
+    const session = input.object.get("session_id") orelse return null;
+    if (session != .string or session.string.len == 0 or std.mem.indexOfAny(u8, session.string, "/.") != null) return null;
+    const root = std.fmt.allocPrint(alloc, "/private/tmp/claude-{d}", .{std.c.getuid()}) catch return null;
+    var dir = std.fs.openDirAbsolute(root, .{ .iterate = true }) catch return null;
+    defer dir.close();
+    var it = dir.iterate();
+    while (it.next() catch null) |entry| {
+        if (entry.kind != .directory) continue;
+        const path = std.fmt.allocPrint(alloc, "{s}/{s}/tasks/{s}.output", .{ entry.name, session.string, id }) catch return null;
+        dir.access(path, .{}) catch continue;
+        return std.fs.path.join(alloc, &.{ root, path }) catch null;
+    }
+    return null;
+}
+
+/// Whether a subagent that is starting is one of a Workflow's: the run's
+/// journal, `workflows/<run>/journal.jsonl` beside the subagents, names it
+/// before its hook fires. Its type doesn't tell, as a Workflow can run any.
+fn inTeam(alloc: Allocator, agent: protocol.Subagent) bool {
+    const folder = std.fs.path.dirnamePosix(agent.transcript) orelse return false;
+    const runs = std.fs.path.join(alloc, &.{ folder, "workflows" }) catch return false;
+    var dir = std.fs.openDirAbsolute(runs, .{ .iterate = true }) catch return false;
+    defer dir.close();
+    var it = dir.iterate();
+    while (it.next() catch null) |entry| {
+        if (entry.kind != .directory) continue;
+        const path = std.fs.path.join(alloc, &.{ entry.name, "journal.jsonl" }) catch return false;
+        const journal = dir.readFileAlloc(alloc, path, 16 << 20) catch continue;
+        if (std.mem.indexOf(u8, journal, agent.id) != null) return true;
+    }
+    return false;
 }
 
 fn waitMarker(alloc: Allocator, pane: []const u8) ?[]const u8 {
@@ -226,6 +292,25 @@ fn say(alloc: Allocator, seq: ?[]const u8) u8 {
     defer tty.close();
     writeWhole(tty, bytes) catch {};
     return 0;
+}
+
+/// Sends `seq`, a command's message for Lostty, to the pane's terminal. A
+/// command in a sandbox (Gemini runs its commands in one) can't reach it,
+/// so it queues `seq` in the pane's outbox, and the agent's next hook,
+/// outside the sandbox, sends it. False when neither works.
+pub fn send(alloc: Allocator, seq: []const u8) bool {
+    if (!outbox.sandboxed()) if (openTerminal(alloc)) |tty| {
+        defer tty.close();
+        if (writeWhole(tty, seq)) |_| return true else |_| {}
+    };
+    const pane = std.posix.getenv(protocol.surface_env) orelse return false;
+    return outbox.put(alloc, pane, seq);
+}
+
+/// Whether this command's message waits for the agent's next hook instead
+/// of reaching Lostty now (see `send`).
+pub fn queues() bool {
+    return outbox.sandboxed();
 }
 
 /// Writes `bytes` to a pane's terminal in one piece. Hooks run side by
@@ -326,7 +411,12 @@ fn holdMessage(alloc: Allocator, pane: []const u8, input: std.json.Value, detail
     if (zoneFile(alloc, pane)) |file| if (file.members) |members| {
         const all = sleep.withSleepers(alloc, running, sleepers) catch running;
         if (zone.decide(to, members, all, worktrees(alloc)) == .deny and !allowedOnce(alloc, pane, to)) {
-            deny(alloc, zone.denyReason(alloc, to, file.zone) catch return);
+            const held = holdForAllow(alloc, pane, .{
+                .to = to,
+                .from = sleep.sender(running, zone.sessionId(input)),
+                .message = sleep.message(input) orelse "",
+            });
+            deny(alloc, zone.denyReason(alloc, to, file.zone, held) catch return);
             if (to.len <= protocol.denied_max) detail.denied = to;
             return;
         }
@@ -346,6 +436,18 @@ fn holdMessage(alloc: Allocator, pane: []const u8, input: std.json.Value, detail
         return;
     }
     deny(alloc, sleep.reason(alloc, to, detail.wake.?.message != null) catch return);
+}
+
+/// Keeps a message kept inside for the app's Allow Once to deliver;
+/// false when there's no text or it couldn't be written.
+fn holdForAllow(alloc: Allocator, pane: []const u8, held: zone.Held) bool {
+    if (held.message.len == 0 or held.message.len > speak.text_max) return false;
+    const path = paneFile(alloc, pane, .zone_held) orelse return false;
+    const json = std.json.Stringify.valueAlloc(alloc, held, .{ .emit_null_optional_fields = false }) catch return false;
+    const out = std.fs.createFileAbsolute(path, .{}) catch return false;
+    defer out.close();
+    out.writeAll(json) catch return false;
+    return true;
 }
 
 /// Prints Claude Code's deny of the tool call, with `reason`.
@@ -419,15 +521,24 @@ fn rawInput(alloc: Allocator) std.json.Value {
     return protocol.parseInput(alloc, text);
 }
 
-/// `/dev/tty` when we have a controlling terminal; otherwise (Claude Code
-/// runs hooks without one) the terminal of the nearest ancestor that has
-/// one, which is `claude` in the pane, or the tmux pane it runs in.
+/// The pane's terminal: the outermost one this process's ancestors share
+/// (see `protocol.findTty`), else `/dev/tty`. `/dev/tty` comes last because
+/// Gemini gives each command a terminal of its own, and what's written
+/// there never reaches Lostty.
 pub fn openTerminal(alloc: Allocator) ?std.fs.File {
-    if (std.fs.openFileAbsolute("/dev/tty", .{ .mode = .write_only })) |f| return f else |_| {}
     const Lookup = if (builtin.os.tag.isDarwin()) Kernel else Ps;
-    const name = protocol.findTty(Lookup{ .alloc = alloc }, std.c.getppid(), 8) orelse return null;
-    const path = std.fmt.allocPrint(alloc, "/dev/{s}", .{name}) catch return null;
-    return std.fs.openFileAbsolute(path, .{ .mode = .write_only }) catch null;
+    if (protocol.findTty(Lookup{ .alloc = alloc }, std.c.getppid(), 8)) |name| {
+        const path = std.fmt.allocPrint(alloc, "/dev/{s}", .{name}) catch return null;
+        if (std.fs.openFileAbsolute(path, .{ .mode = .write_only })) |f| return f else |_| {}
+    }
+    return std.fs.openFileAbsolute("/dev/tty", .{ .mode = .write_only }) catch null;
+}
+
+/// Whether the pane runs in tmux, so what's written needs tmux's
+/// passthrough. Gemini drops TMUX from its commands; Lostty's tmux panes
+/// also carry LOSTTY_TMUX.
+pub fn inTmux() bool {
+    return std.posix.getenv("TMUX") != null or std.posix.getenv("LOSTTY_TMUX") != null;
 }
 
 /// What `ps -o ppid=,tty=` prints for a pid, read from the kernel the way
@@ -507,9 +618,32 @@ test "claude state: the kernel names the parent and terminal ps names" {
 
 test {
     _ = @import("claude/agent_out.zig");
+    _ = @import("claude/outbox.zig");
+    _ = @import("claude/agent_usage.zig");
     _ = @import("claude/protocol.zig");
     _ = @import("editions/orca/state.zig");
     _ = @import("claude/sleep.zig");
     _ = @import("claude/speak.zig");
     _ = @import("claude/zone.zig");
+}
+
+test "claude state: a Workflow's agents are told from Claude's own by its journal" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.makePath("subagents/workflows/wf_1");
+    try tmp.dir.writeFile(.{ .sub_path = "subagents/workflows/wf_1/journal.jsonl", .data = 
+        \\{"type":"launched"}
+        \\{"type":"started","key":"v2:1","agentId":"a1","label":"say one"}
+    });
+    const root = try tmp.dir.realpathAlloc(a, "subagents");
+    const agent = struct {
+        fn of(alloc: Allocator, folder: []const u8, id: []const u8) !protocol.Subagent {
+            return .{ .id = id, .type = "Explore", .transcript = try std.fmt.allocPrint(alloc, "{s}/agent-{s}.jsonl", .{ folder, id }) };
+        }
+    };
+    try std.testing.expect(inTeam(a, try agent.of(a, root, "a1")));
+    try std.testing.expect(!inTeam(a, try agent.of(a, root, "b2")));
 }

@@ -6,7 +6,6 @@
 #   LOSTTY_BUNDLE_ID=…  the app's identifier (default: one made from the team)
 set -eu
 cd "$(dirname "$0")/.."
-export PATH="$(brew --prefix zig@0.15)/bin:$PATH"
 OUT="$PWD/macos/build/phone-install"
 mkdir -p "$OUT"
 
@@ -47,7 +46,7 @@ for d in devices:
 fi
 
 echo "Building the engine…"
-zig build -Demit-macos-app=false -Doptimize=ReleaseFast
+macos/engine.sh --release
 echo "Building the iPhone app for team ${TEAM} as ${BUNDLE}…"
 xcodebuild build \
   -project macos/Lostty.xcodeproj -scheme Lostty-iOS -configuration Release \

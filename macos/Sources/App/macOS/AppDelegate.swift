@@ -408,8 +408,8 @@ class AppDelegate: NSObject,
         // Keys typed since an agent's last prompt keep the trash's close
         // check from typing into that prompt.
         PaneTyping.watchKeys()
-        // A Claude dictation sends itself when you stop talking.
-        VoiceAutoSend.shared.start()
+        // Backtick in an agent's pane dictates to it.
+        VoiceDictation.shared.start()
         ClaudeRuntime.shared.messageKeptInside = { CanvasController.shared?.messageKeptInside(pane: $0, target: $1) }
         ClaudeRuntime.shared.messageSent = { CanvasController.shared?.messageSent(from: $0, to: $1, arrives: $2) }
         // Each request's end: gold coins and what it cost, in the pane's
@@ -456,6 +456,10 @@ class AppDelegate: NSObject,
             // LOSTTY_DEBUG_ZONE=1 puts a zone round the first card.
             if ProcessInfo.processInfo.environment["LOSTTY_DEBUG_ZONE"] != nil, let card = canvas.model.cards.first {
                 canvas.addZone(card.frame.insetBy(dx: -60, dy: -80), parent: nil)
+            }
+            // LOSTTY_DEBUG_FAR=1 moves the first card far to the right, off screen.
+            if ProcessInfo.processInfo.environment["LOSTTY_DEBUG_FAR"] != nil, let card = canvas.model.cards.first {
+                canvas.setFrame(card.frame.offsetBy(dx: 3000, dy: 0), of: card.id)
             }
         }
         #endif
@@ -678,6 +682,7 @@ class AppDelegate: NSObject,
     func applicationWillTerminate(_ notification: Notification) {
         // Lostty: quitting and Restart to Update close terminals you expect back.
         WorktreeCleanup.paused = true
+        RecapTitles.shared.quit()
 
         // Lostty: the session as it is, for "Continue your last session?".
         LastSessionStore.shared.saveForQuit(

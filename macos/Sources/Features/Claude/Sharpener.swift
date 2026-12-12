@@ -3,9 +3,9 @@ import AppKit
 
 /// Lostty's prompt sharpener: a Claude Code mod each pane loads, which
 /// rewrites a sloppy prompt before Claude reads it and logs every prompt
-/// through `+sharpen-log`. The app loads the mod, shows the latest rewrite
-/// under the pane (SharpenStrip), and keeps each pane's switch, off until
-/// turned on from the bottom bar.
+/// through `+sharpen-log`. The app loads the mod, says above the pane's
+/// bottom bar what the latest rewrite did (SharpenLine), and keeps each
+/// pane's switch, off until turned on from the bottom bar.
 /// Design: docs/superpowers/specs/2026-11-13-lostty-prompt-sharpener-design.md
 enum Sharpener {
     static let pluginDirsKey = "CLAUDE_CODE_PLUGIN_DIRS"
@@ -48,13 +48,89 @@ enum Sharpener {
             .appendingPathComponent("Library/Application Support/Lostty/sharpener")
     }
 
-    /// One rewrite from the log: what was typed, what Claude got, and the
-    /// labels for what changed.
-    struct Entry: Decodable, Equatable, Sendable {
+    /// One prompt from the log: what was typed and what Claude got. A
+    /// rewrite also has the phrases it cut from the one and the asks it
+    /// added to the other, word for word (rewrites from before them don't).
+    struct Entry: Decodable, Equatable, Sendable, Identifiable {
+        struct Added: Decodable, Equatable, Sendable {
+            let text: String
+            /// A few words for the line: "a screenshot".
+            let label: String
+        }
+
         let id: String
         let original: String
         let sent: String
-        let fixed: [String]?
+        var verdict: String?
+        var rule: String?
+        var pane: String?
+        var cut: [String]?
+        var added: [Added]?
+
+        var isRewrite: Bool { verdict == "rewritten" }
+
+        /// "+ review first, a screenshot"; nil when it added nothing.
+        var addedNote: String? {
+            guard let added, !added.isEmpty else { return nil }
+            return "+ " + added.map(\.label).joined(separator: ", ")
+        }
+
+        /// What it did, in a sentence.
+        var summary: String {
+            let trimmed = cut?.isEmpty == false
+            let count = added?.count ?? 0
+            let asks = count == 1 ? "one useful ask" : "\(["no", "one", "two", "three", "four"][min(count, 4)]) useful asks"
+            switch (trimmed, count > 0) {
+            case (true, true): return "Trimmed the filler and added \(asks)."
+            case (true, false): return "Trimmed the filler."
+            case (false, true): return "Added \(asks)."
+            case (false, false): return "Reworded to be clearer."
+            }
+        }
+    }
+
+    /// Prompts the owner didn't type, or that are commands: the panel's
+    /// list leaves them out.
+    private static let unlisted: Set<String> = ["origin", "meta", "notice", "slash"]
+
+    /// `pane`'s latest prompts in `log`, newest first.
+    nonisolated static func recent(pane: UUID, in log: String, limit: Int = 4) -> [Entry] {
+        var found: [Entry] = []
+        for line in log.split(separator: "\n").reversed() where line.contains(pane.uuidString) {
+            guard let entry = try? JSONDecoder().decode(Entry.self, from: Data(line.utf8)),
+                  entry.pane == pane.uuidString, !unlisted.contains(entry.rule ?? "") else { continue }
+            found.append(entry)
+            if found.count == limit { break }
+        }
+        return found
+    }
+
+    nonisolated static func readRecent(pane: UUID) -> [Entry] {
+        readTail().map { recent(pane: pane, in: $0) } ?? []
+    }
+
+    /// Where `phrases` are in `text`, as whole words, each looked for after
+    /// the one before it first, then from the start.
+    nonisolated static func marks(_ phrases: [String], in text: String) -> [Range<String.Index>] {
+        var marks: [Range<String.Index>] = []
+        func find(_ phrase: String, from start: String.Index) -> Range<String.Index>? {
+            var start = start
+            while let range = text.range(of: phrase, range: start..<text.endIndex) {
+                let before = range.lowerBound == text.startIndex ? nil : text[text.index(before: range.lowerBound)]
+                let after = range.upperBound == text.endIndex ? nil : text[range.upperBound]
+                let opens = !(before?.isLetter == true && phrase.first?.isLetter == true)
+                let closes = !(after?.isLetter == true && phrase.last?.isLetter == true)
+                if opens, closes, !marks.contains(where: { $0.overlaps(range) }) { return range }
+                start = text.index(after: range.lowerBound)
+            }
+            return nil
+        }
+        for phrase in phrases where !phrase.isEmpty {
+            if let range = find(phrase, from: marks.last?.upperBound ?? text.startIndex) ?? find(phrase, from: text.startIndex) {
+                marks.append(range)
+            }
+        }
+        return marks.sorted { $0.lowerBound < $1.lowerBound }
     }
 
     /// The entry `id` names in `log`, newest first.
@@ -69,14 +145,18 @@ enum Sharpener {
 
     /// The entry `id` names, read from the end of the log.
     nonisolated static func readEntry(id: String) -> Entry? {
+        readTail().flatMap { entry(id: id, in: $0) }
+    }
+
+    private nonisolated static func readTail() -> String? {
         let url = folder.appendingPathComponent("log.jsonl")
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         let size = (try? handle.seekToEnd()) ?? 0
         let tail: UInt64 = 1 << 20
         try? handle.seek(toOffset: size > tail ? size - tail : 0)
-        guard let data = try? handle.readToEnd(), let text = tailText(data, cut: size > tail) else { return nil }
-        return entry(id: id, in: text)
+        guard let data = try? handle.readToEnd() else { return nil }
+        return tailText(data, cut: size > tail)
     }
 
     /// The log's last bytes as text. A `cut` tail starts mid-line, maybe
@@ -90,13 +170,28 @@ enum Sharpener {
     }
 }
 
-/// Each pane's switch, and its latest rewrite until its next prompt goes
-/// out as typed or its conversation ends.
+/// Each pane's switch, what the sharpener is doing with its prompt, and its
+/// latest rewrite until its next prompt goes out as typed or its
+/// conversation ends.
 @MainActor
 final class PaneSharpens: ObservableObject {
     static let shared = PaneSharpens(folder: Sharpener.folder)
 
+    /// What the bottom bar's button says in place of its name, for a moment.
+    enum Phase: Equatable {
+        /// The model is reading the prompt.
+        case reading
+        /// The prompt was fine and went out as typed.
+        case clean
+
+        /// Reading ends when the mod says what became of the prompt; this
+        /// is for a mod that never does. Past its two time limits (14 s).
+        var lasts: Duration { self == .reading ? .seconds(20) : .seconds(3) }
+    }
+
     @Published private(set) var entries: [UUID: Sharpener.Entry] = [:]
+    @Published private(set) var phases: [UUID: Phase] = [:]
+    private var phaseEnds: [UUID: Task<Void, Never>] = [:]
     /// Panes with the switch on. The mod reads one empty file per pane in
     /// `on/`, so a switch holds across Restart to Update.
     @Published private(set) var on: Set<UUID>
@@ -124,11 +219,25 @@ final class PaneSharpens: ObservableObject {
     }
 
     func show(_ entry: Sharpener.Entry, on pane: UUID) {
+        setPhase(nil, on: pane)
         entries[pane] = entry
     }
 
-    func clear(_ pane: UUID) {
+    /// The latest rewrite goes; `phase` says why, if it's worth saying.
+    func clear(_ pane: UUID, _ phase: Phase? = nil) {
+        setPhase(phase, on: pane)
         if entries[pane] != nil { entries[pane] = nil }
+    }
+
+    func setPhase(_ phase: Phase?, on pane: UUID) {
+        phaseEnds.removeValue(forKey: pane)?.cancel()
+        if phases[pane] != phase { phases[pane] = phase }
+        guard let phase else { return }
+        phaseEnds[pane] = Task { [weak self] in
+            try? await Task.sleep(for: phase.lasts)
+            guard !Task.isCancelled else { return }
+            self?.phases[pane] = nil
+        }
     }
 
     /// Reads `id`'s entry off the main thread, then shows it.

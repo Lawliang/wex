@@ -12,10 +12,12 @@ import SwiftUI
 /// card.
 final class CardView: NSView, CanvasStacked {
     /// A standard title bar's height, or the Mockup window style's.
-    static var headerHeight: CGFloat { ClaudeUsageBar.height }
+    /// The Mockup style's has two rows: the agent's name, its title under it.
+    static var headerHeight: CGFloat { LosttyWindowStyle.isMockup ? 46 : ClaudeUsageBar.height }
     /// The header and bottom bar: a card's height past its panes'.
     static var chromeHeight: CGFloat { headerHeight + ClaudeUsageBar.height }
-    static let cornerRadius: CGFloat = 10
+    /// The Mockup style's is the Quiet Precision design's 12.
+    static var cornerRadius: CGFloat { LosttyWindowStyle.isMockup ? 12 : 10 }
 
     /// Live: the terminals draw. Hidden: out of view or the canvas is; the
     /// terminals pause.
@@ -101,7 +103,8 @@ final class CardView: NSView, CanvasStacked {
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
-        Self.updateWindowLook(self, content: content, focused: isFocusedCard)
+        // Orca: the active card's border is OrcaKinLines' ring, not a white edge.
+        Self.updateWindowLook(self, content: content, focused: isFocusedCard, focusEdge: false)
         updateRing()
     }
 
@@ -122,20 +125,20 @@ final class CardView: NSView, CanvasStacked {
     /// shadow: deeper on the active one. The Mockup window style's: a thin
     /// edge, off-white on the active card, so you see which one has the
     /// keyboard, and a short soft shadow, the same on every card.
-    static func updateWindowLook(_ card: NSView, content: NSView, focused: Bool) {
+    static func updateWindowLook(_ card: NSView, content: NSView, focused: Bool, focusEdge: Bool = true) {
         let dark = card.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         if LosttyWindowStyle.isMockup {
-            let edge = focused ? LosttyWindowStyle.mockupText : LosttyWindowStyle.mockupBar
+            let edge = focused && focusEdge ? LosttyWindowStyle.mockupText : LosttyWindowStyle.mockupEdge
             content.layer?.borderColor = LosttyWindowStyle.nsColor(edge).cgColor
-            content.layer?.borderWidth = 1
-            // The mockup's `0 10px 30px rgba(0, 0, 0, .45)`.
-            card.layer?.shadowOffset = CGSize(width: 0, height: -10)
-            card.layer?.shadowOpacity = 0.45
-            card.layer?.shadowRadius = 15
+            content.layer?.borderWidth = LosttyWindowStyle.mockupEdgeWidth
+            // Quiet Precision's `0 15px 45px rgba(0, 0, 0, .27)`.
+            card.layer?.shadowOffset = CGSize(width: 0, height: -15)
+            card.layer?.shadowOpacity = 0.27
+            card.layer?.shadowRadius = 22.5
             return
         }
         card.layer?.shadowOffset = CGSize(width: 0, height: -6)
-        let edge = focused ? NSColor.white : dark ? NSColor(white: 1, alpha: 0.18) : NSColor(white: 0, alpha: 0.22)
+        let edge = focused && focusEdge ? NSColor.white : dark ? NSColor(white: 1, alpha: 0.18) : NSColor(white: 0, alpha: 0.22)
         content.layer?.borderColor = edge.cgColor
         content.layer?.borderWidth = 0.5
         card.layer?.shadowOpacity = focused ? 0.45 : 0.25
@@ -148,8 +151,14 @@ final class CardView: NSView, CanvasStacked {
         tint.frame = bounds
         layer?.shadowPath = CGPath(
             roundedRect: bounds, cornerWidth: Self.cornerRadius, cornerHeight: Self.cornerRadius, transform: nil)
-        header.frame = NSRect(x: 0, y: 0, width: bounds.width, height: Self.headerHeight)
-        terminal.frame = NSRect(x: 0, y: Self.headerHeight, width: bounds.width, height: max(0, bounds.height - Self.headerHeight))
+        // Orca: a stack card's header has a row per terminal.
+        let headerHeight = OrcaStack.headerHeight(of: card)
+        // The Mockup style's edge is outside the tabs and the bottom bar, as
+        // the design's border is, not drawn over their first point.
+        let inner = LosttyWindowStyle.isMockup ? bounds.insetBy(dx: LosttyWindowStyle.mockupEdgeWidth, dy: LosttyWindowStyle.mockupEdgeWidth) : bounds
+        header.frame = NSRect(x: inner.minX, y: inner.minY, width: inner.width, height: headerHeight)
+        terminal.frame = NSRect(
+            x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight))
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
         tier.frame = OrcaTierBadge.frame(in: bounds)
         rename?.frame = bounds
@@ -176,7 +185,13 @@ final class CardView: NSView, CanvasStacked {
     }
 
     func updateRing() {
-        ring.update(selected: isSelectedCard, in: bounds, zoom: enclosingScrollView?.magnification ?? 1)
+        ring.update(selected: isSelectedCard, in: bounds, zoom: CanvasSelectionRing.shownZoom(of: self))
+    }
+
+    /// The arrow's pill on the card itself, twice: an edge and glow in
+    /// its zone's color.
+    func flashArrival(tint: NSColor?) {
+        CardArrivalFlash.flash(self, zoom: CanvasSelectionRing.shownZoom(of: self), tint: tint)
     }
 
     /// A click on the card's SwiftUI controls while the canvas is zoomed
@@ -199,6 +214,7 @@ final class CardView: NSView, CanvasStacked {
     /// pane: tell it the card is hidden.
     func panesChanged() {
         tier.refresh()
+        needsLayout = true
         if mode == .hidden { applyMode() }
     }
 
@@ -209,6 +225,7 @@ final class CardView: NSView, CanvasStacked {
         for view in card.surfaceTree {
             if let surface = view.surface { ghostty_surface_set_occlusion(surface, mode == .live) }
         }
+        header.setOnScreen(mode == .live)
     }
 }
 
@@ -311,7 +328,8 @@ struct CardTerminal: View {
 /// (an ancestor is magnified) SwiftUI finds the wrong spot for a click (its
 /// hit test is off by the zoom) and drops clicks on its own controls
 /// (spike check S5, and the apps): so then a click in a pane goes to
-/// that pane, and any other goes to the card, which zooms to 100%.
+/// that pane, and any other goes to the card, which zooms to 100%. Near
+/// 100% the canvas goes there first, so the click lands (CanvasController).
 final class CardTerminalHost: NSHostingView<CardTerminal> {
     weak var card: CardController?
 
@@ -322,7 +340,7 @@ final class CardTerminalHost: NSHostingView<CardTerminal> {
             return super.hitTest(point)
         }
         guard frame.contains(point) else { return nil }
-        for pane in card.surfaceTree where !pane.isHiddenOrHasHiddenAncestor {
+        for pane in card.surfaceTree where pane.isShown(in: self) {
             if pane.bounds.contains(pane.convert(point, from: superview)) { return pane }
         }
         return enclosingCardView
@@ -338,7 +356,7 @@ final class CardTerminalHost: NSHostingView<CardTerminal> {
             return super.accessibilityHitTest(point)
         }
         let inWindow = window.convertPoint(fromScreen: point)
-        for pane in card.surfaceTree where !pane.isHiddenOrHasHiddenAncestor {
+        for pane in card.surfaceTree where pane.isShown(in: self) {
             if pane.bounds.contains(pane.convert(inWindow, from: nil)) { return pane }
         }
         return self

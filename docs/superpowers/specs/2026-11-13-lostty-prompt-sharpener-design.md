@@ -236,3 +236,23 @@ task strip), how the toggle is stored, and test fixtures drawn from §5–6.
   that terminal. There is no app-wide toggle. Worker terminals start off
   like any new one; `claude -p`, scheduled prompts, notifications and peer
   agents are skipped by origin even with the switch on.
+
+### The line and the panel (2026-12-11)
+
+The owner approved a new look for what the sharpener shows. It replaces the
+strip and its labels.
+
+- The rewrite call also returns `cut` (phrases dropped, copied from the
+  prompt) and `added` (asks it put in, copied from the rewrite, each with a
+  short label). The mod keeps only phrases that are really in the text.
+  They replace `fixed` in the log.
+- Above the bottom bar: "Sharpened your message", then what was added
+  ("+ review first, a screenshot"). A click shows "You said" beside "Claude
+  got" over the bottom of the terminal, the cuts struck through and the
+  additions marked. The card grows by the line's height, as for task rows.
+- Two more messages to the pane: `{"v":1,"state":"sharpening"}` while the
+  model reads (never logged), and `"clean":true` beside the empty clear when
+  the prompt was fine. The button says "Reading…" and "Sent as is".
+- The Orca bar's button is named Sharpen. It opens a panel with this
+  terminal's switch and its latest messages; "Turn off" lives there now.
+  The other editions' bar keeps its one-click switch.
