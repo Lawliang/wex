@@ -9,6 +9,8 @@ enum LosttyRunSource: String, Codable, Sendable {
     case recapTitle
     /// Orca edition only (OrcaUsage), like recapTitle: the pin's task line.
     case taskSummary
+    /// Orca edition only too: a question asked in the wex search panel.
+    case wexAsk
 }
 
 /// One Claude run Lostty started by itself, and its tokens per model.

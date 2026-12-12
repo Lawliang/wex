@@ -1,20 +1,717 @@
+import AppKit
 import SwiftUI
 
-/// "Search or ask": a 32pt box that opens the search panel.
+/// "Search or ask": a 32pt box that opens the search panel in its place.
 struct WexSearchBox: View {
     @ObservedObject var state: WexSideMenuState
 
+    var body: some View { WexSearchField(ask: state.ask) }
+}
+
+struct WexSearchField: View {
+    @ObservedObject var ask: WexAskModel
+    @State private var hover = false
+
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium))
-            Text("Search or ask")
-            Spacer(minLength: 0)
+        Button { ask.open() } label: {
+            HStack(spacing: 8) {
+                WexMagnifier()
+                Text("Search or ask")
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(WexTheme.textSecondary)
+            .padding(.horizontal, 11)
+            .frame(height: 32)
+            .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.background))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(hover ? WexAskStyle.hoverHairline : WexTheme.hairline, lineWidth: 1))
+            .contentShape(Rectangle())
         }
-        .font(.system(size: 13))
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .opacity(ask.visible ? 0 : 1)
+        .accessibilityLabel("Search or ask")
+    }
+}
+
+/// The artifact's 14×14 magnifier: a 4.5 circle and a round-capped handle, stroked 1.6.
+struct WexMagnifier: View {
+    var body: some View {
+        Canvas { ctx, _ in
+            var path = Path(ellipseIn: CGRect(x: 1.5, y: 1.5, width: 9, height: 9))
+            path.move(to: CGPoint(x: 9.5, y: 9.5))
+            path.addLine(to: CGPoint(x: 13, y: 13))
+            ctx.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+        }
+        .frame(width: 14, height: 14)
+    }
+}
+
+enum WexAskStyle {
+    static let hoverHairline = Color(losttyHex: 0x3D3846)
+    static let dropdown = Color(losttyHex: 0x1B1920)
+    static let rowHover = Color(losttyHex: 0x2A2630)
+    static let menuHover = Color(losttyHex: 0x35303D)
+    static let answerText = Color(losttyHex: 0xE4DFE8)
+    /// The panel grows from the box: .32s cubic-bezier(.2,.85,.25,1).
+    static let grow = Animation.timingCurve(0.2, 0.85, 0.25, 1, duration: 0.32)
+    static let close: TimeInterval = 0.26
+}
+
+/// The search panel's state: open or not, the query, the scope, and the answer under way.
+@MainActor
+final class WexAskModel: ObservableObject {
+    enum Phase: Equatable {
+        case results
+        case thinking(String)
+        /// The answer, and how many of its words show so far.
+        case answer(WexAnswer, words: Int)
+        case failed(String)
+    }
+
+    /// The panel is on screen (open, or closing).
+    @Published private(set) var visible = false
+    /// The panel is open: wide, its dropdown showing.
+    @Published private(set) var isOpen = false
+    @Published var query = ""
+    @Published var scope: UUID?
+    @Published var scopeMenu = false
+    @Published private(set) var phase = Phase.results
+    @Published var focusField = false
+    /// The box's width (where the panel starts and ends) and the panel's full width.
+    @Published var boxWidth: CGFloat = 250
+    @Published var fullWidth: CGFloat = 640
+
+    /// The panel's parts on screen, in the overlay's coordinates: clicks elsewhere pass through.
+    var panelRect: CGRect = .zero
+    var menuRect: CGRect = .zero
+    var scopeRect: CGRect = .zero
+
+    weak var canvas: CanvasController?
+    var snapshot: () -> WexSnapshot = { WexSnapshot() }
+    var changed: () -> Void = {}
+
+    private var asked: String?
+    private var handle: RunHandle?
+    private var stream: Timer?
+    private var closing: DispatchWorkItem?
+
+    func open() {
+        guard !isOpen else { return }
+        closing?.cancel()
+        if scope.map({ id in snapshot().zone(id) == nil }) == true { scope = nil }
+        phase = .results
+        visible = true
+        changed()
+        DispatchQueue.main.async { [self] in
+            withAnimation(WexAskStyle.grow) { isOpen = true }
+            changed()
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [self] in focusField = true }
+    }
+
+    func close() {
+        guard isOpen else { return }
+        scopeMenu = false
+        stop()
+        withAnimation(WexAskStyle.grow) { isOpen = false }
+        focusField = false
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, !self.isOpen else { return }
+            self.visible = false
+            self.query = ""
+            self.phase = .results
+            self.changed()
+        }
+        closing = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + WexAskStyle.close, execute: work)
+    }
+
+    /// Esc: the scope menu first, then the panel.
+    func escape() {
+        if scopeMenu { scopeMenu = false; focusField = true } else { close() }
+    }
+
+    /// The query changed by hand: back to results. A suggestion fills it in as it's asked; that stays.
+    func typed() {
+        guard query.trimmingCharacters(in: .whitespacesAndNewlines) != asked else { return }
+        stop()
+        scopeMenu = false
+        phase = .results
+    }
+
+    func setScope(_ id: UUID?) {
+        scope = id
+        scopeMenu = false
+        if let asked { answer(asked) } else { phase = .results }
+        focusField = true
+    }
+
+    var scopeName: String { snapshot().zone(scope)?.name ?? "all projects" }
+
+    func inScope(_ zone: UUID?) -> Bool {
+        guard let scope else { return true }
+        guard let zone else { return false }
+        return snapshot().deep(scope).contains(zone)
+    }
+
+    /// The terminals in scope, in the canvas's card order (the artifact's `allPanes`).
+    func panesInScope(_ snap: WexSnapshot) -> [WexSnapshot.Pane] {
+        snap.panes.filter { scope == nil || inScope($0.zone) }
+    }
+
+    func ticketsInScope() -> [CanvasTicket] {
+        (canvas?.tickets ?? []).filter { $0.key != nil && inScope($0.zone) }
+    }
+
+    /// The suggestions an empty query shows.
+    var suggestions: [String] {
+        ["Catch me up on \(snapshot().zone(scope)?.name ?? "everything")", "What’s waiting on me?", "What’s blocked?"]
+    }
+
+    /// Up to six terminals in scope whose name, or zone's name, holds the query.
+    func matches() -> [WexSnapshot.Pane] {
+        let text = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !text.isEmpty else { return [] }
+        let snap = snapshot()
+        return Array(panesInScope(snap).filter { pane in
+            pane.name.lowercased().contains(text) || (snap.zone(pane.zone)?.name.lowercased().contains(text) ?? false)
+        }.prefix(6))
+    }
+
+    /// A result or a source chip: pan to its card and close.
+    func jump(to pane: UUID) {
+        guard let card = snapshot().panes.first(where: { $0.id == pane })?.card else { return }
+        close()
+        canvas?.wexPan(toCard: card)
+    }
+
+    /// Asks the model, with the scope's terminals and tickets: a spinner, then the answer word by word.
+    func answer(_ text: String) {
+        let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty else { return }
+        stop()
+        asked = question
+        scopeMenu = false
+        let snap = snapshot()
+        let panes = panesInScope(snap)
+        let tickets = ticketsInScope()
+        phase = .thinking("Reading \(panes.count) terminals and \(tickets.count) tickets in \(scopeName)…")
+        let terminals = panes.map { pane in
+            WexAsk.Terminal(pane: pane, zone: snap.zone(pane.zone)?.name, screen: screen(of: pane.id))
+        }
+        let prompt = WexAsk.prompt(question: question, scope: scopeName, terminals: terminals, tickets: tickets)
+        let handle = RunHandle()
+        self.handle = handle
+        let ids = panes.map(\.id)
+        Task { [weak self] in
+            let result = await WexAsk.run(prompt, handle: handle)
+            guard let self, self.handle === handle, self.asked == question else { return }
+            self.handle = nil
+            switch result {
+            case .success(let reply): self.play(WexAsk.parse(reply, terminals: ids))
+            case .failure(let error): if error != .cancelled { self.phase = .failed(error.message) }
+            }
+        }
+    }
+
+    /// Three words every 45ms, as the artifact streams.
+    private func play(_ answer: WexAnswer) {
+        let total = answer.blocks.reduce(0) { $0 + Self.words($1.text).count }
+        phase = .answer(answer, words: 0)
+        stream = Timer.scheduledTimer(withTimeInterval: 0.045, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                guard let self, case .answer(let answer, let shown) = self.phase else { timer.invalidate(); return }
+                let next = min(total, shown + 3)
+                self.phase = .answer(answer, words: next)
+                if next >= total { timer.invalidate(); self.stream = nil }
+            }
+        }
+    }
+
+    static func words(_ text: String) -> [Substring] { text.split(separator: " ") }
+
+    private func stop() {
+        handle?.cancel()
+        handle = nil
+        stream?.invalidate()
+        stream = nil
+        asked = nil
+    }
+
+    private func screen(of pane: UUID) -> String {
+        guard let canvas else { return "" }
+        for card in canvas.cards {
+            if let view = card.surfaceTree.first(where: { $0.id == pane }) {
+                return TicketDelivery.screen(of: view)
+            }
+        }
+        return ""
+    }
+}
+
+/// The open panel: the query field where the box was, grown to min(640, room), and the dropdown
+/// below it with the scope, the suggestions or results, or the answer.
+struct WexAskPanel: View {
+    @ObservedObject var ask: WexAskModel
+    @ObservedObject var model: WexMenuModel
+    @FocusState private var focused: Bool
+    @State private var revealed: CGFloat = 0
+    @State private var bodyHeight: CGFloat = 0
+    @State private var listHeight: CGFloat = 0
+    static let space = "wexAsk"
+
+    private var snap: WexSnapshot { model.snapshot }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            field
+            dropdown
+        }
+        .frame(width: ask.isOpen ? ask.fullWidth : ask.boxWidth, alignment: .topLeading)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { ask.panelRect = $0 }
+        .overlay(alignment: .topLeading) { scopeMenu }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .coordinateSpace(name: Self.space)
+        .opacity(ask.visible ? 1 : 0)
+        .onChange(of: ask.focusField) { _, on in focused = on }
+        .onChange(of: focused) { _, on in if !on, ask.focusField { ask.focusField = false } }
+        .onChange(of: ask.isOpen) { _, open in
+            withAnimation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.3).delay(0.08)) { revealed = open ? 480 : 0 }
+        }
+    }
+
+    private var field: some View {
+        HStack(spacing: 8) {
+            WexMagnifier()
+            TextField("", text: $ask.query, prompt: Text("Search or ask").foregroundColor(WexTheme.textSecondary))
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .foregroundStyle(WexTheme.textPrimary)
+                .focused($focused)
+                .onSubmit { ask.answer(ask.query) }
+                .onChange(of: ask.query) { _, _ in ask.typed() }
+                .accessibilityLabel("Search terminals or ask anything")
+        }
         .foregroundStyle(WexTheme.textSecondary)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 11)
         .frame(height: 32)
         .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.background))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(WexTheme.hairline, lineWidth: 1))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.hairline, lineWidth: 1))
+    }
+
+    private var dropdown: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            scopeRow
+            // The list scrolls past 440pt, as the artifact's .ab.
+            ScrollView(.vertical) {
+                content
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
+            }
+            .scrollIndicators(listHeight > 440 ? .automatic : .never)
+            .scrollDisabled(listHeight <= 440)
+            .frame(height: min(listHeight, 440))
+        }
+        .padding(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
+        .frame(height: min(bodyHeight, revealed), alignment: .top)
+        .clipped()
+        .background(RoundedRectangle(cornerRadius: 10).fill(WexAskStyle.dropdown))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ask.isOpen ? WexAskStyle.hoverHairline : .clear, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .opacity(ask.isOpen ? 1 : 0)
+        .animation(.easeInOut(duration: 0.2).delay(0.12), value: ask.isOpen)
+        .shadow(color: .black.opacity(ask.isOpen ? 0.55 : 0), radius: 30, y: 24)
+    }
+
+    private var scopeRow: some View {
+        HStack(spacing: 8) {
+            Text("In")
+            Button { ask.scopeMenu.toggle() } label: {
+                HStack(spacing: 6) {
+                    if let zone = snap.zone(ask.scope) {
+                        WexAskSquare(zone: zone, size: 9, snap: snap)
+                        Text(zone.name)
+                    } else {
+                        Text("All projects")
+                    }
+                    Text("▾").font(.system(size: 10)).foregroundStyle(WexTheme.textSecondary)
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(WexTheme.textPrimary)
+                .padding(.horizontal, 9)
+                .frame(height: 22)
+                .background(RoundedRectangle(cornerRadius: 6).fill(WexTheme.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(WexTheme.hairline, lineWidth: 1))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("In \(snap.zone(ask.scope)?.name ?? "All projects")")
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { ask.scopeRect = $0 }
+            .fixedSize()
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 12))
+        .foregroundStyle(WexTheme.textSecondary)
+        .padding(EdgeInsets(top: 8, leading: 14, bottom: 2, trailing: 14))
+    }
+
+    @ViewBuilder private var content: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switch ask.phase {
+            case .results: results
+            case .thinking(let line): WexAskThinking(line: line).padding(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+            case .answer(let answer, let words): answerView(answer, words: words)
+            case .failed(let message):
+                Text(message)
+                    .font(.system(size: 13.5))
+                    .foregroundStyle(WexTheme.textSecondary)
+                    .padding(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+            }
+        }
+        .padding(.top, 4)
+        .padding(.bottom, 8)
+    }
+
+    @ViewBuilder private var results: some View {
+        if ask.query.trimmingCharacters(in: .whitespaces).isEmpty {
+            ForEach(ask.suggestions, id: \.self) { text in
+                WexAskRow { ask.query = text; ask.answer(text) } label: {
+                    WexMagnifier().foregroundStyle(WexTheme.textSecondary).frame(width: 14)
+                    Text(text)
+                }
+            }
+        } else {
+            let matches = ask.matches()
+            if !matches.isEmpty {
+                Text("Terminals")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(WexTheme.textSecondary)
+                    .padding(EdgeInsets(top: 8, leading: 14, bottom: 4, trailing: 14))
+                ForEach(matches) { pane in
+                    WexAskRow { ask.jump(to: pane.id) } label: {
+                        WexAskMark(status: pane.status, shell: pane.isShell).frame(width: 14)
+                        Text(pane.name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                        if let zone = snap.zone(pane.zone) {
+                            HStack(spacing: 5) {
+                                WexAskSquare(zone: zone, size: 9, snap: snap)
+                                Text(zone.name)
+                            }
+                            .font(.system(size: 12))
+                            .foregroundStyle(WexTheme.textSecondary)
+                        }
+                    }
+                    .accessibilityIdentifier("wexAskResult:\(pane.name)")
+                }
+            }
+            WexAskRow { ask.answer(ask.query) } label: {
+                Text("✦").foregroundStyle(WexTheme.accent).frame(width: 14)
+                (Text("Ask ") + Text("“\(ask.query.trimmingCharacters(in: .whitespaces))”").bold()
+                    + Text(" in \(ask.scopeName)"))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("return")
+                    .font(.system(size: 11))
+                    .foregroundStyle(WexTheme.textSecondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(WexTheme.hairline, lineWidth: 1))
+            }
+        }
+    }
+
+    private func answerView(_ answer: WexAnswer, words shown: Int) -> some View {
+        var left = shown
+        let parts: [(WexAnswer.Block, String)] = answer.blocks.map { block in
+            let words = WexAskModel.words(block.text)
+            let take = min(words.count, max(left, 0))
+            left -= words.count
+            return (block, words.prefix(take).joined(separator: " "))
+        }
+        let total = answer.blocks.reduce(0) { $0 + WexAskModel.words($1.text).count }
+        // The artifact's margins, collapsed as CSS does: 4 after the heading and between blocks,
+        // 2 between list items, 10 above the chips; each line 1.5 × 13.5 tall.
+        func gap(_ index: Int) -> CGFloat {
+            guard index > 0 else { return 4 }
+            if case .bullet = parts[index].0, case .bullet = parts[index - 1].0 { return 2 }
+            return 4
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(answer.head)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(WexTheme.textPrimary)
+                .padding(.vertical, 2)
+            ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
+                let (block, text) = part
+                Group {
+                    switch block {
+                    case .paragraph:
+                        Text(text)
+                    case .bullet:
+                        // CSS's disc marker: 5pt, its middle 13pt left of the text, at x-height.
+                        HStack(alignment: .firstTextBaseline, spacing: 0) {
+                            Circle()
+                                .frame(width: 5, height: 5)
+                                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1.2 }
+                                .padding(.leading, 2.5)
+                                .frame(width: 18, alignment: .leading)
+                            Text(text)
+                        }
+                    }
+                }
+                .padding(.vertical, 2)
+                .padding(.top, gap(index))
+            }
+            if shown >= total, !answer.panes.isEmpty || !answer.tickets.isEmpty {
+                WexAskChips(answer: answer, snap: snap) { ask.jump(to: $0) }
+                    .padding(.top, 10)
+            } else {
+                Color.clear.frame(height: 4)
+            }
+        }
+        .font(.system(size: 13.5))
+        .lineSpacing(4)
+        .foregroundStyle(WexAskStyle.answerText)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(EdgeInsets(top: 6, leading: 16, bottom: 4, trailing: 16))
+    }
+
+    @ViewBuilder private var scopeMenu: some View {
+        if ask.scopeMenu {
+            VStack(alignment: .leading, spacing: 0) {
+                WexScopeOption(on: ask.scope == nil, indent: false) { ask.setScope(nil) } label: {
+                    Text("All projects")
+                }
+                ForEach(snap.ordered) { zone in
+                    WexScopeOption(on: ask.scope == zone.id, indent: zone.parent != nil) { ask.setScope(zone.id) } label: {
+                        WexAskSquare(zone: zone, size: 9, snap: snap)
+                        Text(zone.name)
+                    }
+                }
+            }
+            .padding(5)
+            .frame(minWidth: 170, alignment: .leading)
+            .fixedSize()
+            .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.surfaceRaised))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.hairline, lineWidth: 1))
+            .shadow(color: .black.opacity(0.5), radius: 15, y: 12)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { ask.menuRect = $0 }
+            .onDisappear { ask.menuRect = .zero }
+            .offset(x: max(8 - 10, ask.scopeRect.minX), y: ask.scopeRect.maxY + 4)
+        }
+    }
+}
+
+/// A suggestion or result row: 7×8 padding, 9 apart, #2a2630 on hover, radius 6.
+struct WexAskRow<Label: View>: View {
+    var action: () -> Void
+    @ViewBuilder var label: () -> Label
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                label()
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(WexTheme.textPrimary)
+            .padding(.vertical, 7)
+            .padding(.horizontal, 8)
+            .background(RoundedRectangle(cornerRadius: 6).fill(hover ? WexAskStyle.rowHover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .padding(.horizontal, 6)
+    }
+}
+
+struct WexScopeOption<Label: View>: View {
+    var on: Bool
+    var indent: Bool
+    var action: () -> Void
+    @ViewBuilder var label: () -> Label
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                label()
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 12.5))
+            .foregroundStyle(on ? WexTheme.accent : WexTheme.textPrimary)
+            .padding(.vertical, 6)
+            .padding(.leading, indent ? 22 : 8)
+            .padding(.trailing, 8)
+            .background(RoundedRectangle(cornerRadius: 5).fill(hover ? WexAskStyle.menuHover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+    }
+}
+
+/// A zone's square: its color; a sub-zone's, its parent's color 45% with white.
+struct WexAskSquare: View {
+    var zone: WexSnapshot.Zone
+    var size: CGFloat
+    var snap: WexSnapshot
+
+    var body: some View {
+        let color = snap.zone(zone.parent)?.color ?? zone.color
+        RoundedRectangle(cornerRadius: 3)
+            .fill(zone.parent == nil ? WexTheme.zone(color) : WexTheme.subZoneSquare(color))
+            .frame(width: size, height: size)
+    }
+}
+
+/// A terminal's icon: a shell's prompt, an agent's status mark (dot, gap, ring; asleep the ring alone).
+struct WexAskMark: View {
+    var status: WexTheme.Status
+    var shell: Bool
+
+    var body: some View {
+        Canvas { ctx, _ in
+            let tone = GraphicsContext.Shading.color(status == .idle ? Color(losttyHex: 0x7D7585) : status.tone)
+            if shell {
+                var chevron = Path()
+                chevron.move(to: CGPoint(x: 2, y: 3))
+                chevron.addLine(to: CGPoint(x: 5.5, y: 6.5))
+                chevron.addLine(to: CGPoint(x: 2, y: 10))
+                var line = Path()
+                line.move(to: CGPoint(x: 7, y: 10.5))
+                line.addLine(to: CGPoint(x: 11.5, y: 10.5))
+                let style = StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)
+                ctx.stroke(chevron, with: tone, style: style)
+                ctx.stroke(line, with: tone, style: style)
+            } else {
+                ctx.stroke(Path(ellipseIn: CGRect(x: 1.1, y: 1.1, width: 10.8, height: 10.8)), with: tone, lineWidth: 1.3)
+                if status != .asleep {
+                    ctx.fill(Path(ellipseIn: CGRect(x: 3.9, y: 3.9, width: 5.2, height: 5.2)), with: tone)
+                }
+            }
+        }
+        .frame(width: 13, height: 13)
+    }
+}
+
+/// "Reading N terminals and M tickets in …" with the spinner.
+struct WexAskThinking: View {
+    var line: String
+    @State private var turn = false
+
+    var body: some View {
+        HStack(spacing: 9) {
+            ZStack {
+                Circle().stroke(WexTheme.hairline, lineWidth: 2)
+                Circle().trim(from: 0, to: 0.25).stroke(WexTheme.accent, lineWidth: 2).rotationEffect(.degrees(-45))
+            }
+            .frame(width: 10, height: 10)
+            .padding(1)
+            .rotationEffect(.degrees(turn ? 360 : 0))
+            .animation(.linear(duration: 0.8).repeatForever(autoreverses: false), value: turn)
+            .onAppear { turn = true }
+            Text(line)
+        }
+        .font(.system(size: 13.5))
+        .foregroundStyle(WexTheme.textSecondary)
+        .padding(.vertical, 4)
+    }
+}
+
+/// The answer's sources: a chip per terminal (a click pans there) and per ticket.
+struct WexAskChips: View {
+    var answer: WexAnswer
+    var snap: WexSnapshot
+    var jump: (UUID) -> Void
+
+    var body: some View {
+        WexFlow(spacing: 6) {
+            ForEach(answer.panes, id: \.self) { id in
+                if let pane = snap.panes.first(where: { $0.id == id }) {
+                    WexAskChip { jump(id) } label: {
+                        WexAskMark(status: pane.status, shell: pane.isShell)
+                        Text(pane.name).lineLimit(1)
+                    }
+                    .accessibilityIdentifier("wexAskSource:\(pane.name)")
+                }
+            }
+            ForEach(answer.tickets, id: \.self) { key in
+                Text(key)
+                    .font(.system(size: 12))
+                    .foregroundStyle(WexTheme.textSecondary)
+                    .padding(EdgeInsets(top: 3, leading: 10, bottom: 3, trailing: 10))
+                    .background(RoundedRectangle(cornerRadius: 12).fill(WexTheme.surfaceRaised))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(WexTheme.hairline, lineWidth: 1))
+            }
+        }
+    }
+}
+
+struct WexAskChip<Label: View>: View {
+    var action: () -> Void
+    @ViewBuilder var label: () -> Label
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) { label() }
+                .font(.system(size: 12))
+                .foregroundStyle(WexTheme.textPrimary)
+                .padding(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 10))
+                .background(RoundedRectangle(cornerRadius: 12).fill(WexTheme.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(hover ? WexTheme.accent : WexTheme.hairline, lineWidth: 1))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+    }
+}
+
+/// Chips left to right, wrapping.
+struct WexFlow: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        let rows = arrange(subviews, width: width)
+        let height = rows.last.map { $0.y + $0.height } ?? 0
+        return CGSize(width: proposal.width ?? rows.map(\.width).max() ?? 0, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for row in arrange(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for index in row.items {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: bounds.minY + row.y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+        }
+    }
+
+    private struct Row { var items: [Int] = []; var y: CGFloat = 0; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
+        var rows: [Row] = [Row()]
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            if !rows[rows.count - 1].items.isEmpty, rows[rows.count - 1].width + spacing + size.width > width {
+                let last = rows[rows.count - 1]
+                rows.append(Row(y: last.y + last.height + spacing))
+            }
+            var row = rows[rows.count - 1]
+            row.width += (row.items.isEmpty ? 0 : spacing) + size.width
+            row.height = max(row.height, size.height)
+            row.items.append(index)
+            rows[rows.count - 1] = row
+        }
+        return rows.filter { !$0.items.isEmpty }
     }
 }

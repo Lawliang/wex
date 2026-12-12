@@ -15,6 +15,8 @@ extension CanvasController {
     /// permission first, then failed, then oldest wait): its card at 100%
     /// and the pane focused. Nothing, when none is.
     func jump() {
+        // wex: the side menu pans there, zoom and focus unchanged, and selects its row.
+        if let wex = window?.contentView as? WexCanvasContent { return wex.sideMenu.list.jump() }
         let panes = Set(cards.flatMap { $0.surfaceTree.map(\.id) })
         guard let id = CanvasAttention.shared.next(after: focusedCard?.focusedSurface?.id, among: panes),
               let card = cards.first(where: { $0.surfaceTree.contains { $0.id == id } }),
