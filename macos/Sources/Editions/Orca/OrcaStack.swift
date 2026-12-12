@@ -561,7 +561,7 @@ struct OrcaStackRowsContent: View {
             VStack(alignment: .leading, spacing: 0) {
                 if lone, let pane = rows.first, !OrcaStack.runsAgent(pane) {
                     // A plain shell: the top bar shows its icon, nothing else.
-                    TerminalLogo(agent: nil, size: 20, ink: OrcaLook.text)
+                    OrcaNewTerminalMark(sidebar: card.sidebar, ink: OrcaLook.text)
                         .padding(.horizontal, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .frame(height: OrcaStack.rowHeight)

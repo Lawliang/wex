@@ -50,6 +50,9 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
     @Published private(set) var selected = 0
     /// A new folder's name, as typed.
     @Published var folderName = ""
+    /// Bumped when a key meant for the question found a terminal focused
+    /// instead: the question's field takes the keyboard back.
+    @Published private(set) var focusField = 0
     /// Whether a new folder gets a git repo and a private GitHub repo too.
     @Published var wantsGitHub = false
     /// The new folder, made, while its GitHub repo isn't.
@@ -223,7 +226,31 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
     /// Whether the question took a key pressed in its window.
     func take(_ event: NSEvent) -> Bool {
         guard event.window === window, takesKeys() else { return false }
-        return key(event)
+        if key(event) { return true }
+        // Until the question is answered, nothing reaches the terminal
+        // behind it: what's typed there goes to the question's field.
+        guard window?.firstResponder is Ghostty.SurfaceView else { return false }
+        let paste = event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "v"
+        if event.modifierFlags.contains(.command) && !paste { return false }
+        focusField += 1
+        if paste {
+            type(NSPasteboard.general.string(forType: .string) ?? "")
+        } else if event.keyCode == 36 || event.keyCode == 76 {
+            if stage == .projects { chooseSelected() } else if stage == .naming { makeFolder() }
+        } else if event.keyCode == 51 {
+            if stage == .projects, !query.isEmpty { query.removeLast() }
+            if stage == .naming, !folderName.isEmpty { folderName.removeLast() }
+        } else {
+            type(event.characters ?? "")
+        }
+        return true
+    }
+
+    /// Text typed while a terminal had the keyboard, into the field showing.
+    private func type(_ text: String) {
+        let typed = String(text.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }
+            .map(Character.init))
+        if stage == .projects { query += typed } else if stage == .naming { folderName += typed }
     }
 
     deinit {
@@ -420,14 +447,27 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
 }
 
 /// The new window's question, over everything in it.
+/// Covers a window's or card's terminals, its shell not started for real
+/// yet, and centers the question on them, not on the bars around them.
 struct NewWindowPromptOverlay: View {
+    static let space = "lostty-terminal-view"
+
     @ObservedObject var sidebar: ExtensionSidebarModel
 
     var body: some View {
         if let prompt = sidebar.newWindowPrompt {
-            ZStack {
-                Color.black.opacity(0.35)
-                NewWindowPromptCard(prompt: prompt, chrome: sidebar.chromeColor ?? .windowBackgroundColor)
+            GeometryReader { proxy in
+                let rect = sidebar.terminalsFrame ?? CGRect(origin: .zero, size: proxy.size)
+                ZStack {
+                    // Takes the clicks meant for what's behind.
+                    Color.black.opacity(0.001)
+                    Rectangle()
+                        .fill(Color(nsColor: sidebar.paneColor ?? sidebar.chromeColor ?? .windowBackgroundColor))
+                        .frame(width: rect.width, height: rect.height)
+                        .position(x: rect.midX, y: rect.midY)
+                    NewWindowPromptCard(prompt: prompt, chrome: sidebar.chromeColor ?? .windowBackgroundColor)
+                        .position(x: rect.midX, y: rect.midY)
+                }
             }
             .transition(.opacity)
         }

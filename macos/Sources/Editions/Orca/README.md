@@ -81,7 +81,10 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   agent's name counts once a space follows it). Clicks, ↑↓, 1–4 and Tab
   light a choice; Return, Start or a double-click on a folder starts it.
   Esc clears what's typed, then cancels the new card. Typing widens the
-  folders. A card in a repo asks first what it's for (this branch, a new
+  folders. Until a folder is picked, the popup sits in the middle of the
+  terminal, which is blank and takes no keys or clicks (what you type goes
+  to the search); the bottom bar is empty and the top bar shows the Wex W.
+  A card in a repo asks first what it's for (this branch, a new
   worktree, another project).
 - **Agents start fast, behind a splash.** The agent you pick starts before
   your shell's startup files (`.zprofile`, `.zshrc`), which often take over
