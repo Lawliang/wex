@@ -284,6 +284,21 @@ Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-we
   the wex logo then shows in the title bar.
 - **The wex logo.** The X tile and "wex" sit at the top of the menu. Tap it
   to switch to the block WEX; the choice is remembered.
+- **The title bar.** The traffic lights sit in the middle of a 40pt row,
+  with the side menu button beside them. With the menu hidden, they sit
+  on a dark plate with the logo.
+- **Search or ask.** Click the box under the logo: it widens into a panel.
+  Type to find terminals by name or zone; click one to pan to it. Press
+  Return (or pick a suggestion) to ask a question: Claude Haiku reads the
+  terminals in the chosen scope (their names, statuses, zones and last
+  screen lines) and their tickets, and answers in a few lines, with chips
+  for the terminals and tickets it used. "In All projects ▾" narrows the
+  scope to one zone. Esc or a click outside closes it. Each question is
+  one headless Haiku run, shown in the usage breakdown as "questions".
+- **The map.** At the bottom of the menu: every zone and card, each card
+  in its status's color, the focused card outlined, and a white box for
+  what the canvas shows, with the zoom. Click it to glide there, or drag
+  to move the view.
 
 ### Gemini (from Core)
 
