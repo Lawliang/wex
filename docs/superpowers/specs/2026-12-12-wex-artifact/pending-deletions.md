@@ -19,4 +19,5 @@ end; drop rows that stopped being relevant before showing it.
 | wexkit top | `rm -rf /private/tmp/claude-501/s/928343410144/scratchpad/wexkit/top` | Test copies of the 'top' builder: app copies, scratch homes, tmux sockets | Frees disk; AGENTS.md asks test copies to be cleaned | None: nothing in it is used after the run; the scratchpad is temporary anyway | yes |
 
 
-Done with the owner's yes (2026-12-12): the pin, canvas, list and top builders' DerivedData and build folders (about 12 GB).
+Done with the owner's yes (2026-12-12): the pin, canvas, list and top builders' DerivedData and build folders (about 12 GB).| wexkit finalB | `rm -rf /private/tmp/claude-501/s/928343410144/scratchpad/wexkit/finalB` | Test copies of the 'finalB' builder: app copies, scratch homes, tmux sockets | Frees disk; AGENTS.md asks test copies to be cleaned | None: nothing in it is used after the run; the scratchpad is temporary anyway | yes |
+| wexkit finalA | `rm -rf /private/tmp/claude-501/s/928343410144/scratchpad/wexkit/finalA` | Test copies of the 'finalA' builder: app copies, scratch homes, tmux sockets | Frees disk; AGENTS.md asks test copies to be cleaned | None: nothing in it is used after the run; the scratchpad is temporary anyway | yes |
