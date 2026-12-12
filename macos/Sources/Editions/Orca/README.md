@@ -97,18 +97,20 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   its own work, the helper doesn't get a card of its own: it joins the
   royal's card. That's when the helper's folder is in the same worktree as
   the folder the agent works in, its terminal's folder, or another tab's.
-  The command says whether it made a tab or a card. The card's title bar becomes a stack of rows, one per
-  terminal: the royal (crown) on top, then each helper (wool cap) in the
-  order it opened. Each row shows the agent's logo, its job (Feature,
-  Build, Verify…), its title and its session name. An agent names its job
-  with `lostty +job "Build"`: the royal when it starts, each helper as its
-  first step, as the open-terminal skill tells it. The job only labels the
-  row; it changes nothing the agent may do. Click a row to show that
-  terminal; the card shows one at a time. The row under the pointer and
-  the row being shown are tinted. A chevron at the header's right end
-  folds the rows into one row of tabs (Tab Mode), and unfolds them again
-  (Thread Mode); the card remembers its mode across restarts. A card too
-  short for its rows shows tabs. Tabs that don't fit scroll sideways.
+  The command says whether it made a tab or a card. The card keeps the
+  royal's header (crown), and under it lists a row per helper (wool cap)
+  in the order it opened, as wex draws its helper tabs. Each row shows the
+  agent's logo, its job (Feature, Build, Verify…), its title and its
+  session name. An agent names its job with `lostty +job "Build"`: the
+  royal when it starts, each helper as its first step, as the
+  open-terminal skill tells it. The job only labels the row; it changes
+  nothing the agent may do. Click a helper's row to show its terminal in
+  the card (the row lights up); click it again to go back to the royal.
+  The round button at the header's right hides the helper rows and shows
+  them again. Right-click the header for Show Helpers as Tabs: one row of
+  tabs (Tab Mode), with a chevron back to the rows; the card remembers
+  its mode across restarts. A card too short for its rows shows tabs.
+  Tabs that don't fit scroll sideways.
   Whichever terminal gets the keyboard (a closed helper's neighbour, a
   split key) is the one shown, and when a card stops being a stack every
   terminal shows again. A helper opened with `--branch`, or in
@@ -173,13 +175,20 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   it's royal. A card another terminal opened (or a race) wears a
   peasant's brown wool cap the same way: it's a peasant, and can't open
   more. Hover the badge to read which.
-  In the Quiet Precision look the corner badge goes: every card's header
-  is a row like a stack's (logo, or a prompt for a plain shell, job, crown or cap, name, then title),
-  so a lone card looks the same as one with helpers.
-  A plain shell (no Claude, Codex or Gemini running) has no bottom bar;
-  on its own in a card, its header slims to a strip with its folder, which
-  you still drag the card by. The tabs and bar come back when an agent
-  starts.
+  In the wex look the corner badge goes: every card has wex's 54pt
+  header (Claude's orange spark, Gemini's blue spark or a shell's prompt;
+  the job, crown or cap and session name; the title under them; "Waiting
+  12m" or "Asleep" at the right), so a lone card looks the same as one
+  with helpers. A plain shell's header reads "Shell", its crown and its
+  zone. A plain shell (no Claude, Codex or Gemini running) has no bottom
+  bar; it comes back when an agent starts.
+- **wex cards.** A card is a terminal (#121015, JetBrains Mono 13 on a
+  20pt line, wex's colors) framed by a hairline, with its header and
+  bottom bar on wex's surface. The active card's edge turns near-white
+  with a faint ring round it, fading in and out as focus moves. The
+  bottom bar has Prompt on the left, and the usage ring and model on the
+  right. The zone's faint wash over a card is off in this look, so the
+  colors stay exact.
 - **Change a card's tier.** Right-click a card's title bar. A peasant
   has Make Royal: its line goes and it can open terminals again (handy
   when its royal was closed). A royal has Make Peasant…: the cards it
