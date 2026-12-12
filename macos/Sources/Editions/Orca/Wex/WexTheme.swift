@@ -55,7 +55,7 @@ enum WexTheme {
 
     /// A sub-zone's square: its parent's color mixed 45% with white.
     static func subZoneSquare(_ color: CanvasZone.Color) -> Color {
-        Color(nsColor: nsZone(color).blended(withFraction: 0.55, of: .white) ?? nsZone(color))
+        Color(nsColor: WexCanvas.mix(nsZone(color), 0.45, .white))
     }
 
     /// A terminal's status, as the side menu and the pin draw it.

@@ -236,6 +236,14 @@ enum WexListType {
 enum WexListColors {
     /// "No zone"'s color.
     static let noZone = Color(losttyHex: 0x6A6370)
+    static let nsNoZone = NSColor(losttyHex: 0x6A6370)
+    static let nsSurface = NSColor(losttyHex: 0x17151B)
+
+    /// CSS `color-mix(in srgb, color share, transparent)` over an opaque base, mixed in sRGB as the
+    /// page does; SwiftUI's opacity composites in the display's space and lands a few levels off.
+    static func over(_ color: NSColor, _ share: CGFloat, _ base: NSColor) -> NSColor {
+        WexCanvas.mix(color, share, base)
+    }
     static let dashed = Color(losttyHex: 0x4A4452)
     static let brief = Color(losttyHex: 0xCFC8D6)
 }
@@ -251,7 +259,9 @@ struct WexPill: View {
             .font(.system(size: 10.5))
             .foregroundStyle(color)
             .lineLimit(1)
-            .padding(.horizontal, 6)
+            .offset(y: 0.5)
+            // CSS's 6px padding sits inside a 1px border; strokeBorder draws within the padding.
+            .padding(.horizontal, 7)
             .frame(height: 16.17)
             .background(Capsule().fill(WexTheme.surfaceRaised))
             .overlay(Capsule().strokeBorder(border, lineWidth: 1))
@@ -311,7 +321,8 @@ struct WexZoneHeader: View {
 
     var body: some View {
         let color = zone.map { snapshot.color(of: $0) }
-        let tint = color.map(WexTheme.zone) ?? WexListColors.noZone
+        let ink = color.map(WexTheme.nsZone) ?? WexListColors.nsNoZone
+        let fill = WexListColors.over(ink, hovering ? 0.24 : 0.15, WexListColors.nsSurface)
         let name = zone?.name ?? "No zone"
         HStack(spacing: 7) {
             Button(action: fold) {
@@ -336,7 +347,7 @@ struct WexZoneHeader: View {
             // › takes the counts' place under the pointer. Hidden it stays (just) visible to
             // accessibility, which drops a view at opacity 0.
             ZStack(alignment: .trailing) {
-                WexCountPills(panes: panes, ink: color.map(WexTheme.nsZone), tint: tint)
+                WexCountPills(panes: panes, ink: ink, base: fill)
                     .opacity(hovering && zone != nil ? 0 : 1)
                 if let zone {
                     WexMoreButton(name: zone.name) { list.open(zone: zone.id) }
@@ -348,7 +359,7 @@ struct WexZoneHeader: View {
         .padding(.leading, 9)
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, minHeight: 30)
-        .background(RoundedRectangle(cornerRadius: 7).fill(tint.opacity(hovering ? 0.24 : 0.15)))
+        .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: fill)))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { if let zone { list.activate(zone: zone.id) } }
@@ -398,15 +409,16 @@ struct WexMoreButton: View {
 /// A zone's counts: waiting (amber), working (white on the zone's color, smoke inside), all.
 struct WexCountPills: View {
     let panes: [WexSnapshot.Pane]
-    let ink: NSColor?
-    let tint: Color
+    let ink: NSColor
+    /// The header's fill under the pills, which their tints mix over.
+    let base: NSColor
 
     var body: some View {
         let waiting = panes.filter { $0.status == .waiting }.count
         let working = panes.filter { $0.status == .working }.count
         HStack(spacing: 4) {
             if waiting > 0 {
-                pill("\(waiting)", color: WexTheme.warning, fill: WexTheme.warning.opacity(0.18))
+                pill("\(waiting)", color: WexTheme.warning, fill: mix(NSColor(losttyHex: 0xE0A23A), 0.18))
                     .help("\(waiting) waiting on you")
             }
             if working > 0 {
@@ -420,16 +432,20 @@ struct WexCountPills: View {
                     .background {
                         GeometryReader { geometry in
                             OrcaSmoke(working: true, size: geometry.size, textRight: nil,
-                                      ink: ink ?? OrcaSmokeSim.defaultNSInk, virtualHeight: 46, fine: true)
+                                      ink: ink, virtualHeight: 46, fine: true)
                         }
                     }
-                    .background(tint.opacity(0.3))
+                    .background(mix(ink, 0.3))
                     .clipShape(Capsule())
                     .help("\(working) working")
             }
-            pill("\(panes.count)", color: WexTheme.textSecondary, fill: WexTheme.textPrimary.opacity(0.07))
+            pill("\(panes.count)", color: WexTheme.textSecondary, fill: mix(NSColor(losttyHex: 0xF4F1F6), 0.07))
                 .help("\(panes.count) terminals")
         }
+    }
+
+    private func mix(_ color: NSColor, _ share: CGFloat) -> Color {
+        Color(nsColor: WexListColors.over(color, share, base))
     }
 
     private func pill(_ text: String, color: Color, fill: Color) -> some View {

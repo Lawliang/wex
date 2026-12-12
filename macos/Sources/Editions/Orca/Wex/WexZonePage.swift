@@ -69,7 +69,7 @@ struct WexZonePage: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, tickets.isEmpty ? 0 : 1)
-            WexNewAgentButton(name: zone.name) { list.recipesOpen.toggle() }
+            WexNewAgentButton(name: zone.name, open: list.recipesOpen) { list.recipesOpen.toggle() }
                 .anchorPreference(key: WexNewAgentAnchor.self, value: .bounds) { $0 }
                 .padding(EdgeInsets(top: 11, leading: 14, bottom: 0, trailing: 14))
         }
@@ -162,6 +162,7 @@ private struct WexZoneRow: View {
                 .font(.system(size: 13))
                 .foregroundStyle(WexTheme.textPrimary)
                 .lineLimit(1)
+                .offset(y: WexListType.rowNudge)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if waiting > 0 {
                 Text("\(waiting)")
@@ -200,6 +201,7 @@ private struct WexTicketRow: View {
                 .foregroundStyle(WexTheme.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .offset(y: WexListType.rowNudge)
                 .frame(maxWidth: .infinity, alignment: .leading)
             WexPill(text: ticket.state.rawValue, color: color, border: border)
         }
@@ -229,19 +231,21 @@ private struct WexTicketRow: View {
     }
 }
 
-/// "＋ New agent in <zone>": a dashed box, the accent under the pointer.
+/// "＋ New agent in <zone>": a dashed box, the accent under the pointer and while its menu is open.
 private struct WexNewAgentButton: View {
     let name: String
+    let open: Bool
     let action: () -> Void
     @State private var hovering = false
 
     var body: some View {
+        let lit = hovering || open
         Button(action: action) {
             HStack(spacing: 8) {
                 Text("＋").font(.system(size: 16)).foregroundStyle(WexTheme.accent)
                 Text("New agent in \(name)")
                     .font(.system(size: 13))
-                    .foregroundStyle(hovering ? WexTheme.accent : WexTheme.textPrimary)
+                    .foregroundStyle(lit ? WexTheme.accent : WexTheme.textPrimary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -250,8 +254,9 @@ private struct WexNewAgentButton: View {
             .padding(.horizontal, 13)
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(hovering ? WexTheme.accent : WexListColors.dashed,
-                                  style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                    // Drawn 1px longer than asked at 2x: this lands on the page's 3pt dash, 2pt gap.
+                    .strokeBorder(lit ? WexTheme.accent : WexListColors.dashed,
+                                  style: StrokeStyle(lineWidth: 1, dash: [2.5, 2.5])))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -278,7 +283,8 @@ private struct WexRecipeMenu: View {
                 WexRecipeItem(name: recipe.name, blurb: Self.blurbs[recipe.id]) { choose(recipe) }
             }
         }
-        .padding(4)
+        // CSS's 4px padding sits inside its 1px border.
+        .padding(5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 9).fill(WexTheme.surfaceRaised))
         .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(WexTheme.hairline, lineWidth: 1))
