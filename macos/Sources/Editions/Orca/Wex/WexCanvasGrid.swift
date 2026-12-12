@@ -51,8 +51,10 @@ final class WexCanvasGrid: NSView {
         let count = Int((bounds.height / gap).rounded(.up)) + 2
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        // The row in whole pixels, so its picture is shown 1:1, not squeezed into its bounds.
+        let size = CGSize(width: ((CGFloat(columns - 1) * gap + 2 * fade) * scale).rounded(.up) / scale,
+                          height: (2 * fade * scale).rounded(.up) / scale)
         if drawn?.gap != gap || drawn?.columns != columns || drawn?.scale != scale {
-            let size = CGSize(width: CGFloat(columns - 1) * gap + 2 * fade, height: 2 * fade)
             row.contents = picture(gap: gap, columns: columns, size: size, scale: scale)
             row.contentsScale = scale
             row.bounds = CGRect(origin: .zero, size: size)
@@ -62,12 +64,12 @@ final class WexCanvasGrid: NSView {
         rows.instanceCount = count
         rows.instanceTransform = CATransform3DMakeTranslation(0, flipped ? gap : -gap, 0)
         let first = WexCanvas.firstDot(origin: scrollView.shownRect.origin, zoom: zoom)
-        let top = first.y - gap - fade
-        rows.position = CGPoint(x: first.x - gap - fade, y: flipped ? top : bounds.height - top - 2 * fade)
+        let top = first.y - gap - size.height / 2
+        rows.position = CGPoint(x: first.x - gap - fade, y: flipped ? top : bounds.height - top - size.height)
         CATransaction.commit()
     }
 
-    /// One row of dots, `gap` apart, the first `fade` in from the left.
+    /// One row of dots, `gap` apart, the first `fade` in from the left, halfway down.
     private func picture(gap: CGFloat, columns: Int, size: CGSize, scale: CGFloat) -> CGImage? {
         let space = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
         let info = CGImageAlphaInfo.premultipliedLast.rawValue
@@ -82,7 +84,7 @@ final class WexCanvasGrid: NSView {
         else { return nil }
         context.scaleBy(x: scale, y: scale)
         for column in 0..<columns {
-            let middle = CGPoint(x: fade + CGFloat(column) * gap, y: fade)
+            let middle = CGPoint(x: fade + CGFloat(column) * gap, y: size.height / 2)
             context.drawRadialGradient(gradient, startCenter: middle, startRadius: 0, endCenter: middle,
                                        endRadius: fade, options: [])
         }
