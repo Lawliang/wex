@@ -11,7 +11,8 @@ struct WexSideMenu: View {
                 Spacer()
                 WexLogoView(height: 17)
             }
-            .padding(.trailing, 14)
+            // 14 inside the menu's 1pt right border, as the artifact's box sizing has it.
+            .padding(.trailing, 15)
             .padding(.bottom, 1)
             .frame(height: 40)
             WexSearchBox(state: state)
