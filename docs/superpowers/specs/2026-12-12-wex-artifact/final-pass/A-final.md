@@ -24,3 +24,8 @@ New agent button).
 Artifact LEFT, app RIGHT at 2x for a02, a03, a04, a06, a07 (tile and block), a08, a09; colors compared in sRGB.
 Flashes, toasts, Esc, scope and placement were driven live on a Debug test copy (AX presses, one real click for the
 zone header) and measured from window captures.
+
+
+## Gemini tab A sign-off
+
+Signed off — no objections. All 8 Round 2 side-by-side shots (`A-r2-a02` through `A-r2-a09`) match the artifact's CSS and layout within `0.0–0.5pt` and `0–1` sRGB levels after Display P3 normalization (including the block `WEX` logo at `40.0×12.0pt`, minimap focus ring and viewport framing, and the `39.0pt` `New agent in wex` button with `3/2pt` dashes). Every remaining difference listed above is accurately classified as platform limit, test data, or owner's rule.
