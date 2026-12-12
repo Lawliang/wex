@@ -6,15 +6,18 @@ import Testing
 
 @MainActor
 struct OrcaBarTests {
-    @Test func aNewBarHasUsageModelAndWandOnTheLeft() {
+    /// The bar's modules as Quiet Precision first laid them out, all on the left.
+    private static let allLeft = OrcaBarGroups(left: [.usage, .model, .wand], right: [])
+
+    @Test func aNewBarHasPromptOnTheLeftAndModelAndUsageOnTheRight() {
         let groups = OrcaBarGroups()
-        #expect(groups.left == [.usage, .model, .wand])
-        #expect(groups.right.isEmpty)
+        #expect(groups.left == [.wand])
+        #expect(groups.right == [.model, .usage])
         #expect(groups.available == [.context, .cpu, .ram])
     }
 
     @Test func aModuleGoesInAtAnyBoundaryOfEitherLane() {
-        var groups = OrcaBarGroups()
+        var groups = Self.allLeft
         groups.place(.cpu, in: .left, at: 0)
         #expect(groups.left == [.cpu, .usage, .model, .wand])
         groups.place(.ram, in: .left, at: 2)
@@ -27,7 +30,7 @@ struct OrcaBarTests {
     }
 
     @Test func aMoveNeverLeavesAModuleTwice() {
-        var groups = OrcaBarGroups()
+        var groups = Self.allLeft
         // Within its lane: the index counts its other modules.
         groups.place(.usage, in: .left, at: 2)
         #expect(groups.left == [.model, .wand, .usage])
@@ -40,7 +43,7 @@ struct OrcaBarTests {
     }
 
     @Test func removingTakesItOutAndMakesItAvailable() {
-        var groups = OrcaBarGroups()
+        var groups = Self.allLeft
         groups.remove(.model)
         #expect(groups.left == [.usage, .wand])
         #expect(groups.available.contains(.model))
@@ -57,7 +60,7 @@ struct OrcaBarTests {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("orca-bar-\(UUID().uuidString)/bar.json")
         let store = OrcaBarStore(url: url)
         store.update { $0.place(.ram, in: .right, at: 0) }
-        #expect(OrcaBarStore(url: url).groups == OrcaBarGroups(left: [.usage, .model, .wand], right: [.ram]))
+        #expect(OrcaBarStore(url: url).groups == OrcaBarGroups(left: [.wand], right: [.ram, .model, .usage]))
     }
 
     @Test func aDragLandsBeforeTheFirstModuleWhoseMiddleItHasntPassed() {
