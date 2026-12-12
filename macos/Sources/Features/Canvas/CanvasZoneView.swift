@@ -42,8 +42,11 @@ final class CanvasZoneLayer: NSView {
             let title = titles[zone.id] ?? CanvasZoneTitle(id: zone.id, canvas: canvas)
             views[zone.id] = view
             titles[zone.id] = title
-            view.show(zone, zoom: zoom)
-            title.show(zone)
+            // wex: a sub-zone takes its project's color.
+            let parent = zone.parent.flatMap { id in zones.first { $0.id == id } }
+            let style = WexCanvas.ZoneStyle(color: parent?.color ?? zone.color, sub: parent != nil)
+            view.show(zone, style: style)
+            title.show(zone, style: style, parent: parent?.name)
             return (view: view, title: title)
         }
         if subviews != shown.map(\.view) { subviews = shown.map(\.view) }
@@ -57,12 +60,6 @@ final class CanvasZoneLayer: NSView {
     func showCaptions(_ captions: [UUID: CanvasZoneCaption]) {
         for (id, caption) in captions { titles[id]?.caption.show(caption) }
     }
-
-    func updateEdges() {
-        for view in views.values { view.updateEdge(zoom: zoom) }
-    }
-
-    private var zoom: CGFloat { CanvasSelectionRing.shownZoom(of: self) }
 }
 
 /// The zones' labels: the document's second subview, over the zones and
@@ -83,7 +80,7 @@ final class CanvasZoneView: NSView {
     init(id: UUID, canvas: CanvasController) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerCurve = .continuous
+        layer?.cornerCurve = .circular
         for edges in CanvasModel.handleEdges {
             let handle = CardEdgeHandle(
                 edges: edges,
@@ -105,24 +102,18 @@ final class CanvasZoneView: NSView {
         return hit === self ? nil : hit
     }
 
-    func show(_ zone: CanvasZone, zoom: CGFloat) {
+    /// wex's zone frame (`WexCanvas.ZoneStyle`).
+    func show(_ zone: CanvasZone, style: WexCanvas.ZoneStyle) {
         isDomain = zone.parent != nil
         frame = zone.frame
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.cornerRadius = isDomain ? 16 : 22
-        layer?.backgroundColor = zone.color.tint.withAlphaComponent(0.06).cgColor
-        layer?.borderColor = zone.color.tint.withAlphaComponent(0.5).cgColor
+        layer?.cornerRadius = style.radius
+        layer?.backgroundColor = style.fill.cgColor
+        layer?.borderColor = style.border.cgColor
+        layer?.borderWidth = style.borderWidth
         CATransaction.commit()
-        updateEdge(zoom: zoom)
         needsLayout = true
-    }
-
-    func updateEdge(zoom: CGFloat) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.borderWidth = CanvasSelectionRing.width / zoom
-        CATransaction.commit()
     }
 
     override func layout() {
@@ -131,10 +122,10 @@ final class CanvasZoneView: NSView {
     }
 }
 
-/// A zone's label and caption inside its top edge, as tall as the label
-/// and no wider than the zone. Nothing behind them, and only the label
-/// takes clicks, so a card under the caption shows through and keeps its
-/// clicks.
+/// A zone's label and caption above its top edge, as wex draws them
+/// (`WexCanvas.ZoneStyle`), as tall as the label and no wider than the
+/// zone. Nothing behind them, and only the label takes clicks, so a card
+/// under the caption shows through and keeps its clicks.
 final class CanvasZoneTitle: NSView {
     let label: CanvasZoneLabel
     let caption = CanvasZoneCaptionView()
@@ -160,39 +151,42 @@ final class CanvasZoneTitle: NSView {
         return hit === self ? nil : hit
     }
 
-    func show(_ zone: CanvasZone) {
+    /// `parent`: a sub-zone's project, whose name goes first ("wex › Canvas").
+    func show(_ zone: CanvasZone, style: WexCanvas.ZoneStyle, parent: String?) {
         let isDomain = zone.parent != nil
-        label.show(zone.name, color: zone.color, isDomain: isDomain)
-        caption.color = zone.color
+        label.show(parent.map { "\($0) › \(zone.name)" } ?? zone.name, style: style)
         caption.isDomain = isDomain
-        rollup.color = zone.color.caption
+        rollup.color = WexCanvas.labelMuted
         rollup.isDomain = isDomain
-        let inset = isDomain ? CGPoint(x: 12, y: 10) : CGPoint(x: 14, y: 12)
+        let origin = style.labelOrigin
         frame = CGRect(
-            x: zone.frame.minX + inset.x, y: zone.frame.minY + inset.y,
-            width: max(0, zone.frame.width - 2 * inset.x), height: label.pillSize.height)
+            x: zone.frame.minX + origin.x, y: zone.frame.minY + origin.y,
+            width: max(0, zone.frame.width - origin.x), height: label.pillSize.height)
         needsLayout = true
     }
 
+    /// The app's extras sit after the name, muted.
+    private static let gap: CGFloat = 12
+
     override func layout() {
         super.layout()
-        let size = label.pillSize
+        let size = label.pillSize, gap = Self.gap
         label.frame = CGRect(x: 0, y: 0, width: min(size.width, bounds.width), height: size.height)
-        let width = min(rollup.width, max(0, bounds.width - label.frame.maxX - 8))
-        rollup.frame = CGRect(x: label.frame.maxX + 8, y: 0, width: width, height: size.height)
-        let start = (width > 0 ? rollup.frame.maxX : label.frame.maxX) + 8
+        let width = min(rollup.width, max(0, bounds.width - label.frame.maxX - gap))
+        rollup.frame = CGRect(x: label.frame.maxX + gap, y: 0, width: width, height: size.height)
+        let start = (width > 0 ? rollup.frame.maxX : label.frame.maxX) + gap
         caption.frame = CGRect(x: start, y: 0, width: max(0, bounds.width - start), height: size.height)
     }
 }
 
-/// A zone's name on a pill of its color. Dragging it moves the zone and
-/// everything in it; a click opens its settings, a right-click its menu.
+/// A zone's name after a square of its color, as wex draws it. Dragging it
+/// moves the zone and everything in it; a click opens its settings, a
+/// right-click its menu.
 final class CanvasZoneLabel: NSView {
     private let id: UUID
     private weak var canvas: CanvasController?
     private var text = NSAttributedString()
-    private var padding: CGFloat = 10
-    private var height: CGFloat = 26
+    private var style: WexCanvas.ZoneStyle?
     /// Where a drag started on the document, and how far the zone has
     /// been allowed to follow it.
     private var drag: (start: CGPoint, allowed: CGSize, moved: Bool)?
@@ -210,27 +204,33 @@ final class CanvasZoneLabel: NSView {
 
     override var isFlipped: Bool { true }
 
-    func show(_ name: String, color: CanvasZone.Color, isDomain: Bool) {
-        padding = isDomain ? 8 : 10
-        height = isDomain ? 22 : 26
+    func show(_ name: String, style: WexCanvas.ZoneStyle) {
+        guard name != text.string || style != self.style else { return }
+        self.style = style
         text = NSAttributedString(string: name, attributes: [
-            .font: NSFont.systemFont(ofSize: isDomain ? 12 : 13, weight: .semibold),
-            .foregroundColor: NSColor.white,
+            .font: NSFont.systemFont(ofSize: style.labelSize, weight: .semibold),
+            .foregroundColor: WexCanvas.labelText,
         ])
-        layer?.backgroundColor = color.pill.cgColor
-        layer?.cornerRadius = isDomain ? 7 : 8
         needsDisplay = true
         superview?.needsLayout = true
     }
 
+    /// The square: .8em, rounded .24em, 8pt before the name.
+    private var square: CGFloat { (style?.labelSize ?? 15) * 0.8 }
+    private static let squareGap: CGFloat = 8
+
     var pillSize: NSSize {
-        NSSize(width: (text.size().width + 2 * padding).rounded(.up), height: height)
+        NSSize(width: (square + Self.squareGap + text.size().width).rounded(.up), height: style?.labelHeight ?? 21)
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let size = text.size()
+        guard let style else { return }
+        let box = CGRect(x: 0, y: (bounds.height - square) / 2, width: square, height: square)
+        style.square.setFill()
+        NSBezierPath(roundedRect: box, xRadius: square * 0.3, yRadius: square * 0.3).fill()
+        let size = text.size(), left = square + Self.squareGap
         text.draw(with: CGRect(
-            x: padding, y: (bounds.height - size.height) / 2, width: bounds.width - 2 * padding, height: size.height),
+            x: left, y: (bounds.height - size.height) / 2, width: max(0, bounds.width - left), height: size.height),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
@@ -324,9 +324,6 @@ final class CanvasZoneLabel: NSView {
 /// brief. Text only, so a press there goes to the card or the canvas under
 /// it.
 final class CanvasZoneCaptionView: NSView {
-    var color: CanvasZone.Color = .blue {
-        didSet { if color != oldValue { needsDisplay = true } }
-    }
     var isDomain = false {
         didSet { if isDomain != oldValue { needsDisplay = true } }
     }
@@ -358,7 +355,7 @@ final class CanvasZoneCaptionView: NSView {
         // The line's height from the font, without laying the text out twice.
         let height = ceil(font.ascender - font.descender + font.leading)
         NSAttributedString(string: note, attributes: [
-            .font: font, .foregroundColor: color.caption(dark: isDark(effectiveAppearance)),
+            .font: font, .foregroundColor: WexCanvas.labelMuted,
         ]).draw(
             with: CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])

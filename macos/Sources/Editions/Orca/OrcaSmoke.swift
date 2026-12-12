@@ -19,12 +19,13 @@ extension View {
 
     /// Smoke across the whole row while its agent works, low under the
     /// words marked with `orcaSmokeText`, in its zone's color (`tint`; nil
-    /// outside every zone).
-    func orcaSmoke(working: Bool, tint: NSColor?) -> some View {
+    /// outside every zone). `full`: a card's header, where it runs on to the
+    /// far edge after the gap past the words, and hides below 45% zoom.
+    func orcaSmoke(working: Bool, tint: NSColor?, full: Bool = false) -> some View {
         backgroundPreferenceValue(OrcaSmokeText.self) { text in
             GeometryReader { geometry in
                 OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX },
-                          ink: tint ?? OrcaSmokeSim.defaultNSInk)
+                          ink: tint ?? OrcaSmokeSim.defaultNSInk, full: full)
             }
         }
     }
@@ -41,13 +42,15 @@ struct OrcaSmoke: View {
     let size: CGSize
     let textRight: CGFloat?
     let ink: NSColor
+    var full = false
+    var virtualHeight: CGFloat?
+    var fine = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         OrcaSmokeRepresentable(
             working: working,
-            size: size,
-            textRight: textRight,
+            shape: OrcaSmokeSim.Shape(size: size, textRight: textRight, virtualHeight: virtualHeight, fine: fine, full: full),
             ink: ink,
             reduceMotion: reduceMotion)
             .frame(width: size.width, height: size.height)
@@ -128,11 +131,13 @@ private final class OrcaSmokeGlyphCache {
     private static let ramp = Array(" ·.:;-=+#").map(String.init)
     private static let font = NSFont.monospacedSystemFont(ofSize: 9, weight: .regular)
     private static let glyphBox = CGSize(width: 8, height: 12)
+    private static let fineFont = NSFont.monospacedSystemFont(ofSize: 6, weight: .regular)
+    private static let fineBox = CGSize(width: 6, height: 8)
     private static let maxPalettes = 32
 
     private var palettes: [UInt64: Palette] = [:]
 
-    func palette(for ink: NSColor, backingScale: CGFloat) -> Palette {
+    func palette(for ink: NSColor, backingScale: CGFloat, fine: Bool = false) -> Palette {
         let scale: CGFloat = backingScale > 1.5 ? 2.0 : 1.0
         let srgb = ink.usingColorSpace(.sRGB) ?? OrcaSmokeSim.defaultNSInk
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
@@ -142,7 +147,7 @@ private final class OrcaSmokeGlyphCache {
         let bq = UInt64((max(0, min(1, b)) * 255).rounded())
         let aq = UInt64((max(0, min(1, a)) * 255).rounded())
         let sq: UInt64 = scale > 1.5 ? 2 : 1
-        let key = (sq << 32) | (rq << 24) | (gq << 16) | (bq << 8) | aq
+        let key = (fine ? 1 << 40 : 0) | (sq << 32) | (rq << 24) | (gq << 16) | (bq << 8) | aq
 
         if let cached = palettes[key] { return cached }
         if palettes.count >= Self.maxPalettes { palettes.removeAll(keepingCapacity: true) }
@@ -152,16 +157,20 @@ private final class OrcaSmokeGlyphCache {
             components: [r, g, b, a]) ?? srgb.cgColor
         let images = Self.ramp.enumerated().map { index, glyph -> CGImage? in
             guard index > 0 else { return nil }
-            return Self.renderGlyph(glyph, color: cgColor, scale: scale)
+            return Self.renderGlyph(
+                glyph, color: cgColor, scale: scale, font: fine ? Self.fineFont : Self.font,
+                box: fine ? Self.fineBox : Self.glyphBox)
         }
-        let palette = Palette(images: images, glyphSize: Self.glyphBox, color: cgColor)
+        let palette = Palette(images: images, glyphSize: fine ? Self.fineBox : Self.glyphBox, color: cgColor)
         palettes[key] = palette
         return palette
     }
 
     /// Renders `glyph` vertically flipped so `CGContext.draw(_:in:)` in a
     /// flipped `NSView` blits it right-side-up with zero per-glyph transforms.
-    private static func renderGlyph(_ glyph: String, color: CGColor, scale: CGFloat) -> CGImage? {
+    private static func renderGlyph(
+        _ glyph: String, color: CGColor, scale: CGFloat, font: NSFont, box glyphBox: CGSize
+    ) -> CGImage? {
         let pxW = Int(glyphBox.width * scale)
         let pxH = Int(glyphBox.height * scale)
         guard let ctx = CGContext(
@@ -198,26 +207,25 @@ private final class OrcaSmokeGlyphCache {
 
 private struct OrcaSmokeRepresentable: NSViewRepresentable {
     let working: Bool
-    let size: CGSize
-    let textRight: CGFloat?
+    let shape: OrcaSmokeSim.Shape
     let ink: NSColor
     let reduceMotion: Bool
 
     func makeNSView(context: Context) -> OrcaSmokeNSView {
         let view = OrcaSmokeNSView()
-        view.configure(working: working, size: size, textRight: textRight, ink: ink, reduceMotion: reduceMotion)
+        view.configure(working: working, shape: shape, ink: ink, reduceMotion: reduceMotion)
         return view
     }
 
     func updateNSView(_ view: OrcaSmokeNSView, context: Context) {
-        view.configure(working: working, size: size, textRight: textRight, ink: ink, reduceMotion: reduceMotion)
+        view.configure(working: working, shape: shape, ink: ink, reduceMotion: reduceMotion)
     }
 }
 
 @MainActor
 private final class OrcaSmokeNSView: NSView {
     private let sim = OrcaSmokeSim()
-    private var shape = OrcaSmokeSim.Shape(size: .zero, textRight: nil)
+    private var shape = OrcaSmokeSim.Shape(size: .zero, textRight: nil, full: false)
     private var ink: NSColor = OrcaSmokeSim.defaultNSInk
     private var working = false
     private var reduceMotion = false
@@ -260,8 +268,8 @@ private final class OrcaSmokeNSView: NSView {
         }
     }
 
-    func configure(working: Bool, size: CGSize, textRight: CGFloat?, ink: NSColor, reduceMotion: Bool) {
-        let nextShape = OrcaSmokeSim.Shape(size: size, textRight: textRight)
+    func configure(working: Bool, shape nextShape: OrcaSmokeSim.Shape, ink: NSColor, reduceMotion: Bool) {
+        let size = CGSize(width: nextShape.width, height: nextShape.height)
         let shapeChanged = nextShape != shape
         let inkChanged = ink != self.ink
         let motionChanged = reduceMotion != self.reduceMotion
@@ -368,8 +376,9 @@ private final class OrcaSmokeNSView: NSView {
         }
 
         let zoom = enclosingScrollView?.magnification ?? 1
-        // Below 0.22 zoom a 46 pt row is under 10 px tall and 9 pt glyphs are subpixel.
-        if zoom < 0.22 {
+        // Below 0.22 zoom a 46 pt row is under 10 px tall and 9 pt glyphs are
+        // subpixel; a card's header hides below 0.45, as wex's does.
+        if zoom < (shape.full ? 0.45 : 0.22) {
             if !working {
                 sim.clear()
                 stopClock()
@@ -398,7 +407,7 @@ private final class OrcaSmokeNSView: NSView {
         guard !clearedForTinyZoom, !sim.isEmpty else { return }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let scale = window?.backingScaleFactor ?? 2.0
-        let palette = OrcaSmokeGlyphCache.shared.palette(for: ink, backingScale: scale)
+        let palette = OrcaSmokeGlyphCache.shared.palette(for: ink, backingScale: scale, fine: shape.fine)
         sim.draw(in: ctx, shape, palette: palette)
     }
 }
@@ -415,17 +424,29 @@ final class OrcaSmokeSim {
         let scale: Double
         let root: Double
         let maxActiveX: Double
+        /// Runs to the far edge past the words, not fading out after them.
+        let full: Bool
+        /// The height the smoke's vertical math is laid out in: the row's own, or the tab's 46pt for a
+        /// shorter row that samples it scaled to fit (wex's side menu rows).
+        let virtualHeight: Double
+        /// Smaller, denser glyphs and no hairline, for a count pill.
+        let fine: Bool
 
-        init(size: CGSize, textRight: CGFloat?) {
+        var k: Double { height / virtualHeight }
+
+        init(size: CGSize, textRight: CGFloat?, virtualHeight: CGFloat? = nil, fine: Bool = false, full: Bool = false) {
+            self.full = full
             width = max(1, Double(size.width))
             height = max(1, Double(size.height))
+            self.virtualHeight = virtualHeight.map { max(1, Double($0)) } ?? height
+            self.fine = fine
             // The design pads the words' box by 4 points.
             let paddedRight = textRight.map { Double($0) + 4 }
             self.textRight = paddedRight
             scale = width / 140
             root = scale.squareRoot()
-            if let right = paddedRight {
-                maxActiveX = min(width, right + OrcaSmokeSim.reach + (height * 0.5) * OrcaSmokeSim.lean)
+            if let right = paddedRight, !full {
+                maxActiveX = min(width, right + OrcaSmokeSim.reach + (self.virtualHeight * 0.5) * OrcaSmokeSim.lean)
             } else {
                 maxActiveX = width
             }
@@ -489,8 +510,10 @@ final class OrcaSmokeSim {
     private var prepared: [PreparedWisp] = []
     private var columnWisps: [ColumnWisp] = []
     private var rowY: [Double] = []
+    /// Each row's height in the virtual row (`Shape.virtualHeight`).
+    private var rowV: [Double] = []
     private var rowWake: [Double] = []
-    private var cachedHeight = -1.0
+    private var cachedRows: [Double] = []
     private var untilNext = 0.0
     private var lastTime: Double?
 
@@ -547,16 +570,20 @@ final class OrcaSmokeSim {
         }
     }
 
-    private func ensureRows(height: Double) {
-        guard height != cachedHeight else { return }
-        cachedHeight = height
+    private func ensureRows(_ shape: Shape) {
+        let key = [shape.height, shape.virtualHeight, shape.fine ? 1 : 0]
+        guard key != cachedRows else { return }
+        cachedRows = key
         rowY.removeAll(keepingCapacity: true)
+        rowV.removeAll(keepingCapacity: true)
         rowWake.removeAll(keepingCapacity: true)
-        var y = 4.0
-        while y < height {
+        let k = shape.k
+        var y = (shape.fine ? 2.0 : 4.0) * k
+        while y < shape.height {
             rowY.append(y)
-            rowWake.append(Self.wake(y))
-            y += Self.rowStep
+            rowV.append(y / k)
+            rowWake.append(Self.wake(y / k))
+            y += shape.fine ? 3.2 : Self.rowStep
         }
     }
 
@@ -564,7 +591,7 @@ final class OrcaSmokeSim {
     fileprivate func draw(in context: CGContext, _ shape: Shape, palette: OrcaSmokeGlyphCache.Palette) {
         guard !wisps.isEmpty else { return }
         let width = shape.width, height = shape.height
-        ensureRows(height: height)
+        ensureRows(shape)
 
         prepared.removeAll(keepingCapacity: true)
         let invScale110 = 1.0 / (110.0 * shape.scale)
@@ -588,7 +615,10 @@ final class OrcaSmokeSim {
         guard !prepared.isEmpty else { return }
 
         let invColFade = 1.0 / (58.0 * shape.root)
-        let halfH = height * 0.5
+        let halfH = shape.virtualHeight * 0.5
+        let fine = shape.fine
+        let step = fine ? 3.0 : Self.columnStep
+        let boost = fine ? 1.9 : 1.0
         let textRight = shape.textRight
         let maxX = shape.maxActiveX
         let rowCount = rowY.count
@@ -602,7 +632,7 @@ final class OrcaSmokeSim {
         context.saveGState()
         context.setFillColor(palette.color)
 
-        var x = 3.0
+        var x = fine ? 1.5 : 3.0
         while x < maxX {
             let column = Self.clamp((width - x) * invColFade)
             let open: Double
@@ -637,11 +667,11 @@ final class OrcaSmokeSim {
             var rail = 0.0
             if !columnWisps.isEmpty {
                 for ri in 0..<rowCount {
-                    let y = rowY[ri]
+                    let y = rowV[ri]
                     let spatial = Self.mix(rowWake[ri], 1.0, open)
                     if spatial <= 0.01 { continue }
                     let edge: Double
-                    if let right = textRight {
+                    if let right = textRight, !shape.full {
                         let end = right + Self.reach + (halfH - y) * Self.lean
                         edge = min(column, Self.smooth(Self.clamp((end - x) * Self.invOpening)))
                     } else {
@@ -667,25 +697,26 @@ final class OrcaSmokeSim {
                     if shown < 0.08 { continue }
                     let index = max(1, min(Self.rampCount - 1, Int(shown * rampMax)))
                     if let image = images[index] {
-                        context.setAlpha((0.24 + 0.38 * shown) * edge * spatial)
-                        context.draw(image, in: CGRect(x: x - halfGlyphW, y: y - halfGlyphH, width: glyphW, height: glyphH))
+                        context.setAlpha(min(1, (0.24 + 0.38 * shown) * edge * spatial * boost))
+                        context.draw(image, in: CGRect(
+                            x: x - halfGlyphW, y: rowY[ri] - halfGlyphH, width: glyphW, height: glyphH))
                     }
                 }
             }
 
             // The hairline along the bottom, as bright as the smoke above it.
             let railFade: Double
-            if let right = textRight {
-                let end = right + Self.reach + (halfH - (height - 1.0)) * Self.lean
+            if let right = textRight, !shape.full {
+                let end = right + Self.reach + (halfH - (shape.virtualHeight - 1.0)) * Self.lean
                 railFade = min(column, Self.smooth(Self.clamp((end - x) * Self.invOpening)))
             } else {
                 railFade = column
             }
-            if railFade > 0.01 {
+            if railFade > 0.01 && !fine {
                 context.setAlpha((0.08 + 0.62 * rail) * railFade)
                 context.fill(CGRect(x: x - Self.columnStep * 0.5, y: height - 1.5, width: Self.columnStep + 0.5, height: 1.5))
             }
-            x += Self.columnStep
+            x += step
         }
 
         context.restoreGState()
