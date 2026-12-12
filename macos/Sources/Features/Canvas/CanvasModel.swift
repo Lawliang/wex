@@ -640,8 +640,8 @@ struct CanvasZoneSnapshot: Equatable {
 
 /// The canvas's zoom: its limits, and what a zoom shows.
 enum CanvasZoom {
-    static let minimum: CGFloat = 0.25
-    static let maximum: CGFloat = 2
+    static let minimum = WexCanvas.minZoom
+    static let maximum = WexCanvas.maxZoom
     /// No zoom change for this long and the terminals re-render at the new scale.
     static let settle: TimeInterval = 0.15
 

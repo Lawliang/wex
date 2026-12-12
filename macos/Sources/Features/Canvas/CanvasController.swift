@@ -221,6 +221,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             self?.canvasClicked(at: document?.start)
             self?.marqueeBegan(adding: adding)
         }
+        document.marquees = { [weak self] event in
+            event.modifierFlags.contains(.shift) || self?.drawsZone == true
+        }
         document.dragged = { [weak self] rect in self?.marqueeMoved(to: rect) }
         document.dragEnded = { [weak self] in self?.marqueeEnded() }
         document.selectedAll = { [weak self] in self?.selectAllCards() }
@@ -1238,11 +1241,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     }
 
     /// While New Zone waits, a crosshair with New Zone's icon where a drag
-    /// draws the zone; else an open hand over a group of selected cards,
-    /// which drags them; the panes' own cursors everywhere else.
+    /// draws the zone; else an open hand over the bare canvas, which a drag
+    /// pans, and over a group of selected cards, which drags them; the
+    /// panes' own cursors everywhere else.
     func updateGroupHover(at point: NSPoint) {
-        let draws = drawsZone && surface.hitTest(point) === scrollView.document
-        let over = draws || groupCard(at: point) != nil
+        let bare = surface.hitTest(point) === scrollView.document
+        let draws = drawsZone && bare
+        let over = bare || groupCard(at: point) != nil
         if over != ownsCursor {
             ownsCursor = over
             if over {

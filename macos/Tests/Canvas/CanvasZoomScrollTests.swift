@@ -27,13 +27,13 @@ struct CanvasZoomScrollTests {
 
     @Test func commandScrollZoomsOneWayAndBack() {
         let view = canvas()
-        swipe(view, by: 10)
+        swipe(view, by: 3)
         let one = view.magnification
         #expect(one != 1)
-        swipe(view, by: -10)
+        swipe(view, by: -3)
         #expect(abs(view.magnification - 1) < 0.001)
-        // A 100pt swipe zooms a little, finer than a pinch.
-        #expect(abs(one - 1) > 0.1 && abs(one - 1) < 0.5)
+        // wex's rate: a 30pt swipe zooms by e^0.3.
+        #expect(abs(abs(log(one)) - 0.3) < 0.001)
     }
 
     @Test func aClickNearActualSizeGoesThereWithoutMovingWhatsUnderIt() {
