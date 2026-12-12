@@ -122,6 +122,15 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   When the work ends, no new wisps start and the last ones drift out. It
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).
+- **Your request stays up.** Once you ask an agent something, its card has a
+  pin above the terminal: your last real request in your words, your newest
+  words when they came after it ("you said “yes” to: Install it now?"), and
+  what the agent does right now with its time, or how its turn ended. Click
+  it for all of it, with the agent's last lines and what still runs. In
+  Claude's terminals the steps between your request and the answer read as
+  one plain line each; ctrl+o still shows every command. "Show every
+  command" in the opened pin turns that off. Design:
+  `docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md`.
 - **A bottom bar you arrange.** A card's bottom bar is as tall as a tab
   and holds modules in two lanes, one from each edge. It starts with the
   usage ring (upper arc: what's left of the 5-hour limit; lower arc: the

@@ -438,12 +438,13 @@ extension Ghostty {
             if let bin = Bundle.main.executableURL?.path {
                 surface_cfg.environmentVariables[ClaudeConstants.binEnvKey] = bin
             }
-            // Prompt sharpener: Claude Code in this pane loads Lostty's mod.
-            if let mod = Sharpener.modPath {
+            // Prompt sharpener and turn view: Claude Code in this pane loads
+            // Lostty's mods.
+            if !Sharpener.modPaths.isEmpty {
                 surface_cfg.environmentVariables[Sharpener.pluginDirsKey] = Sharpener.pluginDirs(
                     existing: surface_cfg.environmentVariables[Sharpener.pluginDirsKey]
                         ?? ProcessInfo.processInfo.environment[Sharpener.pluginDirsKey],
-                    mod: mod)
+                    mods: Sharpener.modPaths)
             }
             // Lostty Guard: `+guard` asks this app's socket, not another build's.
             if AgentCoordination.isOn {

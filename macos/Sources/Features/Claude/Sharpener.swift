@@ -10,16 +10,15 @@ import AppKit
 enum Sharpener {
     static let pluginDirsKey = "CLAUDE_CODE_PLUGIN_DIRS"
 
-    /// The mod for panes to load: a copy of the bundled one
-    /// (`zig-out/share/ghostty/lostty-mods`), made once per launch, because
-    /// Claude Code writes type files into a mod's folder, which would break
-    /// the app's signature.
-    static let modPath: String? = {
-        guard let bundled = Bundle.main.resourceURL?
-            .appendingPathComponent("ghostty/lostty-mods/lostty-sharpener") else { return nil }
-        let copy = folder.deletingLastPathComponent().appendingPathComponent("mods/lostty-sharpener")
+    /// The mods for panes to load, the sharpener and the turn view: copies
+    /// of the bundled ones (`zig-out/share/ghostty/lostty-mods`), made once
+    /// per launch, because Claude Code writes type files into a mod's
+    /// folder, which would break the app's signature.
+    static let modPaths: [String] = ["lostty-sharpener", "lostty-turn-view"].compactMap { name in
+        guard let bundled = Bundle.main.resourceURL?.appendingPathComponent("ghostty/lostty-mods/\(name)") else { return nil }
+        let copy = folder.deletingLastPathComponent().appendingPathComponent("mods/\(name)")
         return copyMod(from: bundled, to: copy) ? copy.path : nil
-    }()
+    }
 
     /// Replaces `target` with a copy of `source`.
     nonisolated static func copyMod(from source: URL, to target: URL) -> Bool {
@@ -35,10 +34,10 @@ enum Sharpener {
         }
     }
 
-    /// `existing` with `mod` added, so a pane keeps the owner's own folders.
-    static func pluginDirs(existing: String?, mod: String) -> String {
+    /// `existing` with `mods` added, so a pane keeps the owner's own folders.
+    static func pluginDirs(existing: String?, mods: [String]) -> String {
         let dirs = (existing ?? "").split(separator: ":").map(String.init)
-        return (dirs.contains(mod) ? dirs : dirs + [mod]).joined(separator: ":")
+        return (dirs + mods.filter { !dirs.contains($0) }).joined(separator: ":")
     }
 
     /// Where `+sharpen-log` keeps the log, and the mod looks for each

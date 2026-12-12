@@ -4,11 +4,11 @@ import Testing
 @testable import Lostty
 
 struct SharpenerTests {
-    @Test func addsTheModToThePanesPluginFolders() {
-        #expect(Sharpener.pluginDirs(existing: nil, mod: "/A/mod") == "/A/mod")
-        #expect(Sharpener.pluginDirs(existing: "", mod: "/A/mod") == "/A/mod")
-        #expect(Sharpener.pluginDirs(existing: "/mine", mod: "/A/mod") == "/mine:/A/mod")
-        #expect(Sharpener.pluginDirs(existing: "/mine:/A/mod", mod: "/A/mod") == "/mine:/A/mod")
+    @Test func addsTheModsToThePanesPluginFolders() {
+        #expect(Sharpener.pluginDirs(existing: nil, mods: ["/A/mod"]) == "/A/mod")
+        #expect(Sharpener.pluginDirs(existing: "", mods: ["/A/mod"]) == "/A/mod")
+        #expect(Sharpener.pluginDirs(existing: "/mine", mods: ["/A/mod"]) == "/mine:/A/mod")
+        #expect(Sharpener.pluginDirs(existing: "/mine:/A/mod", mods: ["/A/mod", "/B/mod"]) == "/mine:/A/mod:/B/mod")
     }
 
     @Test func readsTheSharpenedMessagesID() {
