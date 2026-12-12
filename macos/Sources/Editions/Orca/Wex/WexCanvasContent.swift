@@ -10,6 +10,7 @@ final class WexCanvasContent: NSView {
     private let menuHost: NSHostingView<WexSideMenu>
     private let chromeHost: WexChromeHost
     private let askHost: WexAskHost
+    private let toastHost: WexToastHost
     private let grip = WexGrip()
     private var keys: Any?
     private var clicks: Any?
@@ -29,6 +30,7 @@ final class WexCanvasContent: NSView {
         menuHost = NSHostingView(rootView: WexSideMenu(state: sideMenu))
         chromeHost = WexChromeHost(rootView: WexChrome(state: sideMenu))
         askHost = WexAskHost(rootView: WexAskPanel(ask: sideMenu.ask, model: sideMenu.model))
+        toastHost = WexToastHost(rootView: WexToastView(toast: sideMenu.toast))
         super.init(frame: NSRect(x: 0, y: 0, width: 1280, height: 820))
         wantsLayer = true
         layer?.backgroundColor = NSColor(losttyHex: 0x0C0B0E).cgColor
@@ -38,6 +40,7 @@ final class WexCanvasContent: NSView {
         addSubview(menuHost)
         addSubview(grip)
         addSubview(chromeHost)
+        addSubview(toastHost)
         addSubview(askHost)
         grip.resized = { [weak self] dx, began in self?.resize(by: dx, began: began) }
         let ask = sideMenu.ask
@@ -46,11 +49,24 @@ final class WexCanvasContent: NSView {
         ask.canvas = canvas
         ask.snapshot = { [weak self] in self?.sideMenu.model.snapshot ?? WexSnapshot() }
         ask.changed = { [weak self] in self?.askChanged() }
+        let list = sideMenu.list
+        ask.page = { [weak list] in list?.page }
+        ask.activate = { [weak list] pane in
+            list?.activate(pane: pane)
+            list?.reveal = "p" + pane.uuidString
+        }
+        list.closeAsk = { [weak ask] in ask?.close() }
+        let toast = sideMenu.toast
+        list.toast = { [weak toast] text in toast?.show(text) }
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.window else { return event }
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             if mods == [.control, .command], event.charactersIgnoringModifiers?.lowercased() == "s" {
                 self.toggleMenu()
+                return nil
+            }
+            if event.keyCode == 53, list.recipesOpen {
+                list.recipesOpen = false
                 return nil
             }
             if event.keyCode == 53, ask.isOpen {
@@ -60,7 +76,12 @@ final class WexCanvasContent: NSView {
             return event
         }
         clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            guard let self, event.window === self.window, ask.isOpen else { return event }
+            guard let self, event.window === self.window else { return event }
+            // The agent menu closes on a click anywhere off the zone page (the page closes it itself).
+            if list.recipesOpen, !list.pageRect.contains(self.menuHost.convert(event.locationInWindow, from: nil)) {
+                DispatchQueue.main.async { list.recipesOpen = false }
+            }
+            guard ask.isOpen else { return event }
             let point = self.askHost.convert(event.locationInWindow, from: nil)
             if ask.scopeMenu, !ask.menuRect.contains(point), !ask.scopeRect.contains(point) { ask.scopeMenu = false }
             if !ask.panelRect.contains(point), !ask.menuRect.contains(point) { ask.close() }
@@ -118,6 +139,7 @@ final class WexCanvasContent: NSView {
         grip.frame = NSRect(x: w - 3, y: 0, width: 6, height: bounds.height)
         grip.isHidden = menuHidden
         chromeHost.frame = NSRect(x: 0, y: 0, width: 240, height: 40)
+        toastHost.frame = surface.frame
         let ask = sideMenu.ask
         // The box: 10 in from the menu's left and from its 1pt right border.
         let box = menuWidth - 21
@@ -137,12 +159,14 @@ final class WexCanvasContent: NSView {
         UserDefaults.standard.set(menuHidden, forKey: Self.hiddenKey)
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.2
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            // CSS's `ease`.
+            ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.25, 0.1, 0.25, 1)
             ctx.allowsImplicitAnimation = true
             let w = shownWidth
             menuHost.animator().frame = NSRect(x: 0, y: 0, width: w, height: bounds.height)
             menuHost.animator().alphaValue = menuHidden ? 0 : 1
             surface.animator().frame = NSRect(x: w, y: 0, width: bounds.width - w, height: bounds.height)
+            toastHost.animator().frame = NSRect(x: w, y: 0, width: bounds.width - w, height: bounds.height)
         } completionHandler: { [weak self] in
             self?.needsLayout = true
         }
@@ -189,6 +213,7 @@ final class WexSideMenuState: ObservableObject {
     let ask = WexAskModel()
     let viewport = WexViewport()
     lazy var list = WexListModel(model: model)
+    let toast = WexToast()
     @Published var hidden = false
     var toggle: () -> Void = {}
 }
@@ -211,7 +236,7 @@ struct WexChrome: View {
             WexChromePlate()
                 .fill(Color(losttyHex: 0x17151B).opacity(state.hidden ? 0.85 : 0))
                 .overlay(WexChromePlate(edgesOnly: true).stroke(state.hidden ? WexTheme.hairline : .clear, lineWidth: 1))
-                .animation(.easeInOut(duration: 0.2), value: state.hidden)
+                .animation(WexAskStyle.ease(0.2), value: state.hidden)
                 .frame(width: state.hidden ? Self.plateWidth : Self.buttonX + 28 + 8, height: 40)
             Button(action: state.toggle) {
                 WexSidebarIcon()
@@ -235,7 +260,7 @@ struct WexChrome: View {
                 }
             }
             .offset(x: Self.logoX)
-            .animation(.easeInOut(duration: 0.2), value: state.hidden)
+            .animation(WexAskStyle.ease(0.2), value: state.hidden)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()

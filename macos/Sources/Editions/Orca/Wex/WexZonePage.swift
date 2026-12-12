@@ -73,6 +73,7 @@ struct WexZonePage: View {
                 .anchorPreference(key: WexNewAgentAnchor.self, value: .bounds) { $0 }
                 .padding(EdgeInsets(top: 11, leading: 14, bottom: 0, trailing: 14))
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { list.pageRect = $0 }
         .overlayPreferenceValue(WexNewAgentAnchor.self) { anchor in
             if list.recipesOpen, let anchor {
                 GeometryReader { geometry in
@@ -208,6 +209,8 @@ private struct WexTicketRow: View {
         .modifier(WexRowChrome(list: list, key: "t" + ticket.key, rule: rule, label: "\(ticket.key) \(ticket.title)") {
             if let pane = ticket.pane, snapshot.panes.contains(where: { $0.id == pane }) {
                 list.activate(pane: pane)
+            } else {
+                list.toast("\(ticket.key) opens in the tickets panel")
             }
         })
     }
