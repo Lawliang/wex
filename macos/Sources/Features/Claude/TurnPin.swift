@@ -72,8 +72,12 @@ struct TurnPin: View {
 }
 
 extension ExtensionSidebarModel {
-    /// The focused pane's background, which the pin and now line are drawn on.
-    var paneGround: NSColor { paneColor ?? cardColor ?? chromeColor ?? .windowBackgroundColor }
+    /// What the pin and now line are drawn on: the focused pane's
+    /// background; in the Lostty window style (wex), the artifact's
+    /// terminal color.
+    var paneGround: NSColor {
+        LosttyWindowStyle.isMockup ? NSColor(WexTheme.terminalBackground) : paneColor ?? cardColor ?? chromeColor ?? .windowBackgroundColor
+    }
 }
 
 /// The pin with its pane's request.
@@ -137,7 +141,8 @@ struct TurnPinRows: View {
             }
         }
         .padding(.horizontal, 14)
-        .padding(.top, TurnPin.top)
+        // A browser sets a 12.5-point line's text a point lower in its 20-point row.
+        .padding(.top, TurnPin.top + 1)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
         .help("You asked: \(ask.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1200))")
@@ -170,8 +175,8 @@ struct TurnPinRule: View {
 }
 
 /// Over the terminal's top while the pin shows: the pin's rule in its
-/// margin, and under it a 10-point fade, so the terminal's top row comes in
-/// from nothing.
+/// margin, on the pin's own ground so the two read as one, and under it a
+/// 10-point fade, so the terminal's top row comes in from nothing.
 struct TurnPinMarginRule: View {
     static let fade: CGFloat = 10
 
@@ -182,10 +187,11 @@ struct TurnPinMarginRule: View {
             let ground = Color(nsColor: model.paneGround)
             VStack(spacing: 0) {
                 if TurnPin.ruleInMargin {
-                    TurnPinRule(light: model.paneGround.isLight)
-                        .padding(.horizontal, 14)
-                        .padding(.top, TurnPin.ruleOffset)
-                    Spacer().frame(height: TurnPin.margin - TurnPin.ruleOffset - TurnPin.ruleHeight)
+                    ground.frame(height: TurnPin.margin).overlay(alignment: .top) {
+                        TurnPinRule(light: model.paneGround.isLight)
+                            .padding(.horizontal, 14)
+                            .padding(.top, TurnPin.ruleOffset + 1)
+                    }
                 }
                 LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
                     .frame(height: Self.fade)
