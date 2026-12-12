@@ -151,9 +151,12 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         self.ghostty = ghostty
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
         window.title = "Canvas"
+        // wex: the side menu and the canvas run up under a see-through title bar.
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.tabbingMode = .disallowed
         // Saved with the app's own state (CanvasRestorableState): window
         // restoration skips hidden windows, and a hidden canvas still holds
@@ -165,7 +168,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         // Plain AppKit, not in an NSHostingView: AppKit then hit tests the
         // cards for an accessibility app, and each answers as it's zoomed.
-        window.contentView = surface
+        window.contentView = WexCanvasContent(surface: surface, canvas: self)
         if !window.setFrameUsingName("LosttyCanvas") { window.center() }
         window.setFrameAutosaveName("LosttyCanvas")
         installTitleAccessory()
