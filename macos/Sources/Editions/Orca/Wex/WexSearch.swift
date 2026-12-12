@@ -514,16 +514,14 @@ struct WexAskRow<Label: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                label()
-                Spacer(minLength: 0)
-            }
-            .font(.system(size: 13))
-            .foregroundStyle(WexTheme.textPrimary)
-            .padding(.vertical, 7)
-            .padding(.horizontal, 8)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hover ? WexAskStyle.rowHover : .clear))
-            .contentShape(Rectangle())
+            HStack(spacing: 9) { label() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .font(.system(size: 13))
+                .foregroundStyle(WexTheme.textPrimary)
+                .padding(.vertical, 7)
+                .padding(.horizontal, 8)
+                .background(RoundedRectangle(cornerRadius: 6).fill(hover ? WexAskStyle.rowHover : .clear))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
@@ -540,17 +538,15 @@ struct WexScopeOption<Label: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
-                label()
-                Spacer(minLength: 0)
-            }
-            .font(.system(size: 12.5))
-            .foregroundStyle(on ? WexTheme.accent : WexTheme.textPrimary)
-            .padding(.vertical, 6)
-            .padding(.leading, indent ? 22 : 8)
-            .padding(.trailing, 8)
-            .background(RoundedRectangle(cornerRadius: 5).fill(hover ? WexAskStyle.menuHover : .clear))
-            .contentShape(Rectangle())
+            HStack(spacing: 7) { label() }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .font(.system(size: 12.5))
+                .foregroundStyle(on ? WexTheme.accent : WexTheme.textPrimary)
+                .padding(.vertical, 6)
+                .padding(.leading, indent ? 22 : 8)
+                .padding(.trailing, 8)
+                .background(RoundedRectangle(cornerRadius: 5).fill(hover ? WexAskStyle.menuHover : .clear))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
