@@ -16,15 +16,17 @@ struct WexSearchField: View {
         Button { ask.open() } label: {
             HStack(spacing: 8) {
                 WexMagnifier()
+                // The artifact's placeholder sits 1pt above center.
                 Text("Search or ask")
+                    .offset(y: -1)
                 Spacer(minLength: 0)
             }
             .font(.system(size: 13))
             .foregroundStyle(WexTheme.textSecondary)
             .padding(.horizontal, 11)
             .frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.background))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(hover ? WexAskStyle.hoverHairline : WexTheme.hairline, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 8, style: .circular).fill(WexTheme.background))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .circular).strokeBorder(hover ? WexAskStyle.hoverHairline : WexTheme.hairline, lineWidth: 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -56,6 +58,8 @@ enum WexAskStyle {
     /// The panel grows from the box: .32s cubic-bezier(.2,.85,.25,1).
     static let grow = Animation.timingCurve(0.2, 0.85, 0.25, 1, duration: 0.32)
     static let close: TimeInterval = 0.26
+    /// Half of what CSS's line-height 1.5 adds to a 13.5pt line: 20.25 - 16, halved.
+    static let halfLeading: CGFloat = 2.125
 }
 
 /// The search panel's state: open or not, the query, the scope, and the answer under way.
@@ -296,8 +300,8 @@ struct WexAskPanel: View {
         .foregroundStyle(WexTheme.textSecondary)
         .padding(.horizontal, 11)
         .frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.background))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.hairline, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 8, style: .circular).fill(WexTheme.background))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
     }
 
     private var dropdown: some View {
@@ -319,9 +323,9 @@ struct WexAskPanel: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bodyHeight = $0 }
         .frame(height: min(bodyHeight, revealed), alignment: .top)
         .clipped()
-        .background(RoundedRectangle(cornerRadius: 10).fill(WexAskStyle.dropdown))
-        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ask.isOpen ? WexAskStyle.hoverHairline : .clear, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .background(RoundedRectangle(cornerRadius: 10, style: .circular).fill(WexAskStyle.dropdown))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .circular).strokeBorder(ask.isOpen ? WexAskStyle.hoverHairline : .clear, lineWidth: 1))
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .circular))
         .opacity(ask.isOpen ? 1 : 0)
         .animation(.easeInOut(duration: 0.2).delay(0.12), value: ask.isOpen)
         .shadow(color: .black.opacity(ask.isOpen ? 0.55 : 0), radius: 30, y: 24)
@@ -344,8 +348,8 @@ struct WexAskPanel: View {
                 .foregroundStyle(WexTheme.textPrimary)
                 .padding(.horizontal, 9)
                 .frame(height: 22)
-                .background(RoundedRectangle(cornerRadius: 6).fill(WexTheme.surfaceRaised))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(WexTheme.hairline, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(WexTheme.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -418,7 +422,7 @@ struct WexAskPanel: View {
                     .foregroundStyle(WexTheme.textSecondary)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(WexTheme.hairline, lineWidth: 1))
+                    .overlay(RoundedRectangle(cornerRadius: 4, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
             }
         }
     }
@@ -451,18 +455,18 @@ struct WexAskPanel: View {
                     case .paragraph:
                         Text(text)
                     case .bullet:
-                        // CSS's disc marker: 5pt, its middle 13pt left of the text, at x-height.
+                        // CSS's disc marker: 4pt, its middle 13pt left of the text, at x-height.
                         HStack(alignment: .firstTextBaseline, spacing: 0) {
                             Circle()
-                                .frame(width: 5, height: 5)
-                                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1.2 }
-                                .padding(.leading, 2.5)
+                                .frame(width: 4, height: 4)
+                                .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2.2 }
+                                .padding(.leading, 3)
                                 .frame(width: 18, alignment: .leading)
                             Text(text)
                         }
                     }
                 }
-                .padding(.vertical, 2)
+                .padding(.vertical, WexAskStyle.halfLeading)
                 .padding(.top, gap(index))
             }
             if shown >= total, !answer.panes.isEmpty || !answer.tickets.isEmpty {
@@ -473,7 +477,7 @@ struct WexAskPanel: View {
             }
         }
         .font(.system(size: 13.5))
-        .lineSpacing(4)
+        .lineSpacing(2 * WexAskStyle.halfLeading)
         .foregroundStyle(WexAskStyle.answerText)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -496,8 +500,8 @@ struct WexAskPanel: View {
             .padding(5)
             .frame(minWidth: 170, alignment: .leading)
             .fixedSize()
-            .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.surfaceRaised))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.hairline, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 8, style: .circular).fill(WexTheme.surfaceRaised))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
             .shadow(color: .black.opacity(0.5), radius: 15, y: 12)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { ask.menuRect = $0 }
             .onDisappear { ask.menuRect = .zero }
@@ -520,7 +524,7 @@ struct WexAskRow<Label: View>: View {
                 .foregroundStyle(WexTheme.textPrimary)
                 .padding(.vertical, 7)
                 .padding(.horizontal, 8)
-                .background(RoundedRectangle(cornerRadius: 6).fill(hover ? WexAskStyle.rowHover : .clear))
+                .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(hover ? WexAskStyle.rowHover : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -545,7 +549,7 @@ struct WexScopeOption<Label: View>: View {
                 .padding(.vertical, 6)
                 .padding(.leading, indent ? 22 : 8)
                 .padding(.trailing, 8)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hover ? WexAskStyle.menuHover : .clear))
+                .background(RoundedRectangle(cornerRadius: 5, style: .circular).fill(hover ? WexAskStyle.menuHover : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -561,7 +565,7 @@ struct WexAskSquare: View {
 
     var body: some View {
         let color = snap.zone(zone.parent)?.color ?? zone.color
-        RoundedRectangle(cornerRadius: 3)
+        RoundedRectangle(cornerRadius: 3, style: .circular)
             .fill(zone.parent == nil ? WexTheme.zone(color) : WexTheme.subZoneSquare(color))
             .frame(width: size, height: size)
     }
@@ -643,8 +647,8 @@ struct WexAskChips: View {
                     .font(.system(size: 12))
                     .foregroundStyle(WexTheme.textSecondary)
                     .padding(EdgeInsets(top: 3, leading: 10, bottom: 3, trailing: 10))
-                    .background(RoundedRectangle(cornerRadius: 12).fill(WexTheme.surfaceRaised))
-                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(WexTheme.hairline, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: 12, style: .circular).fill(WexTheme.surfaceRaised))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
             }
         }
     }
@@ -661,8 +665,8 @@ struct WexAskChip<Label: View>: View {
                 .font(.system(size: 12))
                 .foregroundStyle(WexTheme.textPrimary)
                 .padding(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 10))
-                .background(RoundedRectangle(cornerRadius: 12).fill(WexTheme.surfaceRaised))
-                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(hover ? WexTheme.accent : WexTheme.hairline, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 12, style: .circular).fill(WexTheme.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .circular).strokeBorder(hover ? WexTheme.accent : WexTheme.hairline, lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
