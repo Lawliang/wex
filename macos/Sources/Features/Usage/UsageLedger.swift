@@ -7,6 +7,8 @@ enum LosttyRunSource: String, Codable, Sendable {
     /// Orca edition only, and kept in its own ledger (OrcaUsage): a Core
     /// build can't read the value.
     case recapTitle
+    /// Orca edition only (OrcaUsage), like recapTitle: the pin's task line.
+    case taskSummary
     /// Orca edition only too: a question asked in the wex search panel.
     case wexAsk
 }

@@ -14,9 +14,10 @@ extension CanvasController {
     /// + → New Agent → `recipe`: a card where a new terminal goes, its
     /// agent started. One that takes the manager seat becomes its
     /// project's manager there, and its project starts tickets itself.
-    func newAgent(_ recipe: AgentRecipe) {
-        let frame = model.placement(in: scrollView.documentVisibleRect)
-        let zone = model.zone(for: frame)
+    /// `inZone` (wex's zone page): a card in that zone instead.
+    func newAgent(_ recipe: AgentRecipe, inZone wanted: UUID? = nil) {
+        let frame = wanted.map(newCardSpot(in:)) ?? model.placement(size: WexCanvas.agentCardSize, in: scrollView.documentVisibleRect)
+        let zone = wanted ?? model.zone(for: frame)
         let project = zone.flatMap(model.projectZone)
         let context = recipe.takesManagerSeat ? project.map { [notesLine($0)] } ?? [] : []
         guard let pane = startAgent(recipe, name: recipe.name, message: nil, context: context, place: { config in
@@ -91,7 +92,8 @@ extension CanvasController {
                 if let card = self.cards.first(where: { $0.surfaceTree.contains { $0.id == asker } }) {
                     return self.newCard(beside: card, baseConfig: config, folder: folder).card
                 }
-                return self.newCard(at: self.model.placement(in: self.scrollView.documentVisibleRect),
+                let visible = self.scrollView.documentVisibleRect
+                return self.newCard(at: self.model.placement(size: WexCanvas.agentCardSize, in: visible),
                                     zone: project, baseConfig: config, folder: folder).card
             }
             if let pane { agentOpeners[pane] = asker }

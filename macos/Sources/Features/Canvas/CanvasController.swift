@@ -223,6 +223,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             self?.canvasClicked(at: document?.start)
             self?.marqueeBegan(adding: adding)
         }
+        document.marquees = { [weak self] event in
+            event.modifierFlags.contains(.shift) || self?.drawsZone == true
+        }
         document.dragged = { [weak self] rect in self?.marqueeMoved(to: rect) }
         document.dragEnded = { [weak self] in self?.marqueeEnded() }
         document.selectedAll = { [weak self] in self?.selectAllCards() }
@@ -370,11 +373,12 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         return newCard(at: frame, zone: model.startZone(beside: other.id, at: frame), baseConfig: baseConfig, folder: folder)
     }
 
-    /// Where a new card goes in zone `id`: in its middle, the zone
+    /// Where a new agent's card goes in zone `id`: in its middle, the zone
     /// growing to hold it if it can.
     func newCardSpot(in id: UUID) -> CGRect {
-        guard let zone = model.zone(id) else { return model.placement(in: scrollView.documentVisibleRect) }
-        let frame = model.placement(in: zone.frame)
+        let size = WexCanvas.agentCardSize
+        guard let zone = model.zone(id) else { return model.placement(size: size, in: scrollView.documentVisibleRect) }
+        let frame = model.placement(size: size, in: zone.frame)
         if model.growZone(id, toHold: frame) { zonesDidChange() }
         return frame
     }
@@ -1241,11 +1245,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     }
 
     /// While New Zone waits, a crosshair with New Zone's icon where a drag
-    /// draws the zone; else an open hand over a group of selected cards,
-    /// which drags them; the panes' own cursors everywhere else.
+    /// draws the zone; else an open hand over the bare canvas, which a drag
+    /// pans, and over a group of selected cards, which drags them; the
+    /// panes' own cursors everywhere else.
     func updateGroupHover(at point: NSPoint) {
-        let draws = drawsZone && surface.hitTest(point) === scrollView.document
-        let over = draws || groupCard(at: point) != nil
+        let bare = surface.hitTest(point) === scrollView.document
+        let draws = drawsZone && bare
+        let over = bare || groupCard(at: point) != nil
         if over != ownsCursor {
             ownsCursor = over
             if over {
@@ -1344,14 +1350,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         scheduleSettle()
     }
 
-    /// The zones' edges, the selection rings and the active card's ring:
-    /// as thin on screen at every zoom, mid-pinch too.
+    /// The selection rings and the active card's ring: as thin on screen
+    /// at every zoom, mid-pinch too. (wex's zone edges scale with the zoom.)
     private func updateHairlines() {
         let zoom = scrollView.shownZoom
         guard zoom != hairlineZoom else { return }
         hairlineZoom = zoom
         for id in selection { view(id)?.updateRing() }
-        surface.zones.updateEdges()
         surface.kin.refreshNow()
     }
 

@@ -16,6 +16,20 @@ struct WexSnapshot: Equatable {
         var folder: String?
         var brief: String
         var prefix: String
+        /// The project's manager pane.
+        var manager: UUID?
+    }
+
+    /// A ticket on the canvas's board, for a zone page.
+    struct Ticket: Equatable, Identifiable {
+        var key: String
+        var title: String
+        var state: CanvasTicket.State
+        var zone: UUID?
+        /// The pane working on it.
+        var pane: UUID?
+
+        var id: String { key }
     }
 
     struct Pane: Equatable, Identifiable {
@@ -43,12 +57,24 @@ struct WexSnapshot: Equatable {
 
     var zones: [Zone] = []
     var cards: [Card] = []
+    var tickets: [Ticket] = []
     var focusedCard: UUID?
     var focusedPane: UUID?
 
     var panes: [Pane] { cards.flatMap(\.panes) }
 
     func zone(_ id: UUID?) -> Zone? { id.flatMap { id in zones.first { $0.id == id } } }
+
+    /// The color a zone shows in the side menu: a sub-zone takes its parent's.
+    func color(of zone: Zone) -> CanvasZone.Color {
+        self.zone(zone.parent)?.color ?? zone.color
+    }
+
+    /// Every terminal in reading order: top to bottom, left to right, then pane order.
+    var reading: [Pane] {
+        cards.sorted { $0.frame.minY != $1.frame.minY ? $0.frame.minY < $1.frame.minY : $0.frame.minX < $1.frame.minX }
+            .flatMap(\.panes)
+    }
 
     /// Top-level zones by name, each followed by its sub-zones by name (the artifact's `ordered`).
     var ordered: [Zone] {
@@ -67,9 +93,7 @@ struct WexSnapshot: Equatable {
 
     /// A zone's terminals in reading order: top to bottom, left to right, then pane order.
     func panes(in zone: UUID?) -> [Pane] {
-        cards.sorted { $0.frame.minY != $1.frame.minY ? $0.frame.minY < $1.frame.minY : $0.frame.minX < $1.frame.minX }
-            .flatMap(\.panes)
-            .filter { $0.zone == zone }
+        reading.filter { $0.zone == zone }
     }
 
     func card(_ id: UUID) -> Card? { cards.first { $0.id == id } }
@@ -123,7 +147,13 @@ final class WexMenuModel: ObservableObject {
         out.zones = model.zones.map { zone in
             WexSnapshot.Zone(
                 id: zone.id, name: zone.name.isEmpty ? "Untitled" : zone.name, color: zone.color, parent: zone.parent,
-                frame: zone.frame, folder: zone.folder, brief: zone.brief, prefix: model.ticketPrefix(ofZone: zone.id))
+                frame: zone.frame, folder: zone.folder, brief: zone.brief, prefix: model.ticketPrefix(ofZone: zone.id),
+                manager: zone.manager)
+        }
+        out.tickets = canvas.tickets.compactMap { ticket in
+            ticket.key.map {
+                WexSnapshot.Ticket(key: $0, title: ticket.summary, state: ticket.state, zone: ticket.zone, pane: ticket.agentPane)
+            }
         }
         let titles = OrcaRowTitles.shared
         let now = Date()
@@ -131,7 +161,7 @@ final class WexMenuModel: ObservableObject {
         for card in canvas.cards {
             guard let frame = model.card(card.id)?.frame else { continue }
             let zone = model.zone(for: frame)
-            // A stack's rows in its order; a lone pane or the owner's splits as the card holds them.
+            // A stack's rows in its order; any other card's panes as its split tree has them.
             let stack = OrcaStack.rows(of: card)
             let rows = stack.isEmpty ? Array(card.surfaceTree) : stack
             var panes: [WexSnapshot.Pane] = []

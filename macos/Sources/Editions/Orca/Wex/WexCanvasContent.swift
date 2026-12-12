@@ -188,6 +188,7 @@ final class WexSideMenuState: ObservableObject {
     let model = WexMenuModel(canvas: nil)
     let ask = WexAskModel()
     let viewport = WexViewport()
+    lazy var list = WexListModel(model: model)
     @Published var hidden = false
     var toggle: () -> Void = {}
 }

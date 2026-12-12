@@ -1,0 +1,444 @@
+import AppKit
+import SwiftUI
+
+extension WexListModel {
+    /// Whether the row `key` is lit: a terminal's while a card has the focus, as the artifact's
+    /// `.row.on`; a zone's whenever it's selected.
+    func isOn(_ key: String) -> Bool {
+        switch selection {
+        case .pane(let id): model.snapshot.focusedCard != nil && key == "p" + id.uuidString
+        case .zone(let id): key == "z" + id.uuidString
+        case nil: false
+        }
+    }
+
+    /// A hairline sits between two rows unless either is hovered or lit.
+    func ruled(_ key: String, after previous: String) -> Bool {
+        ![key, previous].contains { hovered == $0 || isOn($0) }
+    }
+
+    func hover(_ key: String, _ inside: Bool) {
+        if inside { hovered = key } else if hovered == key { hovered = nil }
+    }
+}
+
+/// Rows one under another, 1pt apart, each told whether its hairline shows.
+struct WexRowRun<Row: View>: View {
+    @ObservedObject var list: WexListModel
+    let keys: [String]
+    @ViewBuilder let row: (Int, Bool) -> Row
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(Array(keys.enumerated()), id: \.element) { index, key in
+                row(index, index > 0 && list.ruled(key, after: keys[index - 1]))
+            }
+        }
+    }
+}
+
+/// A row's look: 28pt (or taller), radius 6, #25212B under the pointer, #35303D lit, a 7% hairline
+/// above it, the accent ring when the keyboard is on it. A click or Enter/Space activates it.
+struct WexRowChrome: ViewModifier {
+    @ObservedObject var list: WexListModel
+    let key: String
+    var rule = false
+    var leading: CGFloat = 8
+    var height: CGFloat = 28
+    /// A working terminal's smoke, behind the whole row, and its ink (nil outside every zone).
+    var smoke: (working: Bool, ink: NSColor?)?
+    let label: String
+    let action: () -> Void
+    @FocusState private var focused: Bool
+    @State private var keyboard = false
+
+    func body(content: Content) -> some View {
+        let on = list.isOn(key)
+        content
+            .padding(.leading, leading)
+            .padding(.trailing, 8)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
+            .wexRowSmoke(working: smoke?.working ?? false, ink: smoke?.ink)
+            .background(
+                RoundedRectangle(cornerRadius: 6)
+                    .fill(on ? WexTheme.rowSelected : list.hovered == key ? WexTheme.rowHover : .clear))
+            .overlay {
+                if focused && keyboard {
+                    RoundedRectangle(cornerRadius: 6).strokeBorder(WexTheme.accent, lineWidth: 2)
+                }
+            }
+            .overlay(alignment: .top) {
+                if rule && !(focused && keyboard) {
+                    Rectangle().fill(WexTheme.rowRule).frame(height: 1).padding(.horizontal, 8).offset(y: -1)
+                }
+            }
+            .contentShape(Rectangle())
+            .onHover { list.hover(key, $0) }
+            .onTapGesture(perform: action)
+            .focusable()
+            .wexNoFocusEffect()
+            .focused($focused)
+            .onChange(of: focused) { now in keyboard = now && NSApp.currentEvent?.type == .keyDown }
+            .backport.onKeyPress(.return) { _ in action(); return .handled }
+            .backport.onKeyPress(.space) { _ in action(); return .handled }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction(.default, action)
+            .id(key)
+    }
+}
+
+/// A terminal's row: its mark (or the prompt icon for a shell), its name, and what's at the right;
+/// smoke behind it in its zone's color while it works.
+struct WexPaneRow: View {
+    enum Trailing {
+        /// Zone mode: "4m" in amber while it waits.
+        case age
+        /// Status mode: the wait in secondary text.
+        case minutes
+        case manager
+        case none
+    }
+
+    @ObservedObject var list: WexListModel
+    let snapshot: WexSnapshot
+    let pane: WexSnapshot.Pane
+    var rule = false
+    var trailing = Trailing.age
+    var showsZone = false
+
+    static func key(_ pane: WexSnapshot.Pane) -> String { "p" + pane.id.uuidString }
+
+    var body: some View {
+        let zone = snapshot.zone(pane.zone)
+        HStack(spacing: 8) {
+            WexTerminalIcon(status: pane.status, isShell: pane.isShell)
+                .offset(y: WexListType.markNudge)
+                .help("\(pane.status.title) · \(pane.isShell ? "shell" : "agent")")
+            Text(pane.name)
+                .font(.system(size: 13))
+                .foregroundStyle(pane.status == .asleep ? WexTheme.textSecondary : WexTheme.textPrimary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .offset(y: WexListType.rowNudge)
+                .orcaSmokeText()
+                .frame(maxWidth: .infinity, alignment: .leading)
+            trailingView
+            if showsZone, let zone {
+                WexZoneSquare(color: snapshot.color(of: zone), sub: zone.parent != nil, size: 9)
+                    .help(zone.name)
+            }
+        }
+        .modifier(WexRowChrome(
+            list: list, key: Self.key(pane), rule: rule,
+            smoke: (pane.status == .working, zone.map { WexTheme.nsZone(snapshot.color(of: $0)) }), label: pane.name
+        ) {
+            list.activate(pane: pane.id)
+        })
+    }
+
+    @ViewBuilder private var trailingView: some View {
+        switch trailing {
+        case .age where pane.status == .waiting:
+            Text("\(snapshot.waitedMinutes(pane))m").font(.system(size: 11)).foregroundStyle(WexTheme.warning)
+        case .minutes where pane.status == .waiting:
+            Text("\(snapshot.waitedMinutes(pane))m").font(.system(size: 11)).foregroundStyle(WexTheme.textSecondary)
+        case .manager:
+            WexPill(text: "manager")
+        default:
+            EmptyView()
+        }
+    }
+}
+
+extension WexSnapshot {
+    /// Whether a zone or its sub-zones hold a terminal: one that doesn't has no group.
+    func hasTerminals(_ zone: UUID) -> Bool {
+        deep(zone).contains { id in panes.contains { $0.zone == id } }
+    }
+}
+
+extension View {
+    /// The system's focus ring off: the rows draw their own for the keyboard.
+    @ViewBuilder func wexNoFocusEffect() -> some View {
+        if #available(macOS 14, *) { focusEffectDisabled() } else { self }
+    }
+
+    /// A side menu row's smoke: Orca's, on the tab's 46pt rows scaled to fit, under the words
+    /// marked with `orcaSmokeText`, clipped to the row's corners.
+    func wexRowSmoke(working: Bool, ink: NSColor?) -> some View {
+        backgroundPreferenceValue(OrcaSmokeText.self) { text in
+            GeometryReader { geometry in
+                OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX },
+                          ink: ink ?? OrcaSmokeSim.defaultNSInk, virtualHeight: 46)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+        }
+    }
+}
+
+/// A terminal's icon, 13pt: its kind by shape (a shell's prompt, an agent's mark: a dot, a gap,
+/// then a ring; asleep, the ring alone), its status by color.
+struct WexTerminalIcon: View {
+    let status: WexTheme.Status
+    let isShell: Bool
+
+    var body: some View {
+        Canvas { context, _ in
+            let color = status.tone
+            if isShell {
+                var chevron = Path()
+                chevron.move(to: CGPoint(x: 2, y: 3))
+                chevron.addLine(to: CGPoint(x: 5.5, y: 6.5))
+                chevron.addLine(to: CGPoint(x: 2, y: 10))
+                var line = Path()
+                line.move(to: CGPoint(x: 7, y: 10.5))
+                line.addLine(to: CGPoint(x: 11.5, y: 10.5))
+                let stroke = StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)
+                context.stroke(chevron, with: .color(color), style: stroke)
+                context.stroke(line, with: .color(color), style: stroke)
+            } else {
+                let ring = Path(ellipseIn: CGRect(x: 6.5 - 5.4, y: 6.5 - 5.4, width: 10.8, height: 10.8))
+                context.stroke(ring, with: .color(color), lineWidth: 1.3)
+                if status != .asleep {
+                    context.fill(Path(ellipseIn: CGRect(x: 6.5 - 2.6, y: 6.5 - 2.6, width: 5.2, height: 5.2)),
+                                 with: .color(color))
+                }
+            }
+        }
+        .frame(width: 13, height: 13)
+    }
+}
+
+/// A zone's square: its color, or for a sub-zone its parent's mixed 45% with white.
+struct WexZoneSquare: View {
+    let color: CanvasZone.Color?
+    var sub = false
+    var size: CGFloat = 10
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 3)
+            .fill(color.map { sub ? WexTheme.subZoneSquare($0) : WexTheme.zone($0) } ?? WexListColors.noZone)
+            .frame(width: size, height: size)
+    }
+}
+
+/// SwiftUI sets a line of text about a point off where the artifact's CSS line box puts it; these
+/// put each back where the artifact draws it (measured on 2x screenshots of both).
+enum WexListType {
+    static let rowNudge: CGFloat = -1
+    static let markNudge: CGFloat = 0.5
+    static let headerNudge: CGFloat = 0.5
+    static let pillNudge: CGFloat = 1
+}
+
+enum WexListColors {
+    /// "No zone"'s color.
+    static let noZone = Color(losttyHex: 0x6A6370)
+    static let dashed = Color(losttyHex: 0x4A4452)
+    static let brief = Color(losttyHex: 0xCFC8D6)
+}
+
+/// A small outlined pill: a ticket key, "manager", a ticket's state.
+struct WexPill: View {
+    let text: String
+    var color = WexTheme.textSecondary
+    var border = WexTheme.hairline
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10.5))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .frame(height: 16.17)
+            .background(Capsule().fill(WexTheme.surfaceRaised))
+            .overlay(Capsule().strokeBorder(border, lineWidth: 1))
+            .fixedSize()
+    }
+}
+
+/// A zone in zone mode: its header, then its terminals and sub-zones, folded away on a click
+/// of the chevron.
+struct WexZoneBlock: View {
+    @ObservedObject var list: WexListModel
+    let snapshot: WexSnapshot
+    /// nil for "No zone".
+    let zone: WexSnapshot.Zone?
+
+    private var foldKey: String { zone?.id.uuidString ?? "none" }
+
+    var body: some View {
+        let panes = snapshot.panes(in: zone?.id)
+        let subs = zone.map { snapshot.subZones(of: $0.id) } ?? []
+        let all = zone.map { snapshot.deep($0.id).flatMap { snapshot.panes(in: $0) } } ?? panes
+        if !all.isEmpty {
+            let folded = list.folded.contains(foldKey)
+            VStack(alignment: .leading, spacing: 0) {
+                WexZoneHeader(list: list, snapshot: snapshot, zone: zone, panes: all, folded: folded) {
+                    list.toggleFold(foldKey)
+                }
+                if !folded {
+                    VStack(alignment: .leading, spacing: 0) {
+                        WexRowRun(list: list, keys: panes.map(WexPaneRow.key)) { index, rule in
+                            WexPaneRow(list: list, snapshot: snapshot, pane: panes[index], rule: rule)
+                        }
+                        .padding(.top, panes.isEmpty ? 0 : 3)
+                        ForEach(subs.filter { snapshot.hasTerminals($0.id) }) { sub in
+                            WexZoneBlock(list: list, snapshot: snapshot, zone: sub)
+                                .padding(.top, 4)
+                        }
+                    }
+                    .padding(.leading, 18)
+                }
+            }
+        }
+    }
+}
+
+/// A zone group's header: the fold chevron, the square, the name, and its counts (waiting, working
+/// with smoke, all), tinted 15% of the zone's color, 24% under the pointer, where › replaces the
+/// counts. A click pans to the zone.
+struct WexZoneHeader: View {
+    @ObservedObject var list: WexListModel
+    let snapshot: WexSnapshot
+    let zone: WexSnapshot.Zone?
+    let panes: [WexSnapshot.Pane]
+    let folded: Bool
+    let fold: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        let color = zone.map { snapshot.color(of: $0) }
+        let tint = color.map(WexTheme.zone) ?? WexListColors.noZone
+        let name = zone?.name ?? "No zone"
+        HStack(spacing: 7) {
+            Button(action: fold) {
+                WexChevron()
+                    .offset(y: WexListType.headerNudge)
+                    .rotationEffect(.degrees(folded ? -90 : 0))
+                    .animation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.15), value: folded)
+                    .frame(width: 9, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Fold \(name)")
+            .padding(.trailing, 2.5)
+            WexZoneSquare(color: color, sub: zone?.parent != nil)
+                .offset(y: WexListType.headerNudge)
+            Text(name)
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundStyle(WexTheme.textPrimary)
+                .lineLimit(1)
+                .offset(y: WexListType.headerNudge)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            // › takes the counts' place under the pointer. Hidden it stays (just) visible to
+            // accessibility, which drops a view at opacity 0.
+            ZStack(alignment: .trailing) {
+                WexCountPills(panes: panes, ink: color.map(WexTheme.nsZone), tint: tint)
+                    .opacity(hovering && zone != nil ? 0 : 1)
+                if let zone {
+                    WexMoreButton(name: zone.name) { list.open(zone: zone.id) }
+                        .opacity(hovering ? 1 : 0.001)
+                        .allowsHitTesting(hovering)
+                }
+            }
+        }
+        .padding(.leading, 9)
+        .padding(.trailing, 8)
+        .frame(maxWidth: .infinity, minHeight: 30)
+        .background(RoundedRectangle(cornerRadius: 7).fill(tint.opacity(hovering ? 0.24 : 0.15)))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { if let zone { list.activate(zone: zone.id) } }
+        .help(zone.map { "Show \($0.name)" } ?? "")
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(name)
+        .accessibilityAction(.default) { if let zone { list.activate(zone: zone.id) } }
+        .id(zone.map { "g" + $0.id.uuidString } ?? "gnone")
+    }
+}
+
+/// The fold chevron: a 9pt down arrow, 1.5pt stroke.
+struct WexChevron: View {
+    var body: some View {
+        Path { path in
+            path.move(to: CGPoint(x: 1.5, y: 3))
+            path.addLine(to: CGPoint(x: 4.5, y: 6))
+            path.addLine(to: CGPoint(x: 7.5, y: 3))
+        }
+        .stroke(WexTheme.textSecondary, lineWidth: 1.5)
+        .frame(width: 9, height: 9)
+    }
+}
+
+/// ›: opens a zone's page. 22pt, #2C2833 under the pointer.
+struct WexMoreButton: View {
+    let name: String
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            Text("›")
+                .font(.system(size: 15))
+                .foregroundStyle(hovering ? WexTheme.textPrimary : WexTheme.textSecondary)
+                .frame(width: 22, height: 22)
+                .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? WexTheme.hairline : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("Open \(name)")
+        .accessibilityLabel("Open \(name)")
+    }
+}
+
+/// A zone's counts: waiting (amber), working (white on the zone's color, smoke inside), all.
+struct WexCountPills: View {
+    let panes: [WexSnapshot.Pane]
+    let ink: NSColor?
+    let tint: Color
+
+    var body: some View {
+        let waiting = panes.filter { $0.status == .waiting }.count
+        let working = panes.filter { $0.status == .working }.count
+        HStack(spacing: 4) {
+            if waiting > 0 {
+                pill("\(waiting)", color: WexTheme.warning, fill: WexTheme.warning.opacity(0.18))
+                    .help("\(waiting) waiting on you")
+            }
+            if working > 0 {
+                Text("\(working)")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .offset(y: WexListType.pillNudge)
+                    .shadow(color: .black.opacity(0.6), radius: 2)
+                    .padding(.horizontal, 7)
+                    .frame(minWidth: 20, minHeight: 17, maxHeight: 17)
+                    .background {
+                        GeometryReader { geometry in
+                            OrcaSmoke(working: true, size: geometry.size, textRight: nil,
+                                      ink: ink ?? OrcaSmokeSim.defaultNSInk, virtualHeight: 46, fine: true)
+                        }
+                    }
+                    .background(tint.opacity(0.3))
+                    .clipShape(Capsule())
+                    .help("\(working) working")
+            }
+            pill("\(panes.count)", color: WexTheme.textSecondary, fill: WexTheme.textPrimary.opacity(0.07))
+                .help("\(panes.count) terminals")
+        }
+    }
+
+    private func pill(_ text: String, color: Color, fill: Color) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(color)
+            .offset(y: WexListType.pillNudge)
+            .padding(.horizontal, 7)
+            .frame(minWidth: 20, minHeight: 17, maxHeight: 17)
+            .background(Capsule().fill(fill))
+    }
+}
