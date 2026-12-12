@@ -119,8 +119,10 @@ final class WexCanvasContent: NSView {
         grip.isHidden = menuHidden
         chromeHost.frame = NSRect(x: 0, y: 0, width: 240, height: 40)
         let ask = sideMenu.ask
-        let full = max(min(640, bounds.width - 10 - 24), menuWidth - 20)
-        if ask.boxWidth != menuWidth - 20 { ask.boxWidth = menuWidth - 20 }
+        // The box: 10 in from the menu's left and from its 1pt right border.
+        let box = menuWidth - 21
+        let full = max(min(640, bounds.width - 10 - 24), box)
+        if ask.boxWidth != box { ask.boxWidth = box }
         if ask.fullWidth != full { ask.fullWidth = full }
         askHost.frame = NSRect(x: 10, y: 40, width: full + 40, height: max(bounds.height - 40, 0))
         askHost.isHidden = !ask.visible
@@ -204,11 +206,12 @@ struct WexChrome: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
+            // The plate's size changes at once (the logo shows or not); its fill and border fade .2s.
             WexChromePlate()
                 .fill(Color(losttyHex: 0x17151B).opacity(state.hidden ? 0.85 : 0))
                 .overlay(WexChromePlate(edgesOnly: true).stroke(state.hidden ? WexTheme.hairline : .clear, lineWidth: 1))
-                .frame(width: state.hidden ? Self.plateWidth : Self.logoX, height: 40)
                 .animation(.easeInOut(duration: 0.2), value: state.hidden)
+                .frame(width: state.hidden ? Self.plateWidth : Self.buttonX + 28 + 8, height: 40)
             Button(action: state.toggle) {
                 WexSidebarIcon()
                     .foregroundStyle(hover || !state.hidden ? WexTheme.textPrimary : WexTheme.textSecondary)
@@ -221,14 +224,16 @@ struct WexChrome: View {
             .help(state.hidden ? "Show Side Menu (⌃⌘S)" : "Hide Side Menu (⌃⌘S)")
             .accessibilityLabel(state.hidden ? "Show Side Menu" : "Hide Side Menu")
             .offset(x: Self.buttonX, y: 8)
-            if state.hidden {
-                WexLogoView(height: 17)
-                    .frame(height: 40)
-                    .offset(x: Self.logoX)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 8)), removal: .identity))
+            ZStack(alignment: .topLeading) {
+                if state.hidden {
+                    WexLogoView(height: 17)
+                        .frame(height: 40)
+                        .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 8)), removal: .identity))
+                }
             }
+            .offset(x: Self.logoX)
+            .animation(.easeInOut(duration: 0.2), value: state.hidden)
         }
-        .animation(.easeInOut(duration: 0.2), value: state.hidden)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .ignoresSafeArea()
     }

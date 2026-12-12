@@ -9,6 +9,19 @@ struct WexLogoView: View {
         let box = block ? WexLogoArt.blockBox : WexLogoArt.tileBox
         // The block logo shows at 13pt, as the artifact sets it.
         let h = block ? 13 : height
+        // A button, as the artifact's role="button": a click, Return or Space switches it.
+        Button { block.toggle() } label: {
+            art(box: box)
+                .frame(width: h * box.width / box.height, height: h)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(block ? "wex, block logo · tap for the tile logo" : "wex · tap for the block logo")
+        .accessibilityLabel("wex")
+        .accessibilityIdentifier("wexLogo")
+    }
+
+    private func art(box: CGRect) -> some View {
         Canvas { ctx, size in
             let s = size.height / box.height
             ctx.translateBy(x: -box.minX * s, y: -box.minY * s)
@@ -21,12 +34,6 @@ struct WexLogoView: View {
                 }
             }
         }
-        .frame(width: h * box.width / box.height, height: h)
-        .contentShape(Rectangle())
-        .onTapGesture { block.toggle() }
-        .help(block ? "wex, block logo · tap for the tile logo" : "wex · tap for the block logo")
-        .accessibilityLabel("wex")
-        .accessibilityAddTraits(.isButton)
     }
 }
 
