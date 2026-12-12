@@ -19,12 +19,13 @@ extension View {
 
     /// Smoke across the whole row while its agent works, low under the
     /// words marked with `orcaSmokeText`, in its zone's color (`tint`; nil
-    /// outside every zone).
-    func orcaSmoke(working: Bool, tint: NSColor?) -> some View {
+    /// outside every zone). `full`: a card's header, where it runs on to the
+    /// far edge after the gap past the words, and hides below 45% zoom.
+    func orcaSmoke(working: Bool, tint: NSColor?, full: Bool = false) -> some View {
         backgroundPreferenceValue(OrcaSmokeText.self) { text in
             GeometryReader { geometry in
                 OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX },
-                          ink: tint ?? OrcaSmokeSim.defaultNSInk)
+                          ink: tint ?? OrcaSmokeSim.defaultNSInk, full: full)
             }
         }
     }
@@ -41,6 +42,7 @@ struct OrcaSmoke: View {
     let size: CGSize
     let textRight: CGFloat?
     let ink: NSColor
+    var full = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -49,6 +51,7 @@ struct OrcaSmoke: View {
             size: size,
             textRight: textRight,
             ink: ink,
+            full: full,
             reduceMotion: reduceMotion)
             .frame(width: size.width, height: size.height)
             .clipped()
@@ -201,23 +204,24 @@ private struct OrcaSmokeRepresentable: NSViewRepresentable {
     let size: CGSize
     let textRight: CGFloat?
     let ink: NSColor
+    let full: Bool
     let reduceMotion: Bool
 
     func makeNSView(context: Context) -> OrcaSmokeNSView {
         let view = OrcaSmokeNSView()
-        view.configure(working: working, size: size, textRight: textRight, ink: ink, reduceMotion: reduceMotion)
+        view.configure(working: working, size: size, textRight: textRight, ink: ink, full: full, reduceMotion: reduceMotion)
         return view
     }
 
     func updateNSView(_ view: OrcaSmokeNSView, context: Context) {
-        view.configure(working: working, size: size, textRight: textRight, ink: ink, reduceMotion: reduceMotion)
+        view.configure(working: working, size: size, textRight: textRight, ink: ink, full: full, reduceMotion: reduceMotion)
     }
 }
 
 @MainActor
 private final class OrcaSmokeNSView: NSView {
     private let sim = OrcaSmokeSim()
-    private var shape = OrcaSmokeSim.Shape(size: .zero, textRight: nil)
+    private var shape = OrcaSmokeSim.Shape(size: .zero, textRight: nil, full: false)
     private var ink: NSColor = OrcaSmokeSim.defaultNSInk
     private var working = false
     private var reduceMotion = false
@@ -260,8 +264,8 @@ private final class OrcaSmokeNSView: NSView {
         }
     }
 
-    func configure(working: Bool, size: CGSize, textRight: CGFloat?, ink: NSColor, reduceMotion: Bool) {
-        let nextShape = OrcaSmokeSim.Shape(size: size, textRight: textRight)
+    func configure(working: Bool, size: CGSize, textRight: CGFloat?, ink: NSColor, full: Bool, reduceMotion: Bool) {
+        let nextShape = OrcaSmokeSim.Shape(size: size, textRight: textRight, full: full)
         let shapeChanged = nextShape != shape
         let inkChanged = ink != self.ink
         let motionChanged = reduceMotion != self.reduceMotion
@@ -368,8 +372,9 @@ private final class OrcaSmokeNSView: NSView {
         }
 
         let zoom = enclosingScrollView?.magnification ?? 1
-        // Below 0.22 zoom a 46 pt row is under 10 px tall and 9 pt glyphs are subpixel.
-        if zoom < 0.22 {
+        // Below 0.22 zoom a 46 pt row is under 10 px tall and 9 pt glyphs are
+        // subpixel; a card's header hides below 0.45, as wex's does.
+        if zoom < (shape.full ? 0.45 : 0.22) {
             if !working {
                 sim.clear()
                 stopClock()
@@ -415,8 +420,11 @@ final class OrcaSmokeSim {
         let scale: Double
         let root: Double
         let maxActiveX: Double
+        /// Runs to the far edge past the words, not fading out after them.
+        let full: Bool
 
-        init(size: CGSize, textRight: CGFloat?) {
+        init(size: CGSize, textRight: CGFloat?, full: Bool = false) {
+            self.full = full
             width = max(1, Double(size.width))
             height = max(1, Double(size.height))
             // The design pads the words' box by 4 points.
@@ -424,7 +432,7 @@ final class OrcaSmokeSim {
             self.textRight = paddedRight
             scale = width / 140
             root = scale.squareRoot()
-            if let right = paddedRight {
+            if let right = paddedRight, !full {
                 maxActiveX = min(width, right + OrcaSmokeSim.reach + (height * 0.5) * OrcaSmokeSim.lean)
             } else {
                 maxActiveX = width
@@ -641,7 +649,7 @@ final class OrcaSmokeSim {
                     let spatial = Self.mix(rowWake[ri], 1.0, open)
                     if spatial <= 0.01 { continue }
                     let edge: Double
-                    if let right = textRight {
+                    if let right = textRight, !shape.full {
                         let end = right + Self.reach + (halfH - y) * Self.lean
                         edge = min(column, Self.smooth(Self.clamp((end - x) * Self.invOpening)))
                     } else {
@@ -675,7 +683,7 @@ final class OrcaSmokeSim {
 
             // The hairline along the bottom, as bright as the smoke above it.
             let railFade: Double
-            if let right = textRight {
+            if let right = textRight, !shape.full {
                 let end = right + Self.reach + (halfH - (height - 1.0)) * Self.lean
                 railFade = min(column, Self.smooth(Self.clamp((end - x) * Self.invOpening)))
             } else {

@@ -9,35 +9,27 @@ import Combine
 /// differs). Faint at rest; while you're in the royal card or one of its
 /// helpers it lights up and a short pulse runs along it.
 ///
-/// Also the active card's border: a thin ring just outside the focused
-/// card, in its zone's colour, which a line to or from it meets.
+/// A line to or from the active card meets the ring just outside its edge
+/// (CardView.updateWindowLook).
 ///
 /// One small layer per line in the canvas document behind the cards, so a
 /// card moving redraws only its own lines and the compositor zooms them.
 final class OrcaKinLines: NSView {
-    /// From a card's edge to its ring, on screen.
-    /// The active ring's depth on its card's layer: over the card's own
-    /// views, under its tier badge.
+    /// The tier badge's depth on its card's layer: over the card's own views.
     static let ringDepth: CGFloat = 999
-    static let ringGap: CGFloat = 3
+    /// From a card's edge to the outside of the active card's ring, in card
+    /// points.
+    static let ringGap: CGFloat = 1
     /// The helper's end, lit and at rest.
     static let fadeLit: CGFloat = 0.3
     static let fadeRest: CGFloat = 0.1
     static let restOpacity: Float = 0.5
     /// Outside any zone.
-    /// The focused card's border: a faint off-white, whatever its zone.
-    static let ringColor = LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText).withAlphaComponent(0.6)
     static let noZone = NSColor(srgbRed: 0.6, green: 0.6, blue: 0.62, alpha: 1)
 
     weak var canvas: CanvasController?
 
     private var lines: [UUID: Line] = [:]
-    private let ring: CAShapeLayer = {
-        let ring = CAShapeLayer()
-        ring.fillColor = nil
-        ring.isHidden = true
-        return ring
-    }()
     private var lit: Set<UUID> = []
     private var pending = false
     private var watch: AnyCancellable?
@@ -169,7 +161,7 @@ final class OrcaKinLines: NSView {
         guard let canvas, let host = layer else { return }
         let zoom = CanvasSelectionRing.shownZoom(of: self)
         let width = CanvasSelectionRing.width / zoom
-        let gap = Self.ringGap / zoom
+        let gap = Self.ringGap
         let cards = canvas.cards.compactMap { card in
             canvas.model.card(card.id).map { (id: card.id, panes: card.surfaceTree.map(\.id), frame: $0.frame) }
         }
@@ -186,9 +178,6 @@ final class OrcaKinLines: NSView {
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let active = focused.flatMap { id in cards.first { $0.id == id } }
-        layOutRing(on: focused.flatMap { canvas.view($0) as? CardView }, color: active.map { _ in Self.ringColor },
-                   width: width, gap: gap)
         for child in Set(lines.keys).subtracting(links.map(\.child)) {
             lines.removeValue(forKey: child)?.remove()
         }
@@ -230,26 +219,6 @@ final class OrcaKinLines: NSView {
         let started = nowLit.subtracting(lit)
         lit = nowLit
         for child in started { lines[child].map(pulseOnce) }
-    }
-
-    /// The focused card's border, off-white, as wide as a line leaving it. A layer of the card's own, so it's
-    /// over the cards behind it and moves with it in a drag.
-    private func layOutRing(on card: CardView?, color: NSColor?, width: CGFloat, gap: CGFloat) {
-        guard let card, let color, let layer = card.layer else {
-            ring.isHidden = true
-            return
-        }
-        if ring.superlayer !== layer {
-            ring.removeFromSuperlayer()
-            ring.zPosition = Self.ringDepth
-            layer.addSublayer(ring)
-        }
-        let radius = CardView.cornerRadius + gap
-        ring.isHidden = false
-        ring.path = CGPath(roundedRect: card.bounds.insetBy(dx: -gap, dy: -gap), cornerWidth: radius, cornerHeight: radius,
-                           transform: nil)
-        ring.lineWidth = width
-        ring.strokeColor = color.cgColor
     }
 
     /// A short run of dots from the royal card toward the helper, twice,

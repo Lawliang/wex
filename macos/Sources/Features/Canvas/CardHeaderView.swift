@@ -52,7 +52,7 @@ final class CardHeaderView: NSView {
 
     override func updateLayer() {
         let chrome = card.sidebar.chromeColor ?? .windowBackgroundColor
-        layer?.backgroundColor = (LosttyWindowStyle.isMockup ? card.paneColor ?? chrome : chrome).cgColor
+        layer?.backgroundColor = chrome.cgColor
         rename.isHidden = LosttyWindowStyle.isMockup
     }
 
@@ -107,6 +107,11 @@ final class CardHeaderView: NSView {
         let menu = NSMenu()
         menu.addItem(withTitle: "Rename…", action: #selector(renameCard), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Move to Window", action: #selector(moveToWindow), keyEquivalent: "").target = self
+        // Orca: a stack's helpers as rows under the header, or as tabs.
+        if !OrcaStack.rows(of: card).isEmpty {
+            let title = OrcaStackModes.shared.isTabbed(card) ? "Show Helpers as Rows" : "Show Helpers as Tabs"
+            menu.addItem(withTitle: title, action: #selector(toggleHelperTabs), keyEquivalent: "").target = self
+        }
         let awake = menu.addItem(withTitle: "Keep Awake", action: #selector(toggleKeepAwake), keyEquivalent: "")
         awake.target = self
         awake.state = keptAwake ? .on : .off
@@ -118,6 +123,10 @@ final class CardHeaderView: NSView {
         menu.addItem(withTitle: "Close Card", action: #selector(closeCard), keyEquivalent: "").target = self
         canvas?.orcaAddReviewItems(to: menu, card: card)
         return menu
+    }
+
+    @objc private func toggleHelperTabs() {
+        OrcaStackModes.shared.toggle(card)
     }
 
     @objc private func closeCard() {
