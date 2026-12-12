@@ -217,7 +217,7 @@ struct WexChrome: View {
                 WexSidebarIcon()
                     .foregroundStyle(hover || !state.hidden ? WexTheme.textPrimary : WexTheme.textSecondary)
                     .frame(width: 28, height: 24)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(hover ? WexTheme.surfaceRaised : .clear))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(hover ? WexTheme.surfaceRaised : .clear))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -229,6 +229,8 @@ struct WexChrome: View {
                 if state.hidden {
                     WexLogoView(height: 17)
                         .frame(height: 40)
+                        // Centered it lands 0.5pt below the artifact's.
+                        .offset(y: -0.5)
                         .transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: 8)), removal: .identity))
                 }
             }
@@ -270,7 +272,7 @@ struct WexChromePlate: Shape {
 struct WexSidebarIcon: View {
     var body: some View {
         Canvas { ctx, _ in
-            var path = Path(roundedRect: CGRect(x: 1, y: 1, width: 14, height: 12), cornerRadius: 2.5)
+            var path = Path(roundedRect: CGRect(x: 1, y: 1, width: 14, height: 12), cornerRadius: 2.5, style: .circular)
             path.move(to: CGPoint(x: 6, y: 1))
             path.addLine(to: CGPoint(x: 6, y: 13))
             ctx.stroke(path, with: .foreground, lineWidth: 1.4)
