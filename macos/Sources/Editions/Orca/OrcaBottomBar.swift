@@ -44,7 +44,18 @@ struct OrcaBottomBar: View {
     private var watchesResources: Bool { store.groups.installed.contains { $0 == .cpu || $0 == .ram } }
 
     /// Always there, a plain shell's too: its parts say what isn't running.
-    var body: some View { bar }
+    var body: some View {
+        // Empty while a new terminal asks where and which agent: nothing
+        // runs in it yet.
+        if model.newWindowPrompt != nil {
+            Color(nsColor: chrome)
+                .frame(minWidth: 0, maxWidth: .infinity)
+                .frame(height: ClaudeUsageBar.height)
+                .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1) }
+        } else {
+            bar
+        }
+    }
 
     private var bar: some View {
         let hasApps = !model.available.isEmpty
