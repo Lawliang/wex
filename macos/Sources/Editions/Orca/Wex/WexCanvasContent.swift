@@ -123,6 +123,7 @@ final class WexSideMenuState: ObservableObject {
         didSet { model.canvas = canvas; model.refresh() }
     }
     let model = WexMenuModel(canvas: nil)
+    lazy var list = WexListModel(model: model)
     @Published var hidden = false
     var toggle: () -> Void = {}
 }

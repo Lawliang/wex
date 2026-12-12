@@ -1,14 +1,299 @@
+import AppKit
+import Combine
 import SwiftUI
 
-/// The Zone/Status switch and the terminals, grouped by zone or by status.
+/// The side menu's terminal list: grouped by zone or by status, a zone's page, what's selected and
+/// folded. A row pans the canvas to its card, zoom and focus unchanged (the artifact's `render`,
+/// `jump`, `openZone`).
+@MainActor
+final class WexListModel: ObservableObject {
+    enum Mode { case zone, status }
+
+    enum Selection: Hashable {
+        case pane(UUID)
+        case zone(UUID)
+    }
+
+    let model: WexMenuModel
+    @Published var mode = Mode.zone
+    @Published private(set) var page: UUID?
+    @Published var selection: Selection?
+    @Published private(set) var folded: Set<String>
+    /// The row under the pointer: its fill, and the hairlines beside it hidden.
+    @Published var hovered: String?
+    /// The page's slide in (.18s, 18pt): where it starts, then back to 0.
+    @Published private(set) var slideX: CGFloat = 0
+    @Published private(set) var slideOpacity: Double = 1
+    /// The git branch of each zone folder read so far.
+    @Published private(set) var branches: [String: String] = [:]
+    /// A row to scroll into view: the canvas focused its pane, or Jump went there.
+    @Published var reveal: String?
+    private var lastJump: UUID?
+    private var watch: AnyCancellable?
+    private static let foldedKey = "WexListFolded"
+
+    init(model: WexMenuModel) {
+        self.model = model
+        folded = Set(UserDefaults.standard.stringArray(forKey: Self.foldedKey) ?? [])
+    }
+
+    var canvas: CanvasController? { model.canvas }
+
+    /// The selected row follows the canvas: a card clicked selects its pane's row.
+    func attach() {
+        guard watch == nil, let canvas else { return }
+        watch = canvas.sidebar.$focusedSurfaceID.dropFirst().removeDuplicates().sink { [weak self] pane in
+            DispatchQueue.main.async {
+                guard let self else { return }
+                if let pane {
+                    self.selection = .pane(pane)
+                    self.reveal = "p" + pane.uuidString
+                }
+                self.model.refresh()
+            }
+        }
+    }
+
+    func setMode(_ next: Mode) {
+        mode = next
+        page = nil
+    }
+
+    func toggleFold(_ key: String) {
+        if folded.contains(key) { folded.remove(key) } else { folded.insert(key) }
+        UserDefaults.standard.set(Array(folded), forKey: Self.foldedKey)
+    }
+
+    /// A terminal's row: selects it, pans to its card, and flashes the pane.
+    func activate(pane id: UUID) {
+        selection = .pane(id)
+        guard let canvas, let card = model.snapshot.panes.first(where: { $0.id == id })?.card else { return }
+        canvas.wexPan(toCard: card)
+        canvas.wexFlash(pane: id)
+    }
+
+    /// A zone's header or row: selects it and pans to the zone.
+    func activate(zone id: UUID) {
+        selection = .zone(id)
+        guard let frame = model.snapshot.zone(id)?.frame else { return }
+        canvas?.wexPan(to: frame)
+    }
+
+    /// › on a zone: its page slides in.
+    func open(zone id: UUID) {
+        page = id
+        slide(from: 18)
+        activate(zone: id)
+        loadBranch(of: id)
+    }
+
+    /// ‹ on a page: to its parent's page, or home.
+    func back() {
+        page = model.snapshot.zone(page)?.parent
+        slide(from: -18)
+    }
+
+    /// ⌃⌘J: the next terminal waiting on you, in the app's order (needs permission, failed, then the
+    /// oldest wait), round and round. The canvas pans there and its row is selected.
+    func jump() {
+        guard let canvas else { return }
+        let panes = Set(canvas.cards.flatMap { $0.surfaceTree.map(\.id) })
+        let from = lastJump ?? canvas.focusedCard?.focusedSurface?.id
+        guard let id = CanvasAttention.shared.next(after: from, among: panes) else { return }
+        lastJump = id
+        if canvas.window?.isVisible != true { canvas.showWindow(nil) }
+        model.refresh()
+        activate(pane: id)
+        reveal = "p" + id.uuidString
+    }
+
+    /// The zone page's "New agent in …": `recipe` started in a new card in the zone.
+    func newAgent(_ recipe: AgentRecipe, in zone: UUID) {
+        guard let canvas else { return }
+        canvas.newAgent(recipe, inZone: zone)
+        if let card = canvas.focusedCard { canvas.wexPan(toCard: card.id) }
+    }
+
+    func branch(of zone: UUID) -> String? {
+        canvas?.model.startFolder(ofZone: zone).flatMap { branches[$0] }
+    }
+
+    /// The zone's folder, as the page shows it.
+    func folder(of zone: UUID) -> String? {
+        canvas?.model.startFolder(ofZone: zone).map { ($0 as NSString).abbreviatingWithTildeInPath }
+    }
+
+    private func loadBranch(of zone: UUID) {
+        guard let folder = canvas?.model.startFolder(ofZone: zone) else { return }
+        Task.detached(priority: .userInitiated) {
+            let out = Git.run(["symbolic-ref", "--short", "HEAD"], in: folder, timeout: 3)
+                ?? Git.run(["rev-parse", "--short", "HEAD"], in: folder, timeout: 3)
+            let branch = out?.trimmingCharacters(in: .whitespacesAndNewlines)
+            await MainActor.run { [weak self] in
+                guard let self, let branch, !branch.isEmpty, self.branches[folder] != branch else { return }
+                self.branches[folder] = branch
+            }
+        }
+    }
+
+    private func slide(from offset: CGFloat) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        slideX = offset
+        slideOpacity = 0
+        DispatchQueue.main.async {
+            withAnimation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.18)) {
+                self.slideX = 0
+                self.slideOpacity = 1
+            }
+        }
+    }
+}
+
+/// The Zone/Status switch and the terminals, grouped by zone or by status, or a zone's page.
 struct WexTerminalList: View {
     @ObservedObject var state: WexSideMenuState
 
     var body: some View {
+        WexListBody(list: state.list, model: state.model)
+    }
+}
+
+private struct WexListBody: View {
+    @ObservedObject var list: WexListModel
+    @ObservedObject var model: WexMenuModel
+
+    var body: some View {
         VStack(spacing: 0) {
-            Text("Terminals")
-                .foregroundStyle(WexTheme.textSecondary)
-            Spacer()
+            WexGroupBySwitch(list: list)
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    content
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .padding(.top, 4)
+                        .padding(.bottom, 16)
+                        .offset(x: list.slideX)
+                        .opacity(list.slideOpacity)
+                }
+                .onChange(of: list.reveal) { key in
+                    guard let key else { return }
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(key) }
+                    list.reveal = nil
+                }
+            }
+        }
+        .onAppear { list.attach() }
+    }
+
+    @ViewBuilder private var content: some View {
+        let snapshot = model.snapshot
+        if let page = list.page, let zone = snapshot.zone(page) {
+            WexZonePage(list: list, snapshot: snapshot, zone: zone)
+        } else if list.mode == .status {
+            WexStatusList(list: list, snapshot: snapshot)
+        } else {
+            WexZoneList(list: list, snapshot: snapshot)
         }
     }
+}
+
+/// Zone | Status: a 31pt box, the chosen side raised. Neither is lit on a zone's page.
+private struct WexGroupBySwitch: View {
+    @ObservedObject var list: WexListModel
+
+    var body: some View {
+        HStack(spacing: 0) {
+            segment("Zone", .zone)
+            segment("Status", .status)
+        }
+        .padding(3)
+        .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.background))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.hairline, lineWidth: 1))
+        .padding(.top, 2)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
+    }
+
+    private func segment(_ title: String, _ mode: WexListModel.Mode) -> some View {
+        let on = list.mode == mode && list.page == nil
+        return Button { list.setMode(mode) } label: {
+            Text(title)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(on ? WexTheme.textPrimary : WexTheme.textSecondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 25)
+                .background(RoundedRectangle(cornerRadius: 6).fill(on ? WexTheme.surfaceRaised : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Group by \(title.lowercased())")
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Zone mode: each project with its terminals and its sub-zones nested inside, then "No zone".
+private struct WexZoneList: View {
+    @ObservedObject var list: WexListModel
+    let snapshot: WexSnapshot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(snapshot.zones.filter { $0.parent == nil && snapshot.hasTerminals($0.id) }.sorted(by: WexSnapshot.byName)) { zone in
+                WexZoneBlock(list: list, snapshot: snapshot, zone: zone)
+            }
+            if snapshot.panes.contains(where: { $0.zone == nil }) {
+                WexZoneBlock(list: list, snapshot: snapshot, zone: nil)
+            }
+        }
+        .padding(.top, 4)
+        .padding(.horizontal, 8)
+    }
+}
+
+/// Status mode: Waiting on you, Working, Idle, Asleep, each with its count; the longest wait
+/// first, the rest by zone then reading order; each row with its zone's square at the right.
+private struct WexStatusList: View {
+    @ObservedObject var list: WexListModel
+    let snapshot: WexSnapshot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(WexTheme.Status.allCases, id: \.self) { status in
+                let panes = sorted(snapshot.reading.filter { $0.status == status }, status)
+                if !panes.isEmpty {
+                    Text("\(status.title) · \(panes.count)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(WexTheme.textSecondary)
+                        .frame(height: 14.85)
+                        .offset(y: -0.5)
+                        .padding(EdgeInsets(top: 9, leading: 16, bottom: 3, trailing: 16))
+                    WexRowRun(list: list, keys: panes.map(WexPaneRow.key)) { index, rule in
+                        let pane = panes[index]
+                        WexPaneRow(list: list, snapshot: snapshot, pane: pane, rule: rule,
+                                   trailing: status == .waiting ? .minutes : .none, showsZone: true)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.top, 1)
+                    .padding(.bottom, 1)
+                }
+            }
+        }
+    }
+
+    private func sorted(_ panes: [WexSnapshot.Pane], _ status: WexTheme.Status) -> [WexSnapshot.Pane] {
+        if status == .waiting {
+            return panes.sorted { ($0.waitingSince ?? .distantFuture) < ($1.waitingSince ?? .distantFuture) }
+        }
+        let name = { (pane: WexSnapshot.Pane) in snapshot.zone(pane.zone)?.name }
+        let indexed = Array(panes.enumerated())
+        return indexed.sorted { lhs, rhs in
+            let (a, b) = (name(lhs.element), name(rhs.element))
+            if (a == nil) != (b == nil) { return a != nil }
+            if let a, let b, a != b { return a.localizedCompare(b) == .orderedAscending }
+            return lhs.offset < rhs.offset
+        }.map(\.element)
+    }
+}
+
+extension WexSnapshot {
+    static func byName(_ a: Zone, _ b: Zone) -> Bool { a.name.localizedCompare(b.name) == .orderedAscending }
 }
