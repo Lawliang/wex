@@ -36,7 +36,6 @@ os.replace(os.path.join(inbox, "." + name), os.path.join(inbox, name))
 ' "$inbox" "$1" "$2" "$3" "$4" "$5" "$6" "$project" "$session" "$title" "$skin" || true
 }
 cd "$(dirname "$0")/.."
-export PATH="$(brew --prefix zig@0.15)/bin:$PATH"
 
 TEAM=K85Z63QH48
 BUNDLE=com.lawliang.lostty-mobile
@@ -59,7 +58,7 @@ fi
 caffeinate -is -w $$ &
 
 mkdir -p "$WWW"
-zig build -Demit-macos-app=false -Doptimize=ReleaseFast
+macos/engine.sh --release
 echo "Archiving build $BUILD ($COMMIT)…"
 xcodebuild archive \
   -project macos/Lostty.xcodeproj -scheme Lostty-iOS -configuration Release \

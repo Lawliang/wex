@@ -11,8 +11,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 
 ### Seeing what needs you
 
-- **A dot on every card.** Each card shows a small status dot at the right
-  end of its title bar that stays readable when you zoom out, and zone labels count their agents: "1 needs
+- **Zone counts.** Zone labels count their agents: "1 needs
   permission · 2 need you · 3 working". A project label counts its features.
 - **It says why it waits.** When a terminal stops for you, it says "Needs
   your OK" (Claude asks to run something), "Has a question", "Failed" (an
@@ -72,18 +71,104 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   it needs right away and starts from the latest main. A repo can add a
   `.lostty/setup` script; each new card runs it before the agent starts,
   where you can see it.
+- **Pick the agent.** A new card (⌘T, ⌘N) asks which agent starts in it:
+  1 Claude, 2 Codex, 3 Gemini. Return is Claude, Esc is just a shell.
+- **Agents start fast, behind a splash.** The agent you pick starts before
+  your shell's startup files (`.zprofile`, `.zshrc`), which often take over
+  a second, using the PATH your last terminal had. Until it's ready, the
+  terminal shows the Lostty wordmark with a band of light running through
+  it. The splash lifts when the agent says it started, when you press a
+  key, or after 5 seconds. Your shell starts as usual once the agent quits.
+  Agents that open agents (`lostty +open-terminal`) start the same way.
+  The first terminal after an install starts the agent at the prompt, as
+  before, while Lostty learns your PATH.
+- **Talk to any agent.** In a Claude, Codex or Gemini terminal, press the
+  backtick key (no Shift) and talk. Your words show across the bottom of the
+  terminal, in its zone's colour: faint while Lostty is still guessing, solid
+  once it's sure. When you pause, a bar fills, and when it's full they're sent.
+  Backtick again sends at once, Esc throws it away. It all runs on this Mac.
+  After an update, voice takes about a minute to get ready; it starts when
+  Lostty does, and says so if you talk before then.
 - **Agents can open agents.** An agent can open another agent's card beside
-  its own, with a first message. Cards opened that way can't open more, so
+  its own (Claude, Codex or Gemini), with a first message and a title
+  (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
   it never snowballs.
+- **Helpers share their royal's card.** When an agent opens a helper for
+  its own work, the helper doesn't get a card of its own: it joins the
+  royal's card. That's when the helper's folder is in the same worktree as
+  the folder the agent works in, its terminal's folder, or another tab's.
+  The command says whether it made a tab or a card. The card's title bar becomes a stack of rows, one per
+  terminal: the royal (crown) on top, then each helper (wool cap) in the
+  order it opened. Each row shows the agent's logo, its job (Feature,
+  Build, Verify…), its title and its session name. An agent names its job
+  with `lostty +job "Build"`: the royal when it starts, each helper as its
+  first step, as the open-terminal skill tells it. The job only labels the
+  row; it changes nothing the agent may do. Click a row to show that
+  terminal; the card shows one at a time. The row under the pointer and
+  the row being shown are tinted. A chevron at the header's right end
+  folds the rows into one row of tabs (Tab Mode), and unfolds them again
+  (Thread Mode); the card remembers its mode across restarts. A card too
+  short for its rows shows tabs. Tabs that don't fit scroll sideways.
+  Whichever terminal gets the keyboard (a closed helper's neighbour, a
+  split key) is the one shown, and when a card stops being a stack every
+  terminal shows again. A helper opened with `--branch`, or in
+  another repo or worktree, still gets its own card; the skill has agents
+  ask you before opening one.
+- **Smoke on a working tab.** While a terminal's Claude works, wisps of
+  ASCII smoke drift across its row or title bar. Under the words they stay
+  in a low band, so the words stay readable; past the words they rise to
+  full height, then fade out a little further on. A thin line along the
+  bottom glows with them. The smoke takes the color of the card's zone.
+  When the work ends, no new wisps start and the last ones drift out. It
+  replaces the light that traced the card's edge, which is switched off
+  in code (`TraceStyle.deprecated`).
+- **A bottom bar you arrange.** A card's bottom bar is as tall as a tab
+  and holds modules in two lanes, one from each edge. It starts with the
+  usage ring (upper arc: what's left of the 5-hour limit; lower arc: the
+  week; hover either half to read it; each tab shows the plan of the
+  agent running in it: Claude's from its status line, Codex's sent by its
+  hook at each turn's end, Gemini's asked of `agy usage` every two minutes
+  while a Gemini tab shows), the model (click to switch) and
+  Sharpen. Click Sharpen for its switch in this terminal and your latest
+  messages; it says "Reading…" while it reads one and "Sent as is" when
+  it was fine. A message it rewrote gets a line above the bar, "Sharpened
+  your message", with what it added; click the line to see what you typed
+  beside what Claude got. Click the empty middle of
+  the bar to edit it: every module shows a red X to remove it, and the
+  ones the bar lacks (context window, CPU, RAM) drop down as pills under
+  the card. Drag a pill into either lane to add it, drag a module to
+  reorder it or move it across, or drag it off the card to remove it.
+  Escape or a click elsewhere ends the edit. When the lanes meet, each
+  scrolls. Your bar is the same on every card, saved in
+  `editions/orca/bar.json`. Design: `design-handoff/quiet-precision/`.
+  The card follows the design too: a 1pt #38333E edge outside the tabs
+  and bar, 12pt corners, the terminal at 12.5pt on #121212, inset 12pt
+  at the sides and 16pt at the top.
 - **Royal and peasant cards.** A card you opened (⌘T, ⌘N, a new card)
-  wears a little gold crown on its top-right corner: it's royal. A card
-  another terminal opened (or a race) wears crossed tools: it's a peasant,
-  and can't open more. Hover the badge to read which.
+  wears a jewelled gold crown, tipped so it hangs on its top-right corner:
+  it's royal. A card another terminal opened (or a race) wears a
+  peasant's brown wool cap the same way: it's a peasant, and can't open
+  more. Hover the badge to read which.
+  In the Quiet Precision look the corner badge goes: every card's header
+  is a row like a stack's (logo, or a prompt for a plain shell, job, crown or cap, name, then title),
+  so a lone card looks the same as one with helpers.
+  A plain shell (no Claude, Codex or Gemini running) has no bottom bar;
+  on its own in a card, its header slims to a strip with its folder, which
+  you still drag the card by. The tabs and bar come back when an agent
+  starts.
+- **Change a card's tier.** Right-click a card's title bar. A peasant
+  has Make Royal: its line goes and it can open terminals again (handy
+  when its royal was closed). A royal has Make Peasant…: the cards it
+  opened are let go and become royal, then you click the royal card it
+  will serve (Esc cancels).
 - **Who works for whom.** A thin line runs from the side of each royal
   card that faces a card it opened, in the colour of the royal card's
   zone, fading toward the helper. It stays faint until you click into
-  the royal card or one of its helpers; then it lights up, a short pulse
-  runs along it, and the royal card gets a thin ring in the zone colour.
+  the royal card or one of its helpers; then it lights up and a short
+  pulse runs along it. It follows a card while you drag it.
+- **Active card border.** The card you're in has a thin off-white ring
+  just outside it. It and the zones' edges stay one fine line wide at
+  every zoom, while you pinch too.
 - **Continue keeps settings.** Continue brings agents back with the same
   model and permissions they started with. Codex started by Lostty doesn't
   stall on update or paste prompts.
@@ -100,6 +185,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   Notes stay until an agent has them.
 - **See what agents make.** An agent can show you a chart or page in a card
   beside it (`lostty +visual <file>`). The page can't reach the internet.
+  Each terminal keeps one such card: its next page opens there as a tab,
+  and showing a page again reloads its tab, so nothing goes stale.
+  Right-click a tab to close it.
 - **Past sessions.** Right-click a zone to see its folder's earlier Claude
   conversations and resume one.
 - **Resolve conflicts.** When a merge or rebase stops on conflicts, the
@@ -177,6 +265,6 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 ## Not checked on screen yet
 
 Everything here is covered by tests, but the edition was built overnight
-without launching the app. The first time you use it, look at: the card dot
-and zone counts, the Race sheet, the diff card's drag, the crew lines, and
+without launching the app. The first time you use it, look at: the zone
+counts, the Race sheet, the diff card's drag, the crew lines, and
 the Repeat row.

@@ -88,7 +88,7 @@ enum CanvasAbsorb {
            let context = NSGraphicsContext(bitmapImageRep: rep) {
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = context
-            for pane in controller.surfaceTree where !pane.isHiddenOrHasHiddenAncestor {
+            for pane in controller.surfaceTree where pane.isShown(in: frameView) {
                 pane.asImage?.draw(in: pane.convert(pane.bounds, to: frameView))
             }
             NSGraphicsContext.restoreGraphicsState()

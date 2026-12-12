@@ -118,6 +118,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     private var agentNames: [String: String] = [:]
     /// The zoom the terminals last rendered at.
     var settledZoom: CGFloat = 1
+    /// The zoom the hairlines were last sized for.
+    private var hairlineZoom: CGFloat = 0
     var settleWork: DispatchWorkItem?
     /// The glide to a card under way (CanvasController+Glide).
     var glide: CanvasGlide?
@@ -230,7 +232,10 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         surface.addMenu.choseAgent = { [weak self] recipe in self?.newAgent(recipe) }
         NotificationCenter.default.addObserver(
             self, selector: #selector(canvasMoved), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
-        surface.shownMoved = { [weak self] in self?.updateVisibility() }
+        surface.shownMoved = { [weak self] in
+            self?.updateVisibility()
+            self?.updateHairlines()
+        }
         scrollView.userMoves = { [weak self] in self?.stopGlide(keep: true) }
         scrollView.focusedPane = { [weak self] in self?.focusedCard?.focusedSurface }
         // Focus follows the window's first responder: whichever card holds
@@ -249,7 +254,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             .sink { [weak self] in self?.surface.updateArrows() }
             .store(in: &cancellables)
         surface.arrowTargets = { [weak self] in self?.arrowTargets() ?? [] }
+        surface.arrowsReached = { [weak self] panes in self?.flashArrival(panes) }
         surface.arrows.state.open = { [weak self] pane in self?.goToWaiting(pane) }
+        surface.trailState.open = { [weak self] card in self?.zoom(toCard: card) }
         ClaudeRuntime.shared.$phases
             .map { Set($0.keys) }
             .removeDuplicates()
@@ -297,6 +304,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
                 wakeClicked(event)
                 if drawsZone, surface.hitTest(event.locationInWindow) !== scrollView.document { drawsZone = false }
                 if groupPressed(event) || selectionClicked(event) { return nil }
+                // Zoomed, a click on a card's controls finds only the card
+                // (CardTerminalHost): at 100% the same click finds them.
+                if scrollView.magnification != 1, CanvasZoom.nearActual.contains(scrollView.magnification),
+                   surface.hitTest(event.locationInWindow) is CanvasStacked {
+                    scrollView.zoomToActual(around: event.locationInWindow)
+                    settleZoom()
+                }
                 ticketClicked(event)
                 return event
             case .rightMouseDown:
@@ -593,6 +607,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         view.layer?.setAffineTransform(
             CGAffineTransform(translationX: frame.minX - view.frame.minX, y: frame.minY - view.frame.minY))
         CATransaction.commit()
+        surface.kin.refreshNow()
     }
 
     /// The cards a drag drew elsewhere take their frames from the model.
@@ -795,6 +810,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             add(card, frame: frame)
             focus(card)
         }
+        OrcaStack.keepOneShown(card)
         updateVisibility()
         views[card.id]?.panesChanged()
         saveSoon()
@@ -867,8 +883,14 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// The name of the Claude running in pane `pane`, as its agents call
     /// it, where one runs, or the one sleeping there.
     func agentName(of pane: UUID) -> String? {
-        TmuxOwnership.showing(pane, ownedBy: ProcessInfo.processInfo.processIdentifier, in: tmuxSessions)
-            .lazy.compactMap { self.agentNames[$0.name] }.first ?? PaneSleep.shared.phase(pane)?.agent.name
+        let sessions = TmuxOwnership.showing(pane, ownedBy: ProcessInfo.processInfo.processIdentifier, in: tmuxSessions)
+        if let name = sessions.lazy.compactMap({ self.agentNames[$0.name] }).first ?? PaneSleep.shared.phase(pane)?.agent.name {
+            return name
+        }
+        // Codex and Gemini have no session name of their own: their tmux
+        // session's, as the phone lists it.
+        guard let agent = PaneAgentModels.shared.agents[pane], agent != .claude else { return nil }
+        return sessions.first?.name
     }
 
     /// Reads Claude's session names again, off the main thread; the cards
@@ -926,6 +948,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             tmuxSessions = sessions
             for card in cards { card.applyTitleToWindow() }
             readAgentNames()
+            readPaneFacts()
             zoneMembershipDidChange()
         }
     }
@@ -944,14 +967,28 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             detail: "\(CanvasModel.noticeTitle(card.title)) tried to message \(target), outside the zone.",
             actionTitle: "Allow Once",
             action: { [weak self] in
-                self?.zoneStore.writeAllow(pane, target: target)
-                self?.zoneStore.appendSay(pane, "You may retry your message to \(target) once.")
+                self?.allowOnce(from: pane, to: target)
                 LosttyNotifications.shared.dismiss(kind: kind)
             },
             secondaryTitle: "Zone Settings",
             secondaryAction: { [weak self] in self?.showZoneSettings(project) },
             open: { [weak self, id = card.id] in self?.goTo(id) },
             zone: project))
+    }
+
+    /// Allow Once: the message kept inside goes to `target`'s terminal on
+    /// the canvas, and the sender hears it went. With no message kept, or
+    /// no such terminal here, the sender may retry once instead.
+    private func allowOnce(from pane: UUID, to target: String) {
+        let receiver = cards.lazy.flatMap(\.surfaceTree).first { self.agentName(of: $0.id) == target }?.id
+        if let receiver, let held = zoneStore.takeHeld(pane, to: target) {
+            let from = held.from ?? agentName(of: pane) ?? "another agent"
+            tell(receiver, "Message from \(from): \(held.message)")
+            zoneStore.appendSay(pane, "The owner allowed your message to \(target), and Lostty delivered it. Don't resend it.")
+            return
+        }
+        zoneStore.writeAllow(pane, target: target)
+        zoneStore.appendSay(pane, "You may retry your message to \(target) once.")
     }
 
     /// Pane `pane`'s Claude's name and topic as its card's header shows
@@ -1096,8 +1133,10 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         updateZoneCaptions()
     }
 
-    /// An edition's card `view` at `frame`, in front.
+    /// An edition's card `view` at `frame`, in front. It replaces the view
+    /// card `id` had: one left behind couldn't be moved or closed.
     func addEditionItem(_ view: NSView & CanvasStacked, id: UUID, frame: CGRect) {
+        editionItems[id]?.removeFromSuperview()
         editionItems[id] = view
         model.add(id, frame: frame)
         scrollView.document.addSubview(view)
@@ -1256,7 +1295,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             if !selection.contains(id) { selection = [] }
             return false
         }
-        guard point.y < frame.minY + CardView.headerHeight else { return false }
+        // Orca: a stack's header is a row per terminal.
+        let header = cards.first { $0.id == id }.map(OrcaStack.headerHeight(of:)) ?? CardView.headerHeight
+        guard point.y < frame.minY + header else { return false }
         toggleSelection(id)
         return true
     }
@@ -1285,17 +1326,25 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     @objc private func canvasMoved() {
         updateVisibility()
         saveSoon()
+        updateHairlines()
         guard scrollView.magnification != settledZoom else { return }
-        // As thick on screen as the zoom changes.
-        for id in selection { view(id)?.updateRing() }
-        surface.zones.updateEdges()
-        surface.kin.refresh()
         // While the zoom moves the panes keep their pixels (the compositor
         // scales them) and their grid; they re-render once it settles.
         for card in cards {
             for surface in card.surfaceTree where !surface.canvasZoomInFlight { surface.canvasZoomInFlight = true }
         }
         scheduleSettle()
+    }
+
+    /// The zones' edges, the selection rings and the active card's ring:
+    /// as thin on screen at every zoom, mid-pinch too.
+    private func updateHairlines() {
+        let zoom = scrollView.shownZoom
+        guard zoom != hairlineZoom else { return }
+        hairlineZoom = zoom
+        for id in selection { view(id)?.updateRing() }
+        surface.zones.updateEdges()
+        surface.kin.refreshNow()
     }
 
     func center(on point: CGPoint) {

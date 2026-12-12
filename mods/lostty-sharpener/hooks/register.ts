@@ -3,8 +3,9 @@ import type { Register } from 'claude-code'
 // Lostty's prompt sharpener. In a Lostty pane with its switch on, each prompt you type is
 // checked by a quick model; a sloppy one is rewritten in plain words before
 // Claude reads it. Every prompt is logged through `lostty +sharpen-log`,
-// which also tells the pane to show yours next to the rewrite. Any failure
-// sends the prompt as typed.
+// which also tells the pane: that a prompt is being read, then what became of
+// it, so it can show yours next to the rewrite. Any failure sends the prompt
+// as typed.
 // Design: docs/superpowers/specs/2026-11-13-lostty-prompt-sharpener-design.md
 
 const CHECK_MODEL = 'haiku'
@@ -14,6 +15,7 @@ const REWRITE_MS = 10000
 const SHORT_WORDS = 4
 const LONG_CHARS = 4000
 const PASTE_LINES = 4
+const LABEL_CHARS = 28
 const CONTEXT_TURNS = 4
 const CONTEXT_CHARS = 800
 
@@ -68,15 +70,25 @@ sent: run the test suite and fix what fails, then remove the tests we don't need
 typed: add dark mode to settings, first make a file called SettingsTheme.swift then add a struct with the colors then wire it into the view
 sent: add dark mode to settings, with its colors in SettingsTheme.swift. show me a screenshot.
 
-Answer with JSON only, no prose: {"prompt": "the rewritten prompt", "fixed": ["2-4 short labels for what you changed, like \\"goal first\\", \\"done check\\", \\"proof\\", \\"repro first\\", \\"−filler\\", \\"−cause guess\\", \\"−step list\\", \\"split asks\\""]}`
+Then say what you did, for the developer to see beside their prompt:
+- "cut": the filler and backstory you left out, each copied exactly from their prompt, at most 6. Only words with nothing in your prompt that stands for them: a phrase you reworded is not cut.
+- "added": each ask or limit your prompt makes that theirs didn't, such as proof, a done check or "don't change any code yet", at most 4. "text" is copied exactly from your prompt, and "label" names it in 1-3 plain words: "a screenshot", "review first", "before and after", "no code yet". Something they asked for in other words is not added.
+
+Answer with JSON only, no prose: {"prompt": "the rewritten prompt", "cut": ["so basically"], "added": [{"text": "show me a recording of it working", "label": "a recording"}]}`
+
+// An ask the rewrite makes that the prompt didn't: its words in the rewrite,
+// and a short name for it.
+type Added = { text: string; label: string }
 
 type Entry = {
-  verdict: 'skipped' | 'clean' | 'rewritten' | 'failed'
+  // 'checking' is only told to the pane, never logged.
+  verdict: 'checking' | 'skipped' | 'clean' | 'rewritten' | 'failed'
   original: string
   sent: string
   rule?: string
   tells?: string[]
-  fixed?: string[]
+  cut?: string[]
+  added?: Added[]
   error?: string
   checkMs?: number
   rewriteMs?: number
@@ -127,6 +139,24 @@ function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string').slice(0, 6) : []
 }
 
+// Only phrases that are really there: the pane marks them in the text.
+function found(value: unknown, text: string): string[] {
+  return strings(value).map(v => v.trim()).filter(v => v && text.includes(v))
+}
+
+function addedAsks(value: unknown, sent: string, original: string): Added[] {
+  if (!Array.isArray(value)) return []
+  const asks: Added[] = []
+  for (const item of value) {
+    const text = typeof item?.text === 'string' ? item.text.trim() : ''
+    const label = typeof item?.label === 'string' ? item.label.trim() : ''
+    if (!text || !label || label.length > LABEL_CHARS || !sent.includes(text)) continue
+    if (original.toLowerCase().includes(text.toLowerCase())) continue
+    asks.push({ text, label })
+  }
+  return asks.slice(0, 4)
+}
+
 export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     const pane = await $.env.get('LOSTTY_SURFACE')
@@ -162,9 +192,13 @@ export const register: Register = on => {
       return next(e)
     }
 
+    // Sent off at once, so the pane says so while the model reads.
+    const told = log({ verdict: 'checking', original: '', sent: '' })
     const checkStart = await $.clock.now()
     const check = await $.model.complete({ model: CHECK_MODEL, system: CHECK_SYSTEM, prompt: framed, maxTokens: 200, effort: 'low', timeoutMs: CHECK_MS })
     const checkMs = (await $.clock.now()) - checkStart
+    // What became of it must reach the pane after that.
+    await told
     if (!check.isAnswered) return fail(`check: ${check.reason}`, { checkMs })
     const verdict = parseJson(check.text)
     if (!verdict || typeof verdict.slop !== 'boolean') return fail('check: no JSON', { checkMs })
@@ -188,7 +222,7 @@ export const register: Register = on => {
       return next(e)
     }
 
-    await log({ verdict: 'rewritten', original, sent, tells, fixed: strings(result?.fixed), checkMs, rewriteMs })
+    await log({ verdict: 'rewritten', original, sent, tells, cut: found(result?.cut, original), added: addedAsks(result?.added, sent, original), checkMs, rewriteMs })
     return next({ ...e, text: sent })
   })
 }

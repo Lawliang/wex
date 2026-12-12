@@ -2,6 +2,7 @@
 import AppKit
 import Combine
 import GhosttyKit
+import LosttyRemote
 
 /// One card on the canvas: a split group run exactly as a window's panes
 /// are (splits, closing, focus, zoom, undo, close confirmations), by the
@@ -30,7 +31,7 @@ final class CardController: BaseTerminalController {
         sidebar.focusTerminal = { [weak self] in
             if let surface = self?.focusedSurface { Ghostty.moveFocus(to: surface) }
         }
-        // The card grows down for the strip of subagents and shells.
+        // The card grows down for the strip of background tasks.
         sidebar.resizeForTasks = { [weak self] delta in
             guard let self, let canvas = self.canvas, let view = canvas.view(self.id) else { return false }
             var frame = view.frame
@@ -78,6 +79,8 @@ final class CardController: BaseTerminalController {
         sidebar.focusedSurfaceID = surface.id
         watchAppearance()
         canvas?.cardDidFocus(self)
+        // Orca: whatever gets the keyboard in a stack is the terminal shown.
+        OrcaStack.reveal(surface, in: self)
     }
 
     /// Panes added or gone: the canvas keeps, retires or brings back the card.
@@ -160,9 +163,32 @@ final class CardController: BaseTerminalController {
     /// recap's title the same way, while Claude still runs there.
     static func topic(title: String, claim: String?, recap: String? = nil) -> String {
         let trimmed = title.trimmingCharacters(in: .whitespaces)
+        // A shell titles the pane with the command it runs: an agent's
+        // start line says only which agent it is.
+        if claim == nil, let agent = launchedAgent(trimmed) { return agent.name }
         let mark = trimmed.unicodeScalars.first.flatMap { $0 == "✳" || ClaudeRuntime.isSpinner(trimmed) ? Character($0) : nil }
         guard let topic = claim ?? (mark == nil ? nil : recap) else { return title }
         return mark.map { "\($0) \(topic)" } ?? topic
+    }
+
+    /// The topic without Claude Code's working mark (✳ or a spinner): the
+    /// title bar shows the agent's logo instead.
+    static func bareTopic(title: String, claim: String?, recap: String? = nil) -> String {
+        let shown = topic(title: title, claim: claim, recap: recap)
+        guard let first = shown.unicodeScalars.first, first == "✳" || ClaudeRuntime.isSpinner(shown) else { return shown }
+        return String(shown.unicodeScalars.dropFirst()).trimmingCharacters(in: .whitespaces)
+    }
+
+    /// The agent whose start command `title` is ("agy --model … -i …").
+    static func launchedAgent(_ title: String) -> TerminalAgent? {
+        let command = title.prefix { !$0.isWhitespace }
+        return TerminalAgent.allCases.first { $0 != .claude && $0.command == command }
+    }
+
+    /// Claude Code marks its terminal's title with ✳ or a spinner.
+    static func titleIsClaude(_ title: String) -> Bool {
+        let trimmed = title.trimmingCharacters(in: .whitespaces)
+        return trimmed.unicodeScalars.first == "✳" || ClaudeRuntime.isSpinner(trimmed)
     }
 
     /// What Rename starts with: the title the header shows, without its
@@ -191,6 +217,7 @@ final class CardController: BaseTerminalController {
     /// card first.
     override func focusSurface(_ view: Ghostty.SurfaceView) {
         if surfaceTree.contains(view) { canvas?.reveal(self) }
+        OrcaStack.reveal(view, in: self)
         super.focusSurface(view)
     }
 

@@ -160,6 +160,18 @@ final class CanvasScrollView: NSScrollView {
         CATransaction.commit()
     }
 
+    /// To exactly 100%, at once, with what's at `point` (in the window)
+    /// staying under it.
+    func zoomToActual(around point: NSPoint) {
+        settleDrawn()
+        guard magnification != 1 else { return }
+        let under = document.convert(point, from: nil)
+        let shown = contentView.bounds.origin, zoom = magnification
+        magnification = 1
+        contentView.scroll(to: CGPoint(x: under.x - (under.x - shown.x) * zoom, y: under.y - (under.y - shown.y) * zoom))
+        reflectScrolledClipView(contentView)
+    }
+
     /// The transform that draws `layer` mapped by `scale` then `move`, in
     /// its superlayer's coordinates, whatever its anchor point.
     static func transform(for layer: CALayer, scale: CGFloat, move: CGPoint) -> CGAffineTransform {
@@ -480,8 +492,8 @@ final class CanvasSurfaceView: NSView {
     private let grid = CanvasGridView(frame: .zero)
     private let notifications = CanvasNotificationsView(rootView: NotificationStackView())
     let arrows = CanvasArrowsView()
-    let trailState = MessageTrailState()
-    private lazy var trail = PassthroughHostingView(rootView: MessageTrailCanvas(state: trailState))
+    let trail = MessageTrailView()
+    var trailState: MessageTrailState { trail.state }
     /// The cards that wait on you, for `arrows`.
     var arrowTargets: () -> [CanvasArrows.Target] = { [] }
     private let zoomState = CanvasZoomMeterState()
@@ -579,12 +591,19 @@ final class CanvasSurfaceView: NSView {
         needsLayout = true
     }
 
-    /// The arrows, for where the canvas is drawn now.
+    /// The arrows, for where the canvas is drawn now. A card whose arrow
+    /// goes because it came into view flashes (`arrowsReached`).
     func updateArrows() {
-        let markers = CanvasArrows.markers(
-            arrowTargets(), shown: scrollView.shownRect, zoom: scrollView.shownZoom, size: bounds.size)
-        if arrows.state.markers != markers { arrows.state.markers = markers }
+        let targets = arrowTargets(), shown = scrollView.shownRect
+        let markers = CanvasArrows.markers(targets, shown: shown, zoom: scrollView.shownZoom, size: bounds.size)
+        guard arrows.state.markers != markers else { return }
+        let reached = CanvasArrows.reached(before: arrows.state.markers, after: markers, targets: targets, shown: shown)
+        arrows.state.markers = markers
+        if !reached.isEmpty { arrowsReached(reached) }
     }
+
+    /// The panes whose arrows went as their cards came into view.
+    var arrowsReached: ([UUID]) -> Void = { _ in }
 
     /// Whether a click at `point` (in the window) is on what floats over
     /// the cards: the + menu, the selection's bar, the dock, a
@@ -592,6 +611,7 @@ final class CanvasSurfaceView: NSView {
     func floats(at point: NSPoint) -> Bool {
         addMenu.covers(point) || selectionBar.covers(point) || dock.covers(point)
             || arrows.hitTest(convert(point, from: nil)) != nil
+            || trail.hitTest(convert(point, from: nil)) != nil
             || notifications.hitTest(convert(point, from: nil)) != nil
             || scrollView.document.hitTest(scrollView.contentView.convert(point, from: nil))?
                 .isDescendant(of: zones.labels) == true

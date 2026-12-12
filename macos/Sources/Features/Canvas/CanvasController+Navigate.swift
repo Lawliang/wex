@@ -33,8 +33,30 @@ extension CanvasController {
             guard let card = cards.first(where: { $0.surfaceTree.contains { $0.id == pane } }),
                   let frame = model.card(card.id)?.frame else { return nil }
             let title = headerTitle(ofPane: pane)
-            return CanvasArrows.Target(pane: pane, frame: frame, name: title?.agent ?? title?.topic)
+            return CanvasArrows.Target(pane: pane, frame: frame, name: title?.agent,
+                                       title: title.map { CardController.bareTopic(title: $0.topic, claim: nil) },
+                                       tint: zoneTint(of: frame))
         }
+    }
+
+    /// The cards holding `panes` flash twice: you've reached the one its
+    /// arrow pointed at.
+    func flashArrival(_ panes: [UUID]) {
+        let ids = Set(panes)
+        for card in cards where card.surfaceTree.contains(where: { ids.contains($0.id) }) {
+            (view(card.id) as? CardView)?.flashArrival(tint: model.card(card.id).flatMap { zoneTint(of: $0.frame) })
+        }
+    }
+
+    /// The color of the zone `frame` is in; nil outside every zone.
+    func zoneTint(of frame: CGRect) -> NSColor? {
+        model.zone(for: frame).flatMap { model.zone($0) }?.color.tint
+    }
+
+    /// The colour of the zone pane `pane`'s card is in; nil outside every zone.
+    func zoneColor(ofPane pane: UUID) -> CanvasZone.Color? {
+        cards.first { $0.surfaceTree.contains { $0.id == pane } }
+            .flatMap { model.card($0.id) }.flatMap { model.zone(for: $0.frame) }.flatMap { model.zone($0) }?.color
     }
 
     /// Clicking an arrow: its card at 100%, the waiting pane focused.

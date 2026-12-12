@@ -126,6 +126,7 @@ final class ClaudeRuntime: ObservableObject {
 
     func userVarChanged(_ id: UUID, name: String, value: String) {
         guard name == ClaudeConstants.userVarName else { return }
+        PaneAgentModels.shared.saw(id, ClaudeMessage.agentKind(value).flatMap { TerminalAgent(rawValue: $0.rawValue) } ?? .claude)
         if let model = ClaudeMessage.model(value),
            let agent = ClaudeMessage.agentKind(value).flatMap({ TerminalAgent(rawValue: $0.rawValue) }) {
             PaneAgentModels.shared.seen(id, agent, model)
@@ -134,6 +135,7 @@ final class ClaudeRuntime: ObservableObject {
         if ClaudeMessage.isStart(value) {
             agentSeen(id, ClaudeMessage.agentKind(value))
             PaneSleep.shared.started(id)
+            AgentSplash.shared.started(id)
             return
         }
         if let entry = ClaudeMessage.sharpened(value) {
@@ -141,7 +143,11 @@ final class ClaudeRuntime: ObservableObject {
             return
         }
         if ClaudeMessage.sharpenCleared(value) {
-            PaneSharpens.shared.clear(id)
+            PaneSharpens.shared.clear(id, ClaudeMessage.sharpenClean(value) ? .clean : nil)
+            return
+        }
+        if ClaudeMessage.sharpening(value) {
+            PaneSharpens.shared.setPhase(.reading, on: id)
             return
         }
         if let event = ClaudeMessage.task(value) {
@@ -180,6 +186,7 @@ final class ClaudeRuntime: ObservableObject {
         if let pending = ClaudeMessage.pending(value) {
             if pending { pendingWork.insert(id) } else { pendingWork.remove(id) }
         }
+        if let alive = ClaudeMessage.alive(value) { PaneTasks.shared.settle(id, alive: alive) }
         if state == .exit { agentGone(id) } else { agentSeen(id, ClaudeMessage.agentKind(value)) }
         // Only a turn that was under way ends: anything printed in a pane can
         // carry this user var, so an idle out of nowhere names no file.
@@ -193,9 +200,6 @@ final class ClaudeRuntime: ObservableObject {
             hookTurns[id] = hookTurns[id] ?? now()
             typed.remove(id)
             SleepSignals.shared.turnStarted(id)
-        case .idle where !asks:
-            // A Stop with subagents or shells still working says `agents`.
-            PaneTasks.shared.clear(id)
         case .exit: hookTurns[id] = nil
         default: break
         }

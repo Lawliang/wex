@@ -65,7 +65,7 @@ Lostty has two halves: the terminal engine (Zig, in `src/`), built into
    `macos/` changes:
 
    ```sh
-   zig build -Demit-macos-app=false
+   macos/engine.sh
    ```
 
 2. Build the Mac app with `macos/build.nu`, not `zig build`:
