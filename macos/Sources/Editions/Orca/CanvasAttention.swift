@@ -47,6 +47,9 @@ final class CanvasAttention: ObservableObject {
         AttentionTriage.next(after: current, in: triage.order(byPane, among: among))
     }
 
+    /// When pane `pane` began needing you; nil while it doesn't.
+    func waitingSince(_ pane: UUID) -> Date? { triage.since[pane] }
+
     /// The attention of a card's panes together.
     func card(_ panes: some Sequence<UUID>) -> AgentAttention? {
         AgentAttention.rollup(panes.compactMap { byPane[$0] })
