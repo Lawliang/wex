@@ -138,6 +138,8 @@ struct WexStatusChip: View {
             .foregroundStyle(ink)
             .lineLimit(1)
             .fixedSize()
+            // CSS's normal line for 11pt: 13 points, so the pill is 19 tall.
+            .frame(height: 13)
             .padding(.vertical, 3)
             .padding(.horizontal, 9)
             .background(Capsule().fill(fill))
@@ -145,10 +147,12 @@ struct WexStatusChip: View {
 }
 
 /// The round button that hides a card's helper rows (`.ch .fold`): a
-/// chevron up, pointing down once they're hidden.
+/// chevron up, whether they're shown or hidden, as wex draws it.
 struct WexFoldButton: View {
     let folded: Bool
     let lit: Bool
+    /// Pointing down: Tab Mode's way back to the rows.
+    var down = false
 
     var body: some View {
         Path { path in
@@ -159,7 +163,7 @@ struct WexFoldButton: View {
         .stroke(lit ? WexTheme.textPrimary : WexTheme.textSecondary,
                 style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
         .frame(width: 10, height: 10)
-        .rotationEffect(.degrees(folded ? 180 : 0))
+        .rotationEffect(.degrees(down ? 180 : 0))
         .frame(width: 26, height: 26)
         .background(Circle().fill(WexTheme.textPrimary.opacity(lit ? 0.12 : 0.07)))
         .animation(OrcaLook.quick, value: lit)

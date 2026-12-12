@@ -20,7 +20,8 @@ struct ClaudeReadyOverlay: View {
     }
 
     var body: some View {
-        if claude.awaiting {
+        // wex leaves a waiting pane undimmed: the header's chip says it waits.
+        if claude.awaiting, !LosttyWindowStyle.isMockup {
             ReadyLine(
                 text: (claude.wait ?? .finished).readyText,
                 fontSize: Self.fontSize(cellHeight: cellSize.height))
