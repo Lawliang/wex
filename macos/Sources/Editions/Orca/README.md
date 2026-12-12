@@ -188,7 +188,10 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   with a faint ring round it, fading in and out as focus moves. The
   bottom bar has Prompt on the left, and the usage ring and model on the
   right. The zone's faint wash over a card is off in this look, so the
-  colors stay exact.
+  colors stay exact. So are the corner crown or cap (the header's first
+  line shows the tier) and the dark "Ready for response" veil (the
+  header's Waiting chip says it). A sleeping terminal fades its text and
+  shows wex's pill, "Asleep · click to wake".
 - **Change a card's tier.** Right-click a card's title bar. A peasant
   has Make Royal: its line goes and it can open terminals again (handy
   when its royal was closed). A royal has Make Peasant…: the cards it

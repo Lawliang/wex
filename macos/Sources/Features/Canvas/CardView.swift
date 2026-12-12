@@ -87,6 +87,9 @@ final class CardView: NSView, CanvasStacked {
             addSubview(handle)
         }
         addSubview(tier)
+        // wex shows the tier in the header's first line, where the corner
+        // badge would cover the status chip.
+        tier.isHidden = LosttyWindowStyle.isMockup
         // Light or dark to suit the skin, as a window's title bar is.
         chrome = card.sidebar.$chromeColor.sink { [weak self] color in
             self?.appearance = color.map { NSAppearance(named: $0.isLightColor ? .aqua : .darkAqua) } ?? nil
@@ -135,6 +138,8 @@ final class CardView: NSView, CanvasStacked {
             let edge = active ? activeEdge : LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupEdge)
             fade(content.layer, to: edge.cgColor)
             content.layer?.borderWidth = LosttyWindowStyle.mockupEdgeWidth
+            // CSS's border-radius: a circle's corner, not Apple's squircle.
+            content.layer?.cornerCurve = .circular
             fade(focusRing(on: card), to: activeRing.withAlphaComponent(active ? 0.24 : 0).cgColor)
             // wex's `0 10px 30px rgba(0,0,0,.45)`.
             card.layer?.shadowOffset = CGSize(width: 0, height: -10)
@@ -143,6 +148,7 @@ final class CardView: NSView, CanvasStacked {
             return
         }
         focusRing(on: card).isHidden = true
+        content.layer?.cornerCurve = .continuous
         card.layer?.shadowOffset = CGSize(width: 0, height: -6)
         let edge = focused ? NSColor.white : dark ? NSColor(white: 1, alpha: 0.18) : NSColor(white: 0, alpha: 0.22)
         content.layer?.borderColor = edge.cgColor
@@ -163,7 +169,7 @@ final class CardView: NSView, CanvasStacked {
         let ring = CALayer()
         ring.name = ringName
         ring.borderWidth = 1
-        ring.cornerCurve = .continuous
+        ring.cornerCurve = .circular
         ring.borderColor = NSColor.clear.cgColor
         card.layer?.addSublayer(ring)
         return ring
