@@ -39,7 +39,8 @@ struct OrcaBottomBar: View {
     private static let gap: CGFloat = 25
 
     private var pane: UUID? { model.focusedSurfaceID }
-    private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
+    /// wex's surface: the bars' color, a step up from the terminal's.
+    private var chrome: NSColor { model.chromeColor ?? model.cardColor ?? .windowBackgroundColor }
     private var hasSession: Bool { pane.map { usage.sessions.contains($0) } ?? false }
     private var watchesResources: Bool { store.groups.installed.contains { $0 == .cpu || $0 == .ram } }
 
@@ -284,7 +285,6 @@ struct OrcaBottomBar: View {
             .animation(reduceMotion ? nil : OrcaLook.slide, value: shown)
     }
 
-
     @ViewBuilder private func face(_ module: OrcaBarModule) -> some View {
         switch module {
         case .usage: usageRing
@@ -399,7 +399,9 @@ struct OrcaBottomBar: View {
             label: name + (nextModel.map { " → " + $0 } ?? ""), showsChevron: true, lit: false,
             enabled: !edit.editing && agent != nil, dimmed: agent == nil
         ) {
-            if let agent, agent != .claude {
+            if agent == .agy {
+                WexAgentIcon(agent: .agy, size: 16)
+            } else if let agent, agent != .claude {
                 AgentLogo(agent: agent, size: 16, ink: OrcaLook.meta)
             } else {
                 OrcaBarArt.stroked(OrcaBarArt.model, width: 1.25)
@@ -440,7 +442,7 @@ struct OrcaBottomBar: View {
         let label = switch phase {
         case .reading: "Reading…"
         case .clean: "Sent as is"
-        case nil: works && !isOn ? "Sharpen off" : "Sharpen"
+        case nil: "Prompt"
         }
         return OrcaBarAction(
             label: label, showsChevron: false, showsCheck: phase == .clean, lit: isOn && works,
