@@ -238,6 +238,11 @@ private final class OrcaSmokeNSView: NSView {
     private var hasConfigured = false
     private var registered = false
     private var clearedForTinyZoom = false
+    /// Where the canvas was last seen, and when it last moved: a card's
+    /// header holds its smoke still while the canvas pans or zooms and for
+    /// 180 ms after, as wex's does.
+    private var lastShown: CGRect?
+    private var lastMove: Double = 0
     private lazy var phaseOffset: UInt64 = UInt64(bitPattern: Int64(ObjectIdentifier(self).hashValue)) % 3
 
     override var isFlipped: Bool { true }
@@ -348,8 +353,8 @@ private final class OrcaSmokeNSView: NSView {
     /// A card's header draws its smoke at screen size, as wex's does: its
     /// glyphs stay 6 points apart at any zoom.
     private var screenZoom: CGFloat {
-        guard shape.full, let zoom = enclosingScrollView?.magnification, zoom > 0 else { return 1 }
-        return zoom
+        guard shape.full, enclosingScrollView != nil else { return 1 }
+        return CanvasSelectionRing.shownZoom(of: self)
     }
 
     /// The shape the smoke is laid out in: the row's own, or on screen.
@@ -409,6 +414,14 @@ private final class OrcaSmokeNSView: NSView {
             return
         }
         clearedForTinyZoom = false
+
+        if shape.full, let shown = (enclosingScrollView as? CanvasScrollView)?.shownRect {
+            if shown != lastShown {
+                lastShown = shown
+                lastMove = now
+            }
+            if now - lastMove <= 0.18 { return }
+        }
 
         // Zoomed-out overview: tick at 5 Hz (every 3rd shared tick, staggered per view).
         if zoom < 0.55 && (tickCount &+ phaseOffset) % 3 != 0 {
