@@ -11,13 +11,11 @@ struct CanvasView: Equatable {
 
 extension CanvasZoom {
     /// How long a glide to a card takes.
-    static let glideDuration: CFTimeInterval = 0.45
+    static let glideDuration: CFTimeInterval = WexTheme.glide
 
-    /// A glide's progress at `time` (0…1 of its duration): fast off the
-    /// mark, then easing gently into place (ease-out cubic).
+    /// A glide's progress at `time` (0…1 of its duration): wex's curve.
     static func eased(_ time: Double) -> Double {
-        let time = min(max(time, 0), 1)
-        return 1 - pow(1 - time, 3)
+        WexCanvas.glideCurve(time)
     }
 
     /// The view `progress` (eased, 0…1) of the way from `from` to `to`. The
