@@ -79,7 +79,10 @@ struct WexZonePage: View {
                 GeometryReader { geometry in
                     let rect = geometry[anchor]
                     ZStack(alignment: .topLeading) {
-                        Color.black.opacity(0.001).onTapGesture { list.recipesOpen = false }
+                        // A press closes the menu; on the button it opens again, as the artifact's does.
+                        Color.black.opacity(0.001).gesture(SpatialTapGesture().onEnded { tap in
+                            if !rect.contains(tap.location) { list.recipesOpen = false }
+                        })
                         WexRecipeMenu { recipe in
                             list.recipesOpen = false
                             list.newAgent(recipe, in: zone.id)
@@ -252,14 +255,15 @@ private struct WexNewAgentButton: View {
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .frame(height: 21.6)
+            // The page lays the 21.6pt line out 39pt tall, border included.
+            .frame(height: 21)
             .padding(.vertical, 9)
             .padding(.horizontal, 13)
             .overlay(
                 RoundedRectangle(cornerRadius: 8)
-                    // Drawn 1px longer than asked at 2x: this lands on the page's 3pt dash, 2pt gap.
+                    // The page's 1pt dashed border: 3pt dashes, 2pt gaps.
                     .strokeBorder(lit ? WexTheme.accent : WexListColors.dashed,
-                                  style: StrokeStyle(lineWidth: 1, dash: [2.5, 2.5])))
+                                  style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
