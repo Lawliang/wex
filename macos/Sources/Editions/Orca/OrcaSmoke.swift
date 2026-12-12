@@ -21,11 +21,13 @@ extension View {
     /// words marked with `orcaSmokeText`, in its zone's color (`tint`; nil
     /// outside every zone). `full`: a card's header, where it runs on to the
     /// far edge after the gap past the words, and hides below 45% zoom.
+    /// Laid out in the design's 46pt, scaled to the row (a 54pt header's
+    /// wake sits as low as wex's).
     func orcaSmoke(working: Bool, tint: NSColor?, full: Bool = false) -> some View {
         backgroundPreferenceValue(OrcaSmokeText.self) { text in
             GeometryReader { geometry in
                 OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX },
-                          ink: tint ?? OrcaSmokeSim.defaultNSInk, full: full)
+                          ink: tint ?? OrcaSmokeSim.defaultNSInk, full: full, virtualHeight: 46)
             }
         }
     }

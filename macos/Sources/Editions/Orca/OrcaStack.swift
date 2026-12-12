@@ -640,7 +640,7 @@ struct OrcaStackRowsContent: View {
                 if tabbed, OrcaStack.fitsThread(card) {
                     chevron()
                         .frame(height: OrcaStack.rowHeight)
-                        .padding(.trailing, 8)
+                        .padding(.trailing, 10)
                 }
             }
             .coordinateSpace(name: Self.header)
@@ -739,7 +739,11 @@ struct OrcaStackRowsContent: View {
         return HStack(spacing: 9) {
             WexAgentIcon(agent: agent, size: 20)
             VStack(alignment: .leading, spacing: 2) {
-                WexMetaLine(job: job(of: pane), royal: index == 0, name: name(of: pane))
+                if agent == nil, index == 0 {
+                    WexMetaLine(job: "Shell", royal: true, name: zoneName)
+                } else {
+                    WexMetaLine(job: job(of: pane), royal: index == 0, name: name(of: pane))
+                }
                 WexTitleLine(title: title(of: pane, royal: index == 0, agent: agent))
             }
             .orcaSmokeText()
@@ -765,7 +769,7 @@ struct OrcaStackRowsContent: View {
 
     /// Tab Mode's way back to Thread Mode: the fold button's chevron.
     private func chevron() -> some View {
-        WexFoldButton(folded: true, lit: state.overChevron)
+        WexFoldButton(folded: true, lit: state.overChevron, down: true)
             .background(GeometryReader { geometry in
                 Color.clear.preference(key: OrcaChevronFrame.self, value: geometry.frame(in: .named(Self.header)))
             })
