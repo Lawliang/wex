@@ -44,11 +44,15 @@ final class VoiceCaptions {
         if let pane = (view as? Ghostty.SurfaceView)?.id, let color = CanvasController.shared?.zoneColor(ofPane: pane) {
             model.color = color
         }
-        view.addSubview(host)
+        // On the pane's visible box, not its terminal view: in wex a short screen's view is
+        // drawn lower than the pane and cut off (SurfaceScrollView.lowered), which hid the
+        // captions' bottom, or all of them under the task rows.
+        let pane = sequence(first: view, next: \.superview).first { $0 is SurfaceScrollView } ?? view
+        pane.addSubview(host)
         NSLayoutConstraint.activate([
-            host.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            host.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            host.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            host.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
+            host.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
+            host.bottomAnchor.constraint(equalTo: pane.bottomAnchor),
         ])
     }
 
@@ -114,7 +118,9 @@ struct VoiceCaptionsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(GeometryReader { Color.clear.preference(key: Natural.self, value: $0.size.height) })
-                    .frame(maxHeight: Self.limit, alignment: .bottom)
+                    // A fixed height once it's over: a flexible one still asks the window for
+                    // every line, which pushed the dot and the send bar out of the pane's bottom.
+                    .frame(height: tall ? Self.limit : nil, alignment: .bottom)
                     .clipped()
                     .mask(LinearGradient(
                         stops: [.init(color: tall ? .clear : .black, location: 0), .init(color: .black, location: tall ? 0.3 : 0)],
