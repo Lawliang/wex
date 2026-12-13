@@ -1,0 +1,3 @@
+PASS
+
+`567a5ce5e`: every `RoundedRectangle(cornerRadius:)` in WexListRows, WexTerminalList, WexZonePage and WexToast now passes `style: .circular`. That covers row fill, row and header rings, the smoke clip, the zone square, the header fill, the › hover, the Zone/Status box and segments, the brief, the back hover, the New agent dashed border, the agent menu and its item hover, and the toast. A grep finds no non-circular shapes left in those files. `Capsule(style: .circular)` is the default anyway, so it's harmless and explicit. The only continuous shapes left in `Wex/` are WexCardParts.swift:95,145, which are card parts outside this side-menu item. CSS border-radius draws circular arcs, so this matches the decision.

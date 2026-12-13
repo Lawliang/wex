@@ -11,13 +11,15 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 
 ### Seeing what needs you
 
-- **Zone counts.** Zone labels count their agents: "1 needs
-  permission · 2 need you · 3 working". A project label counts its features.
+- **Zone counts.** The side menu's zone pills count waiting, working and
+  all terminals. Zone labels on the canvas show only the color square and
+  the name, as in wex.
 - **It says why it waits.** When a terminal stops for you, it says "Needs
   your OK" (Claude asks to run something), "Has a question", "Failed" (an
   error ended its turn) or "Ready for response".
-- **Jump in order.** Jump goes to permission requests first, then failures,
-  then the longest wait, and its button shows how many. The command palette
+- **Jump in order.** ⌃⌘J goes to permission requests first, then failures,
+  then the longest wait. There is no Jump button in the title bar; the
+  side menu's amber pills show what waits. The command palette
   shows each card's state and zone.
 - **A quiet light dims.** If a terminal's light keeps running with no news
   for 30 minutes, it dims and says "no update in 34m". It is never shown as
@@ -307,6 +309,34 @@ Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-we
   in its status's color, the focused card outlined, and a white box for
   what the canvas shows, with the zoom. Click it to glide there, or drag
   to move the view.
+
+- **Matching wex, detail by detail.** The owner reviewed 145 differences
+  between the app and the prototype (board: claude.ai/artifact/Vw8c2kiViddhw9NkwFf5Lz)
+  and these changed to match:
+  - Canvas: zone labels show only the square and name. Notifications, the
+    + button and the dock are flat in the wex palette. The zoom meter is
+    gone (the map shows the zoom). ⌃-scroll zooms over a focused card too.
+    A zone with no name reads "Untitled". A new agent is called "worker 3"
+    until it names itself.
+  - Cards: short output sits at the bottom of the terminal. Text is a
+    little heavier, rows are wex's height even if your config sets another,
+    and the cursor is a 7×14 block with a dim gray outline when the card
+    isn't focused. Classic windows keep your own rows and cursor.
+  - Card bar: Prompt (Sharpen) starts on for new Claude terminals; when off,
+    its wand has a slash. The bar's tooltips, the model menu's apostrophe,
+    lowercase "k" for context, "MB"/"GB" for memory and each pill's own icon
+    match wex. Pills in bar editing scale with the zoom.
+  - Card header and tasks: tooltips on the fold button, helper rows and
+    status marks. Folding helpers folds the task rows too. The task view
+    opens without a fade. A stuck row keeps its amber under the pointer.
+    Smoke stops above the header line and is gone with Reduce Motion.
+  - Side menu: helper tabs aren't listed as their own rows. A row's wait
+    time matches its card. Pointing-hand and I-beam pointers and focus
+    rings as in wex. The zone page scrolls to the top, wraps a long title
+    and keeps room for the branch while it loads.
+  - Top: the search box draws its placeholder and caret in wex's colors,
+    the toast is 33pt and wraps, flashes shrink into the edge, and the
+    title-bar plate fits the logo.
 
 ### Gemini (from Core)
 
