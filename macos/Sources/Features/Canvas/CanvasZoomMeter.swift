@@ -60,7 +60,7 @@ struct CanvasZoomMeter: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
         .modifier(CanvasAddLitGlass(shape: Capsule(), dark: true, lit: false,
-                                    interactive: false, reduceMotion: reduceMotion, prism: false))
+                                    interactive: false))
         .padding(16)
         .opacity(state.shown ? 1 : 0)
         .accessibilityElement(children: .ignore)
