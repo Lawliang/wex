@@ -448,7 +448,7 @@ struct OrcaBottomBar: View {
             label: label, showsChevron: false, showsCheck: phase == .clean, lit: isOn && works,
             enabled: !edit.editing && works, dimmed: !works
         ) {
-            OrcaBarArt.stroked(OrcaBarArt.wand, width: 1.25)
+            OrcaWandIcon(off: works && !isOn)
         } action: {
             // The click that closes the panel lands here too: it stays closed.
             if sharpenClosed.map({ Date().timeIntervalSince($0) > 0.3 }) ?? true { showsSharpen = true }
@@ -531,6 +531,29 @@ private struct OrcaBarAction<Icon: View>: View {
         .animation(OrcaLook.quick, value: bright)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if enabled { action() } }
+    }
+}
+
+/// Sharpen's wand; off, struck through with a gap cut around the stroke,
+/// so off reads as off and not only as unlit.
+private struct OrcaWandIcon: View {
+    let off: Bool
+    private static let slash = OrcaSVG.path("M2 2l12 12")
+
+    var body: some View {
+        ZStack {
+            OrcaBarArt.stroked(OrcaBarArt.wand, width: 1.25)
+                .mask {
+                    Rectangle().overlay {
+                        if off {
+                            OrcaBarArt.stroked(Self.slash, width: 3.6).blendMode(.destinationOut)
+                        }
+                    }
+                    .compositingGroup()
+                }
+            if off { OrcaBarArt.stroked(Self.slash, width: 1.25) }
+        }
     }
 }
 
