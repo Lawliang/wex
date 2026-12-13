@@ -199,6 +199,7 @@ struct WexTerminalList: View {
 private struct WexListBody: View {
     @ObservedObject var list: WexListModel
     @ObservedObject var model: WexMenuModel
+    private static let top = "wexListTop"
 
     var body: some View {
         VStack(spacing: 0) {
@@ -209,6 +210,7 @@ private struct WexListBody: View {
                         .frame(maxWidth: .infinity, alignment: .topLeading)
                         .padding(.top, 4)
                         .padding(.bottom, 16)
+                        .id(Self.top)
                         .offset(x: list.slideX)
                         .opacity(list.slideOpacity)
                 }
@@ -217,6 +219,8 @@ private struct WexListBody: View {
                     withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(key) }
                     list.reveal = nil
                 }
+                // A zone's page opens, or Back leaves it, at the top of the list.
+                .onChange(of: list.page) { _ in proxy.scrollTo(Self.top, anchor: .top) }
             }
         }
         .onAppear { list.attach() }
