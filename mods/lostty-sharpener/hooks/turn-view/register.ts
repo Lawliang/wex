@@ -43,6 +43,10 @@ let isFresh = false
 const openers = new Set<string>()
 // How long each call ran, timed here: Claude Code doesn't say.
 const times = new Map<string, number>()
+// When each running call started, and the clock that turns their fidgets.
+const starts = new Map<string, number>()
+let ticking: { cancel(): void } | undefined
+const FIDGET = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
 
 async function look($: any) {
   const [pane, home, info] = await Promise.all([$.env.get('LOSTTY_SURFACE'), $.env.get('HOME'), $.session.info()])
@@ -85,9 +89,12 @@ function before(id: string): Past[] {
 // A step that needs no eye: the theme's darker grey, under Claude's own words.
 const QUIET = 'subtle'
 
-function draw($: any, e: any, all: Line[], isOpener: boolean) {
+async function draw($: any, e: any, all: Line[], isOpener: boolean) {
   const { Box, Text } = $.ui.resolve(e)
+  const now = all.some(l => l.since !== undefined) ? await $.clock.now() : 0
   const rows = all.map(l => {
+    // A fidget says it runs, so the word needn't.
+    if (l.since !== undefined && l.state === 'running') l = { ...l, state: undefined }
     const label = Text({ color: l.heed || l.isLoud ? 'text' : QUIET, children: l.isRaw ? `$ ${l.label}` : l.label })
     const tail = [
       ...(l.heed ? ['  ', Text({ color: 'warning', children: l.heed })] : []),
@@ -101,12 +108,13 @@ function draw($: any, e: any, all: Line[], isOpener: boolean) {
           flexDirection: 'row',
           children: [
             Box({ width: 4, flexShrink: 0, children: Text({ color: 'warning', children: l.heed ? '  ▎' : ' ' }) }),
-            // A command is cut to the row; words wrap, with the state last.
-            ...(l.isRaw
-              ? [Box({ flexShrink: 1, children: Text({ wrap: 'truncate-end', children: [label] }) }), ...(tail.length ? [Box({ flexShrink: 0, children: Text({ children: tail }) })] : [])]
-              : [Box({ flexShrink: 1, children: Text({ wrap: 'wrap', children: [label, ...tail] }) })]),
+            // One line always: the words are cut to the row, the state kept.
+            Box({ flexShrink: 1, children: Text({ wrap: 'truncate-end', children: [label] }) }),
+            ...(tail.length ? [Box({ flexShrink: 0, children: Text({ children: tail }) })] : []),
             // Its time, at the right edge.
-            ...(l.ms !== undefined ? [Box({ flexGrow: 1 }), Box({ flexShrink: 0, marginLeft: 2, children: Text({ color: QUIET, children: took(l.ms) }) })] : []),
+            ...(l.since !== undefined
+              ? [Box({ flexGrow: 1 }), Box({ flexShrink: 0, marginLeft: 2, children: Text({ color: QUIET, children: `${FIDGET[Math.floor(now / 100) % FIDGET.length]} ${took(Math.max(0, now - l.since))}` }) })]
+              : l.ms !== undefined ? [Box({ flexGrow: 1 }), Box({ flexShrink: 0, marginLeft: 2, children: Text({ color: QUIET, children: took(l.ms) }) })] : []),
           ],
         }),
         ...(l.why ? [Box({ marginLeft: 6, children: Text({ color: 'error', maxLines: 2, children: l.why }) })] : []),
@@ -118,7 +126,7 @@ function draw($: any, e: any, all: Line[], isOpener: boolean) {
 
 const callOf = (p: any): Call => ({
   id: String(p.tool_use_id ?? ''), tool: p.tool, input: p.input, output: p.output,
-  isRunning: p.isRunning, isErrored: p.isErrored, isInterrupted: p.isInterrupted, ms: times.get(String(p.tool_use_id ?? '')),
+  isRunning: p.isRunning, isErrored: p.isErrored, isInterrupted: p.isInterrupted, ms: times.get(String(p.tool_use_id ?? '')), since: starts.get(String(p.tool_use_id ?? '')),
 })
 
 export const register: Register = on => {
@@ -143,15 +151,24 @@ export const register: Register = on => {
   // Times each call. Only reads the clock: the call runs as it would.
   on('tool.call', async ($, e, next) => {
     const id = e.tool_use_id, start = id ? await $.clock.now().catch(() => undefined) : undefined
-    const result = await next(e)
     if (id && start !== undefined) {
-      const end = await $.clock.now().catch(() => undefined)
-      if (end !== undefined) {
-        times.set(id, end - start)
+      starts.set(id, start)
+      ticking ??= $.clock.every(100, () => $.ui.invalidate('ui.render'))
+    }
+    try {
+      return await next(e)
+    } finally {
+      if (id && start !== undefined) {
+        starts.delete(id)
+        const end = await $.clock.now().catch(() => undefined)
+        if (end !== undefined) times.set(id, end - start)
+        if (!starts.size) {
+          ticking?.cancel()
+          ticking = undefined
+        }
         $.ui.invalidate('ui.render')
       }
     }
-    return result
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'UserMessage' }, ($, e, next) => {
