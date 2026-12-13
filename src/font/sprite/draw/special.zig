@@ -300,10 +300,10 @@ pub fn cursor_rect(
     }, .on);
 }
 
-/// Lostty: the cursor's height, `metrics.cursor_height` (which
-/// `adjust-cursor-height` changes) at most the cell's.
+/// Lostty: the cursor's height: the cell's unless `adjust-cursor-height`
+/// is set (Metrics.blockCursorHeight).
 fn cursorHeight(height: u32, metrics: font.Metrics) u32 {
-    return @max(1, @min(metrics.cursor_height, height));
+    return metrics.blockCursorHeight(height);
 }
 
 /// Lostty: the cursor's width, `width` less what `adjust-cursor-width`
