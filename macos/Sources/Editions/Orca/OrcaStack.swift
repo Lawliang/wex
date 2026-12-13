@@ -13,8 +13,8 @@ import SwiftUI
 enum OrcaStack {
     /// The header's row, and Tab Mode's tabs: a lone card's title bar.
     static var rowHeight: CGFloat { CardView.headerHeight }
-    /// A helper's row under the header (wex's `.tab`).
-    static let helperHeight: CGFloat = 46
+    /// A helper's row under the header (wex's `.tab`): as tall as the header.
+    static var helperHeight: CGFloat { rowHeight }
     /// Thread Mode's rows leave the terminal at least this tall, else the
     /// card shows Tab Mode.
     static let minTerminal: CGFloat = 120
@@ -728,12 +728,12 @@ struct OrcaStackRowsContent: View {
     }
 
     /// A helper's row under the header (wex's `.tab`), indented under the
-    /// header's words.
+    /// header's words; otherwise drawn as the header: its icon, spacing and smoke.
     private func helper(_ pane: Ghostty.SurfaceView, shown: Bool) -> some View {
         let agent = OrcaStack.agent(in: pane)
         let hovered = state.hover == pane.id
-        return HStack(spacing: 9) {
-            WexAgentIcon(agent: agent, size: 16).frame(width: 20, height: 20)
+        return HStack(spacing: 10) {
+            WexAgentIcon(agent: agent, size: 20)
             VStack(alignment: .leading, spacing: 2) {
                 WexMetaLine(job: job(of: pane), royal: spawn.parents[pane.id.uuidString] == nil, name: name(of: pane))
                 WexTitleLine(title: title(of: pane, royal: false, agent: agent))
@@ -742,10 +742,10 @@ struct OrcaStackRowsContent: View {
             Spacer(minLength: 6)
         }
         .padding(.leading, 38)
-        .padding(.trailing, 14)
+        .padding(.trailing, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        // Its agent is working: smoke drifts across the row, low under its words.
-        .orcaSmoke(working: working(pane), tint: zoneTint)
+        // Its agent is working: smoke drifts across the row, as across the header.
+        .orcaSmoke(working: working(pane), tint: zoneTint, full: true)
         .background(shown ? Self.shownWash : hovered ? Self.hoverWash : .clear)
         .animation(OrcaLook.quick, value: shown)
         .animation(OrcaLook.quick, value: hovered)
