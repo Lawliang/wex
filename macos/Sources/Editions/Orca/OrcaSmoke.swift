@@ -50,13 +50,13 @@ struct OrcaSmoke: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        // With Reduce Motion on, wex draws no smoke at all.
+        // With Reduce Motion on, no smoke at all: rows, card headers and the
+        // working pills alike (wex still animates its pills; the owner chose none).
         if !reduceMotion {
             OrcaSmokeRepresentable(
                 working: working,
                 shape: OrcaSmokeSim.Shape(size: size, textRight: textRight, virtualHeight: virtualHeight, fine: fine, full: full),
-                ink: ink,
-                reduceMotion: reduceMotion)
+                ink: ink)
                 .frame(width: size.width, height: size.height)
                 .clipped()
                 .allowsHitTesting(false)
@@ -217,16 +217,15 @@ private struct OrcaSmokeRepresentable: NSViewRepresentable {
     let working: Bool
     let shape: OrcaSmokeSim.Shape
     let ink: NSColor
-    let reduceMotion: Bool
 
     func makeNSView(context: Context) -> OrcaSmokeNSView {
         let view = OrcaSmokeNSView()
-        view.configure(working: working, shape: shape, ink: ink, reduceMotion: reduceMotion)
+        view.configure(working: working, shape: shape, ink: ink)
         return view
     }
 
     func updateNSView(_ view: OrcaSmokeNSView, context: Context) {
-        view.configure(working: working, shape: shape, ink: ink, reduceMotion: reduceMotion)
+        view.configure(working: working, shape: shape, ink: ink)
     }
 }
 
@@ -236,7 +235,6 @@ private final class OrcaSmokeNSView: NSView {
     private var shape = OrcaSmokeSim.Shape(size: .zero, textRight: nil, full: false)
     private var ink: NSColor = OrcaSmokeSim.defaultNSInk
     private var working = false
-    private var reduceMotion = false
     private var hasWarmedInitial = false
     private var hasConfigured = false
     private var registered = false
@@ -281,16 +279,15 @@ private final class OrcaSmokeNSView: NSView {
         }
     }
 
-    func configure(working: Bool, shape nextShape: OrcaSmokeSim.Shape, ink: NSColor, reduceMotion: Bool) {
+    /// Never with Reduce Motion on: OrcaSmoke draws no smoke then, as wex.
+    func configure(working: Bool, shape nextShape: OrcaSmokeSim.Shape, ink: NSColor) {
         let size = CGSize(width: nextShape.width, height: nextShape.height)
         let shapeChanged = nextShape != shape
         let inkChanged = ink != self.ink
-        let motionChanged = reduceMotion != self.reduceMotion
         let wasWorking = self.working
 
         shape = nextShape
         self.ink = ink
-        self.reduceMotion = reduceMotion
         self.working = working
         defer { updateShown() }
 
@@ -300,9 +297,7 @@ private final class OrcaSmokeNSView: NSView {
                 sim.warm(drawn)
                 hasWarmedInitial = true
             }
-            if reduceMotion {
-                if working { needsDisplay = true }
-            } else if working {
+            if working {
                 syncClock()
                 needsDisplay = true
             }
@@ -317,30 +312,10 @@ private final class OrcaSmokeNSView: NSView {
             hasWarmedInitial = true
         }
 
-        if motionChanged {
-            if reduceMotion {
-                stopClock()
-                if working {
-                    if sim.isEmpty && size.width > 1 && size.height > 1 { sim.warm(drawn) }
-                } else {
-                    sim.clear()
-                }
-                needsDisplay = true
-            } else {
-                syncClock()
-            }
-            return
-        }
-
         if working && !wasWorking {
-            if reduceMotion {
-                if sim.isEmpty && size.width > 1 && size.height > 1 { sim.warm(drawn) }
-                needsDisplay = true
-            } else {
-                syncClock()
-            }
+            syncClock()
         } else if !working && wasWorking {
-            if reduceMotion || !isVisibleOnScreen {
+            if !isVisibleOnScreen {
                 sim.clear()
                 stopClock()
                 needsDisplay = true
@@ -374,7 +349,7 @@ private final class OrcaSmokeNSView: NSView {
     }
 
     private func syncClock() {
-        guard window != nil, !reduceMotion, working || !sim.isEmpty else {
+        guard window != nil, working || !sim.isEmpty else {
             stopClock()
             return
         }
