@@ -496,21 +496,6 @@ struct CanvasZoneTests {
         #expect(model.features(forTicketIn: other).isEmpty)
     }
 
-    @Test func aProjectsCaptionIsItsFolder() {
-        #expect(CanvasZoneCaption(zone(project, .zero), folder: NSHomeDirectory() + "/projectrepos/textberry").note
-            == "~/projectrepos/textberry")
-        #expect(CanvasZoneCaption(zone(project, .zero), folder: nil).note == nil)
-    }
-
-    @Test func aDomainsCaptionIsTheFirstLineOfItsBrief() {
-        var briefed = zone(domain, .zero, in: project)
-        briefed.brief = "\n  Phone number, contacts, first text.  \nKeep it short."
-        #expect(CanvasZoneCaption(briefed, folder: "/tmp/x").note == "Phone number, contacts, first text.")
-
-        briefed.brief = " \n "
-        #expect(CanvasZoneCaption(briefed, folder: nil).note == nil)
-    }
-
     @MainActor @Test func zoneLabelsStackOverTheirZonesAndUnderEveryCard() {
         let document = CanvasDocumentView(frame: .zero)
         let zones = CanvasZoneLayer(frame: .zero)

@@ -124,10 +124,8 @@ enum WexCanvas {
                        blue: channel(a.blueComponent, b.blueComponent), alpha: 1)
     }
 
-    /// The label's name: `#F4F1F6`; what the app adds after it (the folder, the brief, the
-    /// agents' rollup): `#A39CAA`.
+    /// The label's name: `#F4F1F6`.
     static let labelText = NSColor(losttyHex: 0xF4F1F6)
-    static let labelMuted = NSColor(losttyHex: 0xA39CAA)
 }
 
 /// A press on the bare canvas: dragging pans it 1:1 with the pointer (drawn there as a
