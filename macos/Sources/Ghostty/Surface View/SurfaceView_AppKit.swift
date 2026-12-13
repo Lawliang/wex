@@ -1214,13 +1214,14 @@ extension Ghostty {
         override func scrollWheel(with event: NSEvent) {
             // Lostty Canvas: scrolling over the focused pane on a card scrolls
             // it, and over any other pane pans the canvas; ⌥ swaps the two,
-            // ⌘ zooms the canvas over any pane, and a scroll soon after the
+            // ⌃ or ⌘ zooms the canvas over any pane, and a scroll soon after the
             // canvas panned pans it on, unless a click came between. Decided as the scroll starts
             // (CanvasScrollView.scrollingPane).
             if let canvas = canvasScrollView {
                 if CanvasScrollView.startsScroll(event) {
                     let focused = window?.firstResponder === self || canvas.focusedPane?() === self
-                    let mine = focused != event.modifierFlags.contains(.option) && !event.modifierFlags.contains(.command)
+                    let mine = focused != event.modifierFlags.contains(.option)
+                        && event.modifierFlags.isDisjoint(with: [.command, .control])
                         && !canvas.panCarriesOn()
                     canvas.scrollingPane = mine ? self : nil
                     canvas.scrollingTicket = nil
