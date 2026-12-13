@@ -1,4 +1,8 @@
 // ax <pid> tree [depth] | press <title-or-label> | menu <Menu> <Item> | front
+//   | focus <text>: focus the first terminal (AXTextArea) whose text holds <text>
+//   | frame <label-prefix>: the first element whose label starts with it, as x y w h
+//   | click <x> <y>: a click at that screen point, posted to the pid only (never the screen)
+//   | raise: its largest window in front of other apps' windows, without making it the active app
 // Talks only to the given pid's accessibility tree (never by app name).
 import AppKit
 import ApplicationServices
@@ -28,6 +32,15 @@ case "front":
 case "activate":
   NSRunningApplication(processIdentifier: pid)?.activate(options: [.activateAllWindows]); usleep(300_000)
   print(NSWorkspace.shared.frontmostApplication?.processIdentifier == pid)
+case "raise":
+  let wins = (attr(app, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+  let big = wins.max { w1, w2 in
+    var s1 = CGSize.zero, s2 = CGSize.zero
+    if let v = attr(w1, kAXSizeAttribute) { AXValueGetValue(v as! AXValue, .cgSize, &s1) }
+    if let v = attr(w2, kAXSizeAttribute) { AXValueGetValue(v as! AXValue, .cgSize, &s2) }
+    return s1.width * s1.height < s2.width * s2.height
+  }
+  if let big { print(AXUIElementPerformAction(big, kAXRaiseAction as CFString) == .success ? "raised" : "failed") } else { print("no window") }
 case "tree":
   let max = a.count > 3 ? Int(a[3])! : 12
   _ = walk(app, 0, max) { e, d in
@@ -51,5 +64,24 @@ case "menu":
   let item = kids(menu).first { label($0).hasPrefix(a[4]) }
   guard let item else { print("no item"); exit(1) }
   print(AXUIElementPerformAction(item, kAXPressAction as CFString) == .success ? "pressed" : "failed")
+case "focus":
+  var done = false
+  _ = walk(app, 0, 40) { e, _ in
+    guard attr(e, kAXRoleAttribute) as? String == "AXTextArea", (attr(e, kAXValueAttribute) as? String)?.contains(a[3]) == true else { return false }
+    done = AXUIElementSetAttributeValue(e, kAXFocusedAttribute as CFString, kCFBooleanTrue) == .success; return true }
+  print(done ? "focused" : "not found")
+case "frame":
+  var out = "not found"
+  _ = walk(app, 0, 40) { e, _ in
+    guard label(e).hasPrefix(a[3]) else { return false }
+    out = frame(e).trimmingCharacters(in: CharacterSet(charactersIn: "()")).replacingOccurrences(of: ",", with: " ").replacingOccurrences(of: "x", with: " "); return true }
+  print(out)
+case "click":
+  let p = CGPoint(x: Double(a[3])!, y: Double(a[4])!)
+  for t in [CGEventType.leftMouseDown, .leftMouseUp] {
+    let ev = CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)!
+    ev.postToPid(pid); usleep(60_000)
+  }
+  print("clicked")
 default: print("?")
 }

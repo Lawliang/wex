@@ -28,17 +28,16 @@ start)
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BID" -c "Set :CFBundleName Wex$NAME" -c "Set :LosttyEdition orca" -c "Set :CFBundleExecutable wex$NAME" $P
   codesign --force --deep -s - $A >/dev/null 2>&1 || { echo sign failed; exit 1; }
   mkdir -p $R/home $R/tmux
-  python3 -I $T/fixture.py $R/home $BID >/dev/null
+  WEX_BIN=$A/Contents/MacOS/wex$NAME python3 -I $T/fixture.py $R/home $BID || exit 1
   cd $R/home
-  env -i HOME=$R/home CFFIXED_USER_HOME=$R/home TMUX_TMPDIR=$R/tmux USER=$USER LOGNAME=$LOGNAME SHELL=/bin/zsh TERM=xterm-256color \
+  env -i HOME=$R/home CFFIXED_USER_HOME=$R/home CLAUDE_CONFIG_DIR=$R/home/.claude ZDOTDIR=$R/home TMUX_TMPDIR=$R/tmux USER=$USER LOGNAME=$LOGNAME SHELL=/bin/zsh TERM=xterm-256color \
     PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 \
     $A/Contents/MacOS/wex$NAME > $R/app.log 2>&1 &
   echo $! > $S/pid
   # The "Continue your last session?" prompt: press Continue.
   for i in {1..20}; do sleep 0.5; [ "$($S/../ax $(cat $S/pid) press Continue 2>/dev/null)" = pressed ] && break; done
+  # Every pane runs its fake agent or shell from the home's .zshrc (fixture.py): nothing is typed into them.
   sleep 3
-  # Clear the shells' startup noise.
-  for s in $(env -u TMUX tmux -S $SOCK ls -F '#{session_name}' 2>/dev/null); do env -u TMUX tmux -S $SOCK send-keys -t "$s:" clear Enter; done
   echo "started $(cat $S/pid) ($BID); tmux: env -u TMUX tmux -S $SOCK ...";;
 pid) cat $S/pid;;
 shot) python3 -I $T/shot.py $(cat $S/pid) "$1";;
@@ -46,8 +45,9 @@ ax) $S/../ax $(cat $S/pid) "$@";;
 tmux) env -u TMUX tmux -S $SOCK "$@";;
 quit)
   pid=$(cat $S/pid 2>/dev/null)
-  [ -n "$pid" ] && osascript -e "tell application \"$A\" to quit" >/dev/null 2>&1
-  for i in {1..20}; do kill -0 $pid 2>/dev/null || break; sleep 0.5; done
+  [ -n "$pid" ] && { osascript -e "tell application \"$A\" to quit" >/dev/null 2>&1 & }
+  # Running agents (the fakes) make it ask "Quit Lostty?": answer by AX, by pid.
+  for i in {1..20}; do kill -0 $pid 2>/dev/null || break; $S/../ax $pid press 'Close Lostty' >/dev/null 2>&1; sleep 0.5; done
   kill -0 $pid 2>/dev/null && echo "STILL RUNNING $pid" || echo "quit $pid"
   [ -S $SOCK ] && env -u TMUX tmux -S $SOCK kill-server 2>/dev/null
   : > $S/pid;;
