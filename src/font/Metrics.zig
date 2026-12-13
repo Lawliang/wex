@@ -356,6 +356,14 @@ pub fn apply(self: *Metrics, mods: ModifierSet) void {
                 // Set the new value
                 @field(self, @tagName(tag)) = new;
 
+                // Lostty: the cursor keeps what `adjust-cursor-width` takes
+                // off the cell, so with none it still fills the cell.
+                if (comptime tag == .cell_width) {
+                    const new_f64: f64 = @floatFromInt(new);
+                    const original_f64: f64 = @floatFromInt(original);
+                    addFloatToInt(&self.cursor_width, new_f64 - original_f64);
+                }
+
                 // For cell height, we have to also modify some positions
                 // that are absolute from the top of the cell. The main goal
                 // here is to center the baseline so that text is vertically
@@ -630,6 +638,38 @@ fn init() Metrics {
         .face_height = 0.0,
         .face_y = 0.0,
     };
+}
+
+test "Metrics: adjust-cell-width alone keeps the cursor the cell's width" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var set: ModifierSet = .{};
+    defer set.deinit(alloc);
+    try set.put(alloc, .cell_width, .{ .absolute = 2 });
+
+    var m: Metrics = init();
+    m.cell_width = 16;
+    m.cursor_width = 16;
+    m.apply(set);
+    try testing.expectEqual(@as(u32, 18), m.cell_width);
+    try testing.expectEqual(m.cell_width, m.cursor_width);
+}
+
+test "Metrics: adjust-cursor-width takes 12.5% off a 16px cell" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var set: ModifierSet = .{};
+    defer set.deinit(alloc);
+    try set.put(alloc, .cursor_width, try Modifier.parse("-12.5%"));
+
+    var m: Metrics = init();
+    m.cell_width = 16;
+    m.cursor_width = 16;
+    m.apply(set);
+    try testing.expectEqual(@as(u32, 16), m.cell_width);
+    try testing.expectEqual(@as(u32, 14), m.cursor_width);
 }
 
 test "Metrics: apply modifiers" {
