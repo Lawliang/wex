@@ -161,9 +161,8 @@ final class WexMenuModel: ObservableObject {
         for card in canvas.cards {
             guard let frame = model.card(card.id)?.frame else { continue }
             let zone = model.zone(for: frame)
-            // A stack's rows in its order; any other card's panes as its split tree has them.
-            let stack = OrcaStack.rows(of: card)
-            let rows = stack.isEmpty ? Array(card.surfaceTree) : stack
+            // The card's own panes, as its split tree has them; a stack's helpers aren't rows.
+            let rows = WexSnapshot.mainPanes(of: card)
             var panes: [WexSnapshot.Pane] = []
             for (index, pane) in rows.enumerated() {
                 let status = status(of: pane.id)
@@ -195,6 +194,17 @@ final class WexMenuModel: ObservableObject {
         }
         waitingSince = waitingSince.filter { seen.contains($0.key) }
         return out
+    }
+}
+
+extension WexSnapshot {
+    /// A card's own terminals: its split tree's panes without the helpers stacked on it.
+    @MainActor
+    static func mainPanes(of card: CardController) -> [Ghostty.SurfaceView] {
+        let panes = Array(card.surfaceTree)
+        let parents = SpawnCap.shared.parents
+        let ids = Set(panes.map(\.id.uuidString))
+        return panes.filter { parents[$0.id.uuidString].map(ids.contains) != true }
     }
 }
 
