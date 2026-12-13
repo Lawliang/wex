@@ -200,7 +200,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         guard !placed, window?.isVisible == true else { return }
         placed = true
         window?.contentView?.layoutSubtreeIfNeeded()
-        let view = pendingView ?? (CanvasModel.middle, 1)
+        let view = pendingView ?? wexFirstView
         pendingView = nil
         scrollView.magnification = CanvasZoom.clamped(view.zoom)
         center(on: view.center)

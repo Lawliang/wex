@@ -157,3 +157,14 @@ struct WexCanvasPan {
         return hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) < WexCanvas.tapSlop
     }
 }
+
+extension CanvasController {
+    /// The view with none saved, as the artifact's first (`view={x:-80,y:-80,z:.6}`): 60%, the
+    /// first zone's corner (or, with no zone, the grid's origin) 80pt in from the top left.
+    var wexFirstView: (center: CGPoint, zoom: CGFloat) {
+        let zoom: CGFloat = 0.6
+        let corner = model.zones.first { $0.parent == nil }?.frame.origin ?? WexCanvas.gridOrigin
+        let size = scrollView.contentView.frame.size
+        return (CGPoint(x: corner.x - 80 + size.width / zoom / 2, y: corner.y - 80 + size.height / zoom / 2), zoom)
+    }
+}
