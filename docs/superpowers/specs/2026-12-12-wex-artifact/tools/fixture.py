@@ -306,9 +306,14 @@ for key, pid in P.items():
           'cols=${COLUMNS:-80}; (( cols > 2 )) || cols=80; rule=${(l:$cols::─:)}']
     work = [f"printf '\\n%s\\n\\e[30m%s\\e[0m\\n\\e[35m›\\e[0m \\e7\\n\\e[30m%s\\e[0m\\n%s\\e8' {q(SPIN)} $rule $rule {q(MODE)}"]
     later_ask = tail == 'ask' and key == 'c6:0' and DELAY
-    if tail == 'work' or later_ask:
-        # c6 works (its working line shows) until it asks at T-270; with no working line the app reads it as waiting.
+    if tail == 'work':
         sh += work
+    if later_ask:
+        # c6 works until it asks at T-270, and the app reads a Claude pane without a working line as waiting. The box
+        # must be on screen from launch (a copy under other windows stops drawing), so the working line is there too,
+        # but concealed (SGR 8: tmux reads it, the card doesn't show it), and is erased when the question comes.
+        spin_plain = q(re.sub(r'\x1b\[[0-9;]*m', '', SPIN))
+        sh.insert(sh.index(f'cat ~/fake/{pid}.txt'), f"printf '\\e[8m%s\\e[0m' {spin_plain}")
     elif tail == 'box':
         sh += [f"printf '\\n\\e[30m%s\\e[0m\\n\\e[35m›\\e[0m \\e7\\n\\e[30m%s\\e[0m\\n%s\\e8' $rule $rule {q(MODE)}"]
     if tail == 'ask':
@@ -321,10 +326,9 @@ for key, pid in P.items():
         for r, p in zip(rows_, plain):
             box += [f"printf '\\e[33m│\\e[0m %s%*s\\e[33m│\\e[0m\\n' {q(r)} $(( w - 1 - {len(p)} )) ''"]
         box += ["printf '\\e[33m╰%s╯\\e[0m\\n' ${(l:$w::─:)}", f"printf '%s' {q(MODE)}"]
+        sh += box
         if later_ask:
-            sh += [f"( sleep $(( {int(T - 270)} - $(date +%s) )); printf '\\e[H\\e[2J\\e[3J'; cat ~/fake/{pid}.txt; " + '; '.join(box) + ' ) &!']
-        else:
-            sh += box
+            sh += [f"( sleep $(( {int(T - 270)} - $(date +%s) )); printf '\\e7\\e[H\\e[2K\\e8' ) &!"]
     # The hooks: a real agent's events, in order; one that waits (c6's question) waits in the background.
     ev = hooks(key)
     for i, (args, payload, at_) in enumerate(ev):
