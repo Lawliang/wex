@@ -229,7 +229,14 @@ struct WexChrome: View {
     /// 12pt right of AppKit's larger lights, which end at x 72 in a compact title bar.
     static let buttonX: CGFloat = 84
     static let logoX: CGFloat = buttonX + 28 + 8 + 4
-    static let plateWidth: CGFloat = logoX + 17 * WexLogoArt.tileBox.width / WexLogoArt.tileBox.height + 8
+
+    /// The plate hugs the logo shown (the artifact's flex box): its padding 8 and 1pt border after it.
+    static func plateWidth(block: Bool) -> CGFloat {
+        let box = block ? WexLogoArt.blockBox : WexLogoArt.tileBox
+        return logoX + (block ? 13 : 17) * box.width / box.height + 8 + 1
+    }
+
+    @AppStorage("WexLogoBlock") private var block = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -238,7 +245,7 @@ struct WexChrome: View {
                 .fill(Color(losttyHex: 0x17151B).opacity(state.hidden ? 0.85 : 0))
                 .overlay(WexChromePlate(edgesOnly: true).stroke(state.hidden ? WexTheme.hairline : .clear, lineWidth: 1))
                 .animation(WexAskStyle.ease(0.2), value: state.hidden)
-                .frame(width: state.hidden ? Self.plateWidth : Self.buttonX + 28 + 8, height: 40)
+                .frame(width: state.hidden ? Self.plateWidth(block: block) : Self.buttonX + 28 + 8, height: 40)
             Button(action: state.toggle) {
                 WexSidebarIcon()
                     .foregroundStyle(hover || !state.hidden ? WexTheme.textPrimary : WexTheme.textSecondary)
@@ -315,7 +322,7 @@ final class WexChromeHost: NSHostingView<WexChrome> {
     override func hitTest(_ point: NSPoint) -> NSView? {
         let p = convert(point, from: superview)
         let button = NSRect(x: WexChrome.buttonX, y: 8, width: 28, height: 24)
-        let plate = NSRect(x: 0, y: 0, width: WexChrome.plateWidth, height: 40)
+        let plate = NSRect(x: 0, y: 0, width: WexChrome.plateWidth(block: UserDefaults.standard.bool(forKey: "WexLogoBlock")), height: 40)
         guard button.contains(p) || (menuHidden() && plate.contains(p)) else { return nil }
         return super.hitTest(point)
     }
