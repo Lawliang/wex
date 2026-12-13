@@ -47,66 +47,6 @@ extension AgentAttention {
     }
 }
 
-/// A zone's rollup beside its label: the most urgent agent's dot and the
-/// counts, in the caption's color. Text only: clicks go to what's under it.
-final class OrcaZoneRollup: NSView {
-    private let zone: UUID
-    var color: NSColor = .secondaryLabelColor {
-        didSet { if color != oldValue { needsDisplay = true } }
-    }
-    var isDomain = false {
-        didSet { if isDomain != oldValue { refit() } }
-    }
-    private var rollup: AttentionRollup? {
-        didSet { if rollup != oldValue { refit() } }
-    }
-    private var watch: AnyCancellable?
-
-    init(zone: UUID) {
-        self.zone = zone
-        super.init(frame: .zero)
-        watch = CanvasAttention.shared.$rollups.sink { [weak self] rollups in
-            guard let self else { return }
-            rollup = rollups[self.zone]
-        }
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    override var isFlipped: Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    private var font: NSFont { .systemFont(ofSize: isDomain ? 11 : 11.5, weight: .medium) }
-    private var dot: CGFloat { isDomain ? 8 : 9 }
-    private static let spacing: CGFloat = 5
-
-    /// Its width beside the label; none with no agent in the zone.
-    var width: CGFloat {
-        guard let rollup else { return 0 }
-        let text = (rollup.label as NSString).size(withAttributes: [.font: font]).width
-        return (dot + Self.spacing + text).rounded(.up)
-    }
-
-    private func refit() {
-        setAccessibilityLabel(rollup?.label)
-        needsDisplay = true
-        superview?.needsLayout = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let rollup else { return }
-        rollup.top.drawDot(in: CGRect(x: 0, y: (bounds.height - dot) / 2, width: dot, height: dot))
-        let text = NSAttributedString(string: rollup.label, attributes: [.font: font, .foregroundColor: color])
-        let height = text.size().height
-        text.draw(
-            with: CGRect(x: dot + Self.spacing, y: (bounds.height - height) / 2,
-                         width: max(0, bounds.width - dot - Self.spacing), height: height),
-            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-    }
-}
-
 /// How many of the canvas's panes need you, on the Jump button.
 struct OrcaJumpCount: View {
     @ObservedObject private var attention = CanvasAttention.shared

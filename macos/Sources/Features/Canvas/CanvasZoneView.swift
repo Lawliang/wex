@@ -146,15 +146,11 @@ final class CanvasZoneView: NSView {
 final class CanvasZoneTitle: NSView {
     let label: CanvasZoneLabel
     let caption = CanvasZoneCaptionView()
-    /// Orca: what the zone's agents need.
-    let rollup: OrcaZoneRollup
 
     init(id: UUID, canvas: CanvasController) {
         label = CanvasZoneLabel(id: id, canvas: canvas)
-        rollup = OrcaZoneRollup(zone: id)
         super.init(frame: .zero)
         addSubview(label)
-        addSubview(rollup)
         addSubview(caption)
     }
 
@@ -173,8 +169,8 @@ final class CanvasZoneTitle: NSView {
         let isDomain = zone.parent != nil
         label.show(parent.map { "\($0) › \(zone.name)" } ?? zone.name, style: style)
         caption.isDomain = isDomain
-        rollup.color = WexCanvas.labelMuted
-        rollup.isDomain = isDomain
+        // wex: a project's label is its name only, no folder.
+        caption.isHidden = !isDomain
         let origin = style.labelOrigin
         frame = CGRect(
             x: zone.frame.minX + origin.x, y: zone.frame.minY + origin.y,
@@ -189,9 +185,7 @@ final class CanvasZoneTitle: NSView {
         super.layout()
         let size = label.pillSize, gap = Self.gap
         label.frame = CGRect(x: 0, y: 0, width: min(size.width, bounds.width), height: size.height)
-        let width = min(rollup.width, max(0, bounds.width - label.frame.maxX - gap))
-        rollup.frame = CGRect(x: label.frame.maxX + gap, y: 0, width: width, height: size.height)
-        let start = (width > 0 ? rollup.frame.maxX : label.frame.maxX) + gap
+        let start = label.frame.maxX + gap
         caption.frame = CGRect(x: start, y: 0, width: max(0, bounds.width - start), height: size.height)
     }
 }
