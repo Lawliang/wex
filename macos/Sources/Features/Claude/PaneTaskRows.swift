@@ -100,6 +100,8 @@ private struct PaneTaskRow: View {
         let stuck = task.stuckFor(changed: changed, now: now)
         return PaneTaskRowLayout {
             mark(stuck: stuck != nil).frame(width: 16, height: 16)
+                .accessibilityLabel(markName(stuck: stuck != nil))
+                .modifier(MarkHelp(name: markName(stuck: stuck != nil)))
             PaneTaskIcon(kind: task.kind)
                 .stroke(look.meta, style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
                 .frame(width: 12, height: 12)
@@ -154,20 +156,40 @@ private struct PaneTaskRow: View {
         }
     }
 
+    /// What the mark says, read aloud and, in the Lostty window style (wex), as its tooltip.
+    private func markName(stuck: Bool) -> String {
+        switch task.status {
+        case .running where stuck: "Maybe stuck"
+        case .running where task.kind == .timer: "Waiting"
+        case .running: "Working"
+        case .done: "Done"
+        case .failed: "Failed"
+        case .stopped: "Stopped"
+        }
+    }
+
+    private struct MarkHelp: ViewModifier {
+        let name: String
+
+        func body(content: Content) -> some View {
+            if LosttyWindowStyle.isMockup { content.help(name) } else { content }
+        }
+    }
+
     @ViewBuilder private func mark(stuck: Bool) -> some View {
         switch task.status {
         case .running where stuck:
-            Text("!").font(.system(size: 12, weight: .bold)).foregroundStyle(look.quiet).accessibilityLabel("Maybe stuck")
+            Text("!").font(.system(size: 12, weight: .bold)).foregroundStyle(look.quiet)
         case .running where task.kind == .timer:
-            Circle().strokeBorder(look.track, lineWidth: 1.5).frame(width: 12, height: 12).accessibilityLabel("Waiting")
+            Circle().strokeBorder(look.track, lineWidth: 1.5).frame(width: 12, height: 12)
         case .running:
-            TaskSpinner(track: look.track, arc: look.meta).frame(width: 12, height: 12).accessibilityLabel("Working")
+            TaskSpinner(track: look.track, arc: look.meta).frame(width: 12, height: 12)
         case .done:
-            Text("✓").font(.system(size: 12, weight: .bold)).foregroundStyle(look.done).accessibilityLabel("Done")
+            Text("✓").font(.system(size: 12, weight: .bold)).foregroundStyle(look.done)
         case .failed:
-            Text("✕").font(.system(size: 12, weight: .bold)).foregroundStyle(look.failed).accessibilityLabel("Failed")
+            Text("✕").font(.system(size: 12, weight: .bold)).foregroundStyle(look.failed)
         case .stopped:
-            RoundedRectangle(cornerRadius: 1.5).fill(look.meta).frame(width: 9, height: 9).accessibilityLabel("Stopped")
+            RoundedRectangle(cornerRadius: 1.5).fill(look.meta).frame(width: 9, height: 9)
         }
     }
 
