@@ -22,6 +22,8 @@ final class OrcaBarEdit: ObservableObject {
     @Published private(set) var target: Target?
     /// A module from the bar is held outside the card: a drop removes it.
     @Published private(set) var outside = false
+    /// The canvas's zoom: the pills live in its world, as wex's do.
+    @Published private(set) var zoom: CGFloat = 1
 
     /// Where the bar's modules, drop targets and lanes are, in the bar.
     var frames: [String: CGRect] = [:]
@@ -39,6 +41,9 @@ final class OrcaBarEdit: ObservableObject {
     private var cancelled = false
     private var tipOwner: String?
 
+    /// wex's `.bpills`, in world points: 8 below the card, then 8 of its
+    /// own padding above the pills.
+    static let pillsGap: CGFloat = 8
     static let pillsHeight: CGFloat = 8 + 34 + 25
     static let slideIn = Animation.timingCurve(0.2, 0.75, 0.25, 1, duration: 0.17)
 
@@ -104,7 +109,10 @@ final class OrcaBarEdit: ObservableObject {
 
     private func placePills() {
         guard editing, let anchor, anchor.window != nil, let card = anchor.cardOnScreen else { return end() }
-        pills.place(NSRect(x: card.minX, y: card.minY - Self.pillsHeight, width: card.width, height: Self.pillsHeight))
+        let zoom = anchor.cardZoom
+        if zoom != self.zoom { self.zoom = zoom }
+        let height = Self.pillsHeight * zoom
+        pills.place(NSRect(x: card.minX, y: card.minY - Self.pillsGap * zoom - height, width: card.width, height: height))
     }
 
     // MARK: Removing
@@ -306,6 +314,14 @@ final class OrcaBarAnchorView: NSView {
         return window?.convertToScreen(card.convert(card.bounds, to: nil))
     }
 
+    /// How much the canvas scales the card: 1 off a canvas.
+    var cardZoom: CGFloat {
+        var view: NSView? = self
+        while let next = view, !(next is CardView) { view = next.superview }
+        guard let card = view, card.bounds.width > 0 else { return 1 }
+        return card.convert(card.bounds, to: nil).width / card.bounds.width
+    }
+
     /// A screen point in the bar, from its top left.
     func local(_ screen: NSPoint) -> CGPoint? {
         window.map { convert($0.convertPoint(fromScreen: screen), from: nil) }
@@ -414,11 +430,27 @@ struct OrcaBarPills: View {
         .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: OrcaBarEdit.pillsHeight, alignment: .top)
+        // Drawn at world size, then scaled with the canvas into the panel.
+        .modifier(OrcaWorldScale(zoom: edit.zoom))
     }
 
     /// The drop for the `index`th pill.
     private func drop(_ index: Int) -> OrcaBarDrop {
         OrcaBarDrop(open: edit.pillsOpen, delay: reduceMotion ? nil : Double(index) * 0.04)
+    }
+}
+
+/// Lays content out `zoom` times wider than the panel and scales it down
+/// (or up) to fill it, so it draws at the canvas's zoom.
+private struct OrcaWorldScale: ViewModifier {
+    let zoom: CGFloat
+
+    func body(content: Content) -> some View {
+        GeometryReader { geometry in
+            content
+                .frame(width: geometry.size.width / zoom, height: geometry.size.height / zoom, alignment: .topLeading)
+                .scaleEffect(zoom, anchor: .topLeading)
+        }
     }
 }
 
