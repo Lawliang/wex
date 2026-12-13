@@ -254,6 +254,7 @@ struct WexChrome: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .backport.pointerStyle(.link)
             .onHover { hover = $0 }
             .help(state.hidden ? "Show Side Menu (⌃⌘S)" : "Hide Side Menu (⌃⌘S)")
             .accessibilityLabel(state.hidden ? "Show Side Menu" : "Hide Side Menu")
