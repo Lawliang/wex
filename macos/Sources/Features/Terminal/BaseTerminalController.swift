@@ -804,11 +804,8 @@ class BaseTerminalController: NSWindowController,
         }
 
         replaceSurfaceTree(removedTree, moveFocusFrom: oldFocusedSurface)
-        _ = TerminalController.newWindow(
-            ghostty,
-            tree: newTree,
-            position: notification.userInfo?[Notification.Name.ghosttySurfaceDragEndedNoTargetPointKey] as? NSPoint,
-            confirmUndo: false)
+        // A pane dragged out on its own: a card of it, never a window.
+        CanvasController.newWindow(ghostty, tree: newTree)
     }
 
     // MARK: Local Events

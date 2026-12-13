@@ -73,8 +73,22 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   it needs right away and starts from the latest main. A repo can add a
   `.lostty/setup` script; each new card runs it before the agent starts,
   where you can see it.
-- **Pick the agent.** A new card (⌘T, ⌘N) asks which agent starts in it:
-  1 Claude, 2 Codex, 3 Gemini. Return is Claude, Esc is just a shell.
+- **Pick the folder, agent and job in one popup.** A new card (⌘T, ⌘N, +
+  New Terminal) shows a search field over three columns, read left to
+  right: Recent folders (Search results while you type, Browse… and New +
+  at the top), Agent (Claude, Codex, Gemini, Shell) and Job (Feature, Bug
+  fix, Refactor, Performance, Explore, Review, the label its row shows).
+  The most recent folder, Claude and Feature are lit, so Return starts at
+  once. Type "co hu /bug" for Codex in hustleberry on a bug fix (the
+  agent's name counts once a space follows it). Clicks, ↑↓, 1–4 and Tab
+  light a choice; Return, Start or a double-click on a folder starts it.
+  Esc clears what's typed, then cancels the new card. Typing widens the
+  folders. Until a folder is picked, the popup sits in the middle of the
+  terminal, which is blank and takes no keys or clicks (what you type goes
+  to the search); the bottom bar is empty and the header's icon is the wex
+  logo's tile.
+  A card in a repo asks first what it's for (this branch, a new
+  worktree, another project).
 - **Agents start fast, behind a splash.** The agent you pick starts before
   your shell's startup files (`.zprofile`, `.zshrc`), which often take over
   a second, using the PATH your last terminal had. Until it's ready, the
@@ -115,9 +129,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   Tabs that don't fit scroll sideways.
   Whichever terminal gets the keyboard (a closed helper's neighbour, a
   split key) is the one shown, and when a card stops being a stack every
-  terminal shows again. A helper opened with `--branch`, or in
-  another repo or worktree, still gets its own card; the skill has agents
-  ask you before opening one.
+  terminal shows again. A helper opened with `--branch` gets its
+  own card; the skill has agents ask you before opening one.
 - **Smoke on a working tab.** While a terminal's Claude works, wisps of
   ASCII smoke drift across its row or title bar. Under the words they stay
   in a low band, so the words stay readable; past the words they rise to
@@ -187,8 +200,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   the job, crown or cap and session name; the title under them; "Waiting
   12m" or "Asleep" at the right), so a lone card looks the same as one
   with helpers. A plain shell's header reads "Shell", its crown and its
-  zone. A plain shell (no Claude, Codex or Gemini running) has no bottom
-  bar; it comes back when an agent starts.
+  zone. A plain shell (no Claude, Codex or Gemini running) keeps its
+  bottom bar too: every card has both bars, always.
 - **wex cards.** A card is a terminal (#121015, JetBrains Mono 13 on a
   20pt line, wex's colors) framed by a hairline, with its header and
   bottom bar on wex's surface. The active card's edge turns near-white
@@ -199,6 +212,12 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   line shows the tier) and the dark "Ready for response" veil (the
   header's Waiting chip says it). A sleeping terminal fades its text and
   shows wex's pill, "Asleep · click to wake".
+- **Only the canvas.** Lostty has no terminal windows of their own: New
+  Window, the dock, a dropped folder, Services, Shortcuts, AppleScript and
+  the first launch all open the canvas. Lostty opens on an empty canvas;
+  ⌘N, ⌘T and + New Terminal each make a card that asks where, which agent
+  (Claude, Codex, Gemini, or Shell for a plain one) and which job. A pane dragged out
+  of a card becomes a card, and Move to Window is gone.
 - **Change a card's tier.** Right-click a card's title bar. A peasant
   has Make Royal: its line goes and it can open terminals again (handy
   when its royal was closed). A royal has Make Peasant…: the cards it

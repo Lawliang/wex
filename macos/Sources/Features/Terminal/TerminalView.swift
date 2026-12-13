@@ -112,6 +112,7 @@ struct TerminalView<ViewModel: TerminalViewModel>: View {
                 }
             }
             .frame(maxWidth: .greatestFiniteMagnitude, maxHeight: .greatestFiniteMagnitude)
+            .coordinateSpace(name: NewWindowPromptOverlay.space)
         }
     }
 

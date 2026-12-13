@@ -37,7 +37,6 @@ final class CanvasMenu: NSObject, NSMenuItemValidation {
             item("Canvas", #selector(showCanvas(_:)), "k", [.control, .command]),
             item("Move to Canvas", #selector(moveToCanvas(_:)), "", []),
             item("Move All Windows to Canvas", #selector(moveAllToCanvas(_:)), "", []),
-            item("Move to Window", #selector(moveToWindow(_:)), "", []),
             view,
         ]
     }
@@ -84,11 +83,6 @@ final class CanvasMenu: NSObject, NSMenuItemValidation {
         CanvasImport.move(ghostty, CanvasImport.windows(first: keyTerminal), focus: keyTerminal)
     }
 
-    @objc private func moveToWindow(_ sender: Any?) {
-        guard let canvas = CanvasController.key, let card = canvas.focusedCard else { return }
-        canvas.moveToWindow(card)
-    }
-
     @objc private func jump(_ sender: Any?) {
         CanvasController.key?.jump()
     }
@@ -113,7 +107,6 @@ final class CanvasMenu: NSObject, NSMenuItemValidation {
         case #selector(showCanvas(_:)): true
         case #selector(moveToCanvas(_:)): NSApp.keyWindow?.windowController is TerminalController
         case #selector(moveAllToCanvas(_:)): !TerminalController.all.isEmpty
-        case #selector(moveToWindow(_:)): CanvasController.key?.focusedCard != nil
         default: CanvasController.key != nil
         }
     }

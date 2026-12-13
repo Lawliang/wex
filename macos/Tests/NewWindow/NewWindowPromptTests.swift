@@ -13,6 +13,12 @@ struct NewWindowPromptTests {
                  backing: .buffered, defer: false)
     }
 
+    private func escape(in window: NSWindow) -> NSEvent {
+        NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
+    }
+
     private func key(_ characters: String, in window: NSWindow) -> NSEvent {
         NSEvent.keyEvent(
             with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
@@ -42,9 +48,11 @@ struct NewWindowPromptTests {
         #expect(prompt.shown.last?.isHome == true)
         prompt.query = "zzz-none"
         #expect(prompt.shown.isEmpty)
-        #expect(prompt.take(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
-            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!))
+        // Esc clears what's typed, then goes back.
+        #expect(prompt.take(escape(in: window)))
+        #expect(prompt.query.isEmpty)
+        #expect(prompt.stage == .projects)
+        #expect(prompt.take(escape(in: window)))
         #expect(prompt.stage == .choosing)
     }
 
@@ -212,19 +220,21 @@ struct NewWindowPromptTests {
         }
     }
 
-    @Test func downPastTheLastFolderIsTheNewFolderRow() throws {
-        try withFolder { dir in
+    @Test func downStopsAtTheLastFolderAndAClickLightsOneWithoutStarting() throws {
+        try withProjects(["a", "b"]) { dir in
             let window = makeWindow()
-            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _, _ in }
-            for _ in 0..<3 {
+            var started = false
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _, _ in started = true }
+            for _ in 0..<5 {
                 #expect(prompt.take(NSEvent.keyEvent(
                     with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
                     windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
                     isARepeat: false, keyCode: 125)!))
             }
-            #expect(prompt.selected == prompt.shown.count)
-            prompt.chooseSelected()
-            #expect(prompt.stage == .naming)
+            #expect(prompt.selected == prompt.shown.count - 1)
+            prompt.select(0)
+            #expect(prompt.selected == 0)
+            #expect(!started)
         }
     }
 
@@ -260,6 +270,136 @@ struct NewWindowPromptTests {
             context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!))
         #expect(started != nil)
         #expect(started?.agent == nil)
+    }
+
+    @Test func anAgentsNameAndASpacePickItTheRestSearchesFoldersAndASlashPicksTheJob() {
+        #expect(NewWindowPrompt.split("co hu").agent == .some(.codex))
+        #expect(NewWindowPrompt.split("co hu").folder == "hu")
+        #expect(NewWindowPrompt.split("cl lost").agent == .some(.claude))
+        #expect(NewWindowPrompt.split("sh ").agent == .some(nil))
+        // No space yet: a folder search, so "core" or "codex" can be found.
+        #expect(NewWindowPrompt.split("co").agent == nil)
+        #expect(NewWindowPrompt.split("core").folder == "core")
+        #expect(NewWindowPrompt.split("lostty").agent == nil)
+        let typed = NewWindowPrompt.split("co hu /bug")
+        #expect(typed.agent == .some(.codex))
+        #expect(typed.folder == "hu")
+        #expect(typed.job.map { NewWindowPrompt.jobs[$0] } == "Bug fix")
+        #expect(NewWindowPrompt.split("my app /re").folder == "my app")
+        #expect(NewWindowPrompt.split("a/b").folder == "a/b")
+    }
+
+    private func withProjects(_ names: [String], _ test: (String) throws -> Void) throws {
+        try withFolder { dir in
+            for name in names { try FileManager.default.createDirectory(atPath: "\(dir)/\(name)", withIntermediateDirectories: true) }
+            try test(dir)
+        }
+    }
+
+    @Test func typingAnAgentAndAFolderThenReturnStartsItThereWithoutAskingAgain() throws {
+        try withProjects(["lostty", "hustleberry"]) { dir in
+            var started: (folder: String?, agent: TerminalAgent?)?
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow()) { started = ($0, $1) }
+            #expect(!prompt.searching)
+            prompt.query = "co hu"
+            #expect(prompt.searching)
+            #expect(prompt.agentChoice == .codex)
+            #expect(prompt.shown.map(\.name) == ["hustleberry"])
+            prompt.chooseSelected()
+            #expect(started?.folder == "\(dir)/hustleberry")
+            #expect(started?.agent == .codex)
+        }
+    }
+
+    @Test func theJobStartsAsFeatureTabMovesItAndItGoesWithTheTerminal() throws {
+        try withProjects(["lostty"]) { dir in
+            let window = makeWindow()
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _, _ in }
+            #expect(NewWindowPrompt.jobs[prompt.jobIndex] == "Feature")
+            #expect(prompt.take(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48)!))
+            #expect(NewWindowPrompt.jobs[prompt.jobIndex] == "Bug fix")
+            prompt.pickJob(5)
+            #expect(prompt.job == nil)
+            prompt.chooseSelected()
+            #expect(prompt.job == "Review")
+        }
+    }
+
+    @Test func withNothingTypedANumberPicksThatAgentAndReturnStartsIt() throws {
+        try withProjects(["lostty"]) { dir in
+            let window = makeWindow()
+            var started: (folder: String?, agent: TerminalAgent?)?
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { started = ($0, $1) }
+            #expect(prompt.take(key("2", in: window)))
+            #expect(started == nil)
+            #expect(prompt.agentChoice == NewWindowPrompt.agents[1])
+            prompt.chooseSelected()
+            #expect(started?.folder == "\(dir)/lostty")
+            #expect(started?.agent == NewWindowPrompt.agents[1])
+        }
+    }
+
+    @Test func aTypedJobGoesWithTheTerminalAndAClickGivesWayToIt() throws {
+        try withProjects(["lostty"]) { dir in
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow()) { _, _ in }
+            prompt.query = "co lo /perf"
+            #expect(prompt.jobChoice == 3)
+            prompt.pickJob(0)
+            #expect(prompt.query == "co lo")
+            prompt.click(.claude)
+            #expect(prompt.query == "lo")
+            prompt.query = "lo /exp"
+            prompt.chooseSelected()
+            #expect(prompt.job == "Explore")
+        }
+    }
+
+    @Test func aClickedAgentStartsInTheFolderClickedAndTypingANumberIntoTheSearchIsJustText() throws {
+        try withProjects(["lostty"]) { dir in
+            let window = makeWindow()
+            var started: (folder: String?, agent: TerminalAgent?)?
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { started = ($0, $1) }
+            prompt.click(.agy)
+            prompt.query = "lo"
+            #expect(!prompt.take(key("2", in: window)))
+            prompt.choose(prompt.shown[0])
+            #expect(started?.agent == .agy)
+        }
+    }
+
+    @Test func escClearsWhatsTypedThenCancelsTheNewTerminal() throws {
+        try withProjects(["lostty"]) { dir in
+            let window = makeWindow()
+            var cancelled = false
+            var started: (folder: String?, agent: TerminalAgent?)?
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window, cancel: { cancelled = true }) {
+                started = ($0, $1)
+            }
+            prompt.query = "co"
+            #expect(prompt.take(escape(in: window)))
+            #expect(prompt.query.isEmpty)
+            #expect(!cancelled)
+            #expect(prompt.take(escape(in: window)))
+            #expect(cancelled)
+            #expect(started == nil)
+        }
+    }
+
+    @Test func withNothingToCancelEscStartsAPlainShellWhereTheTerminalIs() throws {
+        try withProjects(["lostty"]) { dir in
+            let window = makeWindow()
+            var started: (folder: String?, agent: TerminalAgent?)?
+            let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { started = ($0, $1) }
+            prompt.query = "co"
+            #expect(prompt.take(escape(in: window)))
+            #expect(started == nil)
+            #expect(prompt.take(escape(in: window)))
+            #expect(started != nil)
+            #expect(started?.folder == nil)
+            #expect(started?.agent == nil)
+        }
     }
 
     @Test func theAgentsAreClaudeFirstThenTheOthers() {

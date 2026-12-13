@@ -191,7 +191,7 @@ pub fn run(alloc: Allocator, argv: []const []const u8, out: *std.Io.Writer, err:
 /// that meant a tab sees when it got a card.
 fn whereItWent(place: []const u8) ?[]const u8 {
     if (std.mem.eql(u8, place, "tab")) return "It's a tab in your card.\n";
-    if (std.mem.eql(u8, place, "card")) return "It's a card of its own: that folder isn't where you or your card's tabs work.\n";
+    if (std.mem.eql(u8, place, "card")) return "It's a card of its own, since it starts a new branch.\n";
     return null;
 }
 
