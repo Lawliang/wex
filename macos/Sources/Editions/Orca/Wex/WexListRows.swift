@@ -412,7 +412,8 @@ struct WexZoneHeader: View {
         .backport.pointerStyle(.link)
         .onHover { hovering = $0 }
         .onTapGesture { if let zone { list.activate(zone: zone.id) } }
-        .focusable()
+        // "No zone" has nowhere to go: Tab passes it by.
+        .focusable(zone != nil)
         .wexNoFocusEffect()
         .focused($focused)
         .onChange(of: focused) { now in keyboard = now && NSApp.currentEvent?.type == .keyDown }
