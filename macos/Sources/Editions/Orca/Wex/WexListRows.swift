@@ -73,6 +73,7 @@ struct WexRowChrome: ViewModifier {
                 }
             }
             .contentShape(Rectangle())
+            .backport.pointerStyle(.link)
             .onHover { list.hover(key, $0) }
             .onTapGesture(perform: action)
             .focusable()
@@ -338,6 +339,7 @@ struct WexZoneHeader: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .backport.pointerStyle(.link)
             .accessibilityLabel("Fold \(name)")
             .padding(.trailing, 2.5)
             WexZoneSquare(color: color, sub: zone?.parent != nil)
@@ -370,6 +372,7 @@ struct WexZoneHeader: View {
             }
         }
         .contentShape(Rectangle())
+        .backport.pointerStyle(.link)
         .onHover { hovering = $0 }
         .onTapGesture { if let zone { list.activate(zone: zone.id) } }
         .focusable()
@@ -421,6 +424,7 @@ struct WexMoreButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
         .onHover { hovering = $0 }
         .help("Open \(name)")
         .accessibilityLabel("Open \(name)")

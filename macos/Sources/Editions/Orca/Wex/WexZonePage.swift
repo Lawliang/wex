@@ -145,6 +145,7 @@ private struct WexBackButton: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
         .onHover { hovering = $0 }
         .accessibilityLabel("Back to \(title)")
     }
@@ -267,6 +268,7 @@ private struct WexNewAgentButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
         .onHover { hovering = $0 }
         .accessibilityLabel("New agent in \(name)")
     }
@@ -327,6 +329,7 @@ private struct WexRecipeItem: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
         .onHover { hovering = $0 }
         .accessibilityLabel(name)
     }
