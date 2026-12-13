@@ -85,16 +85,13 @@ struct WexZonePage: View {
                 // 12 under the heading; under a ticket its 1pt margin and the 12 collapse to 12.
                 .padding(EdgeInsets(top: tickets.isEmpty ? 12 : 11, leading: 14, bottom: 0, trailing: 14))
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { list.pageRect = $0 }
         .overlayPreferenceValue(WexNewAgentAnchor.self) { anchor in
             if list.recipesOpen, let anchor {
                 GeometryReader { geometry in
                     let rect = geometry[anchor]
+                    // A press anywhere off the menu closes it and still lands (the canvas
+                    // content's mouse-down watch); on the button it opens again, as the artifact's.
                     ZStack(alignment: .topLeading) {
-                        // A press closes the menu; on the button it opens again, as the artifact's does.
-                        Color.black.opacity(0.001).gesture(SpatialTapGesture().onEnded { tap in
-                            if !rect.contains(tap.location) { list.recipesOpen = false }
-                        })
                         WexRecipeMenu { recipe in
                             list.recipesOpen = false
                             list.newAgent(recipe, in: zone.id)
@@ -103,6 +100,7 @@ struct WexZonePage: View {
                         // shrink-to-fit with min-width and max-width).
                         .frame(minWidth: min(190, rect.width), maxWidth: rect.width, alignment: .leading)
                         .fixedSize(horizontal: true, vertical: false)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { list.pageRect = $0 }
                         .frame(height: max(0, rect.minY - 6), alignment: .bottom)
                         .offset(x: rect.minX)
                     }
