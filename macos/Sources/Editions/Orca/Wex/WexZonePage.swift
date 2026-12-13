@@ -146,6 +146,7 @@ private struct WexBackButton: View {
         }
         .buttonStyle(.plain)
         .backport.pointerStyle(.link)
+        .modifier(WexKeyFocus(radius: 6, action: action))
         .onHover { hovering = $0 }
         .accessibilityLabel("Back to \(title)")
     }
@@ -157,6 +158,7 @@ private struct WexZoneRow: View {
     let snapshot: WexSnapshot
     let zone: WexSnapshot.Zone
     let rule: Bool
+    @State private var moreFocused = false
 
     var body: some View {
         let key = "z" + zone.id.uuidString
@@ -178,8 +180,8 @@ private struct WexZoneRow: View {
                     .background(Capsule().fill(WexTheme.warning))
                     .help("\(waiting) waiting on you")
             }
-            WexMoreButton(name: zone.name) { list.open(zone: zone.id) }
-                .opacity(list.hovered == key ? 1 : 0.001)
+            WexMoreButton(name: zone.name, focused: $moreFocused) { list.open(zone: zone.id) }
+                .opacity(list.hovered == key || moreFocused ? 1 : 0.001)
                 .padding(.leading, -2)
                 .padding(.trailing, -4)
         }
@@ -244,9 +246,11 @@ private struct WexNewAgentButton: View {
     let open: Bool
     let action: () -> Void
     @State private var hovering = false
+    @State private var keyboard = false
 
     var body: some View {
-        let lit = hovering || open
+        // Lit under the pointer, with its menu open, and with the keyboard on it.
+        let lit = hovering || open || keyboard
         Button(action: action) {
             HStack(spacing: 8) {
                 Text("＋").font(.system(size: 16)).foregroundStyle(WexTheme.accent)
@@ -269,6 +273,7 @@ private struct WexNewAgentButton: View {
         }
         .buttonStyle(.plain)
         .backport.pointerStyle(.link)
+        .modifier(WexKeyFocus(lit: $keyboard, action: action))
         .onHover { hovering = $0 }
         .accessibilityLabel("New agent in \(name)")
     }

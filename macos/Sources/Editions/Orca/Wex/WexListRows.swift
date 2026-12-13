@@ -90,6 +90,37 @@ struct WexRowChrome: ViewModifier {
     }
 }
 
+/// A button the keyboard can reach: Tab stops on it, Enter or Space presses it, and while the
+/// keyboard is on it the 2pt accent ring sits just outside it (CSS's `outline: 2px solid`), or
+/// with no `radius`, `lit` says so instead.
+struct WexKeyFocus: ViewModifier {
+    var radius: CGFloat?
+    var lit: Binding<Bool>?
+    let action: () -> Void
+    @FocusState private var focused: Bool
+    @State private var keyboard = false
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if let radius, focused && keyboard {
+                    RoundedRectangle(cornerRadius: radius + 2, style: .circular)
+                        .strokeBorder(WexTheme.accent, lineWidth: 2)
+                        .padding(-2)
+                }
+            }
+            .focusable()
+            .wexNoFocusEffect()
+            .focused($focused)
+            .onChange(of: focused) { now in
+                keyboard = now && NSApp.currentEvent?.type == .keyDown
+                lit?.wrappedValue = keyboard
+            }
+            .backport.onKeyPress(.return) { _ in action(); return .handled }
+            .backport.onKeyPress(.space) { _ in action(); return .handled }
+    }
+}
+
 /// A terminal's row: its mark (or the prompt icon for a shell), its name, and what's at the right;
 /// smoke behind it in its zone's color while it works.
 struct WexPaneRow: View {
@@ -321,11 +352,12 @@ struct WexZoneHeader: View {
     @State private var hovering = false
     @FocusState private var focused: Bool
     @State private var keyboard = false
+    @State private var moreFocused = false
 
     var body: some View {
         let color = zone.map { snapshot.color(of: $0) }
-        // The keyboard on the header shows › as the pointer does (the artifact's :focus-within).
-        let reveal = hovering || (focused && keyboard)
+        // The keyboard on the header or its › shows › as the pointer does (the artifact's :focus-within).
+        let reveal = hovering || (focused && keyboard) || moreFocused
         let ink = color.map(WexTheme.nsZone) ?? WexListColors.nsNoZone
         let fill = WexListColors.over(ink, hovering ? 0.24 : 0.15, WexListColors.nsSurface)
         let name = zone?.name ?? "No zone"
@@ -340,6 +372,7 @@ struct WexZoneHeader: View {
             }
             .buttonStyle(.plain)
             .backport.pointerStyle(.link)
+            .modifier(WexKeyFocus(radius: 0, action: fold))
             .accessibilityLabel("Fold \(name)")
             .padding(.trailing, 2.5)
             WexZoneSquare(color: color, sub: zone?.parent != nil)
@@ -356,7 +389,7 @@ struct WexZoneHeader: View {
                 WexCountPills(panes: panes, ink: ink, base: fill)
                     .opacity(reveal && zone != nil ? 0 : 1)
                 if let zone {
-                    WexMoreButton(name: zone.name) { list.open(zone: zone.id) }
+                    WexMoreButton(name: zone.name, focused: $moreFocused) { list.open(zone: zone.id) }
                         .opacity(reveal ? 1 : 0.001)
                         .allowsHitTesting(reveal)
                 }
@@ -411,6 +444,8 @@ struct WexChevron: View {
 /// ›: opens a zone's page. 22pt, #2C2833 under the pointer.
 struct WexMoreButton: View {
     let name: String
+    /// The keyboard is on it: it shows, and its ring.
+    var focused: Binding<Bool>?
     let action: () -> Void
     @State private var hovering = false
 
@@ -425,6 +460,7 @@ struct WexMoreButton: View {
         }
         .buttonStyle(.plain)
         .backport.pointerStyle(.link)
+        .modifier(WexKeyFocus(radius: 5, lit: focused, action: action))
         .onHover { hovering = $0 }
         .help("Open \(name)")
         .accessibilityLabel("Open \(name)")
