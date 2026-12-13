@@ -36,6 +36,10 @@ cursor_thickness: u32 = 1,
 /// The height in pixels of the cursor sprite.
 cursor_height: u32,
 
+/// Lostty: the width in pixels of the block cursor sprites, under the
+/// cell's own width. Zero is the cell's width.
+cursor_width: u32 = 0,
+
 /// The constraint height for nerd fonts icons.
 icon_height: f64,
 
@@ -318,6 +322,7 @@ pub fn calc(face: FaceMetrics) Metrics {
         .overline_thickness = @intFromFloat(underline_thickness),
         .box_thickness = @intFromFloat(underline_thickness),
         .cursor_height = @intFromFloat(cell_height),
+        .cursor_width = @intFromFloat(cell_width),
         .icon_height = icon_height,
         .icon_height_single = icon_height_single,
         .face_width = face_width,
