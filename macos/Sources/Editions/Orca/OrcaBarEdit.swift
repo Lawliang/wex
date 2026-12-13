@@ -399,14 +399,14 @@ struct OrcaBarPills: View {
                 ForEach(Array(store.groups.available.enumerated()), id: \.element) { index, module in
                     let lit = hovered == module && edit.dragging == nil
                     OrcaBarPill(module: module, lit: hovered == module)
-                        .overlay(alignment: .bottom) {
+                        .overlay(alignment: .bottomLeading) {
                             Text("Drag to add")
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .padding(.top, 3)
                                 .offset(y: lit ? 0 : -8)
                                 .opacity(lit ? 1 : 0)
-                                .frame(width: 110, height: 22, alignment: .top)
+                                .frame(width: 110, height: 22, alignment: .topLeading)
                                 .clipped()
                                 .offset(y: 22)
                                 // CSS `ease`, as wex fades and slides it in.
