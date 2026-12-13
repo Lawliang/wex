@@ -13,6 +13,11 @@ struct TurnPin: View {
     /// A row of the pin: 20 points in the artifact.
     @MainActor static var line: CGFloat { LosttyWindowStyle.isMockup ? 20 : (font().pointSize * 1.45).rounded() }
     @MainActor static var top: CGFloat { LosttyWindowStyle.isMockup ? 12 : 10 }
+    /// Where the words start: a browser sets a 12.5-point line's text a
+    /// point lower in its 20-point row. In the Lostty window style, measured
+    /// against wex, the words and the rule sit a point and a half higher.
+    @MainActor static var wordsTop: CGFloat { top + 1 - mockupRaise }
+    @MainActor static var mockupRaise: CGFloat { LosttyWindowStyle.isMockup ? 1.5 : 0 }
     static let ruleHeight: CGFloat = 8
     /// Between the words and the rule under them, or the rule and the words under it.
     static let ruleGap: CGFloat = 6
@@ -141,8 +146,7 @@ struct TurnPinRows: View {
             }
         }
         .padding(.horizontal, 14)
-        // A browser sets a 12.5-point line's text a point lower in its 20-point row.
-        .padding(.top, TurnPin.top + 1)
+        .padding(.top, TurnPin.wordsTop)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
         .help("You asked: \(ask.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1200))")
@@ -190,7 +194,7 @@ struct TurnPinMarginRule: View {
                     ground.frame(height: TurnPin.margin).overlay(alignment: .top) {
                         TurnPinRule(light: model.paneGround.isLight)
                             .padding(.horizontal, 14)
-                            .padding(.top, TurnPin.ruleOffset + 1)
+                            .padding(.top, TurnPin.ruleOffset + 1 - TurnPin.mockupRaise)
                     }
                 }
                 LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
