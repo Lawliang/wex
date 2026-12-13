@@ -12,6 +12,8 @@ export type Call = {
   isRunning: boolean
   isErrored: boolean
   isInterrupted: boolean
+  // How long it ran, once it ended in this session.
+  ms?: number
 }
 
 export type Line = {
@@ -30,6 +32,8 @@ export type Line = {
   isLoud?: boolean
   // The line that says what went wrong, when it is loud.
   why?: string
+  // How long the step ran, for the time at the row's end.
+  ms?: number
 }
 
 const name = (path: unknown) => String(path ?? '').replace(/\/+$/, '').split('/').pop() || ''
@@ -236,7 +240,7 @@ export const past = (call: Call): Past => ({ kind: kindOf(call), isFailed: judge
 /// `before`: the turn's calls so far, oldest first.
 export function line(call: Call, before: Past[] = []): Line {
   const v = judged(call)
-  const base: Line = { ...words(call), heed: heed(call.tool, call.input), aside: pushed(call) }
+  const base: Line = { ...words(call), heed: heed(call.tool, call.input), aside: pushed(call), ms: call.ms }
   const isAgent = call.tool === 'Agent' || call.tool === 'Task'
   switch (v.state) {
     case 'running': return { ...base, state: call.isRunning ? 'running' : 'started' }
@@ -266,6 +270,7 @@ export function lines(calls: Call[], before: Past[] = []): Line[] {
     if (isRead && last?.reads) {
       const file = name(call.input?.file_path)
       if (!last.reads.includes(file)) last.reads.push(file)
+      if (call.ms !== undefined) last.ms = (last.ms ?? 0) + call.ms
       const more = last.reads.length - READS
       last.label = `Read ${last.reads.slice(0, READS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
     } else out.push(isRead ? { ...l, reads: [name(call.input?.file_path)] } : l)
@@ -280,6 +285,9 @@ export function duration(ms: number): string {
   const m = Math.floor(s / 60)
   return m < 60 ? `${m}m ${String(s % 60).padStart(2, '0')}s` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
+
+/// A step's time at its row's end: "0.4s", "12s", "4m 32s".
+export const took = (ms: number) => (ms < 9950 ? `${(ms / 1000).toFixed(1)}s` : duration(ms))
 
 /// The turn's closing line. Your eye should land on the answer's last line,
 /// so it says only how long and when. It can't change once it scrolls off,
