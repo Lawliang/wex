@@ -13,7 +13,7 @@ final class CanvasDockState: ObservableObject {
 }
 
 /// The dock at the bottom of the canvas, centered and over the cards:
-/// Lostty's apps as icons on the + menu's glass, laid out like macOS 26's Dock.
+/// Lostty's apps as icons on the + menu's flat wex panel, laid out like macOS 26's Dock.
 /// For now Settings and Usage. Out of the way it's a miniature of itself,
 /// as far from the bottom edge; the pointer where it sits full size, or D,
 /// brings it out.
@@ -138,21 +138,6 @@ enum CanvasDockApp: String, CaseIterable {
         }
     }
 
-    /// The icon's color at its top, then at its bottom.
-    var colors: [Color] {
-        switch self {
-        case .settings: [Color(white: 0.78), Color(white: 0.5)]
-        case .usage: [Color(white: 0.2), Color(white: 0.05)]
-        }
-    }
-
-    var glyph: Color {
-        switch self {
-        case .settings: Color(white: 0.94)
-        case .usage: .white
-        }
-    }
-
     /// Names, comma-separated, as apps: names it doesn't know and repeats
     /// dropped.
     static func apps(_ saved: String) -> [Self] {
@@ -205,12 +190,10 @@ struct CanvasDock: View {
     static let reach = 3 * pitch
 
     @ObservedObject var state: CanvasDockState
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CanvasDockApp.orderKey, store: .ghostty) private var savedOrder = ""
     @AppStorage(CanvasDockApp.removedKey, store: .ghostty) private var removed = ""
     @State private var showingUsage = false
-    @State private var hovering = false
     /// The icon under a held mouse button, and whether it went past `slop`
     /// before lifting.
     @State private var pressed: CanvasDockApp?
@@ -274,11 +257,7 @@ struct CanvasDock: View {
             }
         }
         .padding(Self.inset)
-        // The + menu's glass without its prism, its rim lit the same way
-        // while the pointer is over it.
-        .modifier(CanvasAddLitGlass(shape: shape, dark: scheme == .dark, lit: hovering,
-                                    interactive: false))
-        .onHover { inside in withAnimation(CanvasAddButton.light) { hovering = inside } }
+        .modifier(WexFlatPanel(shape: shape))
         .contextMenu {
             ForEach(CanvasDockApp.apps(removed), id: \.self) { app in
                 Button("Add \(app.name) to Dock") { putBack(app) }
@@ -393,10 +372,10 @@ struct CanvasDock: View {
     }
 }
 
-/// An app's icon, as macOS 26 draws one: a squircle of soft gradient with
-/// a fine light edge, the symbol flat on it. It grows up from the shelf by
-/// `grown` as the pointer nears, and lifted to be dragged it grows more,
-/// with a deeper shadow. Its name shows in a bubble above it.
+/// An app's icon, flat in wex's colors: a squircle a shade lighter than
+/// the shelf, the symbol on it. It grows up from the shelf by `grown` as
+/// the pointer nears, and lifted to be dragged it grows more. Its name
+/// shows in a bubble above it.
 struct CanvasDockIcon: View {
     static let size: CGFloat = 44
 
@@ -412,23 +391,17 @@ struct CanvasDockIcon: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.size * 0.24, style: .continuous)
         ZStack {
-            shape.fill(LinearGradient(colors: app.colors, startPoint: .top, endPoint: .bottom))
+            shape.fill(LosttyTheme.textPrimary.opacity(0.07))
             if app == .usage {
                 UsageDockGauge()
             } else {
                 Image(systemName: app.symbol)
                     .font(.system(size: Self.size * 0.56, weight: .regular))
-                    .foregroundStyle(app.glyph)
+                    .foregroundStyle(LosttyTheme.textPrimary)
             }
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [.white.opacity(0.5), .white.opacity(0.12), .white.opacity(0.25)],
-                    startPoint: .top, endPoint: .bottom),
-                lineWidth: 0.75)
         }
         .frame(width: Self.size, height: Self.size)
         .contentShape(shape)
-        .shadow(color: .black.opacity(lifted ? 0.35 : 0.18), radius: lifted ? 8 : 1.5, y: lifted ? 4 : 1)
         .scaleEffect(scale, anchor: .bottom)
         // Always there, faded out: a label in an `if` loses its alignment
         // guide and lands on the icon.
@@ -464,7 +437,7 @@ private struct UsageDockGauge: View {
             let percent = usage.percent(.weekly) ?? 0
             let width = CanvasDockIcon.size * 0.09
             ZStack {
-                Circle().stroke(Color.white.opacity(0.14), lineWidth: width)
+                Circle().stroke(LosttyTheme.hairline, lineWidth: width)
                 Circle()
                     .trim(from: 0, to: min(max(percent, 0), 100) / 100)
                     .stroke(ClaudeUsageBlocks.fill(for: percent, accent: .accentColor),
@@ -472,7 +445,7 @@ private struct UsageDockGauge: View {
                     .rotationEffect(.degrees(-90))
                 Text(ClaudeUsageFormat.percent(percent))
                     .font(.system(size: CanvasDockIcon.size * 0.22, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(LosttyTheme.textPrimary)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                     .padding(width * 1.5)
