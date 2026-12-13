@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { closing, line, lines, past, type Call, type Line, type Past } from './steps.ts'
+import { closing, line, lines, past, took, type Call, type Line, type Past } from './steps.ts'
 
 // Lostty's turn view. Between your request and the answer, each step of
 // Claude's shows as one plain line: its own description or the file's name,
@@ -41,6 +41,8 @@ let latest: string[] = []
 // The first step right under your request has a blank line above it.
 let isFresh = false
 const openers = new Set<string>()
+// How long each call ran, timed here: Claude Code doesn't say.
+const times = new Map<string, number>()
 
 async function look($: any) {
   const [pane, home, info] = await Promise.all([$.env.get('LOSTTY_SURFACE'), $.env.get('HOME'), $.session.info()])
@@ -80,14 +82,17 @@ function before(id: string): Past[] {
   return own.slice(0, own.findIndex(([other]) => other === id)).map(([, p]) => p)
 }
 
+// A step that needs no eye: the theme's darker grey, under Claude's own words.
+const QUIET = 'subtle'
+
 function draw($: any, e: any, all: Line[], isOpener: boolean) {
   const { Box, Text } = $.ui.resolve(e)
   const rows = all.map(l => {
-    const label = Text({ color: l.heed || l.isLoud ? 'text' : 'inactive', children: l.isRaw ? `$ ${l.label}` : l.label })
+    const label = Text({ color: l.heed || l.isLoud ? 'text' : QUIET, children: l.isRaw ? `$ ${l.label}` : l.label })
     const tail = [
       ...(l.heed ? ['  ', Text({ color: 'warning', children: l.heed })] : []),
-      ...(l.aside ? ['  ', Text({ color: 'inactive', children: l.aside })] : []),
-      ...(l.state ? ['  ', Text({ color: l.isLoud ? 'error' : l.state === 'failed' ? 'text' : 'inactive', bold: Boolean(l.isLoud), children: l.state })] : []),
+      ...(l.aside ? ['  ', Text({ color: QUIET, children: l.aside })] : []),
+      ...(l.state ? ['  ', Text({ color: l.isLoud ? 'error' : l.state === 'failed' ? 'text' : QUIET, bold: Boolean(l.isLoud), children: l.state })] : []),
     ]
     return Box({
       flexDirection: 'column',
@@ -100,6 +105,8 @@ function draw($: any, e: any, all: Line[], isOpener: boolean) {
             ...(l.isRaw
               ? [Box({ flexShrink: 1, children: Text({ wrap: 'truncate-end', children: [label] }) }), ...(tail.length ? [Box({ flexShrink: 0, children: Text({ children: tail }) })] : [])]
               : [Box({ flexShrink: 1, children: Text({ wrap: 'wrap', children: [label, ...tail] }) })]),
+            // Its time, at the right edge.
+            ...(l.ms !== undefined ? [Box({ flexGrow: 1 }), Box({ flexShrink: 0, marginLeft: 2, children: Text({ color: QUIET, children: took(l.ms) }) })] : []),
           ],
         }),
         ...(l.why ? [Box({ marginLeft: 6, children: Text({ color: 'error', maxLines: 2, children: l.why }) })] : []),
@@ -111,7 +118,7 @@ function draw($: any, e: any, all: Line[], isOpener: boolean) {
 
 const callOf = (p: any): Call => ({
   id: String(p.tool_use_id ?? ''), tool: p.tool, input: p.input, output: p.output,
-  isRunning: p.isRunning, isErrored: p.isErrored, isInterrupted: p.isInterrupted,
+  isRunning: p.isRunning, isErrored: p.isErrored, isInterrupted: p.isInterrupted, ms: times.get(String(p.tool_use_id ?? '')),
 })
 
 export const register: Register = on => {
@@ -132,6 +139,20 @@ export const register: Register = on => {
     if (!isOn) return result
     return { sections: [...result.sections, { id: 'lostty-turn-view:describe', text: DESCRIBE, scope: 'session' as const }] }
   })
+
+  // Times each call. Only reads the clock: the call runs as it would.
+  on('tool.call', async ($, e, next) => {
+    const id = e.tool_use_id, start = id ? await $.clock.now().catch(() => undefined) : undefined
+    const result = await next(e)
+    if (id && start !== undefined) {
+      const end = await $.clock.now().catch(() => undefined)
+      if (end !== undefined) {
+        times.set(id, end - start)
+        $.ui.invalidate('ui.render')
+      }
+    }
+    return result
+  }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'UserMessage' }, ($, e, next) => {
     if (!texts.has(e.requestId)) {

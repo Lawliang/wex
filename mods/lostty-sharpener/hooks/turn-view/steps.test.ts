@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { closing, heed, judged, line, lines, past, type Call } from './steps.ts'
+import { closing, heed, judged, line, lines, past, took, type Call } from './steps.ts'
 import { masked } from './mask.ts'
 import { verdict } from './verdict.ts'
 
@@ -177,4 +177,11 @@ test('-h names a host unless it ends the command', () => {
 test('the closing line says how long and when', () => {
   expect(closing(272000, '2:41 PM')).toBe('4m 32s, replied 2:41 PM')
   expect(closing(900, '2:41 PM')).toBe('1s, replied 2:41 PM')
+})
+
+test('a step carries its time, and reads that share a line add theirs up', () => {
+  expect(line(bash('ls', '', 'List the files', { ms: 420 })).ms).toBe(420)
+  const [reads] = lines([call('Read', { file_path: '/a/one.ts' }, { ms: 200 }), call('Read', { file_path: '/a/two.ts' }, { ms: 300 })])
+  expect(reads!.ms).toBe(500)
+  expect([took(420), took(12_000), took(272_000)]).toEqual(['0.4s', '12s', '4m 32s'])
 })
