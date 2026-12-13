@@ -133,8 +133,8 @@ final class WexListModel: ObservableObject {
         guard let canvas else { return }
         model.refresh()
         let panes = Set(model.snapshot.panes.map(\.id))
-        let from = lastJump ?? canvas.focusedCard?.focusedSurface?.id
-        guard let id = CanvasAttention.shared.next(after: from, among: panes) else { return }
+        // The first jump goes to the head of the order, wherever the focus is.
+        guard let id = CanvasAttention.shared.next(after: lastJump, among: panes) else { return }
         lastJump = id
         if canvas.window?.isVisible != true { canvas.showWindow(nil) }
         activate(pane: id)
