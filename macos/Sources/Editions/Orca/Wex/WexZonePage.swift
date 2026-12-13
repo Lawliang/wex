@@ -87,7 +87,10 @@ struct WexZonePage: View {
                             list.recipesOpen = false
                             list.newAgent(recipe, in: zone.id)
                         }
-                        .frame(width: rect.width)
+                        // As wide as its longest line, at least 190, at most the button (CSS's
+                        // shrink-to-fit with min-width and max-width).
+                        .frame(minWidth: min(190, rect.width), maxWidth: rect.width, alignment: .leading)
+                        .fixedSize(horizontal: true, vertical: false)
                         .frame(height: max(0, rect.minY - 6), alignment: .bottom)
                         .offset(x: rect.minX)
                     }
