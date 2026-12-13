@@ -3,10 +3,10 @@ import AppKit
 import SwiftUI
 
 /// While an agent is in the terminal: at its top, "Task:" and what you
-/// asked in a few words, a rule of `─` under them (TurnPin); at its bottom,
-/// a rule and what the agent does now (TurnNowLine). Drawn as the
-/// terminal's own rows: its font, its background. One height always, so the
-/// terminal never moves.
+/// asked in a few words, on one line or two, and at the right the status
+/// mark, a word for the state and how long the turn has run; a rule of `─`
+/// under them. Drawn as the terminal's own rows: its font, its background.
+/// The window grows by the pin, so the terminal keeps its size.
 /// Design: the wex artifact (docs/superpowers/specs/2026-12-12-wex-artifact),
 /// its `.pin` and `.pin.pnow`.
 struct TurnPin: View {
@@ -32,21 +32,20 @@ struct TurnPin: View {
     /// What the artifact leaves between the pin and the terminal's first row.
     static let paneTop: CGFloat = 2
 
-    /// The pin's own height above the terminal.
-    @MainActor static var topHeight: CGFloat {
-        top + line + ruleGap + ruleHeight + bottom - (ruleInMargin ? margin - paneTop : 0)
+    /// The pin's own height above the terminal, its task on `lines` lines.
+    @MainActor static func topHeight(lines: Int = 1) -> CGFloat {
+        top + line * CGFloat(lines) + ruleGap + ruleHeight + bottom - (ruleInMargin ? margin - paneTop : 0)
     }
 
     /// Where the rule sits in the terminal's margin, from its top.
-    @MainActor static var ruleOffset: CGFloat { top + line + ruleGap - topHeight }
+    @MainActor static var ruleOffset: CGFloat { top + line + ruleGap - topHeight() }
 
     /// How far the pin reaches down into the terminal's margin: what
     /// covers the terminal (a task's output) starts under it.
     @MainActor static var overlap: CGFloat { ruleInMargin ? ruleOffset + ruleHeight + bottom : 0 }
 
-    /// Everything the pin and the now line take from the window (or card),
-    /// which grows by as much.
-    @MainActor static var height: CGFloat { topHeight + TurnNowLine.height }
+    /// What the pin takes from the window (or card), which grows by as much.
+    @MainActor static func height(lines: Int) -> CGFloat { topHeight(lines: lines) }
 
     /// The rule: wider than any card, cut at its edge.
     static let rule = String(repeating: "─", count: 240)
@@ -68,9 +67,9 @@ struct TurnPin: View {
 
     var body: some View {
         if model.turnPinHeight > 0, let pane = model.focusedSurfaceID {
-            TurnPinLive(pane: pane, light: model.paneGround.isLight)
+            TurnPinLive(pane: pane, light: model.paneGround.isLight) { model.setPinLines($0) }
                 .id(pane)
-                .frame(height: Self.topHeight, alignment: .top)
+                .frame(height: Self.topHeight(lines: model.pinLines), alignment: .top)
                 .background(Color(nsColor: model.paneGround))
         }
     }
@@ -88,17 +87,22 @@ extension ExtensionSidebarModel {
 /// The pin with its pane's request.
 private struct TurnPinLive: View {
     let light: Bool
+    let onLines: (Int) -> Void
     @StateObject private var pin: PanePin
     @ObservedObject private var summaries = WexTaskSummaries.shared
 
-    init(pane: UUID, light: Bool) {
+    init(pane: UUID, light: Bool, onLines: @escaping (Int) -> Void) {
         self.light = light
+        self.onLines = onLines
         _pin = StateObject(wrappedValue: PanePin(pane))
     }
 
     var body: some View {
-        if let ask = pin.turn?.ask.text {
-            TurnPinRows(task: summaries.line(for: ask), ask: ask, light: light)
+        if let turn = pin.turn {
+            let ask = turn.ask.text
+            TurnPinRows(task: summaries.line(for: ask), ask: ask, light: light,
+                        state: TurnPinState(now: pin.now, started: turn.ask.date, ended: turn.reply?.date ?? pin.now.since, light: light),
+                        onLines: onLines)
                 .task(id: ask) { summaries.request(ask) }
         }
     }
@@ -106,7 +110,7 @@ private struct TurnPinLive: View {
 
 /// The pin's colors: in the dark, those of the artifact.
 struct TurnPinInk {
-    let bright, text, grey, working, waiting, failed: Color
+    let bright, text, grey, faint, working, waiting, failed: Color
 
     init(light: Bool) {
         let look = PaneTaskLook(light: light)
@@ -114,33 +118,45 @@ struct TurnPinInk {
             Color(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
         }
         if light {
-            (bright, text, grey) = (look.text, look.text, look.meta)
+            (bright, text, grey, faint) = (look.text, look.text, look.meta, look.dim)
             (working, waiting, failed) = (look.done, look.quiet, look.failed)
         } else {
-            (bright, text, grey) = (.white, hex(0xD9D6DC), hex(0x908A97))
+            (bright, text, grey, faint) = (.white, hex(0xD9D6DC), hex(0x908A97), hex(0x625C69))
             (working, waiting, failed) = (hex(0x7FD39B), hex(0xE8C070), hex(0xFF8F98))
         }
     }
 }
 
-/// The pin, from plain values: "Task:" and the task's line in bold, and
-/// (where the margin has no room) the rule. Its tooltip has the request
-/// as you sent it.
+/// The pin, from plain values: "Task:" and the task's line in bold, on two
+/// lines when it is long, the state at the right, and (where the margin has
+/// no room) the rule. Its tooltip has the request as you sent it.
 struct TurnPinRows: View {
     let task: String
     let ask: String
     let light: Bool
+    var state: TurnPinState?
+    var onLines: (Int) -> Void = { _ in }
+    @State private var lines = 1
 
     var body: some View {
         let ink = TurnPinInk(light: light)
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                Text("Task: ").font(Font(TurnPin.font())).foregroundStyle(ink.grey).padding(.trailing, 4)
-                Text(task).font(Font(TurnPin.font(bold: true))).foregroundStyle(ink.bright)
-                    .lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 0)
+            HStack(alignment: .top, spacing: 0) {
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    Text("Task: ").font(Font(TurnPin.font())).foregroundStyle(ink.grey).padding(.trailing, 4)
+                    Text(task).font(Font(TurnPin.font(bold: true))).foregroundStyle(ink.bright)
+                        .lineLimit(2).truncationMode(.tail)
+                        .lineSpacing(Self.spacing)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: Int.self) { Self.lines(height: $0.size.height) } action: {
+                            lines = $0
+                            onLines($0)
+                        }
+                }
+                .frame(height: TurnPin.line * CGFloat(lines))
+                Spacer(minLength: 16)
+                if let state { state.frame(height: TurnPin.line) }
             }
-            .frame(height: TurnPin.line)
             if !TurnPin.ruleInMargin {
                 TurnPinRule(light: light).padding(.top, TurnPin.ruleGap)
             }
@@ -151,8 +167,68 @@ struct TurnPinRows: View {
         .contentShape(Rectangle())
         .help("You asked: \(ask.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1200))")
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Task: \(task)")
+        .accessibilityLabel("Task: \(task)" + (state.map { ". \($0.word)" } ?? ""))
         .accessibilityHint("You asked: \(TurnRule.shown(ask))")
+    }
+
+    /// A line of the task's bold words as a browser sets them.
+    @MainActor private static var natural: CGFloat { NSLayoutManager().defaultLineHeight(for: TurnPin.font(bold: true)) }
+    /// Two lines sit a pin row apart, as one sits in its row.
+    @MainActor private static var spacing: CGFloat { max(0, TurnPin.line - natural) }
+    @MainActor private static func lines(height: CGFloat) -> Int { height > natural * 1.5 ? 2 : 1 }
+}
+
+/// At the pin's right: the status mark, the state in a word, and after a
+/// gap, in a fainter grey, how long the turn has run (or ran).
+struct TurnPinState: View {
+    let now: TurnNow
+    let started: Date?
+    let ended: Date?
+    let light: Bool
+    /// Pictures stop the clock.
+    var date: Date?
+
+    var word: String {
+        switch now.mood {
+        case .working: now.text == "Thinking" ? "Thinking" : "Working"
+        case .waiting: "Waiting"
+        case .failed: "Failed"
+        case .done: "Done"
+        }
+    }
+
+    var body: some View {
+        let ink = TurnPinInk(light: light)
+        HStack(spacing: 7) {
+            TurnMark().fill(mark(ink)).frame(width: 13, height: 13)
+            Text(word).foregroundStyle(ink.text)
+            TimelineView(.periodic(from: .now, by: 1)) { clock in
+                if let total = total(at: date ?? clock.date) {
+                    Text(total).monospacedDigit().foregroundStyle(ink.faint).padding(.leading, 3)
+                }
+            }
+        }
+        .font(Font(TurnPin.font()))
+        .fixedSize()
+    }
+
+    /// "31s", "4m 05s", "1h 02m": from your request to now while it works,
+    /// to its end after.
+    private func total(at date: Date) -> String? {
+        guard let started else { return nil }
+        let end = now.mood == .working ? date : ended ?? date
+        let seconds = max(0, Int(end.timeIntervalSince(started)))
+        return seconds < 60 ? "\(seconds)s" : seconds < 3600
+            ? String(format: "%dm %02ds", seconds / 60, seconds % 60) : String(format: "%dh %02dm", seconds / 3600, seconds / 60 % 60)
+    }
+
+    private func mark(_ ink: TurnPinInk) -> Color {
+        switch now.mood {
+        case .working: ink.working
+        case .waiting: ink.waiting
+        case .failed: ink.failed
+        case .done: ink.grey
+        }
     }
 }
 
@@ -202,101 +278,6 @@ struct TurnPinMarginRule: View {
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
-        }
-    }
-}
-
-/// At the bottom of the terminal while the pin shows: a rule, then the
-/// status mark, what the agent does now (what it asks you, how it
-/// replied) and, while it works, how long that step has run.
-struct TurnNowLine: View {
-    @MainActor static var height: CGFloat { TurnPin.ruleHeight + TurnPin.ruleGap + TurnPin.line + 10 + matchPin }
-    /// In the wex style the pin leaves 3 points more over its words than the
-    /// now line left under its own: the now line matches, a mirror of the pin.
-    @MainActor static var matchPin: CGFloat { LosttyWindowStyle.isMockup ? 3 : 0 }
-
-    @ObservedObject var model: ExtensionSidebarModel
-
-    var body: some View {
-        if model.turnPinHeight > 0, let pane = model.focusedSurfaceID {
-            TurnNowLive(pane: pane, light: model.paneGround.isLight)
-                .id(pane)
-                .frame(height: Self.height, alignment: .top)
-                .background(Color(nsColor: model.paneGround))
-        }
-    }
-}
-
-private struct TurnNowLive: View {
-    let light: Bool
-    @StateObject private var pin: PanePin
-
-    init(pane: UUID, light: Bool) {
-        self.light = light
-        _pin = StateObject(wrappedValue: PanePin(pane))
-    }
-
-    var body: some View {
-        if pin.turn != nil {
-            TurnNowRow(now: pin.now, light: light)
-        }
-    }
-}
-
-/// The now line, from plain values.
-struct TurnNowRow: View {
-    let now: TurnNow
-    /// Pictures stop the clock.
-    var date: Date?
-    let light: Bool
-
-    var body: some View {
-        let ink = TurnPinInk(light: light)
-        VStack(alignment: .leading, spacing: 0) {
-            TurnPinRule(light: light)
-            HStack(spacing: 8) {
-                TurnMark().fill(mark(ink)).frame(width: 13, height: 13).offset(y: -1)
-                words(ink).frame(maxWidth: .infinity, alignment: .leading)
-                if now.mood == .working {
-                    TimelineView(.periodic(from: .now, by: 1)) { clock in
-                        let date = date ?? clock.date
-                        if let time = now.time(now: date) {
-                            Text(time).monospacedDigit().foregroundStyle(now.isLong(now: date) ? ink.waiting : ink.text)
-                        }
-                    }
-                    .fixedSize()
-                    .padding(.leading, 4)
-                }
-            }
-            .font(Font(TurnPin.font()))
-            .frame(height: TurnPin.line)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(now.text)
-            .padding(.top, TurnPin.ruleGap)
-        }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    /// "Replied:" grey and the reply in bold white, as the pin's "Task:".
-    @ViewBuilder private func words(_ ink: TurnPinInk) -> some View {
-        if let label = ["Replied: ", "Replied. "].first(where: now.text.hasPrefix) {
-            HStack(spacing: 0) {
-                Text(label).foregroundStyle(ink.grey).padding(.trailing, 4)
-                Text(now.text.dropFirst(label.count)).font(Font(TurnPin.font(bold: true))).foregroundStyle(ink.bright)
-                    .lineLimit(1).truncationMode(.tail)
-            }
-        } else {
-            Text(now.text).foregroundStyle(ink.text).lineLimit(1).truncationMode(.tail)
-        }
-    }
-
-    private func mark(_ ink: TurnPinInk) -> Color {
-        switch now.mood {
-        case .working: ink.working
-        case .waiting: ink.waiting
-        case .failed: ink.failed
-        case .done: ink.grey
         }
     }
 }

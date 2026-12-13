@@ -106,9 +106,11 @@ final class ExtensionSidebarModel: ObservableObject {
     /// The height of the line that says the focused pane's prompt was
     /// sharpened (SharpenLine); 0 while there's none.
     @Published private(set) var sharpenLineHeight: CGFloat = 0
-    /// What the pin with the focused pane's request (TurnPin) and its now
-    /// line (TurnNowLine) take together; 0 while no agent was asked anything.
+    /// What the pin with the focused pane's request (TurnPin) takes; 0
+    /// while no agent was asked anything.
     @Published private(set) var turnPinHeight: CGFloat = 0
+    /// The lines the pin's task takes: two when it is long.
+    @Published private(set) var pinLines = 1
     /// All of the request shows over the top of the terminal.
     @Published var showsTurn = false
     /// What was typed shows beside what Claude got, over the terminal.
@@ -191,7 +193,15 @@ final class ExtensionSidebarModel: ObservableObject {
         }
         setHeights(
             tasks: folded ? 0 : PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil || !showsSharpenLine ? 0 : PaneTaskRows.rowHeight,
-            pin: hasAsk ? TurnPin.height : 0)
+            pin: hasAsk ? TurnPin.height(lines: pinLines) : 0)
+    }
+
+    /// The pin's task wrapped, or came back to one line.
+    func setPinLines(_ lines: Int) {
+        guard lines != pinLines else { return }
+        pinLines = lines
+        guard turnPinHeight > 0 else { return }
+        setHeights(tasks: taskStripHeight, sharpen: sharpenLineHeight, pin: TurnPin.height(lines: lines))
     }
 
     private func setHeights(tasks: CGFloat, sharpen: CGFloat, pin: CGFloat) {
