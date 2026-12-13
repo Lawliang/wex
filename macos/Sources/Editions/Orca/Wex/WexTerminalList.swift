@@ -70,11 +70,13 @@ final class WexListModel: ObservableObject {
     }
 
     private func followCanvas() {
-        if let pane = canvas?.focusedCard?.focusedSurface?.id {
-            selection = .pane(pane)
-            reveal = "p" + pane.uuidString
-        }
         model.refresh()
+        guard let card = canvas?.focusedCard, let focused = card.focusedSurface?.id else { return }
+        // A helper has no row: its card's main terminal's is selected.
+        let panes = model.snapshot.card(card.id)?.panes ?? []
+        guard let pane = panes.contains(where: { $0.id == focused }) ? focused : panes.first?.id else { return }
+        selection = .pane(pane)
+        reveal = "p" + pane.uuidString
     }
 
     func setMode(_ next: Mode) {
@@ -127,12 +129,12 @@ final class WexListModel: ObservableObject {
     func jump() {
         closeAsk()
         guard let canvas else { return }
-        let panes = Set(canvas.cards.flatMap { $0.surfaceTree.map(\.id) })
+        model.refresh()
+        let panes = Set(model.snapshot.panes.map(\.id))
         let from = lastJump ?? canvas.focusedCard?.focusedSurface?.id
         guard let id = CanvasAttention.shared.next(after: from, among: panes) else { return }
         lastJump = id
         if canvas.window?.isVisible != true { canvas.showWindow(nil) }
-        model.refresh()
         activate(pane: id)
         reveal = "p" + id.uuidString
     }
