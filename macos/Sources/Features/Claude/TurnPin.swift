@@ -256,8 +256,7 @@ struct TurnNowRow: View {
             TurnPinRule(light: light)
             HStack(spacing: 8) {
                 TurnMark().fill(mark(ink)).frame(width: 13, height: 13).offset(y: -1)
-                Text(now.text).foregroundStyle(ink.text).lineLimit(1).truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                words(ink).frame(maxWidth: .infinity, alignment: .leading)
                 if now.mood == .working {
                     TimelineView(.periodic(from: .now, by: 1)) { clock in
                         let date = date ?? clock.date
@@ -277,6 +276,19 @@ struct TurnNowRow: View {
         }
         .padding(.horizontal, 14)
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// "Replied:" grey and the reply in bold white, as the pin's "Task:".
+    @ViewBuilder private func words(_ ink: TurnPinInk) -> some View {
+        if let label = ["Replied: ", "Replied. "].first(where: now.text.hasPrefix) {
+            HStack(spacing: 0) {
+                Text(label).foregroundStyle(ink.grey).padding(.trailing, 4)
+                Text(now.text.dropFirst(label.count)).font(Font(TurnPin.font(bold: true))).foregroundStyle(ink.bright)
+                    .lineLimit(1).truncationMode(.tail)
+            }
+        } else {
+            Text(now.text).foregroundStyle(ink.text).lineLimit(1).truncationMode(.tail)
+        }
     }
 
     private func mark(_ ink: TurnPinInk) -> Color {
