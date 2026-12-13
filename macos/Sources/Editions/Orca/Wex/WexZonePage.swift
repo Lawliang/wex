@@ -71,7 +71,8 @@ struct WexZonePage: View {
             .padding(.vertical, tickets.isEmpty ? 0 : 1)
             WexNewAgentButton(name: zone.name, open: list.recipesOpen) { list.recipesOpen.toggle() }
                 .anchorPreference(key: WexNewAgentAnchor.self, value: .bounds) { $0 }
-                .padding(EdgeInsets(top: 11, leading: 14, bottom: 0, trailing: 14))
+                // 12 under the heading; under a ticket its 1pt margin and the 12 collapse to 12.
+                .padding(EdgeInsets(top: tickets.isEmpty ? 12 : 11, leading: 14, bottom: 0, trailing: 14))
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { list.pageRect = $0 }
         .overlayPreferenceValue(WexNewAgentAnchor.self) { anchor in
