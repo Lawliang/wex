@@ -64,6 +64,9 @@ enum WexAskStyle {
     static let close: TimeInterval = 0.26
     /// Half of what CSS's line-height 1.5 adds to a 13.5pt line: 20.25 - 16, halved.
     static let halfLeading: CGFloat = 2.125
+    /// What CSS's line-height 1.35 adds to an 11pt semibold line: 14.85 - 13. Chrome draws the
+    /// glyphs at the line's top (the shots line up), so it all goes below.
+    static let headingLeading: CGFloat = 1.85
 }
 
 /// The search panel's state: open or not, the query, the scope, and the answer under way.
@@ -411,6 +414,7 @@ struct WexAskPanel: View {
                 Text("Terminals")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(WexTheme.textSecondary)
+                    .padding(.bottom, WexAskStyle.headingLeading)
                     .padding(EdgeInsets(top: 8, leading: 14, bottom: 4, trailing: 14))
                 ForEach(matches) { pane in
                     WexAskRow { ask.jump(to: pane.id) } label: {
@@ -634,7 +638,10 @@ struct WexAskThinking: View {
             .rotationEffect(.degrees(turn ? 360 : 0))
             .animation(.linear(duration: 0.8).repeatForever(autoreverses: false), value: turn)
             .onAppear { turn = true }
+            // The artifact's .ans line-height 1.5: a 20.25pt line.
             Text(line)
+                .lineSpacing(2 * WexAskStyle.halfLeading)
+                .padding(.vertical, WexAskStyle.halfLeading)
         }
         .font(.system(size: 13.5))
         .foregroundStyle(WexTheme.textSecondary)
