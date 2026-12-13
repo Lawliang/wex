@@ -20,9 +20,11 @@ extension CanvasController {
         let zone = wanted ?? model.zone(for: frame)
         let project = zone.flatMap(model.projectZone)
         let context = recipe.takesManagerSeat ? project.map { [notesLine($0)] } ?? [] : []
-        guard let pane = startAgent(recipe, name: recipe.name, message: nil, context: context, place: { config in
+        let name = WexNewAgentName.name(recipe: recipe.name, terminalsInZone: WexNewAgentName.terminals(in: zone, of: self))
+        guard let pane = startAgent(recipe, name: name, message: nil, context: context, place: { config in
             newCard(at: frame, zone: zone, baseConfig: config).card
         }) else { return }
+        WexNewAgentName.set(name, for: pane)
         if recipe.takesManagerSeat, let project {
             updateZone(project) { zone in
                 zone.manager = pane
