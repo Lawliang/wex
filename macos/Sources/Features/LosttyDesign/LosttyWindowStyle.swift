@@ -81,7 +81,8 @@ enum LosttyWindowStyle {
     /// wex's terminal (WEX_TOKENS' terminal): 13pt JetBrains Mono (Ghostty's
     /// own) on a 20pt line, its strokes thickened to the browser's weight,
     /// inset 14 points at the sides, 10 at the top and 8 at the bottom, its
-    /// colors and dim text, and the ANSI colors in the same tone.
+    /// colors and dim text, a 14pt cursor (18% under the font's 17pt line;
+    /// the 20pt cell isn't its base), and the ANSI colors in the same tone.
     private static let mockupColors = """
         font-size = 13
         font-thicken = true
@@ -93,6 +94,7 @@ enum LosttyWindowStyle {
         bold-color = #F4F1F6
         faint-opacity = 0.5
         cursor-color = #E8E2EE
+        adjust-cursor-height = -18%
         selection-background = #3A3442
         split-divider-color = #26222C
         palette = 0=#2C2832
