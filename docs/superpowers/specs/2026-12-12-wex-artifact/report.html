@@ -1,0 +1,85 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>wex: the app beside the artifact</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#0C0B0E;color:#F4F1F6;font:14px/1.45 -apple-system,system-ui,sans-serif}
+main{max-width:1500px;margin:0 auto;padding:32px 28px 80px}h1{font-size:24px;margin:0 0 6px}.lede{color:#A39CAA;margin:0 0 18px}
+.sum{display:flex;gap:10px;margin:0 0 28px}.sum span{padding:4px 12px;border-radius:999px;font-weight:600;font-size:13px}
+h2{font-size:17px;margin:34px 0 12px;color:#F4F1F6}
+.card{background:#17151B;border:1px solid #2C2833;border-radius:12px;padding:14px 16px 16px;margin:0 0 14px}
+.hd{display:flex;align-items:center;gap:10px;margin-bottom:4px}.hd b{font-size:15px}
+.chip{font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px}.line{color:#A39CAA;margin:0 0 10px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}.pair figure{margin:0}.pair figcaption{font-size:11.5px;color:#A39CAA;margin-bottom:4px;font-weight:600}
+.pair img,.pair video,.card figure img{width:100%;border-radius:8px;border:1px solid #2C2833;background:#000;display:block}
+.left li{margin:4px 0}details summary{cursor:pointer;color:#A39CAA}
+</style></head><body><main><h1>wex: the app beside the artifact</h1><p class="lede">Overnight port, 2026-12-12. Five builders built it; then 3 Gemini Neon and 2 Claude tabs ran rounds of find, measure and fix until nothing real was left. Every picture: artifact left, app right, same scale.</p><div class="sum">
+<span style="color:#3FB27F;background:#3FB27F22">17 matches</span>
+<span style="color:#E0A23A;background:#E0A23A22">1 close</span>
+<span style="color:#E5484D;background:#E5484D22">0 not done</span>
+</div>
+<h2>Rounds and blind scores</h2><p class="line">Each scorer worked blind (never saw an earlier score); "held" is what measuring proved real.</p><div class="card"><table style="width:100%;border-collapse:collapse;font-size:13px">
+<tr style="color:#A39CAA;text-align:left"><th>Area</th><th>Round</th><th>Gemini</th><th>Claude</th><th>Held up</th></tr>
+<tr style="border-top:1px solid #2C2833"><td style="padding:7px 0">Side menu</td><td>1</td><td><span style="display:inline-block;width:98px;height:8px;border-radius:4px;background:#6FA8FF;margin-right:6px;vertical-align:middle"></span>82</td><td><span style="display:inline-block;width:84px;height:8px;border-radius:4px;background:#E8875A;margin-right:6px;vertical-align:middle"></span>70</td><td>4 of 6 from pictures + 15 of 15 behaviors</td></tr>
+<tr style="border-top:1px solid #2C2833"><td style="padding:7px 0">Side menu</td><td>2</td><td><span style="display:inline-block;width:116px;height:8px;border-radius:4px;background:#6FA8FF;margin-right:6px;vertical-align:middle"></span>97</td><td><span style="display:inline-block;width:115px;height:8px;border-radius:4px;background:#E8875A;margin-right:6px;vertical-align:middle"></span>96</td><td>0</td></tr>
+<tr style="border-top:1px solid #2C2833"><td style="padding:7px 0">Canvas and cards</td><td>1</td><td><span style="display:inline-block;width:82px;height:8px;border-radius:4px;background:#6FA8FF;margin-right:6px;vertical-align:middle"></span>68</td><td><span style="display:inline-block;width:94px;height:8px;border-radius:4px;background:#E8875A;margin-right:6px;vertical-align:middle"></span>78</td><td>9 of 21</td></tr>
+<tr style="border-top:1px solid #2C2833"><td style="padding:7px 0">Canvas and cards</td><td>2</td><td><span style="display:inline-block;width:115px;height:8px;border-radius:4px;background:#6FA8FF;margin-right:6px;vertical-align:middle"></span>96</td><td><span style="display:inline-block;width:114px;height:8px;border-radius:4px;background:#E8875A;margin-right:6px;vertical-align:middle"></span>95</td><td>0 from pictures; 1 behavior left (smoke pause)</td></tr>
+<tr style="border-top:1px solid #2C2833"><td style="padding:7px 0">Canvas and cards</td><td>3</td><td><span style="color:#5C5563">—</span></td><td><span style="display:inline-block;width:114px;height:8px;border-radius:4px;background:#E8875A;margin-right:6px;vertical-align:middle"></span>95</td><td>1, fixed</td></tr>
+<tr style="border-top:1px solid #2C2833"><td style="padding:7px 0">Behaviors (code audit)</td><td>3</td><td><span style="display:inline-block;width:118px;height:8px;border-radius:4px;background:#6FA8FF;margin-right:6px;vertical-align:middle"></span>98</td><td><span style="color:#5C5563">—</span></td><td>0 of 68 behaviors left</td></tr>
+</table></div>
+<h2>Whole window</h2>
+<div class="card"><div class="hd"><b>Canvas, side menu and cards</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">Same layout, colors and sizes; cards differ only in test data (shells, not agents).</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/B-r2-a01-initial.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>No card focused</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">Tap on empty canvas clears the ring; drag keeps it.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/B-r2-a05-nofocus.png" loading="lazy"></figure></div>
+<h2>Side menu</h2>
+<div class="card"><div class="hd"><b>By zone</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">Within 0.5pt and 1 sRGB level. Ages and names are test data.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/A-r2-a02-side.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>By status</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">Same groups and rows; no Asleep group because no test pane is asleep.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/A-r2-a03-side-status.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Row click: pan and flash</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">Pans keeping zoom, flashes the pane.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/A-r2-a04-rowclick.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Hidden menu</b><span class="chip" style="color:#E0A23A;background:#E0A23A22">Close</span></div>
+<p class="line">macOS draws its own traffic lights (shaded, 23pt apart), so the toggle sits 6pt right.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/A-r2-a06-hidden.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Logo: tile</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">Within 0.5pt.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/A-r2-a07-logo-tile.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Logo: block</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">40×12pt as the artifact.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/A-r2-a07-logo-block.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Search or ask</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">Panel, suggestions, scope; the third suggestion fits real data.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/A-r2-a08-search.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Zone page</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">Branch line, ticket prefix and manager pill differ only in test data.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/A-r2-a09-zonepage.png" loading="lazy"></figure></div>
+<h2>Cards</h2>
+<div class="card"><div class="hd"><b>Card c1</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">To the pixel; bar shows No agent because test panes aren&#x27;t agents.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/B-r2-a10-card-c1.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Card c2</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">To the pixel; bar shows No agent because test panes aren&#x27;t agents.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/B-r2-a10-card-c2.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Card c3</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">To the pixel; bar shows No agent because test panes aren&#x27;t agents.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/B-r2-a10-card-c3.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Card c4</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">To the pixel; bar shows No agent because test panes aren&#x27;t agents.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/B-r2-a10-card-c4.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Card c5</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">Task rows in a different order: the fake started them differently.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/B-r2-a10-card-c5.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Card c6</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">To the pixel; bar shows No agent because test panes aren&#x27;t agents.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/B-r2-a10-card-c6.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Card c7</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">To the pixel; bar shows No agent because test panes aren&#x27;t agents.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/B-r2-a10-card-c7.png" loading="lazy"></figure></div>
+<div class="card"><div class="hd"><b>Open task view</b><span class="chip" style="color:#3FB27F;background:#3FB27F22">Matches</span></div>
+<p class="line">Header, body colors and going back as drawn.</p>
+<figure style="margin:0"><figcaption style="font-size:11.5px;color:#A39CAA;font-weight:600;margin-bottom:4px">Artifact left, app right (final pass, last round)</figcaption><img src="final-pass/shots/B-r2-a11-taskview.png" loading="lazy"></figure></div>
+<h2>What's left</h2><ul class="left"><li>Hand test owed: card header smoke holds still while the canvas moves (code matches; your full-screen window covered the test copy). Claude B asked you for 15 seconds of screen; your yes is typed in its tab, not sent.</li><li>Kept on purpose (your rule: app-only features stay): new agent cards 740×700 (artifact 420×300), folded zones remembered, Prompt opens the Sharpen panel, Tab Mode for helpers, ⇧-drag marquee.</li><li>Platform limits: macOS traffic lights; clicking a zoomed card&#x27;s controls zooms to 100%; the bar&#x27;s middle isn&#x27;t in the Tab key loop; colors can round 1 level through the window&#x27;s color space.</li><li>Not merged: orca/canvas-only (wt-3-db&#x27;s canvas-only app and new-terminal popup); its popup keeps the design you approved.</li><li>Deletions waiting for your OK: pending-deletions.md (test copies, the cards builder&#x27;s caches, two stray files in your turn-view asks folder).</li><li>Nothing merged into edition/orca or main; nothing installed or pushed.</li></ul>
+</main></body></html>

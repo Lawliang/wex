@@ -39,7 +39,8 @@ struct OrcaBottomBar: View {
     private static let gap: CGFloat = 25
 
     private var pane: UUID? { model.focusedSurfaceID }
-    private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
+    /// wex's surface: the bars' color, a step up from the terminal's.
+    private var chrome: NSColor { model.chromeColor ?? model.cardColor ?? .windowBackgroundColor }
     private var hasSession: Bool { pane.map { usage.sessions.contains($0) } ?? false }
     private var watchesResources: Bool { store.groups.installed.contains { $0 == .cpu || $0 == .ram } }
 
@@ -288,7 +289,6 @@ struct OrcaBottomBar: View {
             .animation(reduceMotion ? nil : OrcaLook.slide, value: shown)
     }
 
-
     @ViewBuilder private func face(_ module: OrcaBarModule) -> some View {
         switch module {
         case .usage: usageRing
@@ -297,13 +297,25 @@ struct OrcaBottomBar: View {
         case .context:
             let context = pane.flatMap { hasSession ? usage.contexts[$0] : nil }
             metric(.context, OrcaBarArt.context, context.map {
-                "\(ClaudeUsageFormat.thousands($0.used)) / \(ClaudeUsageFormat.thousands($0.compactPoint))"
+                "\(Self.thousands($0.used)) / \(Self.thousands($0.compactPoint))"
             }, help: "Context used, of where it's expected to compact")
         case .cpu:
             metric(.cpu, OrcaBarArt.cpu, resources.map { ClaudeUsageFormat.percent($0.cpu) }, help: "CPU used by what runs in this pane")
         case .ram:
-            metric(.ram, OrcaBarArt.ram, resources.map { PaneResourceMath.memory($0.memory) }, help: "Memory used by what runs in this pane")
+            metric(.ram, OrcaBarArt.ram, resources.map { Self.memory($0.memory) }, help: "Memory used by what runs in this pane")
         }
+    }
+
+    /// wex's units: "41k", lowercase.
+    static func thousands(_ tokens: Int) -> String {
+        ClaudeUsageFormat.thousands(tokens).lowercased()
+    }
+
+    /// wex's units: "412 MB" under a gigabyte, then "1.2 GB".
+    static func memory(_ bytes: UInt64) -> String {
+        let mib = Double(bytes) / 1_048_576
+        if mib < 999.5 { return "\(Int(mib.rounded())) MB" }
+        return String(format: "%.1f GB", mib / 1024)
     }
 
     /// An icon and a reading; a dash before there's one.
@@ -403,7 +415,9 @@ struct OrcaBottomBar: View {
             label: name + (nextModel.map { " → " + $0 } ?? ""), showsChevron: true, lit: false,
             enabled: !edit.editing && agent != nil, dimmed: agent == nil
         ) {
-            if let agent, agent != .claude {
+            if agent == .agy {
+                WexAgentIcon(agent: .agy, size: 16)
+            } else if let agent, agent != .claude {
                 AgentLogo(agent: agent, size: 16, ink: OrcaLook.meta)
             } else {
                 OrcaBarArt.stroked(OrcaBarArt.model, width: 1.25)
@@ -427,7 +441,7 @@ struct OrcaBottomBar: View {
         }
         if let next {
             items.append(nil)
-            items.append(OrcaMenu.Item(title: "Don't Switch to \(next)", checked: false) { switches.cancel(pane) })
+            items.append(OrcaMenu.Item(title: "Don’t Switch to \(next)", checked: false) { switches.cancel(pane) })
         }
         OrcaMenu.pop(items)
     }
@@ -444,13 +458,13 @@ struct OrcaBottomBar: View {
         let label = switch phase {
         case .reading: "Reading…"
         case .clean: "Sent as is"
-        case nil: works && !isOn ? "Sharpen off" : "Sharpen"
+        case nil: "Prompt"
         }
         return OrcaBarAction(
             label: label, showsChevron: false, showsCheck: phase == .clean, lit: isOn && works,
             enabled: !edit.editing && works, dimmed: !works
         ) {
-            OrcaBarArt.stroked(OrcaBarArt.wand, width: 1.25)
+            OrcaWandIcon(off: works && !isOn)
         } action: {
             // The click that closes the panel lands here too: it stays closed.
             if sharpenClosed.map({ Date().timeIntervalSince($0) > 0.3 }) ?? true { showsSharpen = true }
@@ -466,8 +480,9 @@ struct OrcaBottomBar: View {
         }
         .onChange(of: showsSharpen) { _, shows in if !shows { sharpenClosed = Date() } }
         .onChange(of: pane) { showsSharpen = false }
-        .help(edit.editing ? "" : works ? "Sharpen: tidies rambly messages before Claude reads them."
-            : "Sharpens messages in a Claude terminal.")
+        .help(edit.editing ? "" : !works ? "Sharpens prompts in a Claude terminal."
+            : isOn ? "Sharpening this terminal's prompts. Click to send them as typed."
+            : "Sharpen this terminal's prompts: a sloppy one is rewritten before Claude reads it.")
         .accessibilityLabel(works && !isOn ? "Sharpen, off" : "Sharpen")
     }
 
@@ -519,7 +534,7 @@ private struct OrcaBarAction<Icon: View>: View {
             }
             if showsChevron {
                 OrcaGlyph(path: OrcaBarArt.chevron, box: CGRect(x: 0, y: 0, width: 10, height: 10))
-                    .stroke(style: StrokeStyle(lineWidth: 1.4))
+                    .stroke(style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
                     .frame(width: 10, height: 10)
                     .opacity(0.75)
             }
@@ -533,6 +548,29 @@ private struct OrcaBarAction<Icon: View>: View {
         .animation(OrcaLook.quick, value: bright)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if enabled { action() } }
+    }
+}
+
+/// Sharpen's wand; off, struck through with a gap cut around the stroke,
+/// so off reads as off and not only as unlit.
+private struct OrcaWandIcon: View {
+    let off: Bool
+    private static let slash = OrcaSVG.path("M2 2l12 12")
+
+    var body: some View {
+        ZStack {
+            OrcaBarArt.stroked(OrcaBarArt.wand, width: 1.25)
+                .mask {
+                    Rectangle().overlay {
+                        if off {
+                            OrcaBarArt.stroked(Self.slash, width: 3.6).blendMode(.destinationOut)
+                        }
+                    }
+                    .compositingGroup()
+                }
+            if off { OrcaBarArt.stroked(Self.slash, width: 1.25) }
+        }
     }
 }
 
@@ -585,7 +623,8 @@ private struct OrcaBarTarget: View {
             .accessibilityHidden(true)
             .onAppear {
                 guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.475).repeatForever(autoreverses: true)) { high = true }
+                // wex: `breathe .95s ease-in-out infinite alternate`, .95s each way.
+                withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) { high = true }
             }
     }
 }

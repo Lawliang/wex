@@ -28,8 +28,10 @@ struct OrcaBarGroups: Codable, Equatable {
         case left, right
     }
 
-    var left: [OrcaBarModule] = [.usage, .model, .wand]
-    var right: [OrcaBarModule] = []
+    /// wex's bar: Prompt on the left; the model, then the usage ring
+    /// inside it, on the right.
+    var left: [OrcaBarModule] = [.wand]
+    var right: [OrcaBarModule] = [.model, .usage]
 
     subscript(lane: Lane) -> [OrcaBarModule] {
         get { lane == .left ? left : right }

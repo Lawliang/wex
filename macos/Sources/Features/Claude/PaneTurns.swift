@@ -133,7 +133,7 @@ struct TurnNow: Equatable {
             guard !subagents else {
                 return TurnNow(mood: .working, text: "Waiting for \(names.isEmpty ? "its helpers" : names)", since: step?.since ?? since)
             }
-            return TurnNow(mood: .working, text: step?.words.map(TurnMask.masked) ?? "Thinking", since: step?.since ?? since)
+            return TurnNow(mood: .working, text: step?.words.map { Self.asStep(TurnMask.masked($0)) } ?? "Thinking", since: step?.since ?? since)
         }
         let end = reply?.date ?? step?.since
         if wait == .failed { return TurnNow(mood: .failed, text: "Stopped by an error", since: end) }
@@ -144,6 +144,15 @@ struct TurnNow: Equatable {
             return TurnNow(mood: .waiting, text: ["Asks you: \(question.oneLine)", still].compactMap(\.self).joined(separator: " · "), since: end)
         }
         return TurnNow(mood: .done, text: "Replied" + (still.map { ". \($0)" } ?? ": \(TurnRule.opening(of: reply.text))"), since: end)
+    }
+
+    /// A step in the words the terminal's own step lines use (the turn-view
+    /// mod's): "Edit index.html", not the hook's "Editing index.html".
+    static func asStep(_ words: String) -> String {
+        for (hook, step) in [("Editing ", "Edit "), ("Reading ", "Read "), ("Searching for ", "Search for ")] where words.hasPrefix(hook) {
+            return step + words.dropFirst(hook.count)
+        }
+        return words
     }
 
     func isLong(now: Date) -> Bool {

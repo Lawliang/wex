@@ -210,8 +210,7 @@ private struct CanvasMergeOverlay: View {
             .foregroundStyle(ink)
             .padding(.horizontal, 18)
             .padding(.vertical, 11)
-            .modifier(CanvasAddLitGlass(shape: Capsule(), dark: dark, lit: shown, interactive: false,
-                                        reduceMotion: reduceMotion, prism: false))
+            .modifier(CanvasAddLitGlass(shape: Capsule(), dark: dark, lit: shown, interactive: false))
             .scaleEffect(shown || reduceMotion ? 1 : 0.94)
         }
         .opacity(shown ? 1 : 0)

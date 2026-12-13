@@ -100,16 +100,22 @@ final class ExtensionSidebarModel: ObservableObject {
     /// The strip's height: what its rows take, so it never leaves a gap
     /// under them.
     @Published private(set) var taskStripHeight: CGFloat = 0
+    /// The line for a sharpened prompt shows. Not in the Lostty window style
+    /// (wex) for now: its look gets redone later, so the line keeps its code.
+    let showsSharpenLine: Bool
     /// The height of the line that says the focused pane's prompt was
     /// sharpened (SharpenLine); 0 while there's none.
     @Published private(set) var sharpenLineHeight: CGFloat = 0
-    /// The pin with the focused pane's request, above the terminal
-    /// (TurnPin); 0 while no agent was asked anything.
+    /// What the pin with the focused pane's request (TurnPin) and its now
+    /// line (TurnNowLine) take together; 0 while no agent was asked anything.
     @Published private(set) var turnPinHeight: CGFloat = 0
     /// All of the request shows over the top of the terminal.
     @Published var showsTurn = false
     /// What was typed shows beside what Claude got, over the terminal.
     @Published var showsSharpened = false
+    /// Orca: the card's helpers are folded away (its header's fold button),
+    /// and its task rows with them, as in wex.
+    @Published var tasksFolded = false
     /// The one shown in the terminal's place (PaneTaskView), by id.
     @Published private(set) var openTaskID: String?
     /// Grows the window (or card) by `delta`, or shrinks it for a negative
@@ -135,26 +141,31 @@ final class ExtensionSidebarModel: ObservableObject {
 
     init(
         branches: BranchesModel? = nil, channel: LosttyChannel = .current, notifications: Bool = true,
-        skinsPaused: Bool = SkinsRuntime.paused, branchesHidden: Bool = LosttyExtension.branchesHidden
+        skinsPaused: Bool = SkinsRuntime.paused, branchesHidden: Bool = LosttyExtension.branchesHidden,
+        sharpenLine: Bool = !LosttyWindowStyle.isMockup
     ) {
+        showsSharpenLine = sharpenLine
         self.branches = branches ?? BranchesModel()
         available = LosttyExtension.available(in: channel, skinsPaused: skinsPaused, branchesHidden: branchesHidden)
         showsNotifications = notifications
         tasksWatch = PaneTasks.shared.$lists
-            .combineLatest(PaneSharpens.shared.$entries, PaneTurns.shared.$turns, $focusedSurfaceID)
-            .sink { [weak self] lists, sharpens, turns, pane in
+            .combineLatest(PaneSharpens.shared.$entries, PaneTurns.shared.$turns, $focusedSurfaceID.combineLatest($tasksFolded))
+            .sink { [weak self] lists, sharpens, turns, focus in
                 MainActor.assumeIsolated {
+                    let (pane, folded) = focus
                     if let pane { PaneTurns.shared.loadOnce(pane) }
                     self?.rowsChanged(
                         pane.flatMap { lists[$0] } ?? [], sharpened: pane.flatMap { sharpens[$0] }?.id,
-                        hasAsk: pane.flatMap { turns[$0] } != nil)
+                        hasAsk: pane.flatMap { turns[$0] } != nil, folded: folded)
                 }
             }
     }
 
     /// Shows a background task in the terminal's place. The pane gives up
     /// keyboard focus meanwhile, so Esc comes back rather than reaching it.
+    /// A click on the open one's row closes it, as in wex.
     func openTask(_ id: String) {
+        if openTaskID == id { return closeTask() }
         openTaskID = id
         if let pane = focusedSurfaceID, let window = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: pane)?.window {
             window.makeFirstResponder(nil)
@@ -162,19 +173,16 @@ final class ExtensionSidebarModel: ObservableObject {
     }
 
     func closeTask() {
-        guard let id = openTaskID else { return }
+        guard openTaskID != nil else { return }
         openTaskID = nil
         focusTerminal()
-        // A failed one stays until the owner has looked at it.
-        if let pane = focusedSurfaceID, PaneTasks.shared.lists[pane]?.first(where: { $0.id == id })?.status == .failed {
-            PaneTasks.shared.dismiss(id, from: pane)
-        }
+        // A failed one stays, as in wex, until its × takes it away.
     }
 
     /// The focused pane's tasks, its sharpened prompt or its request changed:
     /// the rows, the line and the pin come, grow or go, resizing the window first so the
     /// terminal is laid out once.
-    private func rowsChanged(_ list: [PaneTask], sharpened: String?, hasAsk: Bool) {
+    private func rowsChanged(_ list: [PaneTask], sharpened: String?, hasAsk: Bool, folded: Bool) {
         if !hasAsk { showsTurn = false }
         if let open = openTaskID, !list.contains(where: { $0.id == open }) { closeTask() }
         if sharpened != sharpenedID {
@@ -182,7 +190,7 @@ final class ExtensionSidebarModel: ObservableObject {
             showsSharpened = false
         }
         setHeights(
-            tasks: PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil ? 0 : PaneTaskRows.rowHeight,
+            tasks: folded ? 0 : PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil || !showsSharpenLine ? 0 : PaneTaskRows.rowHeight,
             pin: hasAsk ? TurnPin.height : 0)
     }
 

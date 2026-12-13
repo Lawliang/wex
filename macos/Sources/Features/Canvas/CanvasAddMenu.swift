@@ -163,12 +163,10 @@ final class CanvasAddMenuState: ObservableObject {
     @Published var agents: [AgentRecipe] = []
 }
 
-/// The + button, after Apple Music's 2026 icon: a clear disc of Liquid
-/// Glass with a bright rim, light splitting into color at two opposite
-/// edges, and a monochrome glyph (black in light, white and glowing in
-/// dark). The light turns as the pointer comes near; a click sends ripples
-/// out, as the icon was shaped by ripples in oil. It turns to × while the
-/// pill of what it adds is open above it, a capsule of the same glass.
+/// The + button, flat in wex's colors (`WexFlatPanel`): a disc of the
+/// raised surface in a hairline, its glyph turning pink under the pointer.
+/// A click sends ripples out. It turns to × while the pill of what it adds
+/// is open above it, a capsule of the same panel.
 struct CanvasAddButton: View {
     @ObservedObject var state: CanvasAddMenuState
     let choose: (CanvasAddMenuView.Item) -> Void
@@ -176,7 +174,6 @@ struct CanvasAddButton: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
-    @State private var pillHovering = false
     @State private var ripples = 0
 
     static let spring = Animation.spring(response: 0.28, dampingFraction: 0.8)
@@ -207,17 +204,15 @@ struct CanvasAddButton: View {
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(dark ? Color.white : Color.black)
-                    .shadow(color: .white.opacity(dark ? 0.55 : 0), radius: 5)
+                    .foregroundStyle(hovering ? LosttyTheme.accent : LosttyTheme.textPrimary)
                     .rotationEffect(.degrees(state.isOpen ? 45 : 0))
                     .frame(width: CanvasAddMenuView.diameter, height: CanvasAddMenuView.diameter)
-                    .modifier(CanvasAddLitGlass(shape: Circle(), dark: dark, lit: hovering,
-                                                interactive: true, reduceMotion: reduceMotion))
+                    .modifier(WexFlatPanel(shape: Circle()))
                     .background(CanvasAddRipple(trigger: ripples, dark: dark))
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .onHover { inside in withAnimation(Self.light) { hovering = inside } }
+            .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { hovering = inside } }
             .help(state.isOpen ? "Close" : "Add to Canvas")
             .accessibilityLabel(state.isOpen ? "Close" : "Add to Canvas")
         }
@@ -225,20 +220,16 @@ struct CanvasAddButton: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
     }
 
-    /// The button's glass as a capsule, without its prism: its rim lights
-    /// while the pointer is over it, but it has no press feedback of its
-    /// own, since its icons are the buttons.
+    /// The button's panel as a capsule; its icons are the buttons.
     private var pill: some View {
         VStack(spacing: CanvasAddMenuView.pillPadding) {
             ForEach(CanvasAddMenuView.Item.allCases, id: \.self) { item in
-                CanvasAddItem(item: item, dark: dark, isOn: item == .agent && state.agentsOpen,
+                CanvasAddItem(item: item, isOn: item == .agent && state.agentsOpen,
                               showsLabel: !state.agentsOpen) { pick(item) }
             }
         }
         .padding(CanvasAddMenuView.pillPadding)
-        .modifier(CanvasAddLitGlass(shape: Capsule(), dark: dark, lit: pillHovering,
-                                    interactive: false, reduceMotion: reduceMotion, prism: false))
-        .onHover { inside in withAnimation(Self.light) { pillHovering = inside } }
+        .modifier(WexFlatPanel(shape: Capsule()))
     }
 
     /// New Agent opens or closes the agents list; the rest add.
@@ -249,11 +240,11 @@ struct CanvasAddButton: View {
     }
 
     /// The agents New Agent opens, each its icon and name, in the pill's
-    /// glass.
+    /// panel.
     private var agentList: some View {
         let rows = VStack(spacing: CanvasAddMenuView.pillPadding) {
             ForEach(state.agents) { recipe in
-                CanvasAgentRow(recipe: recipe, dark: dark) { chooseAgent(recipe) }
+                CanvasAgentRow(recipe: recipe) { chooseAgent(recipe) }
             }
         }
         .padding(CanvasAddMenuView.pillPadding)
@@ -261,15 +252,13 @@ struct CanvasAddButton: View {
             .scrollDisabled(state.agents.count <= CanvasAddMenuView.agentRowsShown)
             .frame(width: CanvasAddMenuView.agentListWidth,
                    height: CanvasAddMenuView.agentListHeight(rows: state.agents.count))
-            .modifier(CanvasAddLitGlass(shape: RoundedRectangle(cornerRadius: 19, style: .continuous), dark: dark,
-                                        lit: false, interactive: false, reduceMotion: reduceMotion, prism: false))
+            .modifier(WexFlatPanel(shape: RoundedRectangle(cornerRadius: 19, style: .continuous)))
     }
 }
 
 /// One agent in New Agent's list: lit while the pointer is over it.
 private struct CanvasAgentRow: View {
     let recipe: AgentRecipe
-    let dark: Bool
     let action: () -> Void
     @State private var hovering = false
 
@@ -285,7 +274,7 @@ private struct CanvasAgentRow: View {
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(dark ? Color.white : Color.black)
+            .foregroundStyle(LosttyTheme.textPrimary)
             .padding(.horizontal, 10)
             .frame(height: CanvasAddMenuView.agentRowHeight)
             .background(Color.primary.opacity(hovering ? 0.1 : 0), in: Capsule())
@@ -298,26 +287,17 @@ private struct CanvasAgentRow: View {
     }
 }
 
-/// Glass in `shape` with its rim and prism, lit while the pointer is over
-/// it. The + menu, the merge countdown (CanvasDrop) and the dock
-/// (CanvasDock) are it too, without the prism.
+/// Glass in `shape` with its rim, lit while the pointer is over it: the
+/// merge countdown (CanvasDrop) and the dock (CanvasDock).
 struct CanvasAddLitGlass<S: InsettableShape>: ViewModifier {
     let shape: S
     let dark: Bool
     let lit: Bool
     let interactive: Bool
-    let reduceMotion: Bool
-    var prism = true
 
     func body(content: Content) -> some View {
         content
             .modifier(CanvasAddGlass(shape: shape, dark: dark, interactive: interactive))
-            .overlay {
-                if prism {
-                    CanvasAddPrism(shape: shape, dark: dark, turn: .degrees(lit && !reduceMotion ? 38 : 0))
-                        .opacity(lit ? 1 : 0.85)
-                }
-            }
             .overlay(CanvasAddRim(shape: shape, dark: dark, lit: lit))
     }
 }
@@ -360,48 +340,6 @@ private struct CanvasAddRim<S: InsettableShape>: View {
     }
 }
 
-/// Light split by the glass's edge into color, as on Apple Music's icon: an
-/// arc at the top right and one at the bottom left, cyan into blue with a
-/// warm fringe. Brighter on dark glass, where it adds light. The arcs are
-/// stops of one gradient round the center, so they hug any shape's edge,
-/// and turning the gradient moves the light without turning the shape.
-private struct CanvasAddPrism<S: InsettableShape>: View {
-    let shape: S
-    let dark: Bool
-    let turn: Angle
-
-    var body: some View {
-        let gradient = AngularGradient(stops: Self.stops, center: .center,
-                                       startAngle: turn, endAngle: turn + .degrees(360))
-        ZStack {
-            // A soft bloom under a sharp line.
-            shape.inset(by: 2)
-                .stroke(gradient, lineWidth: 4)
-                .blur(radius: 2.5)
-                .opacity(dark ? 0.9 : 0.6)
-            shape.inset(by: 2)
-                .stroke(gradient, lineWidth: 2.2)
-        }
-        .blendMode(dark ? .plusLighter : .normal)
-        .allowsHitTesting(false)
-    }
-
-    /// Clear but for the two arcs. The gradient runs clockwise from the
-    /// right: 0.75 is the top.
-    private static var stops: [Gradient.Stop] {
-        let indigo = Color(red: 0.35, green: 0.25, blue: 0.95)
-        let ember = Color(red: 1, green: 0.45, blue: 0.2)
-        return arc(from: 0.27, to: 0.49, [.clear, ember, .white, .cyan, .blue, .clear])
-            + arc(from: 0.77, to: 0.99, [.clear, .white, .cyan, .blue, indigo, .clear])
-    }
-
-    private static func arc(from: Double, to: Double, _ colors: [Color]) -> [Gradient.Stop] {
-        colors.enumerated().map { index, color in
-            Gradient.Stop(color: color, location: from + (to - from) * Double(index) / Double(colors.count - 1))
-        }
-    }
-}
-
 /// Two rings that spread from the disc and fade on each click, like the
 /// ripples in oil Apple Music's icon was shaped by.
 private struct CanvasAddRipple: View {
@@ -440,12 +378,10 @@ private struct CanvasAddRipple: View {
     }
 }
 
-/// One of the pill's icons, monochrome like the + (black in light, white
-/// and glowing in dark). While the pointer is over it, it's lit and named
+/// One of the pill's icons, in wex's text color like the +. While the pointer is over it, it's lit and named
 /// on its left with its key, as the dock names its icons.
 private struct CanvasAddItem: View {
     let item: CanvasAddMenuView.Item
-    let dark: Bool
     /// New Agent while its list is out.
     var isOn = false
     var showsLabel = true
@@ -456,8 +392,7 @@ private struct CanvasAddItem: View {
         Button(action: action) {
             Image(systemName: item.symbol)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(dark ? Color.white : Color.black)
-                .shadow(color: .white.opacity(dark ? 0.45 : 0), radius: 4)
+                .foregroundStyle(LosttyTheme.textPrimary)
                 .frame(width: CanvasAddMenuView.itemSize, height: CanvasAddMenuView.itemSize)
                 .background(Color.primary.opacity(hovering || isOn ? 0.1 : 0), in: Circle())
                 .contentShape(Circle())

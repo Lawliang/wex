@@ -143,7 +143,7 @@ struct ExtensionSidebarModelTests {
     /// The line for a sharpened prompt and the task rows share one growth:
     /// the window gives back exactly what it took.
     @Test func theWindowGrowsForASharpenedPromptAndGivesItBack() {
-        let model = ExtensionSidebarModel(notifications: false), pane = UUID()
+        let model = ExtensionSidebarModel(notifications: false, sharpenLine: true), pane = UUID()
         var grown: CGFloat = 0
         model.resizeForTasks = { grown += $0; return true }
         model.focusedSurfaceID = pane
