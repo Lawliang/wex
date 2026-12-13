@@ -530,8 +530,6 @@ final class CanvasSurfaceView: NSView {
     var trailState: MessageTrailState { trail.state }
     /// The cards that wait on you, for `arrows`.
     var arrowTargets: () -> [CanvasArrows.Target] = { [] }
-    private let zoomState = CanvasZoomMeterState()
-    private lazy var zoomMeter = PassthroughHostingView(rootView: CanvasZoomMeter(state: zoomState))
 
     init() {
         super.init(frame: .zero)
@@ -547,9 +545,6 @@ final class CanvasSurfaceView: NSView {
         addSubview(selectionBar)
         addSubview(addMenu)
         addSubview(dock)
-        zoomMeter.sizingOptions = [.intrinsicContentSize]
-        zoomMeter.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(zoomMeter)
         addSubview(arrows)
         trailState.viewport = { [weak self] in
             guard let self else { return (.zero, 1) }
@@ -563,8 +558,6 @@ final class CanvasSurfaceView: NSView {
         NSLayoutConstraint.activate([
             notifications.topAnchor.constraint(equalTo: topAnchor),
             notifications.trailingAnchor.constraint(equalTo: trailingAnchor),
-            zoomMeter.topAnchor.constraint(equalTo: topAnchor),
-            zoomMeter.trailingAnchor.constraint(equalTo: trailingAnchor),
         ])
         NotificationCenter.default.addObserver(
             self, selector: #selector(canvasMoved), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
@@ -592,7 +585,6 @@ final class CanvasSurfaceView: NSView {
         let top = CGPoint(x: selectionBar.frame.midX, y: selectionBar.frame.maxY), moved = shown(top)
         selectionBar.layer?.setAffineTransform(CGAffineTransform(translationX: moved.x - top.x, y: moved.y - top.y))
         grid.update()
-        zoomState.zoomed(to: scrollView.shownZoom)
         updateArrows()
         shownMoved?()
     }
@@ -619,7 +611,6 @@ final class CanvasSurfaceView: NSView {
     }
 
     @objc private func canvasMoved() {
-        zoomState.zoomed(to: scrollView.shownZoom)
         grid.update()
         selection.needsDisplay = true
         needsLayout = true

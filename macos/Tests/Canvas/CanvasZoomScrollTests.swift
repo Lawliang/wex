@@ -105,12 +105,5 @@ struct CanvasZoomScrollTests {
         swipe(view, by: 10, command: false)
         #expect(view.panCarriesOn())
     }
-
-    @Test func meterReadsThePercent() {
-        #expect(CanvasZoomMeterState.label(1) == "100%")
-        #expect(CanvasZoomMeterState.label(0.755) == "76%")
-        #expect(CanvasZoomMeterState.fraction(CanvasZoom.minimum) == 0)
-        #expect(CanvasZoomMeterState.fraction(CanvasZoom.maximum) == 1)
-    }
 }
 #endif
