@@ -1,7 +1,5 @@
 #if os(macOS)
 import AppKit
-import Combine
-import SwiftUI
 
 extension AgentAttention {
     /// Orca's colors (Tailwind's 500s): orange asks permission, red
@@ -44,26 +42,6 @@ extension AgentAttention {
 
     private static func rgb(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> NSColor {
         NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
-    }
-}
-
-/// How many of the canvas's panes need you, on the Jump button.
-struct OrcaJumpCount: View {
-    @ObservedObject private var attention = CanvasAttention.shared
-
-    var body: some View {
-        if !attention.waiting.isEmpty {
-            Text("\(attention.waiting.count)")
-                .font(.system(size: 9, weight: .bold).monospacedDigit())
-                .foregroundStyle(.white)
-                .padding(.horizontal, 4)
-                .frame(minWidth: 14, minHeight: 14)
-                .background(Capsule().fill(Color(nsColor: attention.waiting.first
-                    .flatMap { attention.byPane[$0] }?.color ?? .systemOrange)))
-                .offset(x: 7, y: -6)
-                .allowsHitTesting(false)
-                .accessibilityLabel("\(attention.waiting.count) need you")
-        }
     }
 }
 #endif
