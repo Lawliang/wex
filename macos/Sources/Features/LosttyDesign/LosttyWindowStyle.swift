@@ -83,7 +83,8 @@ enum LosttyWindowStyle {
     /// inset 14 points at the sides, 10 at the top and 8 at the bottom, its
     /// colors and dim text, a 7 by 14pt cursor at its cell's right (18%
     /// under the font's 17pt line, which is its base, not the 20pt cell),
-    /// and the ANSI colors in the same tone.
+    /// outlined in grey at 1pt while its terminal isn't focused, and the
+    /// ANSI colors in the same tone.
     private static let mockupColors = """
         font-size = 13
         font-thicken = true
@@ -95,6 +96,8 @@ enum LosttyWindowStyle {
         bold-color = #F4F1F6
         faint-opacity = 0.5
         cursor-color = #E8E2EE
+        cursor-color-unfocused = #8C8496
+        adjust-cursor-thickness = 1
         adjust-cursor-height = -18%
         adjust-cursor-width = -12.5%
         selection-background = #3A3442

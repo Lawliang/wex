@@ -542,6 +542,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
             font_styles: font.CodepointResolver.StyleStatus,
             font_shaping_break: configpkg.FontShapingBreak,
             cursor_color: ?configpkg.Config.TerminalColor,
+            cursor_color_unfocused: ?terminal.color.RGB,
             cursor_opacity: f64,
             cursor_text: ?configpkg.Config.TerminalColor,
             background: terminal.color.RGB,
@@ -614,6 +615,7 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
                     .font_shaping_break = config.@"font-shaping-break",
 
                     .cursor_color = config.@"cursor-color",
+                    .cursor_color_unfocused = if (config.@"cursor-color-unfocused") |c| c.toTerminalRGB() else null,
                     .cursor_text = config.@"cursor-text",
                     .cursor_opacity = @max(0, @min(1, config.@"cursor-opacity")),
 
@@ -2503,6 +2505,12 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
 
                 // Determine the cursor color.
                 const cursor_color = cursor_color: {
+                    // Lostty: `cursor-color-unfocused`, when set and unfocused.
+                    if (renderer.unfocusedCursorColor(
+                        self.focused,
+                        self.config.cursor_color_unfocused,
+                    )) |v| break :cursor_color v;
+
                     // If an explicit cursor color was set by OSC 12, use that.
                     if (state.colors.cursor) |v| break :cursor_color v;
 
