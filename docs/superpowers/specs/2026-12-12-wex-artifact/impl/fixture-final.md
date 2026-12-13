@@ -58,3 +58,5 @@ Seen in the shots, outside any item's decision (check before the next comparison
 - c4's asleep pane shows 'Last login …' and '[sentry] …' lines, not its text, in cards-19-after.png.
 - A floating gear/meter pill at the window's bottom right covers c3's model name in the a10 shots.
 - r2-gemini-09's table row says 0:44. The copy reads 0:42, which is right: the artifact's ago:42.
+
+Correction (Claude reviewer, after the followup lane): r2-gemini-04 and r2-gemini-06 are not app bugs. fu-01 showed the hidden rows were a stale frame from a covered test copy. fu-02 showed the posted click never reached the inactive copy, and the real tap path clears the lit row. See review/followup/fu-01.verdict1.md and fu-02.verdict1.md.
