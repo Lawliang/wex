@@ -1,0 +1,191 @@
+import type { Register } from 'claude-code'
+import { closing, line, lines, past, type Call, type Line, type Past } from './steps.ts'
+
+// Lostty's turn view. Between your request and the answer, each step of
+// Claude's shows as one plain line: its own description or the file's name,
+// and a word only when something needs an eye. Commands, diffs and output
+// stay behind ctrl+o.
+// It only draws rows: it never touches the reply as it streams, the tools or
+// what Claude remembers, so a fault here costs a plain row and nothing else.
+// Design: docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md
+
+// The engine's own drawing says more, or asks you something.
+const UNTOUCHED = new Set(['AskUserQuestion', 'ExitPlanMode', 'TodoWrite'])
+
+// How Claude is asked to describe its steps: the line shows its words, so
+// they say why as well as what. A session that leaves one description out
+// leaves them all out, so it says "from the first".
+const DESCRIBE = `The user follows your work in Lostty, which shows each of your tool calls as one line: the call's \`description\`. Give every Bash call a description, from the first one on: the step, a comma, then the reason in a few words. At most 70 characters, plain words, no paths or flags. For example: "Run the login tests, to see if the fix holds".`
+
+// Whether this is a Lostty pane with the view on: asked once before the first
+// row, as a resumed conversation draws before its session starts, then again
+// as each turn starts.
+let isOn = false
+let asked: Promise<void> | undefined
+// How each row was first drawn. It stays that way: changing a row's height
+// once it scrolled off makes Claude Code print the conversation again.
+const isOurs = new Map<string, boolean>()
+// Turns so far, each call's turn, and each turn's calls: rows are drawn again
+// on a resize or a resume, and an old one must not join this turn.
+let turns = 0
+const turnOf = new Map<string, number>()
+const pasts = new Map<number, Map<string, Past>>()
+// Each turn's closing line, kept as it was first drawn; none for a turn from
+// before this session, whose time Claude Code knows and the mod doesn't.
+const closings = new Map<string, string | undefined>()
+// The messages seen, yours and Claude's, and those of Claude's a step
+// followed: notes on the way, not the answer.
+const texts = new Set<string>()
+const notes = new Set<string>()
+let latest: string[] = []
+// The first step right under your request has a blank line above it.
+let isFresh = false
+const openers = new Set<string>()
+
+async function look($: any) {
+  const [pane, home, info] = await Promise.all([$.env.get('LOSTTY_SURFACE'), $.env.get('HOME'), $.session.info()])
+  isOn = Boolean(pane && home) && !info?.isScreenReader
+    && !(await $.fs.exists(`${home}/Library/Application Support/Lostty/turn-view/off`))
+}
+async function draws($: any, e: any, id: string): Promise<boolean> {
+  if (e.surface !== 'terminal' || e.props.isExpanded) return false
+  if (!isOurs.has(id)) {
+    await (asked ??= look($).catch(() => undefined))
+    isOurs.set(id, isOn)
+  }
+  return isOurs.get(id)!
+}
+
+// A step came: the text before it was a note.
+function stepped($: any, all: Call[]) {
+  const isNew = all.some(c => !turnOf.has(c.id))
+  for (const call of all) {
+    const turn = turnOf.get(call.id) ?? turns
+    turnOf.set(call.id, turn)
+    if (!pasts.has(turn)) pasts.set(turn, new Map())
+    pasts.get(turn)!.set(call.id, past(call))
+  }
+  if (!isNew) return
+  if (isFresh) openers.add(all[0]!.id)
+  isFresh = false
+  if (!latest.length) return
+  for (const id of latest) notes.add(id)
+  latest = []
+  $.ui.invalidate('ui.render')
+}
+
+// The turn's calls before `id`, for telling a second failure from a first.
+function before(id: string): Past[] {
+  const own = [...(pasts.get(turnOf.get(id) ?? turns) ?? [])]
+  return own.slice(0, own.findIndex(([other]) => other === id)).map(([, p]) => p)
+}
+
+function draw($: any, e: any, all: Line[], isOpener: boolean) {
+  const { Box, Text } = $.ui.resolve(e)
+  const rows = all.map(l => {
+    const label = Text({ color: l.heed || l.isLoud ? 'text' : 'inactive', children: l.isRaw ? `$ ${l.label}` : l.label })
+    const tail = [
+      ...(l.heed ? ['  ', Text({ color: 'warning', children: l.heed })] : []),
+      ...(l.aside ? ['  ', Text({ color: 'inactive', children: l.aside })] : []),
+      ...(l.state ? ['  ', Text({ color: l.isLoud ? 'error' : l.state === 'failed' ? 'text' : 'inactive', bold: Boolean(l.isLoud), children: l.state })] : []),
+    ]
+    return Box({
+      flexDirection: 'column',
+      children: [
+        Box({
+          flexDirection: 'row',
+          children: [
+            Box({ width: 4, flexShrink: 0, children: Text({ color: 'warning', children: l.heed ? '  ▎' : ' ' }) }),
+            // A command is cut to the row; words wrap, with the state last.
+            ...(l.isRaw
+              ? [Box({ flexShrink: 1, children: Text({ wrap: 'truncate-end', children: [label] }) }), ...(tail.length ? [Box({ flexShrink: 0, children: Text({ children: tail }) })] : [])]
+              : [Box({ flexShrink: 1, children: Text({ wrap: 'wrap', children: [label, ...tail] }) })]),
+          ],
+        }),
+        ...(l.why ? [Box({ marginLeft: 6, children: Text({ color: 'error', maxLines: 2, children: l.why }) })] : []),
+      ],
+    })
+  })
+  return Box({ flexDirection: 'column', marginTop: isOpener ? 1 : 0, children: rows })
+}
+
+const callOf = (p: any): Call => ({
+  id: String(p.tool_use_id ?? ''), tool: p.tool, input: p.input, output: p.output,
+  isRunning: p.isRunning, isErrored: p.isErrored, isInterrupted: p.isInterrupted,
+})
+
+export const register: Register = on => {
+  on('session.start', async ($, e, next) => {
+    await (asked = look($).catch(() => undefined))
+    return next(e)
+  })
+  on('turn.start', async ($, e, next) => {
+    if (!(e as any).agentId) {
+      turns += 1
+      latest = []
+      await (asked = look($).catch(() => undefined))
+    }
+    return next(e)
+  })
+  on('prompt.compose', async ($, e, next) => {
+    const result = await next(e)
+    if (!isOn) return result
+    return { sections: [...result.sections, { id: 'lostty-turn-view:describe', text: DESCRIBE, scope: 'session' as const }] }
+  })
+
+  on('ui.render', { component: 'UserMessage' }, ($, e, next) => {
+    if (!texts.has(e.requestId)) {
+      texts.add(e.requestId)
+      isFresh = true
+      latest = []
+    }
+    return next(e)
+  })
+  on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
+    const call = callOf(e.props)
+    if (UNTOUCHED.has(call.tool) || !(await draws($, e, call.id))) return next(e)
+    stepped($, [call])
+    return draw($, e, [line(call, before(call.id))], openers.has(call.id))
+  })
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+    const { calls } = e.props
+    if (!(await draws($, e, calls[0]?.tool_use_id ?? e.requestId))) return next(e)
+    // Only thinking: "Thought for 2s" says nothing you need.
+    if (!calls.length) return $.ui.resolve(e).Box({})
+    const own = calls.map(callOf)
+    stepped($, own)
+    return draw($, e, lines(own, before(own[0]!.id)), openers.has(own[0]!.id))
+  })
+  on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
+    if (UNTOUCHED.has(e.props.tool) || !(await draws($, e, e.props.tool_use_id))) return next(e)
+    return $.ui.resolve(e).Box({})
+  })
+  on('ui.render', { component: 'ToolProgress' }, async ($, e, next) => ((await draws($, e, e.props.tool_use_id)) ? $.ui.resolve(e).Box({}) : next(e)))
+
+  on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
+    if (!(await draws($, e, e.requestId))) return next(e)
+    if (!notes.has(e.requestId)) {
+      if (!texts.has(e.requestId)) latest.push(e.requestId)
+      texts.add(e.requestId)
+      isFresh = false
+      return next(e)
+    }
+    const { Box, Markdown, Text } = $.ui.resolve(e) as any
+    // The mark Claude Code puts on its own shortened notes stays.
+    return Box({ flexDirection: 'column', marginTop: 1, marginLeft: 2, children: [
+      Markdown({ text: e.props.text.trim() }), ...(e.props.isSummary ? [Text({ color: 'inactive', children: '· shortened by Claude Code' })] : []),
+    ] })
+  })
+
+  on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {
+    // Waiting on its agents: Claude Code says for how many.
+    if (e.props.waitingFor || !(await draws($, e, e.requestId))) return next(e)
+    if (!closings.has(e.requestId)) {
+      const at = new Date(await $.clock.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+      closings.set(e.requestId, turns ? closing(e.props.durationMs, at) : undefined)
+    }
+    if (!closings.get(e.requestId)) return next(e)
+    const { Box, Text } = $.ui.resolve(e)
+    return Box({ marginTop: 1, marginLeft: 2, children: Text({ color: 'inactive', children: closings.get(e.requestId)! }) })
+  })
+}

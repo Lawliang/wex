@@ -10,10 +10,13 @@ import AppKit
 enum Sharpener {
     static let pluginDirsKey = "CLAUDE_CODE_PLUGIN_DIRS"
 
-    /// The mods for panes to load, the sharpener and the turn view: copies
-    /// of the bundled ones (`zig-out/share/ghostty/lostty-mods`), made once
-    /// per launch, because Claude Code writes type files into a mod's
-    /// folder, which would break the app's signature.
+    /// The mods for panes to load: copies of the bundled ones
+    /// (`zig-out/share/ghostty/lostty-mods`), made once per launch, because
+    /// Claude Code writes type files into a mod's folder, which would break
+    /// the app's signature. lostty-sharpener holds every part, the turn view
+    /// too, since a pane keeps the folders it was opened with: a part added
+    /// there reaches panes opened before it. lostty-turn-view is now empty,
+    /// kept so panes opened while it held the turn view don't run it twice.
     static let modPaths: [String] = ["lostty-sharpener", "lostty-turn-view"].compactMap { name in
         guard let bundled = Bundle.main.resourceURL?.appendingPathComponent("ghostty/lostty-mods/\(name)") else { return nil }
         let copy = folder.deletingLastPathComponent().appendingPathComponent("mods/\(name)")
