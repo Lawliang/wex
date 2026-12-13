@@ -69,11 +69,25 @@ enum LosttyWindowStyle {
     /// and skins still win over them.
     static func loadBaseConfig(_ cfg: ghostty_config_t) {
         guard isMockup else { return }
+        load(mockupColors, named: "mockup.ghostty", into: cfg)
+    }
+
+    /// wex's row height, loaded after the user's config so it wins in an
+    /// edition's wex windows: the artifact's 20pt line, whatever the user's
+    /// own `adjust-cell-height` (Classic and Core keep theirs).
+    static func loadOverrideConfig(_ cfg: ghostty_config_t) {
+        guard isMockup, !LosttyEdition.current.isCore else { return }
+        load(mockupRows, named: "mockup-rows.ghostty", into: cfg)
+    }
+
+    private static let mockupRows = "adjust-cell-height = 17%\n"
+
+    private static func load(_ text: String, named name: String, into cfg: ghostty_config_t) {
         let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/window-style/mockup.ghostty")
-        if (try? String(contentsOf: url, encoding: .utf8)) != mockupColors {
+            .appendingPathComponent("Lostty/window-style/\(name)")
+        if (try? String(contentsOf: url, encoding: .utf8)) != text {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? mockupColors.write(to: url, atomically: true, encoding: .utf8)
+            try? text.write(to: url, atomically: true, encoding: .utf8)
         }
         ghostty_config_load_file(cfg, url.path)
     }
