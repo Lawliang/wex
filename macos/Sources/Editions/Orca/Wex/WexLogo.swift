@@ -16,6 +16,7 @@ struct WexLogoView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
         // Tab reaches it (the artifact's tabIndex 0): the accent ring, square as the logo's box.
         .modifier(WexKeyFocus(radius: 0) { block.toggle() })
         .help(block ? "wex, block logo · tap for the tile logo" : "wex · tap for the block logo")

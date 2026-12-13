@@ -30,6 +30,8 @@ struct WexSearchField: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        // The artifact's .sbox: the I-beam, as over a text field.
+        .backport.pointerStyle(.horizontalText)
         .onHover { hover = $0 }
         .opacity(ask.visible ? 0 : 1)
         .accessibilityLabel("Search or ask")
@@ -374,6 +376,7 @@ struct WexAskPanel: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .backport.pointerStyle(.link)
             .accessibilityLabel("In \(snap.zone(ask.scope)?.name ?? "All projects")")
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { ask.scopeRect = $0 }
             .fixedSize()
@@ -637,6 +640,7 @@ struct WexAskRow<Label: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
         .onHover { hover = $0 }
         .padding(.horizontal, 6)
     }
@@ -662,6 +666,7 @@ struct WexScopeOption<Label: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
         .onHover { hover = $0 }
     }
 }
@@ -782,6 +787,7 @@ struct WexAskChip<Label: View>: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
         .onHover { hover = $0 }
     }
 }
