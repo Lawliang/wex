@@ -104,7 +104,8 @@ struct WexKeyFocus: ViewModifier {
         content
             .overlay {
                 if let radius, focused && keyboard {
-                    RoundedRectangle(cornerRadius: radius + 2, style: .circular)
+                    // CSS's outline follows the corners, 2pt out; a square box keeps square ones.
+                    RoundedRectangle(cornerRadius: radius > 0 ? radius + 2 : 0, style: .circular)
                         .strokeBorder(WexTheme.accent, lineWidth: 2)
                         .padding(-2)
                 }
