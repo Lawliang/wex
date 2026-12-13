@@ -123,6 +123,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     var settleWork: DispatchWorkItem?
     /// The glide to a card under way (CanvasController+Glide).
     var glide: CanvasGlide?
+    /// The canvas was drawn somewhere new (a glide, a pinch): the wex minimap follows.
+    var wexShownMoved: (() -> Void)?
     var waits = CanvasWaits()
     /// The view to show when the window first opens (a restored canvas's).
     var pendingView: (center: CGPoint, zoom: CGFloat)?
@@ -167,9 +169,12 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         self.ghostty = ghostty
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
         window.title = "Canvas"
+        // wex: the side menu and the canvas run up under a see-through title bar.
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.tabbingMode = .disallowed
         // Saved with the app's own state (CanvasRestorableState): window
         // restoration skips hidden windows, and a hidden canvas still holds
@@ -181,10 +186,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         // Plain AppKit, not in an NSHostingView: AppKit then hit tests the
         // cards for an accessibility app, and each answers as it's zoomed.
-        window.contentView = surface
+        window.contentView = WexCanvasContent(surface: surface, canvas: self)
         if !window.setFrameUsingName("LosttyCanvas") { window.center() }
         window.setFrameAutosaveName("LosttyCanvas")
-        installTitleAccessory()
         observe()
         // A window dragged onto the title bar moves onto the canvas.
         CanvasDrop.shared.start()
@@ -219,20 +223,14 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         settleZoom()
     }
 
-    private func installTitleAccessory() {
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.layoutAttribute = .trailing
-        let host = NSHostingView(rootView: CanvasTitleAccessory(sidebar: sidebar) { [weak self] in self?.jump() })
-        host.frame.size = NSSize(width: 340, height: 28)
-        accessory.view = host
-        window?.addTitlebarAccessoryViewController(accessory)
-    }
-
     private func observe() {
         let document = scrollView.document
         document.clicked = { [weak self, weak document] adding in
             self?.canvasClicked(at: document?.start)
             self?.marqueeBegan(adding: adding)
+        }
+        document.marquees = { [weak self] event in
+            event.modifierFlags.contains(.shift) || self?.drawsZone == true
         }
         document.dragged = { [weak self] rect in self?.marqueeMoved(to: rect) }
         document.dragEnded = { [weak self] in self?.marqueeEnded() }
@@ -251,6 +249,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         surface.shownMoved = { [weak self] in
             self?.updateVisibility()
             self?.updateHairlines()
+            self?.wexShownMoved?()
         }
         scrollView.userMoves = { [weak self] in self?.stopGlide(keep: true) }
         scrollView.focusedPane = { [weak self] in self?.focusedCard?.focusedSurface }
@@ -380,11 +379,22 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         return newCard(at: frame, zone: model.startZone(beside: other.id, at: frame), baseConfig: baseConfig, folder: folder)
     }
 
-    /// Where a new card goes in zone `id`: in its middle, the zone
-    /// growing to hold it if it can.
+    /// Where a new agent's card goes in zone `id`: its first free spot; else
+    /// the zone grows down, pushing what's below (wex); else in its middle,
+    /// the zone growing to hold it if it can.
     func newCardSpot(in id: UUID) -> CGRect {
-        guard let zone = model.zone(id) else { return model.placement(in: scrollView.documentVisibleRect) }
-        let frame = model.placement(in: zone.frame)
+        let size = WexCanvas.agentCardSize
+        guard let zone = model.zone(id) else { return model.placement(size: size, in: scrollView.documentVisibleRect) }
+        if let spot = model.wexFreeSpot(in: zone, size: size) { return spot }
+        var grown = model
+        if let spot = grown.wexGrowDown(id, toHold: size) {
+            let moved = grown.cards.filter { model.card($0.id)?.frame != $0.frame }
+            model = grown
+            for card in moved { setFrame(card.frame, of: card.id) }
+            zonesDidChange()
+            return spot
+        }
+        let frame = model.placement(size: size, in: zone.frame)
         if model.growZone(id, toHold: frame) { zonesDidChange() }
         return frame
     }
@@ -872,7 +882,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             noticeLeft(card, zone: left, id: move.from.flatMap(before.model.projectZone),
                        now: move.to.flatMap(model.zoneTitle))
         }
-        updateZoneCaptions()
         relistTickets()
         deliverSoon()
     }
@@ -950,13 +959,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             zoneFiles[pane] = file
         }
         writeOrcaTicketFiles()
-    }
-
-    private func updateZoneCaptions() {
-        let captions = model.zones.map { zone in
-            (zone.id, CanvasZoneCaption(zone, folder: model.startFolder(ofZone: zone.id)))
-        }
-        surface.zones.showCaptions(Dictionary(uniqueKeysWithValues: captions))
     }
 
     /// Lists Lostty's tmux sessions again, off the main thread, and brings
@@ -1110,7 +1112,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         if let placed = model.card(board.id)?.frame { view.frame = placed }
         restack()
         saveSoon()
-        updateZoneCaptions()
         return view
     }
 
@@ -1128,7 +1129,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         selection.remove(id)
         view.removeFromSuperview()
         saveSoon()
-        updateZoneCaptions()
     }
 
     /// An edition's card `view` at `frame`, in front. It replaces the view
@@ -1231,11 +1231,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     }
 
     /// While New Zone waits, a crosshair with New Zone's icon where a drag
-    /// draws the zone; else an open hand over a group of selected cards,
-    /// which drags them; the panes' own cursors everywhere else.
+    /// draws the zone; else an open hand over the bare canvas, which a drag
+    /// pans, and over a group of selected cards, which drags them; the
+    /// panes' own cursors everywhere else.
     func updateGroupHover(at point: NSPoint) {
-        let draws = drawsZone && surface.hitTest(point) === scrollView.document
-        let over = draws || groupCard(at: point) != nil
+        let bare = surface.hitTest(point) === scrollView.document
+        let draws = drawsZone && bare
+        let over = bare || groupCard(at: point) != nil
         if over != ownsCursor {
             ownsCursor = over
             if over {
@@ -1334,14 +1336,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         scheduleSettle()
     }
 
-    /// The zones' edges, the selection rings and the active card's ring:
-    /// as thin on screen at every zoom, mid-pinch too.
+    /// The selection rings and the active card's ring: as thin on screen
+    /// at every zoom, mid-pinch too. (wex's zone edges scale with the zoom.)
     private func updateHairlines() {
         let zoom = scrollView.shownZoom
         guard zoom != hairlineZoom else { return }
         hairlineZoom = zoom
         for id in selection { view(id)?.updateRing() }
-        surface.zones.updateEdges()
         surface.kin.refreshNow()
     }
 

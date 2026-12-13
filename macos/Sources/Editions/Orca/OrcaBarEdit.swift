@@ -22,6 +22,8 @@ final class OrcaBarEdit: ObservableObject {
     @Published private(set) var target: Target?
     /// A module from the bar is held outside the card: a drop removes it.
     @Published private(set) var outside = false
+    /// The canvas's zoom: the pills live in its world, as wex's do.
+    @Published private(set) var zoom: CGFloat = 1
 
     /// Where the bar's modules, drop targets and lanes are, in the bar.
     var frames: [String: CGRect] = [:]
@@ -39,6 +41,9 @@ final class OrcaBarEdit: ObservableObject {
     private var cancelled = false
     private var tipOwner: String?
 
+    /// wex's `.bpills`, in world points: 8 below the card, then 8 of its
+    /// own padding above the pills.
+    static let pillsGap: CGFloat = 8
     static let pillsHeight: CGFloat = 8 + 34 + 25
     static let slideIn = Animation.timingCurve(0.2, 0.75, 0.25, 1, duration: 0.17)
 
@@ -104,7 +109,10 @@ final class OrcaBarEdit: ObservableObject {
 
     private func placePills() {
         guard editing, let anchor, anchor.window != nil, let card = anchor.cardOnScreen else { return end() }
-        pills.place(NSRect(x: card.minX, y: card.minY - Self.pillsHeight, width: card.width, height: Self.pillsHeight))
+        let zoom = anchor.cardZoom
+        if zoom != self.zoom { self.zoom = zoom }
+        let height = Self.pillsHeight * zoom
+        pills.place(NSRect(x: card.minX, y: card.minY - Self.pillsGap * zoom - height, width: card.width, height: height))
     }
 
     // MARK: Removing
@@ -128,7 +136,7 @@ final class OrcaBarEdit: ObservableObject {
             dragging = module
             fromInstalled = installed
             // The resting pill: the lit one is the edited bar's own color.
-            ghost.show(OrcaBarPill(module: module, lit: false), in: window, interactive: false)
+            ghost.show(Self.held(module, removing: false), in: window, interactive: false)
         }
         if let size = ghost.frame?.size {
             ghost.place(NSRect(x: mouse.x - size.width / 2, y: mouse.y - size.height / 2, width: size.width, height: size.height))
@@ -139,11 +147,12 @@ final class OrcaBarEdit: ObservableObject {
             outside = nowOutside
             pills.setHidden(nowOutside)
             // Off the card the held pill turns red, with an X: a drop removes it.
-            let size = ghost.show(OrcaBarPill(module: module, lit: false, removing: nowOutside), in: window, interactive: false)
+            let size = ghost.show(Self.held(module, removing: nowOutside), in: window, interactive: false)
             ghost.place(NSRect(x: mouse.x - size.width / 2, y: mouse.y - size.height / 2, width: size.width, height: size.height))
         }
         var next: Target?
-        if anchor.bounds.contains(point) {
+        // wex takes a drop 6 points above or below the bar too.
+        if anchor.bounds.insetBy(dx: 0, dy: -6).contains(point) {
             let lane = lane(at: point.x)
             // Over the gap it opened, it stays: the gap moving under the
             // pointer would otherwise flip it back and forth.
@@ -213,6 +222,14 @@ final class OrcaBarEdit: ObservableObject {
         let leftEnd = laneFrames[.left]?.maxX ?? 0
         let rightStart = laneFrames[.right]?.minX ?? anchor?.bounds.maxX ?? 0
         return x < (leftEnd + rightStart) / 2 ? .left : .right
+    }
+
+    /// The pill under the pointer, with wex's drop shadow (`0 8px 20px
+    /// rgba(0,0,0,.45)`) and room around it for the shadow, centered on the pill.
+    private static func held(_ module: OrcaBarModule, removing: Bool) -> some View {
+        OrcaBarPill(module: module, lit: false, removing: removing)
+            .shadow(color: .black.opacity(0.45), radius: 10, y: 8)
+            .padding(30)
     }
 
     /// How wide a drop target for `module` is: its own width and a little.
@@ -305,6 +322,14 @@ final class OrcaBarAnchorView: NSView {
         return window?.convertToScreen(card.convert(card.bounds, to: nil))
     }
 
+    /// How much the canvas scales the card: 1 off a canvas.
+    var cardZoom: CGFloat {
+        var view: NSView? = self
+        while let next = view, !(next is CardView) { view = next.superview }
+        guard let card = view, card.bounds.width > 0 else { return 1 }
+        return card.convert(card.bounds, to: nil).width / card.bounds.width
+    }
+
     /// A screen point in the bar, from its top left.
     func local(_ screen: NSPoint) -> CGPoint? {
         window.map { convert($0.convertPoint(fromScreen: screen), from: nil) }
@@ -347,11 +372,15 @@ struct OrcaBarPill: View {
     }
 
     @ViewBuilder private var icon: some View {
-        switch module {
-        case .model: OrcaBarArt.stroked(OrcaBarArt.model, width: 1.25 * 20 / 16)
-        case .wand: OrcaBarArt.stroked(OrcaBarArt.wand, width: 1.25 * 20 / 16)
-        default: OrcaBarArt.stroked(OrcaBarArt.cpu, width: 1.2 * 20 / 16)
+        let art = switch module {
+        case .model: OrcaBarArt.model
+        case .wand: OrcaBarArt.wand
+        case .context: OrcaBarArt.context
+        case .ram: OrcaBarArt.ram
+        // wex draws usage with the CPU chip (`ART.usage=ART.cpu`).
+        case .usage, .cpu: OrcaBarArt.cpu
         }
+        OrcaBarArt.stroked(art, width: 1.25 * 20 / 16)
     }
 
     /// About how wide `module` is in the bar, before it has been there.
@@ -359,7 +388,7 @@ struct OrcaBarPill: View {
         switch module {
         case .usage: 30
         case .model: 104
-        case .wand: 78
+        case .wand: 66
         case .context: 96
         case .cpu: 52
         case .ram: 70
@@ -382,24 +411,25 @@ struct OrcaBarPills: View {
                 ForEach(Array(store.groups.available.enumerated()), id: \.element) { index, module in
                     let lit = hovered == module && edit.dragging == nil
                     OrcaBarPill(module: module, lit: hovered == module)
-                        .overlay(alignment: .bottom) {
+                        .overlay(alignment: .bottomLeading) {
                             Text("Drag to add")
                                 .font(.system(size: 11.5, weight: .semibold))
                                 .foregroundStyle(.white)
                                 .padding(.top, 3)
-                                .offset(y: lit ? 0 : -20)
+                                .offset(y: lit ? 0 : -8)
                                 .opacity(lit ? 1 : 0)
-                                .frame(width: 110, height: 22, alignment: .top)
+                                .frame(width: 110, height: 22, alignment: .topLeading)
                                 .clipped()
                                 .offset(y: 22)
-                                .animation(reduceMotion ? nil : .timingCurve(0.2, 0.75, 0.25, 1, duration: 0.14), value: lit)
+                                // CSS `ease`, as wex fades and slides it in.
+                                .animation(reduceMotion ? nil : .timingCurve(0.25, 0.1, 0.25, 1, duration: 0.14), value: lit)
                                 .allowsHitTesting(false)
                         }
                         .animation(OrcaLook.quick, value: hovered)
                         .onHover { inside in
                             if inside { hovered = module } else if hovered == module { hovered = nil }
                         }
-                        .gesture(DragGesture(minimumDistance: 3)
+                        .gesture(DragGesture(minimumDistance: 4)
                             .onChanged { _ in edit.dragChanged(module, installed: false) }
                             .onEnded { _ in edit.dragEnded() })
                         .modifier(drop(index))
@@ -412,11 +442,27 @@ struct OrcaBarPills: View {
         .scrollIndicators(.hidden)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: OrcaBarEdit.pillsHeight, alignment: .top)
+        // Drawn at world size, then scaled with the canvas into the panel.
+        .modifier(OrcaWorldScale(zoom: edit.zoom))
     }
 
     /// The drop for the `index`th pill.
     private func drop(_ index: Int) -> OrcaBarDrop {
         OrcaBarDrop(open: edit.pillsOpen, delay: reduceMotion ? nil : Double(index) * 0.04)
+    }
+}
+
+/// Lays content out `zoom` times wider than the panel and scales it down
+/// (or up) to fill it, so it draws at the canvas's zoom.
+private struct OrcaWorldScale: ViewModifier {
+    let zoom: CGFloat
+
+    func body(content: Content) -> some View {
+        GeometryReader { geometry in
+            content
+                .frame(width: geometry.size.width / zoom, height: geometry.size.height / zoom, alignment: .topLeading)
+                .scaleEffect(zoom, anchor: .topLeading)
+        }
     }
 }
 

@@ -246,15 +246,15 @@ struct CanvasModelTests {
 }
 
 struct CanvasZoomTests {
-    @Test func zoomStaysBetweenAQuarterAndTwice() {
-        #expect(CanvasZoom.clamped(0.1) == 0.25)
-        #expect(CanvasZoom.clamped(3) == 2)
+    @Test func zoomStaysBetweenWexsLimits() {
+        #expect(CanvasZoom.clamped(0.1) == 0.15)
+        #expect(CanvasZoom.clamped(3) == 1.5)
         #expect(CanvasZoom.clamped(0.8) == 0.8)
     }
 
     @Test func zoomingToACardShowsAViewportOfItsCenter() {
-        let rect = CanvasZoom.rect(centeredOn: CGPoint(x: 1000, y: 800), zoom: 2, viewport: CGSize(width: 1200, height: 800))
-        #expect(rect == CGRect(x: 700, y: 600, width: 600, height: 400))
+        let rect = CanvasZoom.rect(centeredOn: CGPoint(x: 1000, y: 800), zoom: 1.5, viewport: CGSize(width: 1200, height: 900))
+        #expect(rect == CGRect(x: 600, y: 500, width: 800, height: 600))
     }
 
     @Test func aGlideStartsAndEndsExactlyWhereItShould() {
@@ -318,9 +318,9 @@ struct CanvasZoomTests {
 
     @Test func aSettledZoomRendersAtTheScreensScaleTimesTheZoom() {
         // Pixels per point follow the zoom; a pane's points don't, so its grid never resizes.
-        #expect(CanvasZoom.contentScale(backing: 2, zoom: 2) == 4)
+        #expect(CanvasZoom.contentScale(backing: 2, zoom: 1.5) == 3)
         #expect(CanvasZoom.contentScale(backing: 2, zoom: 0.5) == 1)
-        #expect(CanvasZoom.contentScale(backing: 1, zoom: 5) == 2)
+        #expect(CanvasZoom.contentScale(backing: 1, zoom: 5) == 1.5)
     }
 
     @Test func theDotsMoveWithAPanAndHoldStillThroughAZoom() {

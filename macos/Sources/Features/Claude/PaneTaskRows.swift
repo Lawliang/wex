@@ -82,6 +82,7 @@ private struct PaneTaskRow: View {
     let look: PaneTaskLook
     let dismiss: () -> Void
     @State private var hovering = false
+    @State private var hoveringX = false
     @State private var faded = false
 
     private var isOver: Bool { task.status == .done || task.status == .stopped }
@@ -99,6 +100,8 @@ private struct PaneTaskRow: View {
         let stuck = task.stuckFor(changed: changed, now: now)
         return PaneTaskRowLayout {
             mark(stuck: stuck != nil).frame(width: 16, height: 16)
+                .accessibilityLabel(markName(stuck: stuck != nil))
+                .modifier(MarkHelp(name: markName(stuck: stuck != nil)))
             PaneTaskIcon(kind: task.kind)
                 .stroke(look.meta, style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
                 .frame(width: 12, height: 12)
@@ -111,7 +114,7 @@ private struct PaneTaskRow: View {
         .padding(.horizontal, 12)
         .frame(height: PaneTaskRows.rowHeight)
         .opacity(isOver ? (faded ? 0 : 0.6) : 1)
-        .background(open ? look.open : hovering && task.kind != .timer ? look.hover : stuck != nil ? look.quiet.opacity(0.07) : .clear)
+        .background(background(stuck: stuck != nil))
         .overlay(alignment: .leading) { if open { look.text.frame(width: 2) } }
         .overlay(alignment: .bottom) { if ruled { look.rowLine.frame(height: 1) } }
         .contentShape(Rectangle())
@@ -126,6 +129,16 @@ private struct PaneTaskRow: View {
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: Self.fade)) { faded = true }
         }
+    }
+
+    /// The open row's shade, else the pointer's; a maybe-stuck row's amber
+    /// tint shows under the pointer too in the Lostty window style, as in wex.
+    private func background(stuck: Bool) -> Color {
+        if open { return look.open }
+        let tint = look.quiet.opacity(0.07)
+        if stuck, LosttyWindowStyle.isMockup { return tint }
+        if hovering, task.kind != .timer { return look.hover }
+        return stuck ? tint : .clear
     }
 
     /// What Claude asked for.
@@ -153,20 +166,40 @@ private struct PaneTaskRow: View {
         }
     }
 
+    /// What the mark says, read aloud and, in the Lostty window style (wex), as its tooltip.
+    private func markName(stuck: Bool) -> String {
+        switch task.status {
+        case .running where stuck: "Maybe stuck"
+        case .running where task.kind == .timer: "Waiting"
+        case .running: "Working"
+        case .done: "Done"
+        case .failed: "Failed"
+        case .stopped: "Stopped"
+        }
+    }
+
+    private struct MarkHelp: ViewModifier {
+        let name: String
+
+        func body(content: Content) -> some View {
+            if LosttyWindowStyle.isMockup { content.help(name) } else { content }
+        }
+    }
+
     @ViewBuilder private func mark(stuck: Bool) -> some View {
         switch task.status {
         case .running where stuck:
-            Text("!").font(.system(size: 12, weight: .bold)).foregroundStyle(look.quiet).accessibilityLabel("Maybe stuck")
+            Text("!").font(.system(size: 12, weight: .bold)).foregroundStyle(look.quiet)
         case .running where task.kind == .timer:
-            Circle().strokeBorder(look.track, lineWidth: 1.5).frame(width: 12, height: 12).accessibilityLabel("Waiting")
+            Circle().strokeBorder(look.track, lineWidth: 1.5).frame(width: 12, height: 12)
         case .running:
-            TaskSpinner(track: look.track, arc: look.meta).frame(width: 12, height: 12).accessibilityLabel("Working")
+            TaskSpinner(track: look.track, arc: look.meta).frame(width: 12, height: 12)
         case .done:
-            Text("✓").font(.system(size: 12, weight: .bold)).foregroundStyle(look.done).accessibilityLabel("Done")
+            Text("✓").font(.system(size: 12, weight: .bold)).foregroundStyle(look.done)
         case .failed:
-            Text("✕").font(.system(size: 12, weight: .bold)).foregroundStyle(look.failed).accessibilityLabel("Failed")
+            Text("✕").font(.system(size: 12, weight: .bold)).foregroundStyle(look.failed)
         case .stopped:
-            RoundedRectangle(cornerRadius: 1.5).fill(look.meta).frame(width: 9, height: 9).accessibilityLabel("Stopped")
+            RoundedRectangle(cornerRadius: 1.5).fill(look.meta).frame(width: 9, height: 9)
         }
     }
 
@@ -180,13 +213,15 @@ private struct PaneTaskRow: View {
         case .done, .stopped:
             Text(took).foregroundStyle(look.meta)
         case .failed:
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 Text(took).foregroundStyle(look.meta)
                 Button(action: dismiss) {
-                    Text("×").foregroundStyle(hovering ? look.text : look.dim)
-                        .frame(width: 12, height: PaneTaskRows.rowHeight)
+                    Text("×").font(.system(size: 12)).foregroundStyle(hoveringX ? look.text : look.dim)
+                        .padding(.leading, 2)
+                        .frame(height: PaneTaskRows.rowHeight)
                         .contentShape(Rectangle())
                 }
+                .onHover { hoveringX = $0 }
                 .buttonStyle(.plain)
                 .help("Dismiss")
                 .accessibilityLabel("Dismiss")
@@ -269,8 +304,8 @@ enum PaneTaskTime {
     }
 }
 
-/// Mark, kind, name, output, time. The name takes what it needs up to 220 pt and
-/// 40% of the row, the time what it needs, and the output the rest.
+/// Mark, kind, name, output, time. The name takes what it needs up to 40%
+/// of the row, the time what it needs, and the output the rest.
 private struct PaneTaskRowLayout: Layout {
     private static let gap: CGFloat = 8
 
@@ -282,7 +317,7 @@ private struct PaneTaskRowLayout: Layout {
         guard subviews.count == 5 else { return }
         let mark = subviews[0].sizeThatFits(.unspecified).width
         let kind = subviews[1].sizeThatFits(.unspecified).width
-        let name = min(subviews[2].sizeThatFits(.unspecified).width, 220, bounds.width * 0.4)
+        let name = min(subviews[2].sizeThatFits(.unspecified).width, bounds.width * 0.4)
         let time = subviews[4].sizeThatFits(.unspecified).width
         let widths = [mark, kind, name, max(0, bounds.width - mark - kind - name - time - 4 * Self.gap), time]
         var x = bounds.minX

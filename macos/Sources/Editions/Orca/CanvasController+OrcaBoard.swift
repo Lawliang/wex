@@ -7,10 +7,12 @@ import Combine
 extension CanvasController {
     /// Starts the board's watchers once the canvas is made: silent stops
     /// clear when their agent works again, and schedules tick every 60 s,
-    /// the first time just after launch.
+    /// the first time just after launch. Short output sits at the bottom
+    /// of its card (WexBottomPin).
     func orcaStartBoard() {
         let runtime = OrcaBoardRuntime.shared
         guard runtime.cancellables.isEmpty else { return }
+        WexBottomPin.shared.start()
         ClaudeRuntime.shared.$phases
             .sink { [weak self] phases in
                 guard let self else { return }
