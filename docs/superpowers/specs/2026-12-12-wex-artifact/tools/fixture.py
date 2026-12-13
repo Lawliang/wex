@@ -318,14 +318,17 @@ for key, pid in P.items():
         sh += [f"printf '\\n\\e[30m%s\\e[0m\\n\\e[35m›\\e[0m \\e7\\n\\e[30m%s\\e[0m\\n%s\\e8' $rule $rule {q(MODE)}"]
     if tail == 'ask':
         box = []
+        # index.html:143-144 .qbox: border rgba(224,162,58,.45) and a 5% amber fill over #121015, as 24-bit colors.
+        EDGE, FILL = f'{E}38;2;111;82;38m', f'{E}48;2;28;23;23m'
         qq, opts = QUESTION[key]
         rows_ = [f'{BOLD}{qq}{R}', f'{Y}❯ 1. {opts[0]}{R}'] + [f'  {i + 2}. {o}' for i, o in enumerate(opts[1:])] + [f'{DIM}Enter to select · Esc to cancel{R}']
         plain = [re.sub(r'\x1b\[[0-9;]*m', '', r) for r in rows_]
         box += ["printf '\\e[?25l\\n'", 'w=$(( cols - 2 ))',
-                "printf '\\e[33m╭%s╮\\e[0m\\n' ${(l:$w::─:)}"]
+                f"printf '%s╭%s╮\\e[0m\\n' {q(EDGE)} ${{(l:$w::─:)}}"]
         for r, p in zip(rows_, plain):
-            box += [f"printf '\\e[33m│\\e[0m %s%*s\\e[33m│\\e[0m\\n' {q(r)} $(( w - 1 - {len(p)} )) ''"]
-        box += ["printf '\\e[33m╰%s╯\\e[0m\\n' ${(l:$w::─:)}", f"printf '%s' {q(MODE)}"]
+            r = FILL + r.replace(R, R + FILL)
+            box += [f"printf '%s│\\e[0m%s %s%*s\\e[0m%s│\\e[0m\\n' {q(EDGE)} {q(FILL)} {q(r)} $(( w - 1 - {len(p)} )) '' {q(EDGE)}"]
+        box += [f"printf '%s╰%s╯\\e[0m\\n' {q(EDGE)} ${{(l:$w::─:)}}", f"printf '%s' {q(MODE)}"]
         sh += box
         if later_ask:
             sh += [f"( sleep $(( {int(T - 270)} - $(date +%s) )); printf '\\e7\\e[H\\e[2K\\e8' ) &!"]
