@@ -277,7 +277,7 @@ struct CanvasDock: View {
         // The + menu's glass without its prism, its rim lit the same way
         // while the pointer is over it.
         .modifier(CanvasAddLitGlass(shape: shape, dark: scheme == .dark, lit: hovering,
-                                    interactive: false, reduceMotion: reduceMotion, prism: false))
+                                    interactive: false))
         .onHover { inside in withAnimation(CanvasAddButton.light) { hovering = inside } }
         .contextMenu {
             ForEach(CanvasDockApp.apps(removed), id: \.self) { app in
@@ -483,20 +483,16 @@ private struct UsageDockGauge: View {
     }
 }
 
-/// The name over a dock icon, as the Dock shows one, in the dock's and the
-/// + menu's glass and rim: a bubble whose tail points at what it names
+/// The name over a dock icon, as the Dock shows one, in the + menu's flat
+/// wex panel: a bubble whose tail points at what it names
 /// (down to a dock icon; right, to a + menu item, with its key).
 struct CanvasDockLabel: View {
     let text: String
     var key: String?
     let tail: CanvasLabelBubble.Tail
 
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        let dark = scheme == .dark
-        let ink = dark ? Color.white : Color.black
+        let ink = LosttyTheme.textPrimary
         HStack(spacing: 6) {
             Text(text)
             if let key {
@@ -514,8 +510,7 @@ struct CanvasDockLabel: View {
         .padding(.vertical, 5)
         // Room for the tail, outside the text.
         .padding(tail == .bottom ? .bottom : .trailing, CanvasLabelBubble.tailLength)
-        .modifier(CanvasAddLitGlass(shape: CanvasLabelBubble(tail: tail), dark: dark, lit: false,
-                                    interactive: false, reduceMotion: reduceMotion, prism: false))
+        .modifier(WexFlatPanel(shape: CanvasLabelBubble(tail: tail)))
     }
 }
 
