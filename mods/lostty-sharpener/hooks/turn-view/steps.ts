@@ -14,6 +14,8 @@ export type Call = {
   isInterrupted: boolean
   // How long it ran, once it ended in this session.
   ms?: number
+  // When it started, while it runs.
+  since?: number
 }
 
 export type Line = {
@@ -34,6 +36,8 @@ export type Line = {
   why?: string
   // How long the step ran, for the time at the row's end.
   ms?: number
+  // When it started, while it runs: a fidget and the time so far.
+  since?: number
 }
 
 const name = (path: unknown) => String(path ?? '').replace(/\/+$/, '').split('/').pop() || ''
@@ -240,7 +244,7 @@ export const past = (call: Call): Past => ({ kind: kindOf(call), isFailed: judge
 /// `before`: the turn's calls so far, oldest first.
 export function line(call: Call, before: Past[] = []): Line {
   const v = judged(call)
-  const base: Line = { ...words(call), heed: heed(call.tool, call.input), aside: pushed(call), ms: call.ms }
+  const base: Line = { ...words(call), heed: heed(call.tool, call.input), aside: pushed(call), ms: call.ms, since: call.since }
   const isAgent = call.tool === 'Agent' || call.tool === 'Task'
   switch (v.state) {
     case 'running': return { ...base, state: call.isRunning ? 'running' : 'started' }
@@ -271,6 +275,7 @@ export function lines(calls: Call[], before: Past[] = []): Line[] {
       const file = name(call.input?.file_path)
       if (!last.reads.includes(file)) last.reads.push(file)
       if (call.ms !== undefined) last.ms = (last.ms ?? 0) + call.ms
+      if (call.since !== undefined) last.since = Math.min(last.since ?? call.since, call.since)
       const more = last.reads.length - READS
       last.label = `Read ${last.reads.slice(0, READS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
     } else out.push(isRead ? { ...l, reads: [name(call.input?.file_path)] } : l)

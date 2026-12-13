@@ -9,7 +9,8 @@ const bash = (command: string, stdout = '', description?: string, more: Partial<
   call('Bash', { command, description }, { output: { stdout, stderr: '' }, ...more })
 
 test('a step shows its description, and nothing when it went fine', () => {
-  expect(line(bash('ls -la', 'a\nb', 'List the files'))).toEqual({ label: 'List the files', heed: undefined })
+  const listed = line(bash('ls -la', 'a\nb', 'List the files'))
+  expect([listed.label, listed.heed, listed.state]).toEqual(['List the files', undefined, undefined])
 })
 
 test('a command with no description shows itself', () => {
@@ -19,7 +20,8 @@ test('a command with no description shows itself', () => {
 test('a failed build behind a pipe is failed, quietly once and with its reason the second time', () => {
   const out = 'CompileSwift A.swift\n/r/Bar.swift:5:1: error: cannot find \'edge\' in scope\n** BUILD FAILED **'
   const build = bash('xcodebuild build 2>&1 | tail -20', out, 'Build the app, to see the edge')
-  expect(line(build)).toEqual({ label: 'Build the app', heed: undefined, state: 'failed' })
+  const built = line(build)
+  expect([built.label, built.heed, built.state, built.isLoud]).toEqual(['Build the app', undefined, 'failed', undefined])
   // Twice in a row is worth red; a pass between starts over.
   const again = line(bash('xcodebuild build | tail', out, 'Build it again'), [build, bash('ls', '', 'List')].map(past))
   expect(again).toMatchObject({ state: 'failed', isLoud: true, why: "Bar.swift:5:1: error: cannot find 'edge' in scope" })
@@ -185,3 +187,4 @@ test('a step carries its time, and reads that share a line add theirs up', () =>
   expect(reads!.ms).toBe(500)
   expect([took(420), took(12_000), took(272_000)]).toEqual(['0.4s', '12s', '4m 32s'])
 })
+
