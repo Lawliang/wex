@@ -32,6 +32,8 @@ struct WexSearchField: View {
         .buttonStyle(.plain)
         // The artifact's .sbox: the I-beam, as over a text field.
         .backport.pointerStyle(.horizontalText)
+        // .sbox:focus-visible: the 2pt accent ring.
+        .modifier(WexKeyFocus(radius: 8) { ask.open() })
         .onHover { hover = $0 }
         .opacity(ask.visible ? 0 : 1)
         .accessibilityLabel("Search or ask")
