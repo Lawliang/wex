@@ -2,38 +2,27 @@ import AppKit
 
 extension CanvasController {
     /// The side menu took you to pane `id`: once the glide has nearly landed (.38s) the pane shows
-    /// a 2pt ring inside its edge, white at 60%, that holds then fades out over 1s.
+    /// a 2pt ring inside its edge, white at 60%, that holds, then shrinks into the edge as it fades.
     func wexFlash(pane id: UUID) {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               let card = cards.first(where: { $0.surfaceTree.contains { $0.id == id } }),
               let surface = card.surfaceTree.first(where: { $0.id == id }),
               let cardView = view(card.id), surface.isDescendant(of: cardView), !surface.isHiddenOrHasHiddenAncestor,
               let host = cardView.layer else { return }
-        // 2pt of the canvas, as the artifact's ring inside its zoomed world: 1.2pt on screen at 60%.
-        let width: CGFloat = 2
         var rect = surface.convert(surface.bounds, to: cardView)
         if cardView.isFlipped != host.isGeometryFlipped { rect.origin.y = cardView.bounds.height - rect.maxY }
         let ring = CAShapeLayer()
-        ring.path = CGPath(rect: rect.insetBy(dx: width / 2, dy: width / 2), transform: nil)
-        ring.fillColor = nil
-        ring.strokeColor = NSColor(srgbRed: 232 / 255, green: 226 / 255, blue: 238 / 255, alpha: 0.6).cgColor
-        ring.lineWidth = width
+        ring.frame = host.bounds
         ring.zPosition = 1_001
-        ring.opacity = 0
         host.addSublayer(ring)
-        let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [1, 1, 0]
-        fade.keyTimes = [0, 0.6, 1]
-        fade.duration = 1
-        fade.beginTime = host.convertTime(CACurrentMediaTime(), from: nil) + 0.38
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { ring.removeFromSuperlayer() }
-        ring.add(fade, forKey: "wexFlash")
-        CATransaction.commit()
+        // 2pt of the canvas, as the artifact's ring inside its zoomed world: 1.2pt on screen at 60%.
+        WexFlashBand.play(ring, around: rect, radius: 0, spread: 2, inside: true, alpha: 0.6) {
+            ring.removeFromSuperlayer()
+        }
     }
 
     /// The side menu took you to zone `id`: the artifact's `.flash`, a 4pt ring outside the zone's
-    /// edge, white at 50%, after .38s, holding then fading over 1s.
+    /// edge, white at 50%, after .38s, holding, then shrinking into the edge as it fades.
     func wexFlash(zone id: UUID) {
         guard let zone = model.zone(id) else { return }
         let radius = WexCanvas.ZoneStyle(color: zone.color, sub: zone.parent != nil).radius
@@ -47,28 +36,71 @@ extension CanvasController {
     }
 }
 
-/// CSS's `box-shadow: 0 0 0 4px` for a second: a 4pt band around a frame (canvas points, so it
-/// scales with the zoom), its outer corners the frame's radius + 4. A view, so AppKit places it.
+/// The artifact's `@keyframes flash` / `flashin` on a CAShapeLayer: `box-shadow: 0 0 0 <spread>`
+/// (inset for a pane) in rgba(232,226,238,alpha), held to 60%, then spread and alpha both to 0,
+/// with CSS's `ease` on that stretch; 1s, starting .38s from now.
+enum WexFlashBand {
+    static func play(
+        _ band: CAShapeLayer, around rect: CGRect, radius: CGFloat, spread: CGFloat, inside: Bool, alpha: CGFloat,
+        done: @escaping () -> Void
+    ) {
+        band.fillColor = nil
+        band.strokeColor = NSColor(srgbRed: 232 / 255, green: 226 / 255, blue: 238 / 255, alpha: alpha).cgColor
+        band.opacity = 0
+        let full = path(around: rect, radius: radius, spread: spread, inside: inside)
+        let none = path(around: rect, radius: radius, spread: 0, inside: inside)
+        let times: [NSNumber] = [0, 0.6, 1]
+        let ease = CAMediaTimingFunction(controlPoints: 0.25, 0.1, 0.25, 1)
+        func keys(_ path: String, _ values: [Any]) -> CAKeyframeAnimation {
+            let anim = CAKeyframeAnimation(keyPath: path)
+            anim.values = values
+            anim.keyTimes = times
+            anim.timingFunctions = [CAMediaTimingFunction(name: .linear), ease]
+            return anim
+        }
+        let group = CAAnimationGroup()
+        group.animations = [
+            keys("opacity", [1, 1, 0]),
+            keys("lineWidth", [spread, spread, 0]),
+            keys("path", [full, full, none]),
+        ]
+        group.duration = 1
+        group.beginTime = band.convertTime(CACurrentMediaTime(), from: nil) + 0.38
+        CATransaction.begin()
+        CATransaction.setCompletionBlock(done)
+        band.add(group, forKey: "wexFlash")
+        CATransaction.commit()
+    }
+
+    /// The band's middle line: `spread / 2` outside the edge (corners radius + spread / 2), or inside it.
+    private static func path(around rect: CGRect, radius: CGFloat, spread: CGFloat, inside: Bool) -> CGPath {
+        let out = inside ? -spread / 2 : spread / 2
+        let corner = radius + out
+        let box = rect.insetBy(dx: -out, dy: -out)
+        guard corner > 0 else { return CGPath(rect: box, transform: nil) }
+        return CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil)
+    }
+}
+
+/// A zone's or a card's flash: a view 4pt bigger than the frame each side (canvas points, so it
+/// scales with the zoom), so AppKit places it.
 final class WexFlashRing: NSView {
     private let band = CAShapeLayer()
 
     static func show(around rect: CGRect, radius: CGFloat, in parent: NSView, below sibling: NSView? = nil) {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let ring = WexFlashRing(frame: rect.insetBy(dx: -4, dy: -4))
-        ring.band.path = CGPath(
-            roundedRect: CGRect(origin: .zero, size: ring.frame.size).insetBy(dx: 2, dy: 2),
-            cornerWidth: radius + 2, cornerHeight: radius + 2, transform: nil)
         parent.addSubview(ring, positioned: .below, relativeTo: sibling)
-        ring.play()
+        let edge = CGRect(origin: CGPoint(x: 4, y: 4), size: rect.size)
+        WexFlashBand.play(ring.band, around: edge, radius: radius, spread: 4, inside: false, alpha: 0.5) { [weak ring] in
+            ring?.removeFromSuperview()
+        }
     }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        band.fillColor = nil
-        band.strokeColor = NSColor(srgbRed: 232 / 255, green: 226 / 255, blue: 238 / 255, alpha: 0.5).cgColor
-        band.lineWidth = 4
-        band.opacity = 0
+        band.frame = bounds
         layer?.addSublayer(band)
     }
 
@@ -76,18 +108,4 @@ final class WexFlashRing: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    private func play() {
-        guard let host = layer else { return }
-        band.frame = host.bounds
-        let fade = CAKeyframeAnimation(keyPath: "opacity")
-        fade.values = [1, 1, 0]
-        fade.keyTimes = [0, 0.6, 1]
-        fade.duration = 1
-        fade.beginTime = band.convertTime(CACurrentMediaTime(), from: nil) + 0.38
-        CATransaction.begin()
-        CATransaction.setCompletionBlock { [weak self] in self?.removeFromSuperview() }
-        band.add(fade, forKey: "wexFlash")
-        CATransaction.commit()
-    }
 }
