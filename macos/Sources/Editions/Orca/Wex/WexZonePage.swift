@@ -100,7 +100,7 @@ struct WexZonePage: View {
                         // shrink-to-fit with min-width and max-width).
                         .frame(minWidth: min(190, rect.width), maxWidth: rect.width, alignment: .leading)
                         .fixedSize(horizontal: true, vertical: false)
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { list.pageRect = $0 }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { list.recipesRect = $0 }
                         .frame(height: max(0, rect.minY - 6), alignment: .bottom)
                         .offset(x: rect.minX)
                     }
