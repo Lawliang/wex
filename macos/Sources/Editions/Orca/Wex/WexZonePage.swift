@@ -322,8 +322,11 @@ private struct WexRecipeItem: View {
                     Text(blurb)
                         .font(.system(size: 11))
                         .foregroundStyle(hovering ? .white : WexTheme.textSecondary)
-                        .lineSpacing(1.75)
-                        .padding(.vertical, 0.875)
+                        // CSS's 1.35 line height (14.85pt): SwiftUI lays an 11pt line out about
+                        // 14.2pt tall, so a little spacing between lines and around them
+                        // (measured against the artifact at 2x).
+                        .lineSpacing(0.7)
+                        .padding(.vertical, 0.3)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
