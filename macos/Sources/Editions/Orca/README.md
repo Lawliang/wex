@@ -351,7 +351,8 @@ Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-we
     Smoke stops above the header line and is gone with Reduce Motion.
   - Side menu: helper tabs aren't listed as their own rows. A row's wait
     time matches its card. Pointing-hand and I-beam pointers and focus
-    rings as in wex. The zone page scrolls to the top, wraps a long title
+    rings as in wex. On the canvas the pointer stays a plain arrow and turns
+    into a closed hand only while you drag to pan. The zone page scrolls to the top, wraps a long title
     and keeps room for the branch while it loads.
   - Top: the search box draws its placeholder and caret in wex's colors,
     the toast is 33pt and wraps, flashes shrink into the edge, and the
