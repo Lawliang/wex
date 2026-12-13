@@ -114,7 +114,7 @@ private struct PaneTaskRow: View {
         .padding(.horizontal, 12)
         .frame(height: PaneTaskRows.rowHeight)
         .opacity(isOver ? (faded ? 0 : 0.6) : 1)
-        .background(open ? look.open : hovering && task.kind != .timer ? look.hover : stuck != nil ? look.quiet.opacity(0.07) : .clear)
+        .background(background(stuck: stuck != nil))
         .overlay(alignment: .leading) { if open { look.text.frame(width: 2) } }
         .overlay(alignment: .bottom) { if ruled { look.rowLine.frame(height: 1) } }
         .contentShape(Rectangle())
@@ -129,6 +129,16 @@ private struct PaneTaskRow: View {
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: Self.fade)) { faded = true }
         }
+    }
+
+    /// The open row's shade, else the pointer's; a maybe-stuck row's amber
+    /// tint shows under the pointer too in the Lostty window style, as in wex.
+    private func background(stuck: Bool) -> Color {
+        if open { return look.open }
+        let tint = look.quiet.opacity(0.07)
+        if stuck, LosttyWindowStyle.isMockup { return tint }
+        if hovering, task.kind != .timer { return look.hover }
+        return stuck ? tint : .clear
     }
 
     /// What Claude asked for.
