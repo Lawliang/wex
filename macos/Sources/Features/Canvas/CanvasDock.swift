@@ -7,7 +7,8 @@ import SwiftUI
 /// is, which its icons grow toward.
 final class CanvasDockState: ObservableObject {
     @Published var near = false
-    @Published var shown = false
+    /// Prototype: `defaults write <bundle> LosttyDockOpen -bool YES` starts it out, for screenshots.
+    @Published var shown = UserDefaults.standard.bool(forKey: "LosttyDockOpen")
     /// The pointer's x in the dock's view, while it's over the dock.
     @Published var pointerX: CGFloat?
 }
@@ -27,6 +28,9 @@ final class CanvasDockView: NSHostingView<CanvasDock> {
     nonisolated static let above: CGFloat = 160
     /// Room each side of the shelf for it to widen as its icons grow.
     nonisolated static let sideRoom: CGFloat = 40
+    /// Prototype: `defaults write <bundle> LosttyDockSide left` puts the dock at the
+    /// canvas's bottom left, opposite the + button, opening up and to the right.
+    nonisolated static var leading: Bool { UserDefaults.standard.string(forKey: "LosttyDockSide") == "left" }
     /// How far grown icons stand above the shelf, which is still the dock's.
     nonisolated static let grownRoom = CanvasDockIcon.size * (CanvasDock.magnified - 1)
 
@@ -48,7 +52,8 @@ final class CanvasDockView: NSHostingView<CanvasDock> {
     /// `bounds` (y up): centered, `margin` up from the bottom.
     nonisolated static func frame(size: CGSize, in bounds: CGRect) -> CGRect {
         CGRect(
-            x: (bounds.midX - size.width / 2).rounded(), y: bounds.minY + margin - shadowRoom,
+            x: leading ? bounds.minX + CanvasAddMenuView.margin - shadowRoom : (bounds.midX - size.width / 2).rounded(),
+            y: bounds.minY + margin - shadowRoom,
             width: size.width, height: size.height)
     }
 
@@ -57,6 +62,7 @@ final class CanvasDockView: NSHostingView<CanvasDock> {
     /// grows its icons, and its clicks land.
     private var live: CGRect {
         var live = bounds.insetBy(dx: Self.shadowRoom + Self.sideRoom, dy: Self.shadowRoom)
+        if Self.leading { live.origin.x -= Self.sideRoom }
         live.size.height -= Self.above - Self.grownRoom
         if isFlipped { live.origin.y += Self.above - Self.grownRoom }
         return live
@@ -214,7 +220,9 @@ struct CanvasDock: View {
     private var out: Bool { state.near || state.shown || pressed != nil || lifted != nil || showingUsage }
 
     /// The icons' places at rest, from the dock view's left edge.
-    private var firstSlot: CGFloat { CanvasDockView.shadowRoom + CanvasDockView.sideRoom + Self.inset.leading }
+    private var firstSlot: CGFloat {
+        CanvasDockView.shadowRoom + (CanvasDockView.leading ? 0 : CanvasDockView.sideRoom) + Self.inset.leading
+    }
 
     /// How much the icon in `slot` grows, by how far its place at rest is
     /// from the pointer. None while an icon is dragged.
@@ -263,11 +271,11 @@ struct CanvasDock: View {
                 Button("Add \(app.name) to Dock") { putBack(app) }
             }
         }
-        .scaleEffect(out ? 1 : Self.mini, anchor: .bottom)
+        .scaleEffect(out ? 1 : Self.mini, anchor: CanvasDockView.leading ? .bottomLeading : .bottom)
         .allowsHitTesting(out)
         .animation(reduceMotion ? nil : Self.move, value: out)
         .animation(.easeOut(duration: 0.12), value: state.pointerX == nil)
-        .frame(width: restWidth + 2 * CanvasDockView.sideRoom)
+        .frame(width: restWidth + 2 * CanvasDockView.sideRoom, alignment: CanvasDockView.leading ? .leading : .center)
         .padding(CanvasDockView.shadowRoom)
         .padding(.top, CanvasDockView.above)
     }
