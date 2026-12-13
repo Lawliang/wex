@@ -32,7 +32,8 @@ final class WexListModel: ObservableObject {
     @Published var reveal: String?
     /// The zone page's agent menu is open; a click anywhere else closes it.
     @Published var recipesOpen = false
-    /// The zone page's bounds in the side menu: a click outside them closes the agent menu.
+    /// The agent menu's bounds in the side menu: a mouse-down outside them closes it, and the
+    /// click goes on to whatever is under it.
     var pageRect: CGRect = .zero
     /// The search panel's close, for ⌃⌘J, and the canvas's toast.
     var closeAsk: () -> Void = {}
