@@ -173,7 +173,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         window.contentView = WexCanvasContent(surface: surface, canvas: self)
         if !window.setFrameUsingName("LosttyCanvas") { window.center() }
         window.setFrameAutosaveName("LosttyCanvas")
-        installTitleAccessory()
         observe()
         // A window dragged onto the title bar moves onto the canvas.
         CanvasDrop.shared.start()
@@ -206,15 +205,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         scrollView.magnification = CanvasZoom.clamped(view.zoom)
         center(on: view.center)
         settleZoom()
-    }
-
-    private func installTitleAccessory() {
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.layoutAttribute = .trailing
-        let host = NSHostingView(rootView: CanvasTitleAccessory(sidebar: sidebar) { [weak self] in self?.jump() })
-        host.frame.size = NSSize(width: 340, height: 28)
-        accessory.view = host
-        window?.addTitlebarAccessoryViewController(accessory)
     }
 
     private func observe() {
