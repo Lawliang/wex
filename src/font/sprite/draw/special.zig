@@ -287,14 +287,21 @@ pub fn cursor_rect(
     metrics: font.Metrics,
 ) !void {
     _ = cp;
-    _ = metrics;
 
+    // Lostty: `adjust-cursor-height` sets the height, centered in the cell.
+    const h = cursorHeight(height, metrics);
     canvas.rect(.{
         .x = 0,
-        .y = 0,
+        .y = @intCast((height - h) / 2),
         .width = @intCast(width),
-        .height = @intCast(height),
+        .height = @intCast(h),
     }, .on);
+}
+
+/// Lostty: the cursor's height, `metrics.cursor_height` (which
+/// `adjust-cursor-height` changes) at most the cell's.
+fn cursorHeight(height: u32, metrics: font.Metrics) u32 {
+    return @max(1, @min(metrics.cursor_height, height));
 }
 
 pub fn cursor_hollow_rect(
@@ -306,19 +313,23 @@ pub fn cursor_hollow_rect(
 ) !void {
     _ = cp;
 
+    // Lostty: `adjust-cursor-height` sets the height, centered in the cell.
+    const h = cursorHeight(height, metrics);
+    const top = (height - h) / 2;
+
     // We fill the entire rect and then hollow out the inside, this isn't very
     // efficient but it doesn't need to be and it's the easiest way to write it.
     canvas.rect(.{
         .x = 0,
-        .y = 0,
+        .y = @intCast(top),
         .width = @intCast(width),
-        .height = @intCast(height),
+        .height = @intCast(h),
     }, .on);
     canvas.rect(.{
         .x = @intCast(metrics.cursor_thickness),
-        .y = @intCast(metrics.cursor_thickness),
+        .y = @intCast(top + metrics.cursor_thickness),
         .width = @intCast(width -| metrics.cursor_thickness * 2),
-        .height = @intCast(height -| metrics.cursor_thickness * 2),
+        .height = @intCast(h -| metrics.cursor_thickness * 2),
     }, .off);
 }
 
