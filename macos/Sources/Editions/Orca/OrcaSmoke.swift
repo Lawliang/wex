@@ -136,7 +136,9 @@ private final class OrcaSmokeGlyphCache {
     private static let ramp = Array(" ·.:;-=+#").map(String.init)
     private static let font = NSFont.monospacedSystemFont(ofSize: 9, weight: .regular)
     private static let glyphBox = CGSize(width: 8, height: 12)
-    private static let fineFont = NSFont.monospacedSystemFont(ofSize: 6, weight: .regular)
+    /// A working pill's glyphs: wex's 6px Menlo, drawn with font smoothing
+    /// as a browser's canvas draws them, heavier than plain 6pt.
+    private static let fineFont = NSFont(name: "Menlo", size: 6) ?? .monospacedSystemFont(ofSize: 6, weight: .regular)
     private static let fineBox = CGSize(width: 6, height: 8)
     private static let maxPalettes = 32
 
@@ -164,7 +166,7 @@ private final class OrcaSmokeGlyphCache {
             guard index > 0 else { return nil }
             return Self.renderGlyph(
                 glyph, color: cgColor, scale: scale, font: fine ? Self.fineFont : Self.font,
-                box: fine ? Self.fineBox : Self.glyphBox)
+                box: fine ? Self.fineBox : Self.glyphBox, smooth: fine)
         }
         let palette = Palette(images: images, glyphSize: fine ? Self.fineBox : Self.glyphBox, color: cgColor)
         palettes[key] = palette
@@ -174,7 +176,7 @@ private final class OrcaSmokeGlyphCache {
     /// Renders `glyph` vertically flipped so `CGContext.draw(_:in:)` in a
     /// flipped `NSView` blits it right-side-up with zero per-glyph transforms.
     private static func renderGlyph(
-        _ glyph: String, color: CGColor, scale: CGFloat, font: NSFont, box glyphBox: CGSize
+        _ glyph: String, color: CGColor, scale: CGFloat, font: NSFont, box glyphBox: CGSize, smooth: Bool
     ) -> CGImage? {
         let pxW = Int(glyphBox.width * scale)
         let pxH = Int(glyphBox.height * scale)
@@ -190,7 +192,8 @@ private final class OrcaSmokeGlyphCache {
 
         ctx.setAllowsAntialiasing(true)
         ctx.setShouldAntialias(true)
-        ctx.setAllowsFontSmoothing(false)
+        ctx.setAllowsFontSmoothing(smooth)
+        ctx.setShouldSmoothFonts(smooth)
         ctx.translateBy(x: 0, y: CGFloat(pxH))
         ctx.scaleBy(x: scale, y: -scale)
 
