@@ -170,7 +170,8 @@ final class WexMenuModel: ObservableObject {
                     let topic = CardController.bareTopic(
                         title: pane.title, claim: canvas.featureClaims[pane.id]?.first,
                         recap: RecapTitles.shared.titles[pane.id])
-                    return topic.isEmpty ? (agent == nil ? "zsh" : "agent") : topic
+                    // No title yet: the agent's own name, as its card header shows it.
+                    return topic.isEmpty ? agent?.name ?? "zsh" : topic
                 }()
                 panes.append(WexSnapshot.Pane(
                     id: pane.id, card: card.id, index: index, name: name, status: status,
