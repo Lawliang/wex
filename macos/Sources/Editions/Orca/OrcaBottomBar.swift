@@ -298,13 +298,20 @@ struct OrcaBottomBar: View {
         case .cpu:
             metric(.cpu, OrcaBarArt.cpu, resources.map { ClaudeUsageFormat.percent($0.cpu) }, help: "CPU used by what runs in this pane")
         case .ram:
-            metric(.ram, OrcaBarArt.ram, resources.map { PaneResourceMath.memory($0.memory) }, help: "Memory used by what runs in this pane")
+            metric(.ram, OrcaBarArt.ram, resources.map { Self.memory($0.memory) }, help: "Memory used by what runs in this pane")
         }
     }
 
     /// wex's units: "41k", lowercase.
     static func thousands(_ tokens: Int) -> String {
         ClaudeUsageFormat.thousands(tokens).lowercased()
+    }
+
+    /// wex's units: "412 MB" under a gigabyte, then "1.2 GB".
+    static func memory(_ bytes: UInt64) -> String {
+        let mib = Double(bytes) / 1_048_576
+        if mib < 999.5 { return "\(Int(mib.rounded())) MB" }
+        return String(format: "%.1f GB", mib / 1024)
     }
 
     /// An icon and a reading; a dash before there's one.
