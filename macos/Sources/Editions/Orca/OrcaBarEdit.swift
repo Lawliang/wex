@@ -384,7 +384,7 @@ struct OrcaBarPill: View {
         switch module {
         case .usage: 30
         case .model: 104
-        case .wand: 78
+        case .wand: 66
         case .context: 96
         case .cpu: 52
         case .ram: 70
