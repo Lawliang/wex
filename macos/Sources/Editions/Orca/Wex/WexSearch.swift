@@ -418,7 +418,8 @@ struct WexAskPanel: View {
                     .padding(EdgeInsets(top: 8, leading: 14, bottom: 4, trailing: 14))
                 ForEach(matches) { pane in
                     WexAskRow { ask.jump(to: pane.id) } label: {
-                        WexAskMark(status: pane.status, shell: pane.isShell).frame(width: 14)
+                        // The artifact's icon() bare, 13pt, not in a 14pt .ic.
+                        WexAskMark(status: pane.status, shell: pane.isShell)
                         Text(pane.name).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                         if let zone = snap.zone(pane.zone) {
                             HStack(spacing: 5) {
