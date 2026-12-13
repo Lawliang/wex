@@ -60,11 +60,11 @@ struct WexRowChrome: ViewModifier {
             .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
             .wexRowSmoke(working: smoke?.working ?? false, ink: smoke?.ink)
             .background(
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: 6, style: .circular)
                     .fill(on ? WexTheme.rowSelected : list.hovered == key ? WexTheme.rowHover : .clear))
             .overlay {
                 if focused && keyboard {
-                    RoundedRectangle(cornerRadius: 6).strokeBorder(WexTheme.accent, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: 6, style: .circular).strokeBorder(WexTheme.accent, lineWidth: 2)
                 }
             }
             .overlay(alignment: .top) {
@@ -210,7 +210,7 @@ extension View {
             GeometryReader { geometry in
                 OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX },
                           ink: ink ?? OrcaSmokeSim.defaultNSInk, virtualHeight: 46)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .circular))
             }
         }
     }
@@ -256,7 +256,7 @@ struct WexZoneSquare: View {
     var size: CGFloat = 10
 
     var body: some View {
-        RoundedRectangle(cornerRadius: 3)
+        RoundedRectangle(cornerRadius: 3, style: .circular)
             .fill(color.map { sub ? WexTheme.subZoneSquare($0) : WexTheme.zone($0) } ?? WexListColors.noZone)
             .frame(width: size, height: size)
     }
@@ -303,8 +303,8 @@ struct WexPill: View {
             // CSS's 6px padding sits inside a 1px border; strokeBorder draws within the padding.
             .padding(.horizontal, 7)
             .frame(height: 16.17)
-            .background(Capsule().fill(WexTheme.surfaceRaised))
-            .overlay(Capsule().strokeBorder(border, lineWidth: 1))
+            .background(Capsule(style: .circular).fill(WexTheme.surfaceRaised))
+            .overlay(Capsule(style: .circular).strokeBorder(border, lineWidth: 1))
             .fixedSize()
     }
 }
@@ -406,10 +406,10 @@ struct WexZoneHeader: View {
         .padding(.leading, 9)
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, minHeight: 30)
-        .background(RoundedRectangle(cornerRadius: 7).fill(Color(nsColor: fill)))
+        .background(RoundedRectangle(cornerRadius: 7, style: .circular).fill(Color(nsColor: fill)))
         .overlay {
             if focused && keyboard {
-                RoundedRectangle(cornerRadius: 7).strokeBorder(WexTheme.accent, lineWidth: 2)
+                RoundedRectangle(cornerRadius: 7, style: .circular).strokeBorder(WexTheme.accent, lineWidth: 2)
             }
         }
         .contentShape(Rectangle())
@@ -464,7 +464,7 @@ struct WexMoreButton: View {
                 .font(.system(size: 15))
                 .foregroundStyle(hovering ? WexTheme.textPrimary : WexTheme.textSecondary)
                 .frame(width: 22, height: 22)
-                .background(RoundedRectangle(cornerRadius: 5).fill(hovering ? WexTheme.hairline : .clear))
+                .background(RoundedRectangle(cornerRadius: 5, style: .circular).fill(hovering ? WexTheme.hairline : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -506,7 +506,7 @@ struct WexCountPills: View {
                         }
                     }
                     .background(mix(ink, 0.3))
-                    .clipShape(Capsule())
+                    .clipShape(Capsule(style: .circular))
                     .help("\(working) working")
             }
             pill("\(panes.count)", color: WexTheme.textSecondary, fill: mix(NSColor(losttyHex: 0xF4F1F6), 0.07))
@@ -525,6 +525,6 @@ struct WexCountPills: View {
             .offset(y: WexListType.pillNudge)
             .padding(.horizontal, 7)
             .frame(minWidth: 20, minHeight: 17, maxHeight: 17)
-            .background(Capsule().fill(fill))
+            .background(Capsule(style: .circular).fill(fill))
     }
 }

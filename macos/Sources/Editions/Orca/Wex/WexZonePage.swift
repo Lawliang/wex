@@ -51,8 +51,8 @@ struct WexZonePage: View {
             .padding(.top, 9)
             .padding(.bottom, zone.brief.isEmpty ? 9 : 10.95)
             .padding(.horizontal, 11)
-            .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.background))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.hairline, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 8, style: .circular).fill(WexTheme.background))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
             .padding(EdgeInsets(top: 8, leading: 14, bottom: 2, trailing: 14))
             if !subs.isEmpty {
                 section("Sub-zones", "\(subs.count)")
@@ -154,7 +154,7 @@ private struct WexBackButton: View {
                 .frame(height: 17.55)
                 .padding(.vertical, 4)
                 .padding(.horizontal, 6)
-                .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? WexTheme.surfaceRaised : .clear))
+                .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(hovering ? WexTheme.surfaceRaised : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -190,7 +190,7 @@ private struct WexZoneRow: View {
                     .foregroundStyle(Color(losttyHex: 0x1A1300))
                     .padding(.horizontal, 6)
                     .frame(height: 15)
-                    .background(Capsule().fill(WexTheme.warning))
+                    .background(Capsule(style: .circular).fill(WexTheme.warning))
                     .help("\(waiting) waiting on you")
             }
             WexMoreButton(name: zone.name, focused: $moreFocused) { list.open(zone: zone.id) }
@@ -278,7 +278,7 @@ private struct WexNewAgentButton: View {
             .padding(.vertical, 9)
             .padding(.horizontal, 13)
             .overlay(
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: 8, style: .circular)
                     // The page's 1pt dashed border: 3pt dashes, 2pt gaps.
                     .strokeBorder(lit ? WexTheme.accent : WexListColors.dashed,
                                   style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
@@ -313,8 +313,8 @@ private struct WexRecipeMenu: View {
         // CSS's 4px padding sits inside its 1px border.
         .padding(5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 9).fill(WexTheme.surfaceRaised))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(WexTheme.hairline, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 9, style: .circular).fill(WexTheme.surfaceRaised))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
         .shadow(color: .black.opacity(0.5), radius: 15, y: 12)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -346,7 +346,7 @@ private struct WexRecipeItem: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 7)
             .padding(.horizontal, 9)
-            .background(RoundedRectangle(cornerRadius: 6).fill(hovering ? WexTheme.accent : .clear))
+            .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(hovering ? WexTheme.accent : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
