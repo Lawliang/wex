@@ -372,11 +372,15 @@ struct OrcaBarPill: View {
     }
 
     @ViewBuilder private var icon: some View {
-        switch module {
-        case .model: OrcaBarArt.stroked(OrcaBarArt.model, width: 1.25 * 20 / 16)
-        case .wand: OrcaBarArt.stroked(OrcaBarArt.wand, width: 1.25 * 20 / 16)
-        default: OrcaBarArt.stroked(OrcaBarArt.cpu, width: 1.2 * 20 / 16)
+        let art = switch module {
+        case .model: OrcaBarArt.model
+        case .wand: OrcaBarArt.wand
+        case .context: OrcaBarArt.context
+        case .ram: OrcaBarArt.ram
+        // wex draws usage with the CPU chip (`ART.usage=ART.cpu`).
+        case .usage, .cpu: OrcaBarArt.cpu
         }
+        OrcaBarArt.stroked(art, width: 1.25 * 20 / 16)
     }
 
     /// About how wide `module` is in the bar, before it has been there.
