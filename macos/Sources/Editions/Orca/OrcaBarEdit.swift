@@ -136,7 +136,7 @@ final class OrcaBarEdit: ObservableObject {
             dragging = module
             fromInstalled = installed
             // The resting pill: the lit one is the edited bar's own color.
-            ghost.show(OrcaBarPill(module: module, lit: false), in: window, interactive: false)
+            ghost.show(Self.held(module, removing: false), in: window, interactive: false)
         }
         if let size = ghost.frame?.size {
             ghost.place(NSRect(x: mouse.x - size.width / 2, y: mouse.y - size.height / 2, width: size.width, height: size.height))
@@ -147,7 +147,7 @@ final class OrcaBarEdit: ObservableObject {
             outside = nowOutside
             pills.setHidden(nowOutside)
             // Off the card the held pill turns red, with an X: a drop removes it.
-            let size = ghost.show(OrcaBarPill(module: module, lit: false, removing: nowOutside), in: window, interactive: false)
+            let size = ghost.show(Self.held(module, removing: nowOutside), in: window, interactive: false)
             ghost.place(NSRect(x: mouse.x - size.width / 2, y: mouse.y - size.height / 2, width: size.width, height: size.height))
         }
         var next: Target?
@@ -222,6 +222,14 @@ final class OrcaBarEdit: ObservableObject {
         let leftEnd = laneFrames[.left]?.maxX ?? 0
         let rightStart = laneFrames[.right]?.minX ?? anchor?.bounds.maxX ?? 0
         return x < (leftEnd + rightStart) / 2 ? .left : .right
+    }
+
+    /// The pill under the pointer, with wex's drop shadow (`0 8px 20px
+    /// rgba(0,0,0,.45)`) and room around it for the shadow, centered on the pill.
+    private static func held(_ module: OrcaBarModule, removing: Bool) -> some View {
+        OrcaBarPill(module: module, lit: false, removing: removing)
+            .shadow(color: .black.opacity(0.45), radius: 10, y: 8)
+            .padding(30)
     }
 
     /// How wide a drop target for `module` is: its own width and a little.
