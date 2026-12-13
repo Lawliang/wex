@@ -77,8 +77,8 @@ final class WexCanvasContent: NSView {
         }
         clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             guard let self, event.window === self.window else { return event }
-            // The agent menu closes on a click anywhere off the zone page (the page closes it itself).
-            if list.recipesOpen, !list.pageRect.contains(self.menuHost.convert(event.locationInWindow, from: nil)) {
+            // The agent menu closes on a mouse-down anywhere outside it, and the click goes on.
+            if list.recipesOpen, !list.recipesRect.contains(self.menuHost.convert(event.locationInWindow, from: nil)) {
                 DispatchQueue.main.async { list.recipesOpen = false }
             }
             guard ask.isOpen else { return event }
