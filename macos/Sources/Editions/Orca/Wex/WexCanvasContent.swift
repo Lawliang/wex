@@ -224,6 +224,8 @@ final class WexSideMenuState: ObservableObject {
 struct WexChrome: View {
     @ObservedObject var state: WexSideMenuState
     @State private var hover = false
+    /// The keyboard is on the button: it lights as under the pointer (.tbtn:focus-visible).
+    @State private var keyed = false
 
     /// The button sits at the artifact's x 84 (padding 14, three 12pt lights 8 apart, gap 8 + margin 10),
     /// 12pt right of AppKit's larger lights, which end at x 72 in a compact title bar.
@@ -248,13 +250,14 @@ struct WexChrome: View {
                 .frame(width: state.hidden ? Self.plateWidth(block: block) : Self.buttonX + 28 + 8, height: 40)
             Button(action: state.toggle) {
                 WexSidebarIcon()
-                    .foregroundStyle(hover || !state.hidden ? WexTheme.textPrimary : WexTheme.textSecondary)
+                    .foregroundStyle(hover || keyed || !state.hidden ? WexTheme.textPrimary : WexTheme.textSecondary)
                     .frame(width: 28, height: 24)
-                    .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(hover ? WexTheme.surfaceRaised : .clear))
+                    .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(hover || keyed ? WexTheme.surfaceRaised : .clear))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .backport.pointerStyle(.link)
+            .modifier(WexKeyFocus(lit: $keyed, action: state.toggle))
             .onHover { hover = $0 }
             .help(state.hidden ? "Show Side Menu (⌃⌘S)" : "Hide Side Menu (⌃⌘S)")
             .accessibilityLabel(state.hidden ? "Show Side Menu" : "Hide Side Menu")
