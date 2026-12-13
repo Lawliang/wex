@@ -37,7 +37,7 @@ enum SessionsUI {
     /// with the new pane and this Lostty.
     @MainActor static func open(_ session: TmuxSession, ghostty: Ghostty.App) {
         guard let config = attachConfig(session.id) else { return }
-        _ = TerminalController.newWindow(ghostty, withBaseConfig: config)
+        CanvasController.newWindow(ghostty, config: config)
     }
 
     /// Opens session `sessionID` in a new tab of `window` (a new window when

@@ -18,6 +18,10 @@ struct ExtensionSidebarLayout<Content: View>: View {
             TurnPin(model: model)
             VStack(spacing: 0) {
                 content()
+                    // Lostty: where a new window's or card's question centers.
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(NewWindowPromptOverlay.space)) } action: {
+                        model.terminalsFrame = $0
+                    }
                     .overlay(alignment: .top) { TurnPinMarginRule(model: model) }
                     .overlay(alignment: .bottom) { SharpenedOverlay(model: model) }
                 TurnNowLine(model: model)

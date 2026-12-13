@@ -191,10 +191,8 @@ extension NSApplication {
             baseConfig = nil
         }
 
-        let controller = TerminalController.newWindow(
-            appDelegate.ghostty,
-            withBaseConfig: baseConfig
-        )
+        // A new window is a card on the canvas (CanvasController.newWindow).
+        let controller = CanvasController.newWindow(appDelegate.ghostty, config: baseConfig).card
         let createdWindowID = ScriptWindow.stableID(primaryController: controller)
 
         if let scriptWindow = scriptWindows.first(where: { $0.stableID == createdWindowID }) {

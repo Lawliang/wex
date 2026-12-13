@@ -100,27 +100,21 @@ final class NewTerminalRequests {
             config.initialInput = start + "\n"
         }
         let made: BaseTerminalController
-        // Orca: a helper joins the asker's card, as a tab, when it works
-        // where the card does: where the asker ran the command, its
-        // terminal's folder, or another tab's. The terminal's folder alone
-        // isn't enough: an agent can work in a worktree from a terminal
-        // that sits in the home folder.
+        // Orca: a helper joins the asker's card as a tab, whatever its
+        // folder; only new work on its own branch gets a card.
         var joined: Ghostty.SurfaceView?
         if let canvas = CanvasController.shared, let asker = request.from.flatMap(UUID.init(uuidString:)),
            let card = canvas.cards.first(where: { $0.surfaceTree.contains { $0.id == asker } }) {
             let askerView = card.surfaceTree.first { $0.id == asker }
-            let places = [request.cwd].compactMap { $0 } + card.surfaceTree.compactMap(\.pwd)
-            let same = await Task.detached(priority: .userInitiated) { [folder] in
-                OrcaStack.works(in: places, on: folder)
-            }.value
-            if same, let askerView, let pane = OrcaStack.join(card, beside: askerView, config: config) {
+            if OrcaStack.joinsAsker(request), let askerView,
+               let pane = OrcaStack.join(card, beside: askerView, config: config) {
                 joined = pane
                 made = card
             } else {
                 made = canvas.newCard(beside: card, baseConfig: config, folder: folder).card
             }
         } else {
-            made = TerminalController.newWindow(ghostty, withBaseConfig: config)
+            made = CanvasController.newWindow(ghostty, config: config).card
         }
         guard let pane = joined?.id ?? made.surfaceTree.first(where: { _ in true })?.id else {
             return .failed("Couldn't open a window on your Mac.")

@@ -86,6 +86,9 @@ final class ExtensionSidebarModel: ObservableObject {
     @Published private(set) var showsApps = false
     /// A new window's "what's it for?" question, over everything in it.
     @Published var newWindowPrompt: NewWindowPrompt?
+    /// Where the terminals are, under the bars around them, in the window's
+    /// or card's terminal view: the question centers on them.
+    @Published var terminalsFrame: CGRect?
 
     /// Gives keyboard focus back to the window's focused pane. Set by the
     /// window's controller.
