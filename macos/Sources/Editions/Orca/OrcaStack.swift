@@ -699,7 +699,8 @@ struct OrcaStackRowsContent: View {
                 WexTitleLine(title: title(of: pane, royal: true, agent: agent))
             }
             .orcaSmokeText()
-            Spacer(minLength: 6)
+            // wex's `.mt` is flex 1: the title runs to the next part's gap.
+            .frame(maxWidth: .infinity, alignment: .leading)
             RaceDiffChip(card: card)
             if card.checkingClose {
                 Text("Checking…")
