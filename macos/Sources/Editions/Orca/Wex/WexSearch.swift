@@ -278,7 +278,7 @@ final class WexAskModel: ObservableObject {
 }
 
 /// The open panel: the query field where the box was, grown to min(640, room), and the dropdown
-/// below it with the scope, the suggestions or results, or the answer.
+/// below it with the suggestions or results, or the answer. The scope is a pill in the field.
 struct WexAskPanel: View {
     @ObservedObject var ask: WexAskModel
     @ObservedObject var model: WexMenuModel
@@ -308,6 +308,7 @@ struct WexAskPanel: View {
     private var field: some View {
         HStack(spacing: 8) {
             WexMagnifier()
+            scopePill
             ZStack(alignment: .leading) {
                 // macOS draws a prompt in its own grey, so the placeholder is a Text in the artifact's.
                 if ask.query.isEmpty {
@@ -330,7 +331,6 @@ struct WexAskPanel: View {
 
     private var dropdown: some View {
         VStack(alignment: .leading, spacing: 0) {
-            scopeRow
             // The list scrolls past 440pt, as the artifact's .ab.
             ScrollView(.vertical) {
                 content
@@ -356,37 +356,31 @@ struct WexAskPanel: View {
         .animation(WexAskStyle.ease(0.3), value: ask.isOpen)
     }
 
-    private var scopeRow: some View {
-        HStack(spacing: 8) {
-            Text("In")
-            Button { ask.scopeMenu.toggle() } label: {
-                HStack(spacing: 6) {
-                    if let zone = snap.zone(ask.scope) {
-                        WexAskSquare(zone: zone, size: 9, snap: snap)
-                        Text(zone.name)
-                    } else {
-                        Text("All projects")
-                    }
-                    Text("▾").font(.system(size: 10)).foregroundStyle(WexTheme.textSecondary)
+    /// The scope, a pill in the query field between the magnifier and the words: it opens the scope menu.
+    private var scopePill: some View {
+        Button { ask.scopeMenu.toggle() } label: {
+            HStack(spacing: 6) {
+                if let zone = snap.zone(ask.scope) {
+                    WexAskSquare(zone: zone, size: 9, snap: snap)
+                    Text(zone.name).lineLimit(1)
+                } else {
+                    Text("All projects")
                 }
-                .font(.system(size: 12))
-                .foregroundStyle(WexTheme.textPrimary)
-                .padding(.horizontal, 9)
-                .frame(height: 22)
-                .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(WexTheme.surfaceRaised))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
-                .contentShape(Rectangle())
+                Text("▾").font(.system(size: 10)).foregroundStyle(WexTheme.textSecondary)
             }
-            .buttonStyle(.plain)
-            .backport.pointerStyle(.link)
-            .accessibilityLabel("In \(snap.zone(ask.scope)?.name ?? "All projects")")
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { ask.scopeRect = $0 }
-            .fixedSize()
-            Spacer(minLength: 0)
+            .font(.system(size: 12))
+            .foregroundStyle(WexTheme.textPrimary)
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(WexTheme.surfaceRaised))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
+            .contentShape(Rectangle())
         }
-        .font(.system(size: 12))
-        .foregroundStyle(WexTheme.textSecondary)
-        .padding(EdgeInsets(top: 8, leading: 14, bottom: 2, trailing: 14))
+        .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
+        .accessibilityLabel("In \(snap.zone(ask.scope)?.name ?? "All projects")")
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { ask.scopeRect = $0 }
+        .fixedSize()
     }
 
     @ViewBuilder private var content: some View {
