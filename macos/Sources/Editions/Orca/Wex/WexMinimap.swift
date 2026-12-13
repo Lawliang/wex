@@ -93,7 +93,8 @@ struct WexMap: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(WexTheme.textSecondary)
                 .padding(.trailing, 8)
-                .padding(.bottom, 6)
+                // 1pt above the box's inset: Chrome draws the 11pt glyphs that much higher in their line.
+                .padding(.bottom, 7)
                 .allowsHitTesting(false)
         }
         .padding(EdgeInsets(top: 0, leading: 10, bottom: 10, trailing: 10))
