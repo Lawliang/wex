@@ -21,6 +21,8 @@ final class WexListModel: ObservableObject {
     @Published private(set) var folded: Set<String>
     /// The row under the pointer: its fill, and the hairlines beside it hidden.
     @Published var hovered: String?
+    /// The row the keyboard is on: the hairlines beside it hidden, as beside a hovered row.
+    @Published var keyFocused: String?
     /// The page's slide in (.18s, 18pt): where it starts, then back to 0.
     @Published private(set) var slideX: CGFloat = 0
     @Published private(set) var slideOpacity: Double = 1

@@ -12,9 +12,9 @@ extension WexListModel {
         }
     }
 
-    /// A hairline sits between two rows unless either is hovered or lit.
+    /// A hairline sits between two rows unless either is hovered, lit or has the keyboard.
     func ruled(_ key: String, after previous: String) -> Bool {
-        ![key, previous].contains { hovered == $0 || isOn($0) }
+        ![key, previous].contains { hovered == $0 || keyFocused == $0 || isOn($0) }
     }
 
     func hover(_ key: String, _ inside: Bool) {
@@ -68,7 +68,7 @@ struct WexRowChrome: ViewModifier {
                 }
             }
             .overlay(alignment: .top) {
-                if rule && !(focused && keyboard) {
+                if rule {
                     Rectangle().fill(WexTheme.rowRule).frame(height: 1).padding(.horizontal, 8).offset(y: -1)
                 }
             }
@@ -79,7 +79,10 @@ struct WexRowChrome: ViewModifier {
             .focusable()
             .wexNoFocusEffect()
             .focused($focused)
-            .onChange(of: focused) { now in keyboard = now && NSApp.currentEvent?.type == .keyDown }
+            .onChange(of: focused) { now in
+                keyboard = now && NSApp.currentEvent?.type == .keyDown
+                if keyboard { list.keyFocused = key } else if list.keyFocused == key { list.keyFocused = nil }
+            }
             .backport.onKeyPress(.return) { _ in action(); return .handled }
             .backport.onKeyPress(.space) { _ in action(); return .handled }
             .accessibilityElement(children: .ignore)
