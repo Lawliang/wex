@@ -322,9 +322,12 @@ Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-we
   terminals in the chosen scope (their names, statuses, zones and last
   screen lines) and their tickets, and answers in a few lines, with chips
   for the terminals and tickets it used. The pill in the field ("All
-  projects ▾") narrows the scope to one zone; so does typing "/" and a
-  project's name ("/wex", even misspelled): space or Return puts the
-  first match in the pill. Esc or a click outside closes it. Each question is
+  projects ▾") narrows the scope to one zone; picking that zone again
+  goes back to all of them. So does typing "/" and a project's name
+  ("/wex", even misspelled): space or Return puts the first match in the
+  pill. Backtick in the field dictates, as in a pane: the words fill the
+  field, and when you stop talking the send bar fills and asks them
+  (backtick sends now, Esc drops them). Esc or a click outside closes it. Each question is
   one headless Haiku run, shown in the usage breakdown as "questions".
 - **The map.** At the bottom of the menu: every zone and card, each card
   in its status's color, the focused card outlined, and a white box for

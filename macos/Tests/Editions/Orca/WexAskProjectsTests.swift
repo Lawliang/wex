@@ -11,20 +11,32 @@ struct WexAskProjectsTests {
 
     @Test func aTypedNameFindsItsProjectEvenMisspelled() {
         let zones = [zone("Berry"), zone("Lostty"), zone("Website")]
-        #expect(WexAskModel.projects("lost", in: zones).map { $0?.name } == ["Lostty"])
-        #expect(WexAskModel.projects("losty", in: zones).map { $0?.name } == ["Lostty"])
-        #expect(WexAskModel.projects("LOSTTY", in: zones).map { $0?.name } == ["Lostty"])
+        #expect(WexAskModel.projects("lost", in: zones).map { $0.name } == ["Lostty"])
+        #expect(WexAskModel.projects("losty", in: zones).map { $0.name } == ["Lostty"])
+        #expect(WexAskModel.projects("LOSTTY", in: zones).map { $0.name } == ["Lostty"])
         #expect(WexAskModel.projects("zz", in: zones).isEmpty)
     }
 
     @Test func namesThatStartWithTheWordComeFirst() {
         let zones = [zone("Website"), zone("wex")]
-        #expect(WexAskModel.projects("we", in: zones).map { $0?.name } == ["Website", "wex"])
-        #expect(WexAskModel.projects("wx", in: zones).map { $0?.name } == ["wex"])
+        #expect(WexAskModel.projects("we", in: zones).map { $0.name } == ["Website", "wex"])
+        #expect(WexAskModel.projects("wx", in: zones).map { $0.name } == ["wex"])
     }
 
-    @Test func allPicksAllProjects() {
-        #expect(WexAskModel.projects("all", in: [zone("Berry")]) == [nil])
+    @Test func allProjectsIsNotAProjectToPick() {
+        #expect(WexAskModel.projects("all", in: [zone("Berry")]).isEmpty)
+    }
+
+    @Test func dictationFillsTheFieldAndAsksWhatWasSaid() {
+        let ask = WexAskModel()
+        ask.query = "in berry"
+        ask.voiceBegan(note: nil)
+        ask.voiceHeard("what is blocked")
+        #expect(ask.query == "in berry what is blocked")
+        #expect(ask.voice != nil)
+        ask.voiceEnded(nil, note: nil)
+        #expect(ask.query == "in berry")
+        #expect(ask.voice == nil)
     }
 
     @Test func slashAndSpacePutTheProjectInThePill() {

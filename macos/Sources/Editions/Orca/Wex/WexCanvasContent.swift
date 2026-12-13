@@ -208,7 +208,12 @@ final class WexGrip: NSView {
 @MainActor
 final class WexSideMenuState: ObservableObject {
     weak var canvas: CanvasController? {
-        didSet { model.canvas = canvas; model.refresh() }
+        didSet {
+            model.canvas = canvas
+            model.refresh()
+            // Backtick dictation fills the search field while it has the keys.
+            VoiceDictation.shared.field = { [weak ask] in ask?.isOpen == true && ask?.focusField == true ? ask : nil }
+        }
     }
     let model = WexMenuModel(canvas: nil)
     let ask = WexAskModel()
