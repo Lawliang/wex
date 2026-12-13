@@ -24,9 +24,8 @@ struct ExtensionSidebarLayout<Content: View>: View {
                     }
                     .overlay(alignment: .top) { TurnPinMarginRule(model: model) }
                     .overlay(alignment: .bottom) { SharpenedOverlay(model: model) }
-                TurnNowLine(model: model)
             }
-            // An open task covers the now line too, and starts under the pin's rule.
+            // An open task starts under the pin's rule.
             .overlay { PaneTaskOverlay(model: model).padding(.top, model.turnPinHeight > 0 ? TurnPin.overlap : 0) }
             .overlay {
                 if let ext = model.active, ext.presentation == .overlay {
