@@ -249,8 +249,8 @@ private struct WexGroupBySwitch: View {
             segment("Status", .status)
         }
         .padding(3)
-        .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.background))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.hairline, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 8, style: .circular).fill(WexTheme.background))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
         .padding(.top, 2)
         .padding(.horizontal, 10)
         .padding(.bottom, 8)
@@ -264,7 +264,7 @@ private struct WexGroupBySwitch: View {
                 .foregroundStyle(on ? WexTheme.textPrimary : WexTheme.textSecondary)
                 .frame(maxWidth: .infinity)
                 .frame(height: 25)
-                .background(RoundedRectangle(cornerRadius: 6).fill(on ? WexTheme.surfaceRaised : .clear))
+                .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(on ? WexTheme.surfaceRaised : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
