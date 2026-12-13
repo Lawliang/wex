@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// The canvas's toast (the artifact's `.toast`): one line, 14pt from the canvas's top, centered,
-/// fading in and out over .2s, gone after 2.2s.
+/// The canvas's toast (the artifact's `.toast`): 14pt from the canvas's top, centered, at most half
+/// the canvas wide (CSS's left 50% leaves it that much), fading in and out over .2s, gone after 2.2s.
 @MainActor
 final class WexToast: ObservableObject {
     @Published private(set) var text = ""
@@ -23,19 +23,26 @@ struct WexToastView: View {
     @ObservedObject var toast: WexToast
 
     var body: some View {
-        Text(toast.text)
-            .font(.system(size: 12.5))
-            .foregroundStyle(WexTheme.textPrimary)
-            .lineLimit(1)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 18).fill(WexTheme.surfaceRaised))
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(WexTheme.hairline, lineWidth: 1))
-            .opacity(toast.shown ? 1 : 0)
-            .padding(.top, 14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea()
-            .accessibilityHidden(!toast.shown)
+        GeometryReader { geo in
+            // CSS's line-height 1.35: a 16.875pt line, 15 as SwiftUI sets 12.5pt; it wraps. Chrome
+            // draws the glyphs at the line's top (the shots line up), so the 1.875 goes below.
+            Text(toast.text)
+                .font(.system(size: 12.5))
+                .foregroundStyle(WexTheme.textPrimary)
+                .lineSpacing(1.875)
+                .padding(.bottom, 1.875)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 18).fill(WexTheme.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(WexTheme.hairline, lineWidth: 1))
+                .frame(maxWidth: geo.size.width / 2)
+                .opacity(toast.shown ? 1 : 0)
+                .padding(.top, 14)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(!toast.shown)
     }
 }
 
