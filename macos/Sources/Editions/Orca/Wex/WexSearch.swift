@@ -307,14 +307,23 @@ struct WexAskPanel: View {
     private var field: some View {
         HStack(spacing: 8) {
             WexMagnifier()
-            TextField("", text: $ask.query, prompt: Text("Search or ask").foregroundColor(WexTheme.textSecondary))
-                .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .foregroundStyle(WexTheme.textPrimary)
-                .focused($focused)
-                .onSubmit { ask.answer(ask.query) }
-                .onChange(of: ask.query) { _, _ in ask.typed() }
-                .accessibilityLabel("Search terminals or ask anything")
+            ZStack(alignment: .leading) {
+                // macOS draws a prompt in its own grey, so the placeholder is a Text in the artifact's.
+                if ask.query.isEmpty {
+                    Text("Search or ask")
+                        .foregroundStyle(WexTheme.textSecondary)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+                TextField("", text: $ask.query)
+                    .textFieldStyle(.plain)
+                    .foregroundStyle(WexTheme.textPrimary)
+                    .focused($focused)
+                    .onSubmit { ask.answer(ask.query) }
+                    .onChange(of: ask.query) { _, _ in ask.typed() }
+                    .accessibilityLabel("Search terminals or ask anything")
+            }
+            .font(.system(size: 13))
         }
         .foregroundStyle(WexTheme.textSecondary)
         .padding(.horizontal, 11)
