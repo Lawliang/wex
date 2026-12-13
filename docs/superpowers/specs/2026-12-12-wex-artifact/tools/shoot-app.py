@@ -32,9 +32,9 @@ SIDE_W, TOP = 270, (0, 0, 269, 40)  # the artifact's #side width and #top box, i
 
 def ax(*args):
     return subprocess.run([APP, NAME, 'ax', *args], capture_output=True, text=True).stdout.strip()
-def press(label, wait=0.4):
+def press(label, wait=0.4, quiet=False):
     r = ax('press', label); time.sleep(wait)
-    if r != 'pressed': print(f'  ! press {label!r}: {r}')
+    if r != 'pressed' and not quiet: print(f'  ! press {label!r}: {r}')
     return r == 'pressed'
 def window():
     best = None
@@ -104,7 +104,7 @@ for c in ('c5', 'c6', 'c7'):
         else: print('  ! no swift test row')
         s = shot('_a11'); box = card_box('c5', s[1])
         if box: crop(s, 'a11-taskview', box)
-        if m: press(m.group(1).strip(), 0.3)  # a second press closes it, as Esc does
+        if m: press(m.group(1).strip(), 0.3, quiet=True)  # closes it, when its row still shows
 # a03: the Status grouping.
 press('Status', 0.6); s = shot('_a03'); crop(s, 'a03-side-status', (0, 0, SIDE_W, s[1]['Height'])); press('Zone', 0.4)
 # a04: a row click pans to its card ('push fix').
@@ -122,6 +122,6 @@ press('wexLogo', 0.4); s = shot('_a07t'); crop(s, 'a07-logo-tile', TOP)
 # a08: search open.
 press('Search or ask', 0.8); shot('a08-search')
 # a09: the wex zone page (the zone header's ⋯).
-press('Search or ask', 0.4)
+press('Search or ask', 0.4, quiet=True)  # closes search, when its button still shows
 press('Open wex', 0.8); s = shot('_a09'); crop(s, 'a09-zonepage', (0, 0, SIDE_W, s[1]['Height']))
 print('done:', OUT)

@@ -145,7 +145,9 @@ TR = {k: os.path.join(home, f'.claude/projects/x/{SESS[k]}.jsonl') for k in SESS
 for f in TR.values(): write(f, '')
 def out(tid, lines, quiet=None):
     p = write(f'tasks/{tid}.output', '\n'.join(lines) + '\n')
-    if quiet is not None: os.utime(p, (T - quiet, T - quiet))
+    # Last output just before the shot, so only the quiet one reads 'maybe stuck' (quiet 5 min or more).
+    q_ = 5 if quiet is None else quiet
+    os.utime(p, (T - q_, T - q_))
     return p
 def subagent(key, tid, caption, steps):
     p = TR[key][:-len('.jsonl')] + f'/subagents/agent-{tid}.jsonl'
@@ -173,6 +175,7 @@ os.makedirs(wf, exist_ok=True)
 with open(wf + '/journal.jsonl', 'w') as f:
     for i, l in enumerate(['Opus 5.5: reading the diff', 'Sonnet 5.5: 2 notes on offline deletes', 'Haiku 5.5: tests look complete']):
         f.write(json.dumps({'agentId': f'r{i}', 'type': 'started', 'label': l}) + '\n')
+os.utime(wf + '/journal.jsonl', (T - 20, T - 20))
 # Oldest first: the strip shows failed, then maybe stuck, then the rest newest first.
 tasks = {
  P['c1:0']: [task('b1', 'shell', 'make lint', out('b1', ['swiftlint lint --strict', 'SideMenu.swift:41: error: Line Length Violation: 182 > 160', 'error: SideMenu.swift:41: line too long (182 > 160)']), 70, 'failed', 7),
@@ -301,19 +304,27 @@ for key, pid in P.items():
     # Lostty starts shells with the owner's HOME; the fake's hooks must write into this home, never the owner's.
     sh = [f'export HOME={q(home)}', 'stty -echo', 'sleep 0.2' if key == 'c4:0' else 'sleep 1.5', "printf '\\e[H\\e[2J\\e[3J'", f'cat ~/fake/{pid}.txt',
           'cols=${COLUMNS:-80}; (( cols > 2 )) || cols=80; rule=${(l:$cols::─:)}']
-    if tail == 'work':
-        sh += [f"printf '\\n%s\\n\\e[30m%s\\e[0m\\n\\e[35m›\\e[0m \\e7\\n\\e[30m%s\\e[0m\\n%s\\e8' {q(SPIN)} $rule $rule {q(MODE)}"]
+    work = [f"printf '\\n%s\\n\\e[30m%s\\e[0m\\n\\e[35m›\\e[0m \\e7\\n\\e[30m%s\\e[0m\\n%s\\e8' {q(SPIN)} $rule $rule {q(MODE)}"]
+    later_ask = tail == 'ask' and key == 'c6:0' and DELAY
+    if tail == 'work' or later_ask:
+        # c6 works (its working line shows) until it asks at T-270; with no working line the app reads it as waiting.
+        sh += work
     elif tail == 'box':
         sh += [f"printf '\\n\\e[30m%s\\e[0m\\n\\e[35m›\\e[0m \\e7\\n\\e[30m%s\\e[0m\\n%s\\e8' $rule $rule {q(MODE)}"]
-    elif tail == 'ask':
+    if tail == 'ask':
+        box = []
         qq, opts = QUESTION[key]
         rows_ = [f'{BOLD}{qq}{R}', f'{Y}❯ 1. {opts[0]}{R}'] + [f'  {i + 2}. {o}' for i, o in enumerate(opts[1:])] + [f'{DIM}Enter to select · Esc to cancel{R}']
         plain = [re.sub(r'\x1b\[[0-9;]*m', '', r) for r in rows_]
-        sh += ["printf '\\e[?25l\\n'", 'w=$(( cols - 2 ))',
-               "printf '\\e[33m╭%s╮\\e[0m\\n' ${(l:$w::─:)}"]
+        box += ["printf '\\e[?25l\\n'", 'w=$(( cols - 2 ))',
+                "printf '\\e[33m╭%s╮\\e[0m\\n' ${(l:$w::─:)}"]
         for r, p in zip(rows_, plain):
-            sh += [f"printf '\\e[33m│\\e[0m %s%*s\\e[33m│\\e[0m\\n' {q(r)} $(( w - 1 - {len(p)} )) ''"]
-        sh += ["printf '\\e[33m╰%s╯\\e[0m\\n' ${(l:$w::─:)}", f"printf '%s' {q(MODE)}"]
+            box += [f"printf '\\e[33m│\\e[0m %s%*s\\e[33m│\\e[0m\\n' {q(r)} $(( w - 1 - {len(p)} )) ''"]
+        box += ["printf '\\e[33m╰%s╯\\e[0m\\n' ${(l:$w::─:)}", f"printf '%s' {q(MODE)}"]
+        if later_ask:
+            sh += [f"( sleep $(( {int(T - 270)} - $(date +%s) )); printf '\\e[H\\e[2J\\e[3J'; cat ~/fake/{pid}.txt; " + '; '.join(box) + ' ) &!']
+        else:
+            sh += box
     # The hooks: a real agent's events, in order; one that waits (c6's question) waits in the background.
     ev = hooks(key)
     for i, (args, payload, at_) in enumerate(ev):
