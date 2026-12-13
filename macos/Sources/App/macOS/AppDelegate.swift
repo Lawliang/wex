@@ -399,6 +399,7 @@ class AppDelegate: NSObject,
         ClaudeRuntime.shared.turnEnded = { pane, path in
             turnEnded(pane, path)
             if recaps { RecapTitles.shared.turnEnded(pane: pane, path: path) }
+            CanvasController.shared?.orcaTurnEnded(pane)
         }
         RecapTitles.shared.changed = { pane in
             CanvasController.shared?.cards.first { $0.surfaceTree.contains { $0.id == pane } }?.applyTitleToWindow()
@@ -407,8 +408,8 @@ class AppDelegate: NSObject,
         // Keys typed since an agent's last prompt keep the trash's close
         // check from typing into that prompt.
         PaneTyping.watchKeys()
-        // A Claude dictation sends itself when you stop talking.
-        VoiceAutoSend.shared.start()
+        // Backtick in an agent's pane dictates to it.
+        VoiceDictation.shared.start()
         ClaudeRuntime.shared.messageKeptInside = { CanvasController.shared?.messageKeptInside(pane: $0, target: $1) }
         ClaudeRuntime.shared.messageSent = { CanvasController.shared?.messageSent(from: $0, to: $1, arrives: $2) }
         // Each request's end: gold coins and what it cost, in the pane's
@@ -421,13 +422,16 @@ class AppDelegate: NSObject,
         // Restart to Update: put back what window restoration doesn't
         // (Claude's state, Stay Awake, the window setting, hooks). Before
         // Stay Awake's crash restore, the hooks check and the Claude sync.
-        LosttyRestart.resumeIfRestarted()
+        // Orca: after Quit and Keep Terminals, the same, without the time limit.
+        if !LosttyRestart.resumeIfRestarted() { KeepTerminalsQuit.resumeIfKept() }
+        KeepTerminalsQuit.installMenuItems()
         // After the Mac restarts (or a quit): "Continue your last session?";
         // then the session is kept up to date for next time.
         SessionRestore.offerAtLaunch(ghostty)
         // Lostty Mobile: put back power settings a crashed Lostty left
         // changed, then the menu bar icon (Stay Awake for Phone).
         StayAwakeStore.shared.start()
+        OrcaAgentKeepAwake.shared.start()
         // While Stay Awake is on: Wi-Fi gone, move to the iPhone's hotspot.
         Hotswitch.shared.start()
         LosttyStatusItem.shared.installIfEnabled()
@@ -448,7 +452,7 @@ class AppDelegate: NSObject,
         let debugCards = ProcessInfo.processInfo.environment["LOSTTY_DEBUG_CANVAS"].flatMap(Int.init) ?? 0
         if debugCards > 0 {
             let canvas = CanvasController.show(ghostty)
-            for _ in 1..<max(1, debugCards) { canvas.newCard() }
+            for _ in 0..<debugCards { canvas.newCard() }
             // LOSTTY_DEBUG_ZONE=1 puts a zone round the first card.
             if ProcessInfo.processInfo.environment["LOSTTY_DEBUG_ZONE"] != nil, let card = canvas.model.cards.first {
                 canvas.addZone(card.frame.insetBy(dx: -60, dy: -80), parent: nil)
@@ -481,6 +485,8 @@ class AppDelegate: NSObject,
             ClaudeTmuxSync.shared.start()
             // Ends the trace of a Claude interrupted with Esc or Ctrl+C.
             ClaudeWorkingLineWatch.shared.start()
+            // Orca edition: hooks heard while Lostty was down, quiet lights.
+            OrcaAgentState.start()
             // The Usage app's per-model weekly limits, such as Fable's.
             ClaudeModelLimits.shared.start()
             // Lostty Mobile: each pane's skin, for the phone's rows.
@@ -491,6 +497,7 @@ class AppDelegate: NSObject,
             // Lostty Mobile: terminals the phone asks for, opened here.
             NewTerminalRequests.shared.start(ghostty)
             // Lostty Mobile: the phone's notifications (🔔).
+            NotesKeeper.shared.onSave = { OrcaPushKeeper.shared.notesChanged($0, phones: $1) }
             NotesKeeper.shared.start()
         }
 
@@ -557,7 +564,7 @@ class AppDelegate: NSObject,
             if TerminalController.all.isEmpty && CanvasController.shared?.window?.isVisible != true
                 && derivedConfig.initialWindow && !SessionRestore.offers {
                 undoManager.disableUndoRegistration()
-                _ = TerminalController.newWindow(ghostty)
+                _ = CanvasController.show(ghostty)
                 undoManager.enableUndoRegistration()
             }
         }
@@ -576,6 +583,8 @@ class AppDelegate: NSObject,
         }
         if LosttyRestart.isRestarting { return .terminateNow }
         quitIsDeliberate = !Self.systemIsEnding()
+        // Orca: Quit and Keep Terminals (or ⌘Q with its setting on) asks nothing.
+        if KeepTerminalsQuit.begin(deliberate: quitIsDeliberate) { return .terminateNow }
 
         // Lostty Mobile: quitting ends Stay Awake for Phone and this Mac's
         // sessions; one confirmation covers both. Never on shutdown.
@@ -673,9 +682,13 @@ class AppDelegate: NSObject,
     func applicationWillTerminate(_ notification: Notification) {
         // Lostty: quitting and Restart to Update close terminals you expect back.
         WorktreeCleanup.paused = true
+        RecapTitles.shared.quit()
 
         // Lostty: the session as it is, for "Continue your last session?".
-        LastSessionStore.shared.saveForQuit(deliberate: quitIsDeliberate && !LosttyRestart.isRestarting)
+        LastSessionStore.shared.saveForQuit(
+            deliberate: quitIsDeliberate && !LosttyRestart.isRestarting && !KeepTerminalsQuit.isKeeping)
+        // Orca edition: hooks from here on are news for the next launch.
+        OrcaHookSeed.shared.stop()
 
         // We have no notifications we want to persist after death,
         // so remove them all now. In the future we may want to be
@@ -689,6 +702,7 @@ class AppDelegate: NSObject,
         // Lostty Mobile: let the Mac sleep again as it did before.
         StayAwakeStore.shared.quit()
         Hotswitch.shared.quit()
+        guard !KeepTerminalsQuit.isKeeping else { return }
 
         // Lostty Mobile: quitting ends this Lostty's tmux sessions, as
         // quitting a plain terminal ends its shells. Sessions made on the
@@ -707,15 +721,15 @@ class AppDelegate: NSObject,
         // This is possible with flag set to false if there a race where the
         // window is still initializing and is not visible but the user clicked
         // the dock icon.
-        guard TerminalController.all.isEmpty else { return true }
+        guard TerminalController.all.isEmpty, CanvasController.shared?.window?.isVisible != true else { return true }
 
         // If the application isn't active yet then we don't want to process
         // this because we're not ready. This happens sometimes in Xcode runs
         // but I haven't seen it happen in releases. I'm unsure why.
         guard applicationHasBecomeActive else { return true }
 
-        // No visible windows, open a new one.
-        _ = TerminalController.newWindow(ghostty)
+        // No visible windows: the canvas.
+        _ = CanvasController.show(ghostty)
         return false
     }
 
@@ -788,7 +802,7 @@ class AppDelegate: NSObject,
                 from: TerminalController.preferredParent?.window,
                 withBaseConfig: config
             )
-        case .new_window: _ = TerminalController.newWindow(ghostty, withBaseConfig: config)
+        case .new_window: CanvasController.newWindow(ghostty, config: config)
         }
 
         return true
@@ -1150,6 +1164,8 @@ class AppDelegate: NSObject,
         didReceive: UNNotificationResponse,
         withCompletionHandler: @escaping () -> Void
     ) {
+        // Orca: an agent's banner zooms to its card.
+        if OrcaBanner.handle(didReceive) { return withCompletionHandler() }
         guard AgentCoordination.isOn else {
             ghostty.handleUserNotification(response: didReceive)
             withCompletionHandler()

@@ -246,7 +246,9 @@ extension Ghostty {
                     .id(surfaceView.id)
                 GoldDropOverlay(surfaceID: surfaceView.id)
                     .id(surfaceView.id)
-                SleepVeil(surfaceID: surfaceView.id)
+                OrcaQuietBadge(surfaceID: surfaceView.id)
+                AgentSplashOverlay(surfaceID: surfaceView.id, background: ghostty.config.backgroundColor)
+                SleepVeil(surfaceID: surfaceView.id, cellSize: surfaceView.cellSize)
                 if AgentCoordination.isOn { GuardBadgeOverlay(surfaceID: surfaceView.id) }
 
                 // Grab handle for dragging the window. We want this to appear at the very

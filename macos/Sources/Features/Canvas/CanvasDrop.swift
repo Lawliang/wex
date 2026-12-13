@@ -33,8 +33,7 @@ final class CanvasDrop: NSObject {
     /// Whether a window's drag has brought it onto the canvas from outside:
     /// the window has been clear of the canvas, or the pointer, on its title
     /// bar, has come onto the canvas from off it. The second is for a window
-    /// that can't easily get clear, as one just dragged off as a card
-    /// (CanvasUnmerge), which opens half over the canvas.
+    /// that can't easily get clear.
     struct Arrival {
         private(set) var arrived = false
         private var pointerWasOff = false
@@ -211,8 +210,7 @@ private struct CanvasMergeOverlay: View {
             .foregroundStyle(ink)
             .padding(.horizontal, 18)
             .padding(.vertical, 11)
-            .modifier(CanvasAddLitGlass(shape: Capsule(), dark: dark, lit: shown, interactive: false,
-                                        reduceMotion: reduceMotion, prism: false))
+            .modifier(CanvasAddLitGlass(shape: Capsule(), dark: dark, lit: shown, interactive: false))
             .scaleEffect(shown || reduceMotion ? 1 : 0.94)
         }
         .opacity(shown ? 1 : 0)

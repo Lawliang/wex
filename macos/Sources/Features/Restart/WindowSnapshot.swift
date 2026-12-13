@@ -100,7 +100,7 @@ extension WindowSnapshot {
             guard !tabs.isEmpty, let first = windows.first else { return nil }
             let showing = first.tabGroup?.selectedWindow ?? first
             return Group(
-                frame: first.frame,
+                frame: PaneTaskStrip.savedFrame(showing),
                 selected: windows.firstIndex(of: showing) ?? 0,
                 miniaturized: windows.contains(where: \.isMiniaturized),
                 tabs: tabs,

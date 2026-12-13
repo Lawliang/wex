@@ -1,0 +1,3 @@
+PASS
+
+Commit `d8fe7a671` renders the fine (working pill) ramp in Menlo 6 with font smoothing on; 9pt row/header smoke untouched. I measured the artifact's own glyphs independently: headless Chromium, 12x16px canvas at dpr 2, `6px ui-monospace,Menlo,monospace`, centered, alpha summed per glyph `· . : ; - = + #`: 4.2 6.6 10.5 13.9 10.0 16.7 17.4 36.3 (sum 116; Chromium resolves the stack to Menlo, same widths and ink as plain 'Menlo'). The app's new glyphs: 3.9 6.6 10.8 14.0 8.8 17.6 15.7 34.9 (sum 112), within ~4% of wex; before was 75 (~0.65x). Boost 1.9 and the 3 x 3.2 fine grid were already wex's (index.html:361-365). Not seen on screen (occluded window); the per-glyph match is the evidence.

@@ -4,6 +4,13 @@ import Foundation
 /// What one of Lostty's own Claude runs was for.
 enum LosttyRunSource: String, Codable, Sendable {
     case observer, branchSummary
+    /// Orca edition only, and kept in its own ledger (OrcaUsage): a Core
+    /// build can't read the value.
+    case recapTitle
+    /// Orca edition only (OrcaUsage), like recapTitle: the pin's task line.
+    case taskSummary
+    /// Orca edition only too: a question asked in the wex search panel.
+    case wexAsk
 }
 
 /// One Claude run Lostty started by itself, and its tokens per model.

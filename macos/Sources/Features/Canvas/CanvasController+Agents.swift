@@ -14,14 +14,17 @@ extension CanvasController {
     /// + → New Agent → `recipe`: a card where a new terminal goes, its
     /// agent started. One that takes the manager seat becomes its
     /// project's manager there, and its project starts tickets itself.
-    func newAgent(_ recipe: AgentRecipe) {
-        let frame = model.placement(in: scrollView.documentVisibleRect)
-        let zone = model.zone(for: frame)
+    /// `inZone` (wex's zone page): a card in that zone instead.
+    func newAgent(_ recipe: AgentRecipe, inZone wanted: UUID? = nil) {
+        let frame = wanted.map(newCardSpot(in:)) ?? model.placement(size: WexCanvas.agentCardSize, in: scrollView.documentVisibleRect)
+        let zone = wanted ?? model.zone(for: frame)
         let project = zone.flatMap(model.projectZone)
         let context = recipe.takesManagerSeat ? project.map { [notesLine($0)] } ?? [] : []
-        guard let pane = startAgent(recipe, name: recipe.name, message: nil, context: context, place: { config in
+        let name = WexNewAgentName.name(recipe: recipe.name, terminalsInZone: WexNewAgentName.terminals(in: zone, of: self))
+        guard let pane = startAgent(recipe, name: name, message: nil, context: context, place: { config in
             newCard(at: frame, zone: zone, baseConfig: config).card
         }) else { return }
+        WexNewAgentName.set(name, for: pane)
         if recipe.takesManagerSeat, let project {
             updateZone(project) { zone in
                 zone.manager = pane
@@ -91,7 +94,8 @@ extension CanvasController {
                 if let card = self.cards.first(where: { $0.surfaceTree.contains { $0.id == asker } }) {
                     return self.newCard(beside: card, baseConfig: config, folder: folder).card
                 }
-                return self.newCard(at: self.model.placement(in: self.scrollView.documentVisibleRect),
+                let visible = self.scrollView.documentVisibleRect
+                return self.newCard(at: self.model.placement(size: WexCanvas.agentCardSize, in: visible),
                                     zone: project, baseConfig: config, folder: folder).card
             }
             if let pane { agentOpeners[pane] = asker }
@@ -139,10 +143,9 @@ extension CanvasController {
     }
 
     /// `text` for pane `pane`, typed in as "Lostty: <text>" once its
-    /// Claude is free.
+    /// Claude is free, with the edition's other news.
     func tell(_ pane: UUID, _ text: String) {
-        agentInbox[pane, default: []].append(text)
-        deliverSoon()
+        orcaTell(pane, "Lostty: \(text)")
     }
 
     /// Types each pane's waiting lines into it, where its Claude is off

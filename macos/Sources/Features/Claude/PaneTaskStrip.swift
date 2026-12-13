@@ -2,41 +2,39 @@
 import AppKit
 import SwiftUI
 
-/// Under the bottom bar while the focused pane's Claude has subagents or
-/// background shells: a carousel of live thumbnails, newest first, each
-/// its last few lines, a working subagent's lit by its own Window Light.
-/// Tapping one shows it in the terminal's place
-/// (PaneTaskView). The window grows to make room for it.
+/// Above the bottom bar while the focused pane's Claude has anything going
+/// in the background: one line each (PaneTaskRows), on the card's own color.
+/// A working one's latest output is read every two seconds. Tapping a row
+/// shows its full output in the terminal's place (PaneTaskView); a timer has
+/// none. The window grows to make room for the rows.
 struct PaneTaskStrip: View {
-    static let height: CGFloat = 112
-    static let thumbnailLines = 4
-
     @ObservedObject var model: ExtensionSidebarModel
     @ObservedObject private var tasks = PaneTasks.shared
     @StateObject private var feed = TaskFeedModel()
 
-    private var chrome: NSColor { model.chromeColor ?? .windowBackgroundColor }
-    private var ink: Color { chrome.isLight ? .black : .white }
+    private var chrome: NSColor { PaneTaskStrip.ground(model.cardColor ?? model.chromeColor) }
     private var list: [PaneTask] { model.focusedSurfaceID.flatMap { tasks.lists[$0] } ?? [] }
 
+    /// What the rows and an open task sit on: in the Lostty window style
+    /// (wex), the card's own surface, a shade above the terminal's.
+    static func ground(_ color: NSColor?) -> NSColor {
+        LosttyWindowStyle.isMockup ? NSColor(LosttyTheme.surface) : color ?? .windowBackgroundColor
+    }
+
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(list.reversed()) { task in
-                    PaneTaskThumbnail(
-                        task: task, pane: model.focusedSurfaceID, entry: feed.entries[task.id], ink: ink,
-                        open: model.openTaskID == task.id)
-                        .onTapGesture { model.openTask(task.id) }
-                }
-            }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: Self.height)
-        .background(Color(nsColor: chrome))
-        .overlay(alignment: .top) { Rectangle().fill(ink.opacity(0.08)).frame(height: 0.5) }
-        .task(id: list) { await feed.watch(list, limit: Self.thumbnailLines) }
+        let list = list
+        let look = PaneTaskLook(light: chrome.isLight)
+        PaneTaskRows(
+            tasks: PaneTasks.ordered(list, stuck: feed.stuck), entries: feed.entries, changed: feed.stamps,
+            openID: model.openTaskID, look: look,
+            open: { model.openTask($0.id) },
+            dismiss: { task in model.focusedSurfaceID.map { tasks.dismiss(task.id, from: $0) } })
+            .frame(maxWidth: .infinity)
+            .frame(height: model.taskStripHeight, alignment: .top)
+            .clipped()
+            .background(Color(nsColor: chrome))
+            .overlay(alignment: .top) { look.line.frame(height: 1) }
+            .task(id: list) { await feed.watch(list, limit: 1) }
     }
 
     /// Grows `window` downward by `delta`, or shrinks it for a negative one,
@@ -55,83 +53,18 @@ struct PaneTaskStrip: View {
         window.setFrame(frame, display: false)
         return true
     }
-}
 
-/// One subagent or shell in the strip, square as a pane is: its name,
-/// then its last lines.
-private struct PaneTaskThumbnail: View {
-    let task: PaneTask
-    let pane: UUID?
-    let entry: TaskFeedEntry?
-    let ink: Color
-    let open: Bool
-    @State private var hovering = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 5) {
-                Image(systemName: task.kind == .shell ? "terminal" : "sparkle")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(ink.opacity(0.85))
-                Text(heading)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(ink.opacity(0.9))
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-                if task.kind == .shell { ProgressView().controlSize(.mini).scaleEffect(0.7) }
-            }
-            .padding(.bottom, 2)
-            ForEach(entry?.lines ?? []) { line in
-                Text(line.text)
-                    .font(ClaudeUsageFont.font(size: 10))
-                    .foregroundStyle(PaneTaskView.color(line.style, ink: ink))
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(8)
-        .frame(width: 210, height: PaneTaskStrip.height - 16, alignment: .topLeading)
-        .background(Rectangle().fill(ink.opacity(hovering ? 0.1 : 0.06)))
-        .overlay(Rectangle().strokeBorder(ink.opacity(open ? 0.45 : 0.1), lineWidth: open ? 1 : 0.5))
-        .overlay { if task.kind == .subagent, let pane { SubagentLight(pane: pane) } }
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .help("Show it in the terminal's place")
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-    }
-
-    /// "Explore · Find where zones load", or the shell's description.
-    private var heading: String {
-        guard task.kind == .subagent, let caption = entry?.caption else { return task.title }
-        return "\(task.title) · \(caption)"
+    /// The frame to save for `window`, without what it grew.
+    static func savedFrame(_ window: NSWindow) -> CGRect {
+        var frame = window.frame
+        guard !window.styleMask.contains(.fullScreen), let grown = (window as? TerminalWindow)?.extensionSidebarModel.grownForTasks else { return frame }
+        frame.origin.y += grown
+        frame.size.height -= grown
+        return frame
     }
 }
 
-/// A working subagent's own Window Light round its tile, in its pane's
-/// trace colors, as the pane's would run (none with the pane's trace off).
-private struct SubagentLight: View {
-    let pane: UUID
-    @ObservedObject private var skins = SkinsRuntime.shared.manager
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(TraceRoute.defaultsKey, store: .ghostty) private var route = TraceRoute.initial
-    @State private var since = Date()
-    @State private var journey = TraceOverlay.Journey()
-
-    var body: some View {
-        WindowLightLayer(
-            setup: WindowLightView.Setup(
-                lighting: WindowTrace.lighting(
-                    pane: pane, phase: .racing(since: since),
-                    skin: skins.effectiveSkin(pane), enabled: skins.config.trace),
-                running: true, route: route, reduceMotion: reduceMotion),
-            journey: journey)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-/// The open subagent or shell in the terminal's place, following it live,
+/// The open task in the terminal's place, following it live,
 /// with a way back to the terminal (its button, or Esc).
 struct PaneTaskView: View {
     static let lines = 2000
@@ -140,7 +73,7 @@ struct PaneTaskView: View {
     @ObservedObject var model: ExtensionSidebarModel
     @StateObject private var feed = TaskFeedModel()
 
-    private var chrome: NSColor { model.chromeColor ?? .windowBackgroundColor }
+    private var chrome: NSColor { PaneTaskStrip.ground(model.chromeColor) }
     private var ink: Color { chrome.isLight ? .black : .white }
     private var entry: TaskFeedEntry? { feed.entries[task.id] }
 
@@ -148,8 +81,7 @@ struct PaneTaskView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Button { model.closeTask() } label: {
-                    Label("Terminal", systemImage: "chevron.left")
-                        .font(.system(size: 12, weight: .semibold))
+                    Text("‹ Terminal").font(.system(size: 12, weight: .semibold))
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(ink.opacity(0.9))
@@ -163,14 +95,17 @@ struct PaneTaskView: View {
             }
             .padding(.horizontal, 12)
             .frame(height: 30)
-            .overlay(alignment: .bottom) { Rectangle().fill(ink.opacity(0.08)).frame(height: 0.5) }
+            .overlay(alignment: .bottom) { PaneTaskLook(light: chrome.isLight).line.frame(height: 1) }
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
+                    // 12 points at 1.55 line height, as the artifact's.
+                    LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(entry?.lines ?? []) { line in
                             Text(line.text)
-                                .font(ClaudeUsageFont.font(size: 12))
-                                .foregroundStyle(Self.color(line.style, ink: ink))
+                                .font(.system(size: 12, design: .monospaced))
+                                .lineSpacing(4.3)
+                                .padding(.vertical, 2.15)
+                                .foregroundStyle(Self.color(line.style, text: line.text, ink: ink))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         Color.clear.frame(height: 1).id(Self.end)
@@ -192,6 +127,18 @@ struct PaneTaskView: View {
         return "\(task.title) · \(caption)"
     }
 
+    /// The artifact's rule on top of the feed's own: output that says error
+    /// or failed is red, one that says passed (or just Done) green, and the
+    /// rest white at .7.
+    static func color(_ style: FeedLine.Style, text: String, ink: Color) -> Color {
+        if style == .action || style == .words {
+            if text.range(of: "error|failed", options: [.regularExpression, .caseInsensitive]) != nil { return color(.failed, ink: ink) }
+            if text == "Done" || text.contains("passed") { return color(.done, ink: ink) }
+            return ink.opacity(0.7)
+        }
+        return color(style, ink: ink)
+    }
+
     static func color(_ style: FeedLine.Style, ink: Color) -> Color {
         switch style {
         case .brief: ink.opacity(0.45)
@@ -211,8 +158,9 @@ struct PaneTaskOverlay: View {
     var body: some View {
         if let id = model.openTaskID, let pane = model.focusedSurfaceID,
            let task = tasks.lists[pane]?.first(where: { $0.id == id }) {
+            // The Lostty window style (wex) opens and closes it at once.
             PaneTaskView(task: task, model: model)
-                .transition(.opacity)
+                .transition(LosttyWindowStyle.isMockup ? .identity : .opacity)
         }
     }
 }

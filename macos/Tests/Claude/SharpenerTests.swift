@@ -4,11 +4,11 @@ import Testing
 @testable import Lostty
 
 struct SharpenerTests {
-    @Test func addsTheModToThePanesPluginFolders() {
-        #expect(Sharpener.pluginDirs(existing: nil, mod: "/A/mod") == "/A/mod")
-        #expect(Sharpener.pluginDirs(existing: "", mod: "/A/mod") == "/A/mod")
-        #expect(Sharpener.pluginDirs(existing: "/mine", mod: "/A/mod") == "/mine:/A/mod")
-        #expect(Sharpener.pluginDirs(existing: "/mine:/A/mod", mod: "/A/mod") == "/mine:/A/mod")
+    @Test func addsTheModsToThePanesPluginFolders() {
+        #expect(Sharpener.pluginDirs(existing: nil, mods: ["/A/mod"]) == "/A/mod")
+        #expect(Sharpener.pluginDirs(existing: "", mods: ["/A/mod"]) == "/A/mod")
+        #expect(Sharpener.pluginDirs(existing: "/mine", mods: ["/A/mod"]) == "/mine:/A/mod")
+        #expect(Sharpener.pluginDirs(existing: "/mine:/A/mod", mods: ["/A/mod", "/B/mod"]) == "/mine:/A/mod:/B/mod")
     }
 
     @Test func readsTheSharpenedMessagesID() {
@@ -29,7 +29,8 @@ struct SharpenerTests {
         let entry = Sharpener.entry(id: "bb", in: log)
         #expect(entry?.original == "the scroll thing")
         #expect(entry?.sent == "scrolling broke. repro first.")
-        #expect(entry?.fixed == ["repro first"])
+        // A rewrite from before the sharpener said what it cut and added.
+        #expect(entry?.isRewrite == true && entry?.addedNote == nil)
         #expect(Sharpener.entry(id: "zz", in: log) == nil)
     }
 
@@ -82,10 +83,68 @@ struct SharpenerTests {
         #expect(!ClaudeMessage.sharpenCleared(#"{"v":1,"state":"busy"}"#))
     }
 
+    @Test func aMessageSaysWhyThereIsNoRewrite() {
+        #expect(ClaudeMessage.sharpenClean(#"{"v":1,"state":"sharpened","clean":true}"#))
+        #expect(ClaudeMessage.sharpenCleared(#"{"v":1,"state":"sharpened","clean":true}"#))
+        #expect(!ClaudeMessage.sharpenClean(#"{"v":1,"state":"sharpened"}"#))
+        #expect(ClaudeMessage.sharpening(#"{"v":1,"state":"sharpening"}"#))
+        #expect(!ClaudeMessage.sharpening(#"{"v":1,"state":"sharpened"}"#))
+    }
+
+    private func entry(cut: [String]? = nil, added: [Sharpener.Entry.Added]? = nil) -> Sharpener.Entry {
+        .init(id: "a", original: "", sent: "", cut: cut, added: added)
+    }
+
+    @Test func theLineNamesWhatWasAdded() {
+        let asks = [Sharpener.Entry.Added(text: "let me review before you build", label: "review first"), .init(text: "show me", label: "a screenshot")]
+        #expect(entry(added: asks).addedNote == "+ review first, a screenshot")
+        #expect(entry(added: []).addedNote == nil)
+        #expect(entry(cut: ["um"], added: asks).summary == "Trimmed the filler and added two useful asks.")
+        #expect(entry(added: [asks[0]]).summary == "Added one useful ask.")
+        #expect(entry(cut: ["um"]).summary == "Trimmed the filler.")
+        #expect(entry().summary == "Reworded to be clearer.")
+    }
+
+    @Test func marksWholeWordsInOrder() {
+        let text = "Um the album is um like unlike um that"
+        let marked = Sharpener.marks(["Um", "um", "like", "um", "not there"], in: text).map { text[$0] }
+        #expect(marked == ["Um", "um", "like", "um"])
+        let starts = Sharpener.marks(["um", "like"], in: text).map { text.distance(from: text.startIndex, to: $0.lowerBound) }
+        #expect(starts == [16, 19])
+        // Out of order, and at the ends.
+        #expect(Sharpener.marks(["that", "Um"], in: text).map { text[$0] } == ["Um", "that"])
+    }
+
+    @Test func listsATerminalsLatestMessages() {
+        let pane = UUID(), other = UUID()
+        func line(_ id: String, _ pane: UUID, _ verdict: String, _ rule: String? = nil) -> String {
+            let rule = rule.map { #","rule":"\#($0)""# } ?? ""
+            return #"{"id":"\#(id)","pane":"\#(pane.uuidString)","verdict":"\#(verdict)","original":"o","sent":"s"\#(rule)}"#
+        }
+        let log = [
+            line("1", pane, "clean"), line("2", other, "clean"), line("3", pane, "rewritten"),
+            line("4", pane, "skipped", "origin"), line("5", pane, "skipped", "short"), line("6", pane, "skipped", "slash"),
+        ].joined(separator: "\n")
+        #expect(Sharpener.recent(pane: pane, in: log).map(\.id) == ["5", "3", "1"])
+        #expect(Sharpener.recent(pane: pane, in: log, limit: 2).map(\.id) == ["5", "3"])
+    }
+
+    @MainActor @Test func aRewriteOrAClearEndsTheReading() {
+        let sharpens = PaneSharpens(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let pane = UUID()
+        sharpens.setPhase(.reading, on: pane)
+        #expect(sharpens.phases[pane] == .reading)
+        sharpens.show(entry(), on: pane)
+        #expect(sharpens.phases[pane] == nil)
+        sharpens.setPhase(.reading, on: pane)
+        sharpens.clear(pane, .clean)
+        #expect(sharpens.phases[pane] == .clean && sharpens.entries[pane] == nil)
+    }
+
     @MainActor @Test func theStripShowsTheLatestRewriteUntilCleared() {
         let sharpens = PaneSharpens(folder: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
         let pane = UUID()
-        let entry = Sharpener.Entry(id: "bb", original: "a", sent: "b", fixed: nil)
+        let entry = Sharpener.Entry(id: "bb", original: "a", sent: "b")
         sharpens.show(entry, on: pane)
         #expect(sharpens.entries[pane] == entry)
         sharpens.clear(pane)

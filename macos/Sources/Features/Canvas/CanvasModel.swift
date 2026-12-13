@@ -640,14 +640,19 @@ struct CanvasZoneSnapshot: Equatable {
 
 /// The canvas's zoom: its limits, and what a zoom shows.
 enum CanvasZoom {
-    static let minimum: CGFloat = 0.25
-    static let maximum: CGFloat = 2
+    static let minimum = WexCanvas.minZoom
+    static let maximum = WexCanvas.maxZoom
     /// No zoom change for this long and the terminals re-render at the new scale.
     static let settle: TimeInterval = 0.15
 
     static func clamped(_ zoom: CGFloat) -> CGFloat {
         min(max(zoom, minimum), maximum)
     }
+
+    /// Close enough to 100% to look like it: a click on a card's controls,
+    /// which only take clicks at 100%, is meant for them, so the canvas goes
+    /// to 100% under it. Further off, the click goes to the card.
+    static let nearActual: ClosedRange<CGFloat> = 0.8...1.25
 
     /// The document rect a `viewport` of screen points shows at `zoom`,
     /// centered on `center`.
@@ -731,24 +736,6 @@ struct CanvasWaits: Equatable {
         guard let first = waiting.first else { return nil }
         guard let current, let index = waiting.firstIndex(of: current) else { return first }
         return waiting[(index + 1) % waiting.count]
-    }
-}
-
-/// What a zone's label says beside its name (zones spec §3): a project's
-/// folder; a domain's brief's first line.
-struct CanvasZoneCaption: Equatable {
-    /// A project's folder, tilde-abbreviated, or a domain's brief's first
-    /// line; nil when it has none.
-    var note: String?
-
-    init(_ zone: CanvasZone, folder: String?) {
-        guard zone.parent == nil else {
-            note = zone.brief.trimmingCharacters(in: .whitespacesAndNewlines)
-                .split(whereSeparator: \.isNewline).first
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-            return
-        }
-        note = folder.map { ($0 as NSString).abbreviatingWithTildeInPath }
     }
 }
 

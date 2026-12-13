@@ -8,7 +8,7 @@ import LosttyRemote
 /// requests waiting, makes a request's branch if it wants one, opens a
 /// window in its folder (typing its agent's command, if it has one), and
 /// answers with the new session's id, or why it couldn't. A request from a
-/// canvas card opens a card beside it instead, in its zone.
+/// canvas card opens a tab in it, or a card beside it, in its zone.
 /// The window's shell is a Lostty one, so Claude's hooks work in it.
 @MainActor
 final class NewTerminalRequests {
@@ -73,6 +73,11 @@ final class NewTerminalRequests {
         guard FileManager.default.fileExists(atPath: request.folder, isDirectory: &isFolder), isFolder.boolValue else {
             return .failed("That folder isn't on your Mac anymore.")
         }
+        // Orca: one level of agents opening agents; a prompt that's there.
+        if let refusal = SpawnCap.shared.refusal(from: request.from) { return .failed(refusal) }
+        if let file = request.promptFile, !FileManager.default.isReadableFile(atPath: file) {
+            return .failed("There's no prompt file at \(file).")
+        }
         var folder = request.folder
         if let branch = request.branch {
             let made = await Task.detached(priority: .userInitiated) {
@@ -86,18 +91,55 @@ final class NewTerminalRequests {
         guard let ghostty else { return .failed("Lostty on your Mac isn't ready yet.") }
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = folder
-        if let start = request.startCommand { config.initialInput = start + "\n" }
-        let pane: UUID?
+        // Orca: an agent starts ahead of the shell's startup files, behind the splash.
+        let start = RepoSetup.firstLine(in: folder, command: request.startCommand)
+        if let start, let agent = request.agent {
+            config.environmentVariables["LOSTTY_START"] = start
+            config.environmentVariables["LOSTTY_START_PROGRAM"] = agent.command
+        } else if let start {
+            config.initialInput = start + "\n"
+        }
+        let made: BaseTerminalController
+        // Orca: a helper joins the asker's card as a tab, whatever its
+        // folder; only new work on its own branch gets a card.
+        var joined: Ghostty.SurfaceView?
         if let canvas = CanvasController.shared, let asker = request.from.flatMap(UUID.init(uuidString:)),
            let card = canvas.cards.first(where: { $0.surfaceTree.contains { $0.id == asker } }) {
-            pane = canvas.newCard(beside: card, baseConfig: config, folder: folder).card.surfaceTree.first { _ in true }?.id
+            let askerView = card.surfaceTree.first { $0.id == asker }
+            if OrcaStack.joinsAsker(request), let askerView,
+               let pane = OrcaStack.join(card, beside: askerView, config: config) {
+                joined = pane
+                made = card
+            } else {
+                made = canvas.newCard(beside: card, baseConfig: config, folder: folder).card
+            }
         } else {
-            pane = TerminalController.newWindow(ghostty, withBaseConfig: config).surfaceTree.first { _ in true }?.id
+            made = CanvasController.newWindow(ghostty, config: config).card
         }
-        guard let pane else {
+        guard let pane = joined?.id ?? made.surfaceTree.first(where: { _ in true })?.id else {
             return .failed("Couldn't open a window on your Mac.")
         }
-        let session = await Task.detached(priority: .userInitiated) { Self.session(showing: pane) }.value
+        if let agent = request.agent, start != nil { AgentSplash.shared.show(pane, agent: agent.name) }
+        if let agent = request.agent { PaneAgentModels.shared.saw(pane, agent) }
+        if let title = request.title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty {
+            if joined != nil {
+                OrcaRowTitles.shared.set(title, for: pane, open: Set(LastSessionStore.openPanes().map(\.uuidString)))
+            } else {
+                made.titleOverride = title
+            }
+        }
+        // Its folder from the start: an agent typed in at once may keep
+        // the shell from ever reporting it, and the title bar's branch
+        // reads it.
+        SkinsRuntime.shared.manager.pwdChanged(pane, pwd: folder)
+        SpawnCap.shared.record(child: pane, parent: request.from, open: Set(LastSessionStore.openPanes().map(\.uuidString)))
+        let place = request.from == nil ? nil : joined == nil ? "card" : "tab"
+        let session = await Task.detached(priority: .userInitiated) {
+            let session = Self.session(showing: pane)
+            // For the command to say where it went.
+            if let session, let place { TmuxClient().run(["set-option", "-t", session, "@lostty_place", place]) }
+            return session
+        }.value
         return session.map { .made(sessionID: $0) } ?? .failed("The new terminal didn't start on your Mac.")
     }
 

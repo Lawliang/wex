@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import LosttyRemote
 import GhosttyKit
 
 /// Typing a ticket into its feature's agent (board spec §5): the prompt,
@@ -67,10 +68,44 @@ enum TicketDelivery {
         return !below && (typed.isEmpty || typed.hasPrefix("Try \"")) ? .empty : .typed
     }
 
+    /// Codex's or Gemini's input box, as a pane's screen shows it: nothing
+    /// typed, one line, or more (a wrapped line counts as more).
+    enum Draft: Equatable { case none, empty, line, lines }
+
+    /// Codex's box is the last line starting with `›`, its other lines
+    /// under it up to a blank one; a numbered `›` row is a picker's, not
+    /// the box. Gemini's is the last line starting with `>` right under a
+    /// rule, up to the next rule. Their placeholders count as empty.
+    static func draft(in screen: String, of agent: TerminalAgent) -> Draft {
+        let lines = Self.lines(of: screen).map(\.text)
+        let row: Int
+        let body: ArraySlice<String>
+        switch agent {
+        case .claude:
+            return .none
+        case .codex:
+            guard let found = lines.indices.last(where: { lines[$0].hasPrefix("›") }) else { return .none }
+            row = found
+            body = lines[(row + 1)...].prefix { !$0.isEmpty }
+        case .agy:
+            guard let found = lines.indices.last(where: { $0 > 0 && lines[$0].hasPrefix(">") && isRule(lines[$0 - 1]) }),
+                  let close = lines[(found + 1)...].firstIndex(where: isRule) else { return .none }
+            row = found
+            body = lines[(row + 1)..<close]
+        }
+        let first = lines[row].dropFirst().trimmingCharacters(in: .whitespaces)
+        if agent == .codex, first.first?.isNumber == true, first.contains(". ") { return .none }
+        if !body.isEmpty { return .lines }
+        let placeholder = agent == .codex
+            ? ["Ask Codex to do anything", "Ask a follow-up question"].contains(first)
+            : first.hasSuffix("(shift+tab to cycle)")
+        return first.isEmpty || placeholder ? .empty : .line
+    }
+
     /// `screen`'s lines, trimmed, without escapes: all their text, and
     /// only the text not drawn faint (SGR 2 until 22 or a reset). Style
     /// carries over from one line to the next, as tmux writes it.
-    private static func lines(of screen: String) -> [(text: String, bright: String)] {
+    static func lines(of screen: String) -> [(text: String, bright: String)] {
         var lines: [(text: String, bright: String)] = [("", "")]
         var faint = false
         var rest = Substring(screen)
@@ -113,7 +148,7 @@ enum TicketDelivery {
 
     /// A line of `─`, or one with a session's name near its end, as
     /// Claude draws the rule over its box when the session has a name.
-    private static func isRule(_ line: String) -> Bool {
+    static func isRule(_ line: String) -> Bool {
         line.count >= 10 && line.prefix(10).allSatisfy { $0 == "─" } && line.last == "─"
     }
 

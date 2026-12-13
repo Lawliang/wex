@@ -1,5 +1,6 @@
 #if os(macOS)
 import Foundation
+import LosttyRemote
 import Combine
 
 /// App-wide Claude wiring: each pane's trace phase, fed by `+claude-state`
@@ -24,6 +25,25 @@ final class ClaudeRuntime: ObservableObject {
     /// while it works and while it asks permission for that call; gone when
     /// it finishes its turn or exits, and on a new prompt.
     @Published private(set) var actions: [UUID: String] = [:]
+
+    /// What each pane's agent does right now and since when, for the pin's
+    /// live line: unlike `actions`, a step that ended is over.
+    @Published private(set) var steps: [UUID: PaneStep] = [:]
+
+    /// The steps each pane's agent has going at once, oldest first; `steps`
+    /// shows the newest.
+    private var running: [UUID: [PaneStep]] = [:]
+
+    /// Why each waiting pane's agent waits (Orca edition): set when it
+    /// stops, kept until it works again or exits, seen or not.
+    @Published private(set) var waits: [UUID: PaneWait] = [:]
+
+    /// When each pane's hooks (or its working line) last said anything:
+    /// a light with nothing heard for long is quiet, not done.
+    private(set) var heard: [UUID: Date] = [:]
+
+    /// When the restart this Lostty came from handed its Claudes on.
+    private(set) var restoredAt: Date?
 
     /// An agent finished its turn (or stopped to ask permission) in a pane,
     /// naming its conversation file: the turn observer's cue. Set at launch.
@@ -114,8 +134,22 @@ final class ClaudeRuntime: ObservableObject {
 
     func userVarChanged(_ id: UUID, name: String, value: String) {
         guard name == ClaudeConstants.userVarName else { return }
-        if let event = ClaudeMessage.task(value) {
-            PaneTasks.shared.apply(event, to: id)
+        PaneAgentModels.shared.saw(id, ClaudeMessage.agentKind(value).flatMap { TerminalAgent(rawValue: $0.rawValue) } ?? .claude)
+        if let model = ClaudeMessage.model(value),
+           let agent = ClaudeMessage.agentKind(value).flatMap({ TerminalAgent(rawValue: $0.rawValue) }) {
+            PaneAgentModels.shared.seen(id, agent, model)
+        }
+        heard[id] = now()
+        if ClaudeMessage.hasAsk(value) { PaneTurns.shared.load(id) }
+        if let ended = ClaudeMessage.stepsEnded(value) {
+            stepsEnded(ended, for: id)
+            return
+        }
+        if ClaudeMessage.isStart(value) {
+            PaneTurns.shared.load(id)
+            agentSeen(id, ClaudeMessage.agentKind(value))
+            PaneSleep.shared.started(id)
+            AgentSplash.shared.started(id)
             return
         }
         if let entry = ClaudeMessage.sharpened(value) {
@@ -123,17 +157,22 @@ final class ClaudeRuntime: ObservableObject {
             return
         }
         if ClaudeMessage.sharpenCleared(value) {
-            PaneSharpens.shared.clear(id)
+            PaneSharpens.shared.clear(id, ClaudeMessage.sharpenClean(value) ? .clean : nil)
             return
         }
-        if ClaudeMessage.isStart(value) {
-            PaneSleep.shared.started(id)
+        if ClaudeMessage.sharpening(value) {
+            PaneSharpens.shared.setPhase(.reading, on: id)
+            return
+        }
+        if let event = ClaudeMessage.task(value) {
+            PaneTasks.shared.apply(event, to: id)
             return
         }
         if ClaudeMessage.isFresh(value) || ClaudeMessage.isCleared(value) {
             CanvasController.shared?.conversationEnded(id)
             PaneTasks.shared.clear(id)
             PaneSharpens.shared.clear(id)
+            PaneTurns.shared.clear(id)
             pendingWork.remove(id)
             return
         }
@@ -152,7 +191,9 @@ final class ClaudeRuntime: ObservableObject {
             if phase(id).isOff { apply(.busy, to: id) }
             hookTurns[id] = hookTurns[id] ?? now()
             setAction(action, for: id)
-            agentSeen(id, ClaudeMessage.agentKind(value))
+            let agent = ClaudeMessage.agentKind(value)
+            if !ClaudeMessage.isHelpers(value) { stepBegan(action, for: id, alongside: agent ?? .claude == .claude) }
+            agentSeen(id, agent)
             return
         }
         guard let state = ClaudeMessage.decode(value) else {
@@ -162,20 +203,20 @@ final class ClaudeRuntime: ObservableObject {
         if let pending = ClaudeMessage.pending(value) {
             if pending { pendingWork.insert(id) } else { pendingWork.remove(id) }
         }
+        if let alive = ClaudeMessage.alive(value) { PaneTasks.shared.settle(id, alive: alive) }
         if state == .exit { agentGone(id) } else { agentSeen(id, ClaudeMessage.agentKind(value)) }
         // Only a turn that was under way ends: anything printed in a pane can
         // carry this user var, so an idle out of nowhere names no file.
         let turnUnderWay = !phase(id).isOff
-        let permission = ClaudeMessage.isPermission(value)
-        apply(state, to: id, permission: permission)
+        let wait = state == .idle ? ClaudeMessage.wait(value) ?? .finished : nil
+        let asks = wait?.asksOwner == true
+        apply(state, to: id, wait: wait)
+        if asks, let action = ClaudeMessage.waitAction(value) { setAction(action, for: id) }
         switch state {
         case .busy:
             hookTurns[id] = hookTurns[id] ?? now()
             typed.remove(id)
             SleepSignals.shared.turnStarted(id)
-        case .idle where !permission:
-            // A Stop with subagents or shells still working says `agents`.
-            PaneTasks.shared.clear(id)
         case .exit: hookTurns[id] = nil
         default: break
         }
@@ -188,9 +229,9 @@ final class ClaudeRuntime: ObservableObject {
         guard state == .idle, let path = ClaudeMessage.transcript(value) else { return }
         // The conversation to resume after the Mac restarts.
         LastSessionStore.shared.conversation(id, transcript: path)
-        if !permission { SleepSignals.shared.turnEnded(id, transcript: path) }
+        if !asks { SleepSignals.shared.turnEnded(id, transcript: path) }
         if turnUnderWay { turnEnded(id, path) }
-        if !permission, let start = hookTurns.removeValue(forKey: id) {
+        if !asks, let start = hookTurns.removeValue(forKey: id) {
             requestEnded(id, path, start)
         }
     }
@@ -210,6 +251,7 @@ final class ClaudeRuntime: ObservableObject {
     /// Claude quit in the pane: its conversation, claims and recap go,
     /// unless it went to sleep, which keeps them for the wake.
     private func exited(_ id: UUID) {
+        PaneTurns.shared.agentGone(id)
         guard !PaneSleep.shared.exited(id) else { return }
         LastSessionStore.shared.agentGone(id)
         CanvasController.shared?.conversationEnded(id)
@@ -217,6 +259,8 @@ final class ClaudeRuntime: ObservableObject {
 
     func surfaceClosed(_ id: UUID) {
         PaneSleep.shared.closed(id)
+        PaneTurns.shared.closed(id)
+        thinks(id, since: nil)
         agentGone(id)
         PaneTasks.shared.clear(id)
         pendingWork.remove(id)
@@ -228,8 +272,16 @@ final class ClaudeRuntime: ObservableObject {
         sawSpinner.remove(id)
         hookTurns[id] = nil
         setAction(nil, for: id)
+        waits[id] = nil
+        heard[id] = nil
         typed.remove(id)
         idle[id] = nil
+    }
+
+    /// The pane's working line showed (`ClaudeWorkingLineWatch`): Claude
+    /// works, though no hook said so lately.
+    func confirmWorking(_ id: UUID) {
+        heard[id] = now()
     }
 
     /// A pane is focused when its window is key and it is the selected pane.
@@ -274,7 +326,10 @@ final class ClaudeRuntime: ObservableObject {
             return
         }
         guard !subagents, sawSpinner.contains(id) else { return }
-        if case .racing = phase(id) { apply(.exit, to: id) }
+        if case .racing = phase(id) {
+            apply(.exit, to: id)
+            PaneTurns.shared.stopped(id)
+        }
     }
 
     /// Claude's working line left a racing pane's screen and stayed gone
@@ -282,6 +337,7 @@ final class ClaudeRuntime: ObservableObject {
     func workingLineGone(_ id: UUID) {
         guard case .racing(_, subagents: false) = phase(id) else { return }
         apply(.idle, to: id)
+        PaneTurns.shared.stopped(id)
     }
 
     private func isSubagentsOnly(_ id: UUID) -> Bool {
@@ -289,11 +345,15 @@ final class ClaudeRuntime: ObservableObject {
         return false
     }
 
-    /// `permission`: an `idle` that asks permission for the last action,
-    /// which then stays to say what it asks.
-    func apply(_ state: ClaudeState, to id: UUID, permission: Bool = false) {
+    /// `wait`: why an `idle` waits; one that asks the owner keeps the
+    /// action, to say what it asks.
+    func apply(_ state: ClaudeState, to id: UUID, wait: PaneWait? = nil) {
         let next = phase(id).applying(state, now: now())
         store(next, for: id)
+        // A new turn thinks first; a finished one counts from its end.
+        thinks(id, since: state == .exit ? nil : now())
+        let reason = state == .idle ? wait ?? .finished : nil
+        if waits[id] != reason { waits[id] = reason }
 
         if next == .off { sawSpinner.remove(id) }
         switch state {
@@ -312,7 +372,7 @@ final class ClaudeRuntime: ObservableObject {
             setAction(nil, for: id)
             idle[id] = nil
         case .idle:
-            if !permission {
+            if wait?.asksOwner != true {
                 setAction(nil, for: id)
                 idle[id] = now()
             }
@@ -339,6 +399,32 @@ final class ClaudeRuntime: ObservableObject {
         schedule(10) { [weak self] in self?.apply(.idle, to: id) }
     }
 
+    /// `alongside`: steps still going stay. Only Claude says when all of
+    /// them are over, so another agent's newest takes the place of the rest.
+    private func stepBegan(_ words: String, for id: UUID, alongside: Bool) {
+        let step = PaneStep(words: words, since: now())
+        running[id] = (alongside ? running[id] ?? [] : []) + [step]
+        steps[id] = step
+    }
+
+    private func stepsEnded(_ ended: ClaudeMessage.StepsEnded, for id: UUID) {
+        guard var left = running[id] else { return }
+        if case .one(let words) = ended {
+            guard let index = left.firstIndex(where: { $0.words == words }) else { return }
+            left.remove(at: index)
+        } else {
+            left = []
+        }
+        guard let newest = left.last else { return thinks(id, since: now()) }
+        running[id] = left
+        if steps[id] != newest { steps[id] = newest }
+    }
+
+    private func thinks(_ id: UUID, since: Date?) {
+        running[id] = nil
+        steps[id] = since.map { PaneStep(words: nil, since: $0) }
+    }
+
     private func setAction(_ action: String?, for id: UUID) {
         if actions[id] != action { actions[id] = action }
     }
@@ -347,6 +433,13 @@ final class ClaudeRuntime: ObservableObject {
         let value: TracePhase? = phase.isOff ? nil : phase
         if phases[id] != value { phases[id] = value }
     }
+}
+
+/// What an agent does, as its hook words it ("Editing Foo.swift"); nil
+/// between steps, while it thinks.
+struct PaneStep: Codable, Equatable {
+    var words: String?
+    var since: Date
 }
 
 /// A pane's Claude as a restart hands it on (`LosttyRestart`): hooks fired
@@ -358,6 +451,10 @@ struct ClaudeCarry: Codable, Equatable {
 
     var activity: Activity
     var action: String?
+    /// Why it waited (Orca edition); nil from a build before it.
+    var wait: PaneWait?
+    /// The step it was on, for the pin; nil from a build before the pin.
+    var step: PaneStep?
 }
 
 extension ClaudeRuntime {
@@ -366,24 +463,49 @@ extension ClaudeRuntime {
         var carried: [UUID: ClaudeCarry] = [:]
         for (id, phase) in phases {
             guard case .racing(_, let subagents) = phase else { continue }
-            carried[id] = ClaudeCarry(activity: subagents ? .subagents : .working, action: actions[id])
+            carried[id] = ClaudeCarry(activity: subagents ? .subagents : .working, action: actions[id], step: steps[id])
         }
         for id in awaiting {
-            carried[id] = ClaudeCarry(activity: .waiting, action: actions[id])
+            carried[id] = ClaudeCarry(activity: .waiting, action: actions[id], wait: waits[id])
         }
         return carried
     }
 
     /// After a restart: the panes' Claudes as the old Lostty last saw them.
     /// The restored panes keep their UUIDs.
-    func restore(_ carried: [UUID: ClaudeCarry]) {
+    func restore(_ carried: [UUID: ClaudeCarry], at handedOn: Date? = nil) {
+        restoredAt = handedOn
         for (id, carry) in carried {
             switch carry.activity {
             case .working: store(.racing(since: now()), for: id)
             case .subagents: store(.racing(since: now(), subagents: true), for: id)
-            case .waiting: awaiting.insert(id)
+            case .waiting:
+                awaiting.insert(id)
+                waits[id] = carry.wait ?? .finished
             }
             setAction(carry.action, for: id)
+            steps[id] = carry.step
+            running[id] = carry.step?.words.map { _ in [carry.step!] }
+        }
+    }
+
+    /// At launch (Orca edition): a pane's last state as its hook left it in
+    /// tmux while Lostty was down (`OrcaHookSeed`). Only for a pane no hook
+    /// has spoken for since; the working-line check corrects a stale light.
+    func seed(_ id: UUID, state: ClaudeState, wait: PaneWait?, at: Date) {
+        guard heard[id] == nil else { return }
+        heard[id] = at
+        switch state {
+        case .busy, .resumed: store(.racing(since: at), for: id)
+        case .agents: store(.racing(since: at, subagents: true), for: id)
+        case .idle:
+            store(.off, for: id)
+            waits[id] = wait ?? .finished
+            awaiting.insert(id)
+        case .exit:
+            store(.off, for: id)
+            waits[id] = nil
+            awaiting.remove(id)
         }
     }
 }
@@ -395,6 +517,7 @@ extension ClaudeRuntime {
 final class PaneClaude: ObservableObject {
     @Published private(set) var phase: TracePhase = .off
     @Published private(set) var awaiting = false
+    @Published private(set) var wait: PaneWait?
     private var watchers: Set<AnyCancellable> = []
 
     init(_ id: UUID, runtime: ClaudeRuntime = .shared) {
@@ -403,6 +526,9 @@ final class PaneClaude: ObservableObject {
             .store(in: &watchers)
         runtime.$awaiting.map { $0.contains(id) }.removeDuplicates()
             .sink { [weak self] in self?.awaiting = $0 }
+            .store(in: &watchers)
+        runtime.$waits.map { $0[id] }.removeDuplicates()
+            .sink { [weak self] in self?.wait = $0 }
             .store(in: &watchers)
     }
 }

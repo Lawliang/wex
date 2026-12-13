@@ -63,7 +63,7 @@ enum CanvasImport {
         guard !moves.isEmpty, LosttyChannel.current.hasCanvas else { return }
         // The canvas first: with quit-after-last-window-closed, closing the
         // last window with no other open would quit and end the moved panes.
-        let canvas = CanvasController.show(ghostty, freshCard: false)
+        let canvas = CanvasController.show(ghostty)
         // An empty tree closes a window (surfaceTreeDidChange).
         for controller in controllers { controller.surfaceTree = .init() }
         // The cards take the panes once the windows' views have let them go.

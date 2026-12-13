@@ -1,20 +1,21 @@
 #if os(macOS)
 import AppKit
+import LosttyRemote
 
 /// ⌘N from a terminal inside a git repo opens the window at once, asking
 /// over it what it's for (`NewWindowPrompt`), since windows in one folder
 /// share its branch (switching it in one switches it in all): continuing
 /// on this branch (the same folder, as before), a new branch in a worktree
-/// of its own, or a new project (starting at home). Outside a repo, ⌘N
-/// just opens the window. On the canvas, ⌘N and ⌘T ask the same over the
-/// new card, and a card outside any repo (a zone with no folder) asks
-/// which project.
+/// of its own, or a new project (starting at home). On the canvas, ⌘N and
+/// ⌘T ask the same over the new card, and a card outside any repo (a zone
+/// with no folder) asks which project. Every new window or card then asks
+/// which agent starts in it.
 @MainActor
 enum NewWindowChoice {
+    /// A new window is a card on the canvas (CanvasController.newWindow).
     static func newWindow(_ ghostty: Ghostty.App, config: Ghostty.SurfaceConfiguration?) {
-        let controller = TerminalController.newWindow(ghostty, withBaseConfig: config)
-        guard let window = controller.window as? TerminalWindow else { return }
-        ask(controller, sidebar: window.extensionSidebarModel, config: config, noun: "window")
+        let made = CanvasController.newWindow(ghostty, config: config)
+        ask(made.card, config: made.config)
     }
 
     /// A new card asks while it's the canvas's focused card: the canvas's
@@ -40,34 +41,59 @@ enum NewWindowChoice {
         worktreeAtOnce: Bool = false, takesKeys: @escaping () -> Bool = { true }
     ) {
         let repo = zoneRepo ?? config?.workingDirectory.flatMap(NewWindowRepo.read(pwd:))
-        guard repo != nil || projects != nil, let window = controller.window else { return }
+        guard let window = controller.window else { return }
         sidebar.newWindowPrompt = NewWindowPrompt(
             repo: repo, projectsIn: projects, worktreeAtOnce: worktreeAtOnce, window: window, noun: noun,
-            takesKeys: takesKeys
-        ) {
-            [weak controller, weak sidebar] folder in
-            let worktree = sidebar?.newWindowPrompt?.madeWorktree == true
+            takesKeys: takesKeys,
+            // Esc in the popup: a new card goes away, as if never opened.
+            cancel: (controller as? CardController).map { card in { [weak card, weak sidebar] in
+                sidebar?.newWindowPrompt = nil
+                card?.closeCard(confirm: false)
+            } }
+        ) { [weak controller, weak sidebar] folder, agent in
+            let job = sidebar?.newWindowPrompt?.job
             sidebar?.newWindowPrompt = nil
             guard let controller else { return }
-            if let folder {
-                let surface = restart(controller, in: folder, config: config)
-                // A new worktree is for new work: Claude starts in it.
-                if worktree, let surface { SessionRestore.type("claude", into: surface.id) }
-            } else if let surface = controller.focusedSurface {
-                Ghostty.moveFocus(to: surface)
+            // Orca: the job picked names the terminal's row from the start.
+            let label = { (pane: UUID) in
+                if let job { OrcaRowTitles.shared.setJob(job, for: pane, open: Set(LastSessionStore.openPanes().map(\.uuidString))) }
             }
+            // Orca: a new folder's .lostty/setup runs first, then the agent.
+            let command = agent?.commandLine([])
+            let line = folder.flatMap { RepoSetup.firstLine(in: $0, command: command) } ?? command
+            // Orca: in a new terminal the shell starts the agent itself, ahead
+            // of its startup files, behind the splash.
+            if let folder, let agent, let line {
+                let start = ["LOSTTY_START": line, "LOSTTY_START_PROGRAM": agent.command]
+                guard let surface = restart(controller, in: folder, config: config, environment: start) else { return }
+                AgentSplash.shared.show(surface.id, agent: agent.name)
+                label(surface.id)
+                // Its card has an agent's header and bar from the start, not
+                // from its first hook: Gemini's waits for the first prompt.
+                PaneAgentModels.shared.saw(surface.id, agent)
+                return
+            }
+            let surface = folder.flatMap { restart(controller, in: $0, config: config) } ?? controller.focusedSurface
+            guard let surface else { return }
+            label(surface.id)
+            if folder == nil { Ghostty.moveFocus(to: surface) }
+            if let line { SessionRestore.type(line, into: surface.id) }
+            if let agent { PaneAgentModels.shared.saw(surface.id, agent) }
         }
     }
 
     /// The window's or card's terminal starts over in `folder`; the first
-    /// one's shell (and its tmux session) ends.
+    /// one's shell (and its tmux session) ends. `environment` goes to the
+    /// new shell (Orca: the agent it starts).
     @discardableResult
     private static func restart(
-        _ controller: BaseTerminalController, in folder: String, config: Ghostty.SurfaceConfiguration?
+        _ controller: BaseTerminalController, in folder: String, config: Ghostty.SurfaceConfiguration?,
+        environment: [String: String] = [:]
     ) -> Ghostty.SurfaceView? {
         guard let app = controller.ghostty.app else { return nil }
         var there = config ?? Ghostty.SurfaceConfiguration()
         there.workingDirectory = folder
+        there.environmentVariables.merge(environment) { _, new in new }
         let surface = Ghostty.SurfaceView(app, baseConfig: there)
         let old = Array(controller.surfaceTree)
         controller.surfaceTree = .init(view: surface)
@@ -137,11 +163,7 @@ struct NewWindowRepo: Equatable {
         guard let name = (1...999).lazy.map({ "wt-\($0)" }).first(where: { !taken($0) }) else {
             return .failure(Failure(message: "No free worktree name."))
         }
-        return WorktreeMaker.make(branch: name, in: repo.checkout).mapError { Failure(message: $0.message) }.map { path in
-            let base = run(["rev-parse", "HEAD"], in: path).stdout.trimmingCharacters(in: .whitespacesAndNewlines)
-            _ = run(["config", "branch.\(name).lostty-base", base], in: path)
-            return path
-        }
+        return WorktreeMaker.make(branch: name, in: repo.checkout, placeholder: true).mapError { Failure(message: $0.message) }
     }
 
     private static func run(_ args: [String], in dir: String) -> ProcessResult {

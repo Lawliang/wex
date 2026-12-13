@@ -605,6 +605,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
 
         // Lostty: the extensions sidebar matches the title bar's color.
         window.extensionSidebarModel.chromeColor = window.preferredBackgroundColor.map(LosttyWindowStyle.bar(over:))
+        window.extensionSidebarModel.paneColor = window.preferredBackgroundColor
     }
 
     /// Adjusts the given frame for the configured window position.
@@ -1026,7 +1027,7 @@ class TerminalController: BaseTerminalController, TabGroupCloseCoordinator.Contr
         (window as? TerminalWindow)?.extensionSidebarModel.focusTerminal = { [weak self] in
             if let surface = self?.focusedSurface { Ghostty.moveFocus(to: surface) }
         }
-        // Lostty: the window grows for the strip of subagents and shells.
+        // Lostty: the window grows for the strip of background tasks.
         (window as? TerminalWindow)?.extensionSidebarModel.resizeForTasks = { [weak window] delta in
             guard let window else { return false }
             return PaneTaskStrip.resize(window, by: delta)

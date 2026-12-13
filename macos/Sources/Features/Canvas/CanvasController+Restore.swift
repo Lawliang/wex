@@ -11,7 +11,9 @@ extension CanvasController {
             : (pendingView ?? (CanvasModel.middle, 1))
         let saved = model.cards.compactMap { entry -> CanvasSaved<SplitTree<Ghostty.SurfaceView>>.Card? in
             guard let card = cards.first(where: { $0.id == entry.id }), !card.surfaceTree.isEmpty else { return nil }
-            return .init(frame: entry.frame, tree: card.surfaceTree, focused: card.focusedSurface?.id.uuidString)
+            var frame = entry.frame
+            frame.size.height -= card.sidebar.grownForTasks
+            return .init(frame: frame, tree: card.surfaceTree, focused: card.focusedSurface?.id.uuidString)
         }
         let panels = model.cards.enumerated().compactMap { stack, entry in
             ticketPanels[entry.id].map { CanvasSaved<SplitTree<Ghostty.SurfaceView>>.Board.Panel(
@@ -40,7 +42,13 @@ extension CanvasController {
             canvas.addCard(tree: card.tree, frame: card.frame, focused: focused)
         }
         canvas.restoreTickets(state.saved)
-        if !otherLosttyRunning { canvas.zoneStore.sweep(keeping: Set(canvas.cards.flatMap { $0.surfaceTree.map(\.id) })) }
+        canvas.orcaRestoreItems()
+        if !otherLosttyRunning {
+            let live = Set(canvas.cards.flatMap { $0.surfaceTree.map(\.id) })
+            canvas.zoneStore.sweep(keeping: live)
+            OrcaNews.shared.sweep(keeping: live)
+            OrcaTicketFiles.shared.sweep(keeping: live)
+        }
         canvas.pendingView = (state.saved.center, state.saved.zoom)
         // The front card was the focused one: it takes keyboard focus when
         // the canvas is next key, not now (that would pull it forward).

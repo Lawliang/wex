@@ -79,6 +79,8 @@ extension Ghostty {
             }
 
             ghostty_config_load_recursive_files(cfg)
+            // Lostty: the window style's rows, over the user's config.
+            LosttyWindowStyle.loadOverrideConfig(cfg)
 #endif
 
             // TODO: we'd probably do some config loading here... for now we'd

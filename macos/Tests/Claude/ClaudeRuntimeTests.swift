@@ -71,7 +71,7 @@ struct ClaudeRuntimeTests {
         let runtime = makeRuntime()
         runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: payload("busy"))
         runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: action("Run the tests"))
-        runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: #"{"v":1,"state":"idle","permission":true}"#)
+        runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: #"{"v":1,"state":"idle","wait":"permission"}"#)
         #expect(runtime.actions[pane] == "Run the tests")
         // A new prompt starts over.
         runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: payload("busy"))
@@ -372,7 +372,7 @@ struct ClaudeRuntimeTests {
         runtime.apply(.agents, to: agents)
         runtime.focusChanged(waiting, focused: false)
         runtime.apply(.busy, to: waiting)
-        runtime.apply(.idle, to: waiting, permission: true)
+        runtime.apply(.idle, to: waiting, wait: .permission)
         let carried = runtime.carry()
         #expect(carried[working]?.activity == .working)
         #expect(carried[agents]?.activity == .subagents)
@@ -467,7 +467,7 @@ struct ClaudeRuntimeTests {
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName, value: action("Editing Foo.swift"))
         harness.clock += 30
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
-                               value: #"{"v":1,"state":"idle","permission":true,"transcript":"/t.jsonl"}"#)
+                               value: #"{"v":1,"state":"idle","wait":"permission","transcript":"/t.jsonl"}"#)
         #expect(ended.isEmpty)
         harness.clock += 30
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
@@ -488,7 +488,7 @@ struct ClaudeRuntimeTests {
         runtime.requestEnded = { _, path, _ in ended.append(path) }
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName, value: payload("busy"))
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
-                               value: #"{"v":1,"state":"idle","permission":true,"transcript":"/t.jsonl"}"#)
+                               value: #"{"v":1,"state":"idle","wait":"permission","transcript":"/t.jsonl"}"#)
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
                                value: #"{"v":1,"state":"idle","transcript":"/t.jsonl"}"#)
         #expect(ended == ["/t.jsonl"])
@@ -504,7 +504,7 @@ struct ClaudeRuntimeTests {
         runtime.titleChanged(pane, title: "◐ Working")
         runtime.titleChanged(pane, title: "✳ Working")
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
-                               value: #"{"v":1,"state":"idle","permission":true,"transcript":"/t.jsonl"}"#)
+                               value: #"{"v":1,"state":"idle","wait":"permission","transcript":"/t.jsonl"}"#)
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
                                value: #"{"v":1,"state":"idle","transcript":"/t.jsonl"}"#)
         #expect(ended == ["/t.jsonl"])
@@ -515,7 +515,7 @@ struct ClaudeRuntimeTests {
         var ended: [String] = []
         runtime.requestEnded = { _, path, _ in ended.append(path) }
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
-                               value: #"{"v":1,"state":"idle","permission":true,"transcript":"/t.jsonl"}"#)
+                               value: #"{"v":1,"state":"idle","wait":"permission","transcript":"/t.jsonl"}"#)
         runtime.userVarChanged(pane, name: ClaudeConstants.userVarName,
                                value: #"{"v":1,"state":"idle","transcript":"/t.jsonl"}"#)
         #expect(ended.isEmpty)
@@ -565,6 +565,59 @@ struct ClaudeRuntimeTests {
         #expect(claude.phase == runtime.phase(pane) && !claude.phase.isOff)
         runtime.apply(.idle, to: pane)
         #expect(claude.awaiting)
+    }
+
+    /// The pin's live line: a step, then thinking once that step is over.
+    @Test func aStepIsOverWhenItsHookSaysSo() {
+        var time = Date(timeIntervalSince1970: 100)
+        let runtime = ClaudeRuntime(now: { time }), pane = UUID(), name = ClaudeConstants.userVarName
+        let say = { runtime.userVarChanged(pane, name: name, value: $0) }
+        say(#"{"v":1,"state":"busy"}"#)
+        #expect(runtime.steps[pane] == PaneStep(words: nil, since: time))
+        time += 5
+        say(#"{"v":1,"state":"tool","action":"Build the app"}"#)
+        #expect(runtime.steps[pane] == PaneStep(words: "Build the app", since: time))
+        say(#"{"v":1,"state":"done","action":"Read Foo.swift"}"#)
+        #expect(runtime.steps[pane]?.words == "Build the app")
+        time += 5
+        say(#"{"v":1,"state":"done","action":"Build the app"}"#)
+        #expect(runtime.steps[pane] == PaneStep(words: nil, since: time))
+        #expect(runtime.phase(pane) == .racing(since: Date(timeIntervalSince1970: 100)))
+        say(#"{"v":1,"state":"exit"}"#)
+        #expect(runtime.steps[pane] == nil)
+    }
+
+    /// Several at once: the newest shows, then whichever is left with its
+    /// own time, and none once the hook says all of them are over.
+    @Test func stepsGoingAtOnceEndOneByOne() {
+        var time = Date(timeIntervalSince1970: 100)
+        let runtime = ClaudeRuntime(now: { time }), pane = UUID()
+        let say = { runtime.userVarChanged(pane, name: ClaudeConstants.userVarName, value: $0) }
+        say(#"{"v":1,"state":"tool","action":"Build the app"}"#)
+        let build = runtime.steps[pane]
+        time += 5
+        say(#"{"v":1,"state":"tool","action":"Read Foo.swift"}"#)
+        say(#"{"v":1,"state":"tool","action":"Search for x","helper":true}"#)
+        #expect(runtime.steps[pane]?.words == "Read Foo.swift" && runtime.actions[pane] == "Search for x")
+        say(#"{"v":1,"state":"done","action":"Read Foo.swift"}"#)
+        #expect(runtime.steps[pane] == build)
+        time += 5
+        say(#"{"v":1,"state":"done"}"#)
+        #expect(runtime.steps[pane] == PaneStep(words: nil, since: time))
+        // Codex doesn't say when all are over: only its newest counts.
+        say(#"{"v":1,"state":"tool","action":"One","kind":"codex"}"#)
+        say(#"{"v":1,"state":"tool","action":"Two","kind":"codex"}"#)
+        say(#"{"v":1,"state":"done","action":"Two","kind":"codex"}"#)
+        #expect(runtime.steps[pane]?.words == nil)
+    }
+
+    @Test func aRestartHandsOnTheStep() {
+        let before = ClaudeRuntime(now: { Date(timeIntervalSince1970: 100) }), after = ClaudeRuntime(), pane = UUID()
+        before.userVarChanged(pane, name: ClaudeConstants.userVarName, value: #"{"v":1,"state":"tool","action":"Build the app"}"#)
+        after.restore(before.carry())
+        #expect(after.steps[pane] == before.steps[pane])
+        after.userVarChanged(pane, name: ClaudeConstants.userVarName, value: #"{"v":1,"state":"done","action":"Build the app"}"#)
+        #expect(after.steps[pane]?.words == nil)
     }
 }
 #endif

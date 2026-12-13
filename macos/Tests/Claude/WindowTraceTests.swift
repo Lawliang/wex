@@ -246,9 +246,9 @@ struct CanvasZoomCompensationTests {
 }
 
 struct ReadyOverlayTests {
-    @Test func theLineMatchesOneTerminalRow() {
-        #expect(ClaudeReadyOverlay.fontSize(cellHeight: 18) == 15)
-        #expect(ClaudeReadyOverlay.fontSize(cellHeight: 0) == 13)
+    @Test func theLineIsAboutSixtyPercentOfTheTerminalText() {
+        #expect(abs(ClaudeReadyOverlay.fontSize(cellHeight: 18) - 9) < 0.001)
+        #expect(abs(ClaudeReadyOverlay.fontSize(cellHeight: 0) - 7.8) < 0.001)
     }
 }
 

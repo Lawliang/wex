@@ -32,6 +32,31 @@ struct CardFocusTests {
 }
 
 @MainActor
+struct EditionItemTests {
+    private final class Item: NSView, CanvasStacked {
+        var stackIndex = 0
+        var isSelectedCard = false
+        func updateRing() {}
+    }
+
+    /// Reopening a session adds its cards again: the card there before goes,
+    /// or it stays on the canvas where nothing can move or close it.
+    @Test func aCardAddedAgainReplacesItsOldView() throws {
+        let ghostty = try #require((NSApp.delegate as? AppDelegate)?.ghostty)
+        let canvas = CanvasController(ghostty)
+        let id = UUID(), frame = CGRect(x: 50_000, y: 50_000, width: 760, height: 560)
+        let first = Item(), second = Item()
+        canvas.addEditionItem(first, id: id, frame: frame)
+        canvas.addEditionItem(second, id: id, frame: frame)
+        #expect(first.superview == nil)
+        #expect(second.superview != nil)
+        canvas.removeEditionItem(id)
+        #expect(second.superview == nil)
+        #expect(canvas.model.card(id) == nil)
+    }
+}
+
+@MainActor
 struct CanvasScrollTests {
     @Test func twoFingersPanDiagonallyNotJustAlongOneAxis() {
         #expect(!CanvasScrollView().usesPredominantAxisScrolling)
@@ -73,12 +98,12 @@ struct CanvasMenuTests {
         #expect(menu.items[menu.items.count - 2].isSeparatorItem)
     }
 
-    @Test func windowsAndCardsTradePlaces() throws {
+    @Test func windowsMoveToTheCanvasButCardsStayOnIt() throws {
         let (menu, anchor) = windowMenu()
         CanvasMenu.install(before: anchor, channel: .beta)
         let titles = menu.items.map(\.title)
         #expect(titles.contains("Move to Canvas"))
-        #expect(titles.contains("Move to Window"))
+        #expect(!titles.contains("Move to Window"))
     }
 
     @Test func theCanvasShortcutsStayClearOfTheTerminals() throws {

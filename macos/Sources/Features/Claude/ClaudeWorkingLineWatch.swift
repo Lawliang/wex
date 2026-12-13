@@ -3,8 +3,8 @@ import Combine
 import Foundation
 import LosttyRemote
 
-/// While Claude works in any pane, reads the panes every two seconds for
-/// its working line, and stops the trace of one that lost it: an interrupt
+/// While Claude works in any pane, reads its panes (not Codex's or
+/// Gemini's) every two seconds for its working line, and stops the trace of one that lost it: an interrupt
 /// (Esc, Ctrl+C) sends no hook, and Claude Code no longer animates the
 /// title (`WorkingLineCheck`). One tmux call reads every working pane's
 /// screen. Idle otherwise.
@@ -39,8 +39,11 @@ final class ClaudeWorkingLineWatch {
     private func tick() {
         guard !reading else { return }
         let ids = SessionSync.shared.sessionIDs
+        let agents = PaneAgentModels.shared.agents
+        // Only Claude shows the working line: a Codex or Gemini pane that
+        // lacks it is still working.
         let panes = Self.racing(ClaudeRuntime.shared.phases).keys.compactMap { pane in
-            ids[pane].map { (pane: pane, session: $0) }
+            (agents[pane] ?? .claude) == .claude ? ids[pane].map { (pane: pane, session: $0) } : nil
         }
         guard !panes.isEmpty else { return }
         reading = true
@@ -56,6 +59,7 @@ final class ClaudeWorkingLineWatch {
         reading = false
         guard let showing else { return }
         let runtime = ClaudeRuntime.shared
+        for (id, shows) in showing where shows { runtime.confirmWorking(id) }
         for id in check.check(racing: Self.racing(runtime.phases), showing: showing, now: Date()) {
             runtime.workingLineGone(id)
         }
