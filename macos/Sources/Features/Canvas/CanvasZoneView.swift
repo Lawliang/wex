@@ -56,10 +56,6 @@ final class CanvasZoneLayer: NSView {
     func showSettings(_ id: UUID) {
         titles[id]?.label.showSettings()
     }
-
-    func showCaptions(_ captions: [UUID: CanvasZoneCaption]) {
-        for (id, caption) in captions { titles[id]?.caption.show(caption) }
-    }
 }
 
 /// The zones' labels: the document's second subview, over the zones and
@@ -139,19 +135,16 @@ final class CanvasZoneView: NSView {
     }
 }
 
-/// A zone's label and caption above its top edge, as wex draws them
-/// (`WexCanvas.ZoneStyle`), as tall as the label and no wider than the
-/// zone. Nothing behind them, and only the label takes clicks, so a card
-/// under the caption shows through and keeps its clicks.
+/// A zone's label above its top edge, as wex draws it
+/// (`WexCanvas.ZoneStyle`): its square and name only, as tall as the label
+/// and no wider than the zone. Only the label takes clicks.
 final class CanvasZoneTitle: NSView {
     let label: CanvasZoneLabel
-    let caption = CanvasZoneCaptionView()
 
     init(id: UUID, canvas: CanvasController) {
         label = CanvasZoneLabel(id: id, canvas: canvas)
         super.init(frame: .zero)
         addSubview(label)
-        addSubview(caption)
     }
 
     @available(*, unavailable)
@@ -166,11 +159,7 @@ final class CanvasZoneTitle: NSView {
 
     /// `parent`: a sub-zone's project, whose name goes first ("wex › Canvas").
     func show(_ zone: CanvasZone, style: WexCanvas.ZoneStyle, parent: String?) {
-        let isDomain = zone.parent != nil
         label.show(parent.map { "\($0) › \(zone.name)" } ?? zone.name, style: style)
-        caption.isDomain = isDomain
-        // wex: a project's label is its name only, no folder.
-        caption.isHidden = !isDomain
         let origin = style.labelOrigin
         frame = CGRect(
             x: zone.frame.minX + origin.x, y: zone.frame.minY + origin.y,
@@ -178,15 +167,10 @@ final class CanvasZoneTitle: NSView {
         needsLayout = true
     }
 
-    /// The app's extras sit after the name, muted.
-    private static let gap: CGFloat = 12
-
     override func layout() {
         super.layout()
-        let size = label.pillSize, gap = Self.gap
+        let size = label.pillSize
         label.frame = CGRect(x: 0, y: 0, width: min(size.width, bounds.width), height: size.height)
-        let start = label.frame.maxX + gap
-        caption.frame = CGRect(x: start, y: 0, width: max(0, bounds.width - start), height: size.height)
     }
 }
 
@@ -333,62 +317,11 @@ final class CanvasZoneLabel: NSView {
     }
 }
 
-/// A zone's caption beside its label: a project's folder, a domain's
-/// brief. Text only, so a press there goes to the card or the canvas under
-/// it.
-final class CanvasZoneCaptionView: NSView {
-    var isDomain = false {
-        didSet { if isDomain != oldValue { needsDisplay = true } }
-    }
-    private var caption: CanvasZoneCaption?
-
-    override var isFlipped: Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    func show(_ new: CanvasZoneCaption) {
-        guard new != caption else { return }
-        caption = new
-        needsDisplay = true
-    }
-
-    /// Made once: AppKit crashed twice laying out a caption in a font it
-    /// was handed fresh on every draw, with the Mac nearly out of memory.
-    private static let domainFont = NSFont.systemFont(ofSize: 11)
-    private static let folderFont = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let note = caption?.note, bounds.width > 0 else { return }
-        let font = isDomain ? Self.domainFont : Self.folderFont
-        // The line's height from the font, without laying the text out twice.
-        let height = ceil(font.ascender - font.descender + font.leading)
-        NSAttributedString(string: note, attributes: [
-            .font: font, .foregroundColor: WexCanvas.labelMuted,
-        ]).draw(
-            with: CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height),
-            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-    }
-}
-
-private func isDark(_ appearance: NSAppearance) -> Bool {
-    appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-}
-
 extension CanvasZone.Color {
     /// A caption's text on the zone's faint fill: the tint lightened on the
     /// dark canvas, the pill's shade on the light one.
     func caption(dark: Bool) -> NSColor {
         dark ? tint.blended(withFraction: 0.4, of: .white) ?? tint : pill
-    }
-
-    /// The same, following the appearance (Orca's zone rollup).
-    var caption: NSColor {
-        NSColor(name: nil) { caption(dark: isDark($0)) }
     }
 
     var tint: NSColor {

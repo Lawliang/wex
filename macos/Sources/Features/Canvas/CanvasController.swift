@@ -874,7 +874,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             noticeLeft(card, zone: left, id: move.from.flatMap(before.model.projectZone),
                        now: move.to.flatMap(model.zoneTitle))
         }
-        updateZoneCaptions()
         relistTickets()
         deliverSoon()
     }
@@ -952,13 +951,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             zoneFiles[pane] = file
         }
         writeOrcaTicketFiles()
-    }
-
-    private func updateZoneCaptions() {
-        let captions = model.zones.map { zone in
-            (zone.id, CanvasZoneCaption(zone, folder: model.startFolder(ofZone: zone.id)))
-        }
-        surface.zones.showCaptions(Dictionary(uniqueKeysWithValues: captions))
     }
 
     /// Lists Lostty's tmux sessions again, off the main thread, and brings
@@ -1134,7 +1126,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         if let placed = model.card(board.id)?.frame { view.frame = placed }
         restack()
         saveSoon()
-        updateZoneCaptions()
         return view
     }
 
@@ -1152,7 +1143,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         selection.remove(id)
         view.removeFromSuperview()
         saveSoon()
-        updateZoneCaptions()
     }
 
     /// An edition's card `view` at `frame`, in front. It replaces the view

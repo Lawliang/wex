@@ -739,24 +739,6 @@ struct CanvasWaits: Equatable {
     }
 }
 
-/// What a zone's label says beside its name (zones spec §3): a project's
-/// folder; a domain's brief's first line.
-struct CanvasZoneCaption: Equatable {
-    /// A project's folder, tilde-abbreviated, or a domain's brief's first
-    /// line; nil when it has none.
-    var note: String?
-
-    init(_ zone: CanvasZone, folder: String?) {
-        guard zone.parent == nil else {
-            note = zone.brief.trimmingCharacters(in: .whitespacesAndNewlines)
-                .split(whereSeparator: \.isNewline).first
-                .map { $0.trimmingCharacters(in: .whitespaces) }
-            return
-        }
-        note = folder.map { ($0 as NSString).abbreviatingWithTildeInPath }
-    }
-}
-
 /// What the canvas keeps across Restart to Update and relaunches: whether
 /// it's shown, the view, each terminal card back to front, the tickets
 /// with their panels, and the zones. Generic over the split tree, so tests can
