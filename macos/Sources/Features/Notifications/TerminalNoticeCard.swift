@@ -49,7 +49,7 @@ struct TerminalNoticeCard: View {
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(colors.background))
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(colors.border, lineWidth: 0.5))
+                .strokeBorder(colors.border, lineWidth: 1))
         .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
         .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .environment(\.colorScheme, .dark)
@@ -68,7 +68,7 @@ struct TerminalNoticeCard: View {
 }
 
 /// A notice's colors: its pane's skin's, else the regular notifications'
-/// dark frosted look.
+/// flat wex look.
 private struct NoticeColors {
     var background: AnyShapeStyle
     var primary: Color
@@ -79,12 +79,12 @@ private struct NoticeColors {
 
     init(skin: Skin?) {
         guard let skin = skin?.sessionSkin() else {
-            background = AnyShapeStyle(.regularMaterial)
-            primary = .primary
-            secondary = .secondary
-            accent = Color(red: 0.36, green: 0.36, blue: 0.95)
+            background = AnyShapeStyle(LosttyTheme.surfaceRaised)
+            primary = LosttyTheme.textPrimary
+            secondary = LosttyTheme.textSecondary
+            accent = LosttyTheme.warning
             onAccent = .white
-            border = .white.opacity(0.12)
+            border = LosttyTheme.hairline
             return
         }
         let text = skin.foreground.map(Self.color) ?? (skin.isLight ? Color(white: 0.11) : Color(white: 0.95))
