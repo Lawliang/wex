@@ -79,11 +79,12 @@ enum LosttyWindowStyle {
     }
 
     /// wex's terminal (WEX_TOKENS' terminal): 13pt JetBrains Mono (Ghostty's
-    /// own) on a 20pt line, inset 14 points at the sides, 10 at the top and 8
-    /// at the bottom, its colors and dim text, and the ANSI colors in the same
-    /// tone.
+    /// own) on a 20pt line, its strokes thickened to the browser's weight,
+    /// inset 14 points at the sides, 10 at the top and 8 at the bottom, its
+    /// colors and dim text, and the ANSI colors in the same tone.
     private static let mockupColors = """
         font-size = 13
+        font-thicken = true
         adjust-cell-height = 17%
         window-padding-x = 14
         window-padding-y = 10,8
