@@ -20,11 +20,14 @@ struct WexZonePage: View {
             WexBackButton(title: parent?.name ?? "Back") { list.back() }
             HStack(spacing: 9) {
                 WexZoneSquare(color: snapshot.color(of: zone), sub: zone.parent != nil, size: 12)
+                // A long name wraps. CSS's 1.35 line is 22.95; SwiftUI sets 17pt bold 20 tall,
+                // so the rest goes between the lines and half above and below.
                 Text(zone.name)
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(WexTheme.textPrimary)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, minHeight: 22.95, alignment: .leading)
+                    .lineSpacing(2.95)
+                    .padding(.vertical, 1.475)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(EdgeInsets(top: 4, leading: 14, bottom: 2, trailing: 14))
             if let branch = list.branch(of: zone.id) { meta("⎇ \(branch)") }
