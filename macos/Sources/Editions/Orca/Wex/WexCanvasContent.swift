@@ -224,9 +224,9 @@ struct WexChrome: View {
     @ObservedObject var state: WexSideMenuState
     @State private var hover = false
 
-    /// The button sits 18pt right of the last traffic light, as in the artifact (gap 8 + margin 10);
-    /// AppKit's lights end at x 72 in a compact title bar.
-    static let buttonX: CGFloat = 90
+    /// The button sits at the artifact's x 84 (padding 14, three 12pt lights 8 apart, gap 8 + margin 10),
+    /// 12pt right of AppKit's larger lights, which end at x 72 in a compact title bar.
+    static let buttonX: CGFloat = 84
     static let logoX: CGFloat = buttonX + 28 + 8 + 4
     static let plateWidth: CGFloat = logoX + 17 * WexLogoArt.tileBox.width / WexLogoArt.tileBox.height + 8
 
