@@ -210,7 +210,10 @@ struct TurnPinMarginRule: View {
 /// status mark, what the agent does now (what it asks you, how it
 /// replied) and, while it works, how long that step has run.
 struct TurnNowLine: View {
-    @MainActor static var height: CGFloat { TurnPin.ruleHeight + TurnPin.ruleGap + TurnPin.line + 10 }
+    @MainActor static var height: CGFloat { TurnPin.ruleHeight + TurnPin.ruleGap + TurnPin.line + 10 + matchPin }
+    /// In the wex style the pin leaves 3 points more over its words than the
+    /// now line left under its own: the now line matches, a mirror of the pin.
+    @MainActor static var matchPin: CGFloat { LosttyWindowStyle.isMockup ? 3 : 0 }
 
     @ObservedObject var model: ExtensionSidebarModel
 
