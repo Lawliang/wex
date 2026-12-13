@@ -98,9 +98,9 @@ struct WexSnapshot: Equatable {
 
     func card(_ id: UUID) -> Card? { cards.first { $0.id == id } }
 
-    /// The minutes a pane has waited, at least 1.
+    /// The minutes a pane has waited, at least 1, as its card's chip counts them.
     func waitedMinutes(_ pane: Pane, now: Date = Date()) -> Int {
-        guard let since = pane.waitingSince else { return 0 }
+        guard let since = pane.waitingSince else { return 1 }
         return max(1, Int(now.timeIntervalSince(since) / 60))
     }
 }
@@ -111,7 +111,6 @@ final class WexMenuModel: ObservableObject {
     weak var canvas: CanvasController?
     private var timer: Timer?
     private var watch: AnyCancellable?
-    private var waitingSince: [UUID: Date] = [:]
 
     init(canvas: CanvasController?) {
         self.canvas = canvas
@@ -126,7 +125,7 @@ final class WexMenuModel: ObservableObject {
 
     func refresh() {
         guard let canvas else { return }
-        let next = Self.snapshot(of: canvas, waitingSince: &waitingSince)
+        let next = Self.snapshot(of: canvas)
         if next != snapshot { snapshot = next }
     }
 
@@ -141,7 +140,7 @@ final class WexMenuModel: ObservableObject {
         }
     }
 
-    private static func snapshot(of canvas: CanvasController, waitingSince: inout [UUID: Date]) -> WexSnapshot {
+    private static func snapshot(of canvas: CanvasController) -> WexSnapshot {
         var out = WexSnapshot()
         let model = canvas.model
         out.zones = model.zones.map { zone in
@@ -156,8 +155,6 @@ final class WexMenuModel: ObservableObject {
             }
         }
         let titles = OrcaRowTitles.shared
-        let now = Date()
-        var seen = Set<UUID>()
         for card in canvas.cards {
             guard let frame = model.card(card.id)?.frame else { continue }
             let zone = model.zone(for: frame)
@@ -166,12 +163,6 @@ final class WexMenuModel: ObservableObject {
             var panes: [WexSnapshot.Pane] = []
             for (index, pane) in rows.enumerated() {
                 let status = status(of: pane.id)
-                seen.insert(pane.id)
-                if status == .waiting {
-                    if waitingSince[pane.id] == nil { waitingSince[pane.id] = now }
-                } else {
-                    waitingSince[pane.id] = nil
-                }
                 let agent = OrcaStack.agent(in: pane)
                 let name: String = {
                     if index == 0, let title = card.titleOverride, !title.isEmpty { return title }
@@ -183,7 +174,9 @@ final class WexMenuModel: ObservableObject {
                 }()
                 panes.append(WexSnapshot.Pane(
                     id: pane.id, card: card.id, index: index, name: name, status: status,
-                    isShell: agent == nil, agent: agent, waitingSince: waitingSince[pane.id],
+                    isShell: agent == nil, agent: agent,
+                    // The card's clock, so the row's age and the card's chip agree.
+                    waitingSince: status == .waiting ? CanvasAttention.shared.waitingSince(pane.id) : nil,
                     job: titles.rows[pane.id.uuidString]?.job, zone: zone))
             }
             out.cards.append(WexSnapshot.Card(id: card.id, frame: frame, panes: panes))
@@ -192,7 +185,6 @@ final class WexMenuModel: ObservableObject {
                 out.focusedPane = card.focusedSurface?.id
             }
         }
-        waitingSince = waitingSince.filter { seen.contains($0.key) }
         return out
     }
 }
