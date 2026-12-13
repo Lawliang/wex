@@ -48,7 +48,7 @@ struct ExtensionSidebarLayout<Content: View>: View {
             }
         }
         .animation(.easeOut(duration: 0.18), value: model.active)
-        .animation(.easeOut(duration: 0.15), value: model.openTaskID)
+        .animation(LosttyWindowStyle.isMockup ? nil : .easeOut(duration: 0.15), value: model.openTaskID)
         .animation(.easeOut(duration: 0.15), value: model.showsSharpened)
         .animation(.easeOut(duration: 0.15), value: model.showsTurn)
     }

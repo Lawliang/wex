@@ -158,8 +158,9 @@ struct PaneTaskOverlay: View {
     var body: some View {
         if let id = model.openTaskID, let pane = model.focusedSurfaceID,
            let task = tasks.lists[pane]?.first(where: { $0.id == id }) {
+            // The Lostty window style (wex) opens and closes it at once.
             PaneTaskView(task: task, model: model)
-                .transition(.opacity)
+                .transition(LosttyWindowStyle.isMockup ? .identity : .opacity)
         }
     }
 }
