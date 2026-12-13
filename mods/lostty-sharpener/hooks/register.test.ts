@@ -3,13 +3,13 @@ import { expect, test } from 'claude-code/testing'
 const SLOPPY = 'the scroll thing is broken again can you look, i think its the gesture code'
 const REWRITE = 'scrolling is broken again. repro first, then fix it and show me a recording of it working.'
 
-type Seen = { models: string[]; prompts: string[]; logged: Record<string, unknown>[]; sent: string[] }
+type Seen = { models: string[]; prompts: string[]; logged: Record<string, unknown>[]; sent: string[]; told: string[] }
 
 // Stands for the engine and a Lostty pane: env, the off switch, the model's
 // replies (one per call, in order), the log command, and what reaches Claude.
 function engine(on: any, opts: { replies?: unknown[]; env?: Record<string, string>; off?: boolean } = {}): Seen {
   // The pane's switch: on unless the test turns it off.
-  const seen: Seen = { models: [], prompts: [], logged: [], sent: [] }
+  const seen: Seen = { models: [], prompts: [], logged: [], sent: [], told: [] }
   const env = opts.env ?? { LOSTTY_SURFACE: 'pane-1', LOSTTY_BIN: '/Applications/Lostty.app/Contents/MacOS/lostty', HOME: '/Users/me' }
   const replies = [...(opts.replies ?? [])]
   on('env.get', (_: unknown, e: { name: string }) => ({ value: env[e.name] }))
@@ -26,7 +26,12 @@ function engine(on: any, opts: { replies?: unknown[]; env?: Record<string, strin
     return { value: { isAnswered: true, text: typeof r === 'string' ? r : JSON.stringify(r), usage: {} } }
   })
   on('process.run', (_: unknown, e: { argv: string[]; init?: { stdin?: string } }) => {
-    if (e.argv[1] === '+sharpen-log') seen.logged.push(JSON.parse(e.init?.stdin ?? '{}'))
+    if (e.argv[1] === '+sharpen-log') {
+      const entry = JSON.parse(e.init?.stdin ?? '{}')
+      seen.told.push(entry.verdict)
+      // `+sharpen-log` only passes this one on to the pane.
+      if (entry.verdict !== 'checking') seen.logged.push(entry)
+    }
     return { value: { exitCode: 0, stdout: 'abc123', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
   on('prompt.submit', (_: unknown, e: { text: string }) => {
@@ -39,11 +44,11 @@ function engine(on: any, opts: { replies?: unknown[]; env?: Record<string, strin
 const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' as const } })
 
 test('a sloppy prompt reaches Claude rewritten, and the rewrite is logged', async ($, on) => {
-  const seen = engine(on, { replies: [{ slop: true, tells: ['cause as fact'] }, { prompt: REWRITE, fixed: ['repro first', '−cause guess'] }] })
+  const seen = engine(on, { replies: [{ slop: true, tells: ['cause as fact'] }, { prompt: REWRITE, cut: ['i think its the gesture code', 'never typed'], added: [{ text: 'show me a recording of it working', label: 'a recording' }] }] })
   await $.prompt.submit(typed(SLOPPY))
   expect(seen.sent).toEqual([REWRITE])
   expect(seen.models).toEqual(['haiku', 'sonnet'])
-  expect(seen.logged[0]).toMatchObject({ verdict: 'rewritten', original: SLOPPY, sent: REWRITE, pane: 'pane-1', session: 'sess-1', cwd: '/work', tells: ['cause as fact'], fixed: ['repro first', '−cause guess'] })
+  expect(seen.logged[0]).toMatchObject({ verdict: 'rewritten', original: SLOPPY, sent: REWRITE, pane: 'pane-1', session: 'sess-1', cwd: '/work', tells: ['cause as fact'], cut: ['i think its the gesture code'], added: [{ text: 'show me a recording of it working', label: 'a recording' }] })
 })
 
 test('a clean prompt goes out as typed after one check', async ($, on) => {
@@ -130,7 +135,7 @@ test('a pasted code block or a multi-line paste skips the model', async ($, on) 
 
 test('a rewrite that drops a path, link or mention sends the prompt as typed', async ($, on) => {
   const typedText = 'so basically look at src/cli/sharpen_log.zig and like @wt-4 said https://x.dev/a is slow'
-  const seen = engine(on, { replies: [{ slop: true, tells: ['filler'] }, { prompt: 'the log command is slow. measure it and show me before and after.', fixed: ['−filler'] }] })
+  const seen = engine(on, { replies: [{ slop: true, tells: ['filler'] }, { prompt: 'the log command is slow. measure it and show me before and after.' }] })
   await $.prompt.submit(typed(typedText))
   expect(seen.sent).toEqual([typedText])
   expect(seen.logged[0]).toMatchObject({ verdict: 'failed', error: 'rewrite: changed src/cli/sharpen_log.zig' })
@@ -138,7 +143,7 @@ test('a rewrite that drops a path, link or mention sends the prompt as typed', a
 
 test('a rewrite that adds a number sends the prompt as typed', async ($, on) => {
   const typedText = 'can you make the canvas faster its kind of laggy when theres a lot of cards'
-  const seen = engine(on, { replies: [{ slop: true, tells: ['no done check'] }, { prompt: 'panning lags with 30 cards. measure it and show me before and after.', fixed: ['proof'] }] })
+  const seen = engine(on, { replies: [{ slop: true, tells: ['no done check'] }, { prompt: 'panning lags with 30 cards. measure it and show me before and after.' }] })
   await $.prompt.submit(typed(typedText))
   expect(seen.sent).toEqual([typedText])
   expect(seen.logged[0]).toMatchObject({ verdict: 'failed', error: 'rewrite: changed 30' })
@@ -147,7 +152,7 @@ test('a rewrite that adds a number sends the prompt as typed', async ($, on) => 
 test('a rewrite that keeps every path, link and mention goes out', async ($, on) => {
   const typedText = 'so basically look at src/cli/sharpen_log.zig, its kind of slow i think'
   const sent = 'src/cli/sharpen_log.zig is slow. measure it and show me before and after.'
-  const seen = engine(on, { replies: [{ slop: true, tells: ['filler'] }, { prompt: sent, fixed: ['−filler'] }] })
+  const seen = engine(on, { replies: [{ slop: true, tells: ['filler'] }, { prompt: sent }] })
   await $.prompt.submit(typed(typedText))
   expect(seen.sent).toEqual([sent])
 })
@@ -167,4 +172,25 @@ test('a claude -p run, a scheduled prompt or a peer agent passes untouched, even
   expect(seen.sent).toEqual([SLOPPY, SLOPPY, SLOPPY])
   expect(seen.models).toEqual([])
   expect(seen.logged.map(l => l.rule)).toEqual(['origin', 'origin', 'origin'])
+})
+
+test('the pane hears that a prompt is being read before it hears what became of it', async ($, on) => {
+  const seen = engine(on, { replies: [{ slop: true, tells: ['filler'] }, { prompt: REWRITE }] })
+  await $.prompt.submit(typed(SLOPPY))
+  await $.prompt.submit(typed('do it'))
+  expect(seen.told).toEqual(['checking', 'rewritten', 'skipped'])
+})
+
+test('only an added ask that is in the rewrite and not in the prompt is named', async ($, on) => {
+  const added = [
+    { text: 'show me a recording of it working', label: 'a recording' },
+    { text: 'show me the logs', label: 'the logs' },
+    { text: 'scroll', label: 'scrolling' },
+    { text: 'repro first', label: 'a label far too long to sit on one line of the bar' },
+    { text: 'fix it' },
+    'repro first',
+  ]
+  const seen = engine(on, { replies: [{ slop: true, tells: ['filler'] }, { prompt: REWRITE, cut: 'not a list', added }] })
+  await $.prompt.submit(typed(SLOPPY))
+  expect(seen.logged[0]).toMatchObject({ cut: [], added: [{ text: 'show me a recording of it working', label: 'a recording' }] })
 })

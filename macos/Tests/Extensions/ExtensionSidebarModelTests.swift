@@ -139,5 +139,44 @@ struct ExtensionSidebarModelTests {
         model.close()
         #expect(focused == 0)
     }
+
+    /// The line for a sharpened prompt and the task rows share one growth:
+    /// the window gives back exactly what it took.
+    @Test func theWindowGrowsForASharpenedPromptAndGivesItBack() {
+        let model = ExtensionSidebarModel(notifications: false, sharpenLine: true), pane = UUID()
+        var grown: CGFloat = 0
+        model.resizeForTasks = { grown += $0; return true }
+        model.focusedSurfaceID = pane
+        let row = PaneTaskRows.rowHeight
+        PaneSharpens.shared.show(.init(id: "a", original: "um hi", sent: "hi"), on: pane)
+        #expect(model.sharpenLineHeight == row && grown == row)
+        PaneTasks.shared.apply(.started(PaneTask(id: "t", kind: .shell, title: "Build", path: nil)), to: pane)
+        #expect(model.taskStripHeight == row && grown == 2 * row)
+
+        model.showsSharpened = true
+        PaneSharpens.shared.show(.init(id: "b", original: "um yes", sent: "yes"), on: pane)
+        #expect(!model.showsSharpened && grown == 2 * row)
+        PaneSharpens.shared.clear(pane)
+        #expect(model.sharpenLineHeight == 0 && model.taskStripHeight == row && grown == row)
+        PaneTasks.shared.clear(pane)
+        #expect(grown == 0)
+    }
+
+    /// The pin takes its height once, as the first thing is asked, and the
+    /// terminal keeps its size.
+    @Test func theWindowGrowsForThePinAndItsOpenViewGoesWithIt() {
+        let model = ExtensionSidebarModel(notifications: false), pane = UUID()
+        var grown: CGFloat = 0
+        model.resizeForTasks = { grown += $0; return true }
+        model.focusedSurfaceID = pane
+        let turn = TurnAsk(ask: .init(text: "fix the bar", date: Date()))
+        PaneTurns.shared.show(turn, on: pane)
+        #expect(model.turnPinHeight == TurnPin.height && grown == TurnPin.height)
+        model.showsTurn = true
+        PaneTurns.shared.show(TurnAsk(ask: turn.ask, since: [.added(turn.ask)]), on: pane)
+        #expect(model.showsTurn && grown == TurnPin.height)
+        PaneTurns.shared.clear(pane)
+        #expect(!model.showsTurn && model.turnPinHeight == 0 && grown == 0)
+    }
 }
 #endif

@@ -16,18 +16,22 @@ import SwiftUI
 /// then shortens the meters (`ClaudeUsageFit`), so every window still
 /// shows how it's doing.
 struct ClaudeUsageBar: View {
-    /// A standard title bar's height, or the Mockup window style's 28pt.
-    static var height: CGFloat { LosttyWindowStyle.barHeight }
+    /// A standard title bar's height, or as tall as a card's title bar in
+    /// the Mockup window style, where its contents keep to the bottom.
+    static var height: CGFloat { LosttyWindowStyle.isMockup ? 46 : LosttyWindowStyle.barHeight }
 
     @ObservedObject var model: ExtensionSidebarModel
     @ObservedObject private var usage = ClaudeUsageRuntime.shared
     @ObservedObject private var skins = SkinsRuntime.shared.manager
     @ObservedObject private var style = WindowStylePreferences.shared
     @ObservedObject private var sharpens = PaneSharpens.shared
+    @ObservedObject private var switches = ClaudeModelQueue.shared
+    @ObservedObject private var agentModels = PaneAgentModels.shared
     @State private var width: CGFloat = 0
     /// This bar's pane only: observing the monitor would redraw every
     /// card's bar whenever any pane's numbers moved.
     @State private var resources: PaneResources?
+    @State private var showsReadings = false
 
     private var pane: UUID? { model.focusedSurfaceID }
     private var chrome: NSColor { model.cardColor ?? model.chromeColor ?? .windowBackgroundColor }
@@ -50,10 +54,12 @@ struct ClaudeUsageBar: View {
             HStack(spacing: 0) {
                 if !model.showsApps { meters(fit.style).transition(.opacity) }
                 Spacer(minLength: 0)
-                if hasSession, !model.showsApps, fit.showsModel {
-                    sharpenSwitch
-                        .transition(.opacity)
-                    modelLabel
+                if let agent, !model.showsApps, fit.showsModel {
+                    if agent == .claude {
+                        sharpenSwitch
+                            .transition(.opacity)
+                    }
+                    modelLabel(agent)
                         .padding(.trailing, ClaudeUsageFit.gap)
                         .transition(.opacity)
                 }
@@ -78,7 +84,8 @@ struct ClaudeUsageBar: View {
         .lineLimit(1)
         // Never wider than the window: a narrow one truncates the text.
         .frame(minWidth: 0, maxWidth: .infinity)
-        .frame(height: Self.height)
+        .frame(height: LosttyWindowStyle.barHeight)
+        .frame(height: Self.height, alignment: .bottom)
         .clipped()
         .background(GeometryReader { geo in
             Color.clear
@@ -88,31 +95,111 @@ struct ClaudeUsageBar: View {
         .background(Color(nsColor: chrome))
     }
 
-    private var modelName: String { pane.flatMap { usage.models[$0] } ?? "" }
+    /// The pane's agent whose model the bar shows: Claude with a session,
+    /// else Codex or Gemini once their hooks named theirs.
+    private var agent: TerminalAgent? {
+        if hasSession { return .claude }
+        return pane.flatMap { agentModels.models[$0]?.agent }
+    }
+
+    private var modelName: String {
+        guard let pane else { return "" }
+        if hasSession { return usage.models[pane] ?? "" }
+        _ = agentModels.lists
+        return agentModels.models[pane].map(agentModels.name) ?? ""
+    }
+
+    /// The model a switch waits to change to.
+    private var nextModel: String? { pane.flatMap { switches.queued[$0]?.model.name } }
+    private var modelText: String { "✳ " + modelName + (nextModel.map { " → " + $0 } ?? "") }
 
     /// The meters' style at the bar's width, and whether the model fits.
     private var fit: (style: ClaudeUsageFit.Style, showsModel: Bool) {
         ClaudeUsageFit.fit(
             width: width,
-            model: modelName.isEmpty ? nil : ClaudeUsageFont.width("✳ " + modelName) + Self.sharpenSwitchWidth,
+            model: modelName.isEmpty ? nil
+                : ClaudeUsageFont.width(modelText) + (agent == .claude ? Self.sharpenSwitchWidth : 0),
             meters: ClaudeUsageFit.styles.map(metersWidth))
     }
 
     /// The chips in a style: their text, padding and the space between.
     private func metersWidth(_ style: ClaudeUsageFit.Style) -> CGFloat {
-        var texts: [String] = []
-        if hasSession { texts.append(contextText(style)) }
-        if let resources { texts.append(resourcesText(resources, style)) }
-        guard !texts.isEmpty else { return 0 }
-        return texts.map { ClaudeUsageFont.width($0) }.reduce(0, +)
-            + CGFloat(texts.count) * 16 + CGFloat(texts.count - 1) * 6
+        var width: CGFloat = 0
+        if hasSession { width += 16 + 19 + ClaudeUsageFont.width("1000K/1000K") }
+        if let resources, Self.isHot(resources) {
+            width += 6 + 16 + 44 + ClaudeUsageFont.width(ClaudeUsageFormat.percent(resources.cpu) + PaneResourceMath.memory(resources.memory))
+        }
+        return width
     }
 
+    /// CPU and memory show only while one is high.
+    static func isHot(_ resources: PaneResources) -> Bool {
+        resources.cpu > 50 || resources.memory > 1 << 30
+    }
+
+    private static let hot = Color(red: 0.92, green: 0.75, blue: 0.24)
+
+    /// Context as a ring and its tokens (84K), always; CPU and memory beside it,
+    /// in amber, only while one is high.
     private func meters(_ style: ClaudeUsageFit.Style) -> some View {
-        HStack(spacing: 6) {
-            if hasSession { chip(contextLine(style)) }
-            if let resources { chip(resourcesLine(resources, style)) }
+        let context = pane.flatMap { usage.contexts[$0] }
+        // The ring fills toward auto-compact, not the whole window.
+        let percent = context?.compactPercent ?? 0
+        let full = percent >= 80
+        return HStack(spacing: 6) {
+            if hasSession {
+                // A click shows every reading, the hidden ones too.
+                Button { showsReadings.toggle() } label: {
+                    chip(HStack(spacing: 5) {
+                    ZStack {
+                        Circle().stroke(ink.opacity(0.2), lineWidth: 2)
+                        Circle().trim(from: 0, to: min(1, percent / 100))
+                            .stroke(full ? Self.hot : ink.opacity(0.8), lineWidth: 2)
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 11, height: 11)
+                    Text(ClaudeUsageFormat.thousands(context?.used ?? 0)).foregroundColor(full ? Self.hot : ink.opacity(0.9))
+                        + Text("/" + ClaudeUsageFormat.thousands(context?.compactPoint ?? 0)).foregroundColor(ink.opacity(0.5))
+                })
+                }
+                .buttonStyle(.plain)
+                .help("Context: about \(ClaudeUsageFormat.percent(percent)) of the way to auto-compact")
+                .background(ReadingsAnchor(isShown: $showsReadings) { readings(context) })
+            }
+            if let resources, Self.isHot(resources) {
+                chip(HStack(spacing: 5) {
+                    Image(systemName: "cpu").font(.system(size: 10.5)).foregroundStyle(ink.opacity(0.55))
+                    Text(ClaudeUsageFormat.percent(resources.cpu))
+                    Image(systemName: "memorychip").font(.system(size: 10.5)).foregroundStyle(ink.opacity(0.55)).padding(.leading, 5)
+                    Text(PaneResourceMath.memory(resources.memory))
+                }
+                .foregroundColor(Self.hot)
+                .help("CPU and memory used by what runs in this pane"))
+            }
         }
+    }
+
+    /// Every reading in full, the hidden ones too: a plain card under the
+    /// bar.
+    private func readings(_ context: ClaudeUsageReport.Context?) -> some View {
+        let rows: [(String, String)] = [
+            ("Context", context.map { "\(ClaudeUsageFormat.thousands($0.used))/\(ClaudeUsageFormat.thousands($0.compactPoint))" } ?? "–"),
+            ("CPU", resources.map { ClaudeUsageFormat.percent($0.cpu) } ?? "–"),
+            ("Memory", resources.map { PaneResourceMath.memory($0.memory) } ?? "–"),
+        ]
+        return Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+            ForEach(rows, id: \.0) { row in
+                GridRow {
+                    Text(row.0).foregroundStyle(Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText)).opacity(0.55))
+                    Text(row.1).foregroundStyle(Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupText)))
+                }
+            }
+        }
+        .font(ClaudeUsageFont.font(size: 12))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(Color(nsColor: LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupBar)), in: RoundedRectangle(cornerRadius: 8))
+        .fixedSize()
     }
 
     private func chip(_ content: some View) -> some View {
@@ -167,25 +254,43 @@ struct ClaudeUsageBar: View {
             : "Sharpen this terminal's prompts: a sloppy one is rewritten before Claude reads it.")
     }
 
-    /// Picks the pane's model (`ClaudeModelSwitch`); a beep when Claude
-    /// is busy or something is typed in its box.
-    private var modelLabel: some View {
+    /// Picks the pane's model (`ClaudeModelQueue`): at once when its agent
+    /// is free, else once its turn ends, shown as `Opus → Sonnet` till then.
+    private func modelLabel(_ agent: TerminalAgent) -> some View {
         Menu {
-            ForEach(ClaudeModelSwitch.menuModels(), id: \.id) { choice in
+            ForEach(ClaudeModelSwitch.menuModels(for: agent), id: \.id) { choice in
                 Button {
-                    guard let pane, ClaudeModelSwitch.switchTo(choice, in: pane) else { return NSSound.beep() }
+                    if let pane { switches.pick(choice, in: pane, agent: agent, current: modelName) }
                 } label: {
-                    if choice.name == modelName { Label(choice.name, systemImage: "checkmark") } else { Text(choice.name) }
+                    if choice.name == (nextModel ?? modelName) {
+                        Label(choice.name, systemImage: "checkmark")
+                    } else {
+                        Text(choice.name)
+                    }
                 }
             }
+            if let pane, let nextModel {
+                Divider()
+                Button("Don't Switch to \(nextModel)") { switches.cancel(pane) }
+            }
         } label: {
-            Text("✳ ").foregroundColor(Color(red: 0.85, green: 0.47, blue: 0.34))
+            Self.mark(agent)
                 + Text(modelName).foregroundColor(ink.opacity(0.6))
+                + Text(nextModel.map { " → " + $0 } ?? "").foregroundColor(ink.opacity(0.9))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Switch model")
+        .help(nextModel.map { "Switches to \($0) when \(agent.name) finishes" } ?? "Switch model")
+    }
+
+    /// The agent's mark before its model: Claude's ✳, Codex's </>, Gemini's ✦.
+    private static func mark(_ agent: TerminalAgent) -> Text {
+        switch agent {
+        case .claude: Text("✳ ").foregroundColor(Color(red: 0.85, green: 0.47, blue: 0.34))
+        case .codex: Text(Image(systemName: "chevron.left.forwardslash.chevron.right")) + Text(" ")
+        case .agy: Text("✦ ").foregroundColor(Color(red: 0.32, green: 0.55, blue: 0.98))
+        }
     }
 
     /// `Context ▓▓░░░░░░░░ 50K`, as `contextLine` draws it in `style`.
@@ -402,4 +507,59 @@ extension NSColor {
         return 0.2126 * c.redComponent + 0.7152 * c.greenComponent + 0.0722 * c.blueComponent > 0.6
     }
 }
+/// Shows `content` in a plain borderless panel just under the view it
+/// backs, left edges together: no arrow, no material. A click anywhere
+/// else closes it.
+private struct ReadingsAnchor<Content: View>: NSViewRepresentable {
+    @Binding var isShown: Bool
+    @ViewBuilder var content: () -> Content
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let coordinator = context.coordinator
+        guard isShown, let window = view.window else { return coordinator.close() }
+        let host = NSHostingView(rootView: content())
+        let size = host.fittingSize
+        let anchor = window.convertToScreen(view.convert(view.bounds, to: nil))
+        let frame = NSRect(x: anchor.minX, y: anchor.minY - 6 - size.height, width: size.width, height: size.height)
+        if let panel = coordinator.panel {
+            panel.contentView = host
+            panel.setFrame(frame, display: true)
+            return
+        }
+        let panel = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.level = .floating
+        panel.contentView = host
+        window.addChildWindow(panel, ordered: .above)
+        coordinator.panel = panel
+        coordinator.monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak view] event in
+            // A click on the ring itself toggles through its own button.
+            if let view, event.window === view.window, view.convert(view.bounds, to: nil).contains(event.locationInWindow) { return event }
+            isShown = false
+            return event
+        }
+    }
+
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) { coordinator.close() }
+
+    @MainActor
+    final class Coordinator {
+        var panel: NSPanel?
+        var monitor: Any?
+
+        func close() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            panel?.parent?.removeChildWindow(panel!)
+            panel?.orderOut(nil)
+            panel = nil
+        }
+    }
+}
+
 #endif

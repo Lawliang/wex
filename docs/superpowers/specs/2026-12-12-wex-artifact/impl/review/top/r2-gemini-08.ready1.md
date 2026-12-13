@@ -1,0 +1,9 @@
+# r2-gemini-08 round 1
+- Commit: 4aae0b287
+- Decision: Match the artifact: off-white 1pt caret.
+- Change (WexSearch.swift): the open field's text is now WexQueryField, an NSTextField whose cell returns its own field editor, WexCaretEditor: insertionPointColor #F4F1F6, and drawInsertionPoint(in:color:turnedOn:) overridden to draw the rect narrowed to 1pt (a text view that draws its own caret gets AppKit's legacy caret instead of the 2pt NSTextInsertionIndicator; TextKit 1 editor). A SwiftUI TextField can't take a custom editor: it uses the window's shared one with the 2pt accent caret. The representable keeps what the TextField did: binding, Return submits (insertNewline), focus from ask.focusField, AX label, 13pt, text #F4F1F6; the #A39CAA placeholder Text from r2-gemini-07 sits under it.
+- Also (WexCanvasContent.swift, my lane's file): askChanged hands the keys back to the terminal before it hides the panel; hiding it first made the window the first responder, so the "back to the terminal" check never fired with the new field.
+- Artifact: .aq input{color:var(--t)} (#F4F1F6), caret follows the text color, 1px (index.html:32).
+- Before crops: /private/tmp/claude-501/s/928343410144/scratchpad/diff/r2-gemini/r2-gemini-08-artifact.png, /private/tmp/claude-501/s/928343410144/scratchpad/diff/r2-gemini/r2-gemini-08-app.png
+- Checked in the test copy (by AX and by key events posted to its pid only): typing via AX updates the results ('s' shows the same rows as before), typed text sits at the same pixels as the old TextField's (first ink x 87, rows 107-121), Return runs the ask (fake answer shown), Esc closes it and the focused element goes back to the terminal (AXTextArea).
+- NOT verified: the caret itself. AppKit draws it only while the app is active and the owner is using this Mac, so I didn't bring the test copy to the front. Needs one look on a real run: a thin off-white caret in the open field.

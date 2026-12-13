@@ -45,7 +45,7 @@ enum SessionRestore {
                     continueSession(last, ghostty)
                 } else {
                     LastSession.delete(at: LastSession.standardURL)
-                    _ = TerminalController.newWindow(ghostty)
+                    _ = CanvasController.show(ghostty)
                 }
                 LastSessionStore.shared.start()
                 WorktreeCleanup.sweepSoon()
@@ -85,7 +85,7 @@ enum SessionRestore {
         for (pane, conversation) in last.conversations {
             // A sleeping pane stays asleep: its wake resumes it under its name.
             guard let id = UUID(uuidString: pane), PaneSleep.shared.phase(id) == nil,
-                  let command = conversation.resumeCommand else { continue }
+                  let command = ResumeFlags.shared.resumeCommand(conversation) else { continue }
             type(command, into: id)
         }
     }

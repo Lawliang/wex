@@ -1,0 +1,4 @@
+PASS
+Commit 26708ea82 covers the top lane's part of side-10 against the artifact's cursors: pointing hand (.backport.pointerStyle(.link)) on the logo (.brand cursor:pointer, index.html:26), the side menu toggle (.tbtn, :18), the scope button (.scope, :37), every suggestion/result/Ask row via WexAskRow (.sug/.res, :41), the scope menu options (.smenu button, :46) and terminal source chips (.src, :53); the I-beam (.horizontalText) on the closed search box (.sbox cursor:text, :28). Ticket chips are plain Text, so they keep the arrow (.src.tk cursor:default, :54); the open field is an NSTextField with its own I-beam. Same pattern the list lane uses.
+Note, not a fail: the artifact's minimap (#msvg cursor:pointer, :112) isn't in side-10's list, so it stays as is.
+Hand test pending (owner): hover each of these with the real pointer.

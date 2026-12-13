@@ -27,13 +27,29 @@ struct CanvasZoomScrollTests {
 
     @Test func commandScrollZoomsOneWayAndBack() {
         let view = canvas()
-        swipe(view, by: 10)
+        swipe(view, by: 3)
         let one = view.magnification
         #expect(one != 1)
-        swipe(view, by: -10)
+        swipe(view, by: -3)
         #expect(abs(view.magnification - 1) < 0.001)
-        // A 100pt swipe zooms a little, finer than a pinch.
-        #expect(abs(one - 1) > 0.1 && abs(one - 1) < 0.5)
+        // wex's rate: a 30pt swipe zooms by e^0.3.
+        #expect(abs(abs(log(one)) - 0.3) < 0.001)
+    }
+
+    @Test func aClickNearActualSizeGoesThereWithoutMovingWhatsUnderIt() {
+        for zoom in [1.017, 0.8, 1.25] {
+            let view = canvas()
+            view.contentView.scroll(to: CGPoint(x: 900, y: 700))
+            view.magnification = zoom
+            let point = NSPoint(x: 310, y: 420)
+            let under = view.document.convert(point, from: nil)
+            view.zoomToActual(around: point)
+            let now = view.document.convert(point, from: nil)
+            #expect(view.magnification == 1)
+            #expect(abs(now.x - under.x) < 1 && abs(now.y - under.y) < 1)
+        }
+        #expect(CanvasZoom.nearActual.contains(1.017))
+        #expect(!CanvasZoom.nearActual.contains(0.5))
     }
 
     @Test func plainScrollPansInstead() {
@@ -88,13 +104,6 @@ struct CanvasZoomScrollTests {
         view.clickEndsPan()
         swipe(view, by: 10, command: false)
         #expect(view.panCarriesOn())
-    }
-
-    @Test func meterReadsThePercent() {
-        #expect(CanvasZoomMeterState.label(1) == "100%")
-        #expect(CanvasZoomMeterState.label(0.755) == "76%")
-        #expect(CanvasZoomMeterState.fraction(CanvasZoom.minimum) == 0)
-        #expect(CanvasZoomMeterState.fraction(CanvasZoom.maximum) == 1)
     }
 }
 #endif

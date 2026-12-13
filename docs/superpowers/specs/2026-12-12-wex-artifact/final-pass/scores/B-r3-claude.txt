@@ -1,0 +1,3 @@
+95
+03:19
+The last behaviour gap, smoke pausing after a move, is fixed in code; looks matched within a pixel and a colour level, with the live motion check still owed.

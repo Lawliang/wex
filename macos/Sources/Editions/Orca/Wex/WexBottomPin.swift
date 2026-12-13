@@ -1,0 +1,85 @@
+#if os(macOS)
+import AppKit
+import GhosttyKit
+
+/// wex: a card's short output sits at the bottom of its terminal, blank
+/// space above it, as the artifact's `.out{justify-content:flex-end}`.
+/// The pane's empty rows under its last line and cursor are moved above
+/// it: its surface is drawn that many rows lower, cut off at the bottom
+/// (SurfaceScrollView.lowered). The grid, the shell and tmux never change.
+/// Scrolled back into history, or once the rows fill, it sits as Ghostty
+/// draws it.
+@MainActor
+final class WexBottomPin {
+    static let shared = WexBottomPin()
+    /// How often the canvas's panes are read: often enough that a new line
+    /// never waits under the cut.
+    static let tick: TimeInterval = 0.05
+
+    private var timer: Timer?
+
+    func start() {
+        guard timer == nil else { return }
+        timer = Timer.scheduledTimer(withTimeInterval: Self.tick, repeats: true) { _ in
+            MainActor.assumeIsolated { WexBottomPin.shared.update() }
+        }
+    }
+
+    private func update() {
+        let on = LosttyWindowStyle.isMockup
+        for card in CanvasController.shared?.cards ?? [] {
+            for view in card.surfaceTree {
+                guard let host = Self.host(of: view) else { continue }
+                // Mid-pinch the pane keeps its pixels: leave it where it is.
+                if view.canvasZoomInFlight { continue }
+                host.lowered = on ? Self.blankHeight(view) : 0
+            }
+        }
+    }
+
+    private static func host(of view: Ghostty.SurfaceView) -> SurfaceScrollView? {
+        var next = view.superview
+        while let candidate = next {
+            if let host = candidate as? SurfaceScrollView { return host }
+            next = candidate.superview
+        }
+        return nil
+    }
+
+    /// The height of the rows under the pane's last line and its cursor,
+    /// in the pane's own points (on a card, its 100% size at any zoom).
+    static func blankHeight(_ view: Ghostty.SurfaceView) -> CGFloat {
+        guard let scale = view.window?.backingScaleFactor, let surface = view.surface else { return 0 }
+        if let bar = view.scrollbar, bar.offset + bar.len < bar.total { return 0 }
+        let size = ghostty_surface_size(surface)
+        let rows = Int(size.rows), cell = CGFloat(size.cell_height_px) / scale
+        guard rows > 1, cell > 0 else { return 0 }
+        let used = max(lastLine(surface).map { $0 + 1 } ?? 0, cursorRow(surface, cell: cell) + 1)
+        return CGFloat(max(0, rows - min(used, rows))) * cell
+    }
+
+    /// The last row of the viewport with anything but spaces, from its top.
+    /// A block selection, so a wrapped line still reads as its rows.
+    private static func lastLine(_ surface: ghostty_surface_t) -> Int? {
+        let corner = { (coord: ghostty_point_coord_e) in
+            ghostty_point_s(tag: GHOSTTY_POINT_VIEWPORT, coord: coord, x: 0, y: 0)
+        }
+        var text = ghostty_text_s()
+        let selection = ghostty_selection_s(
+            top_left: corner(GHOSTTY_POINT_COORD_TOP_LEFT), bottom_right: corner(GHOSTTY_POINT_COORD_BOTTOM_RIGHT),
+            rectangle: true)
+        guard ghostty_surface_read_text(surface, selection, &text) else { return nil }
+        defer { ghostty_surface_free_text(surface, &text) }
+        let lines = String(cString: text.text).split(separator: "\n", omittingEmptySubsequences: false)
+        return lines.lastIndex { !$0.allSatisfy(\.isWhitespace) }
+    }
+
+    /// The cursor's row: Ghostty gives the bottom of its cell, under the
+    /// top padding, which is less than a row.
+    private static func cursorRow(_ surface: ghostty_surface_t, cell: CGFloat) -> Int {
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        ghostty_surface_ime_point(surface, &x, &y, &width, &height)
+        return max(0, Int((y / cell).rounded(.down)) - 1)
+    }
+}
+#endif

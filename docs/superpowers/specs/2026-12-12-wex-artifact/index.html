@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:image/svg+xml,%3Csvg%20width%3D%2264%22%20height%3D%2264%22%20viewBox%3D%220%200%2064%2064%22%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2215%22%20fill%3D%22%2317151B%22/%3E%3Cpath%20fill%3D%22%23F4F1F6%22%20d%3D%22M8.00%2015.00Q8%2012%2011.00%2012.00L17.00%2012.00Q20%2012%2020.00%2015.00L20.00%2040.00Q20%2042%2022.00%2042.00L24.00%2042.00Q26%2042%2026.00%2040.00L26.00%2025.00Q26%2022%2029.00%2022.00L35.00%2022.00Q38%2022%2038.00%2025.00L38.00%2040.00Q38%2042%2040.00%2042.00L42.00%2042.00Q44%2042%2044.00%2040.00L44.00%2015.00Q44%2012%2047.00%2012.00L53.00%2012.00Q56%2012%2056.00%2015.00L56.00%2046.00Q56%2054%2048.00%2054.00L16.00%2054.00Q8%2054%208.00%2046.00Z%22/%3E%3C/svg%3E"><title>Lostty side menu</title>
+<meta name="viewport" content="width=device-width">
+<meta name="claude:search" content="A clickable prototype of a terminal app's side menu that lists zones and terminals, grouped by zone or by status, and a zone detail page. Rows pan a dotted canvas of terminal cards; a zone opens into its branch, brief, terminals, tickets and a button to start a new agent. A minimap at the bottom shows the whole canvas; drag it to move. A search box expands into a panel that finds terminals or answers questions about a project.">
+<style>
+/* wex tokens: generated from wex-tokens.json, the same file that feeds the terminal palette (and later Swift) */
+:root{--background:#0C0B0E;--surface:#17151B;--surface-raised:#211E26;--hairline:#2C2833;--bar-hairline:#26222C;--text-primary:#F4F1F6;--text-secondary:#A39CAA;--accent:#E5199C;--success:#3FB27F;--warning:#E0A23A;--danger:#E5484D;--zone-blue:#4C8DF6;--zone-green:#3FB27F;--zone-orange:#F08A3C;--zone-purple:#9B6BF2;--zone-pink:#E5199C;--zone-teal:#2EB6B0;--zone-yellow:#E0C23A;--zone-red:#E5484D;--term-bg:#121015;--term-fg:#CFC8D6;--term-bold:#F4F1F6;--term-size:13px;--term-cell:20px;--card-radius:12px;--card-header:54px;--card-bar:46px;}
+:root{color-scheme:dark;--bg:#0C0B0E;--s:#17151B;--r:#211E26;--h:#2C2833;--t:#F4F1F6;--t2:#A39CAA;--a:#E5199C;--ok:#3FB27F;--warn:#E0A23A;--bad:#E5484D;
+--blue:#4C8DF6;--green:#3FB27F;--orange:#F08A3C;--purple:#9B6BF2;--teal:#2EB6B0}
+*{box-sizing:border-box;min-width:0}html,body{margin:0;height:100%;background:#050406;color:var(--t);font:13px/1.35 -apple-system,system-ui,sans-serif;overflow:hidden}
+.hint{position:absolute;top:9px;left:16px;right:16px;text-align:center;color:var(--t2);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hint a{color:var(--a)}.hint kbd{background:var(--r);border:1px solid var(--h);border-radius:4px;padding:0 5px;color:var(--t)}
+.win{position:absolute;left:16px;right:16px;top:34px;bottom:16px;border:1px solid var(--h);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;background:var(--bg);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.chrome{position:absolute;left:0;top:0;z-index:30;height:40px;display:flex;align-items:center;gap:8px;padding:0 8px 0 14px;border-radius:0 0 12px 0;border:1px solid transparent;border-top:none;border-left:none;transition:background .2s,border-color .2s}
+.cbrand{margin-left:4px}.chrome:not(.over) .cbrand{display:none}.chrome.over .cbrand{animation:bin .2s ease}@keyframes bin{from{opacity:0;transform:translateX(8px)}}
+.chrome.over{background:rgba(23,21,27,.85);border-color:var(--h)}
+.light{width:12px;height:12px;border-radius:50%}
+.tbtn{margin-left:10px;width:28px;height:24px;border-radius:6px;border:none;background:transparent;color:var(--t2);cursor:pointer;display:grid;place-items:center}
+.tbtn:hover,.tbtn:focus-visible{background:var(--r);color:var(--t);outline:none}.tbtn.on{color:var(--t)}
+.body{flex:1;display:flex;min-height:0}
+/* side menu */
+.side{flex:none;background:var(--s);border-right:1px solid var(--h);display:flex;flex-direction:column;transition:width .2s ease,opacity .2s;overflow:hidden}
+.side.hidden{width:0!important;opacity:0;border:none}
+.grip{width:6px;cursor:col-resize;flex:none;margin:0 -3px;z-index:5}.side.hidden + .grip{display:none}
+.top{height:40px;flex:none;display:flex;align-items:center;justify-content:flex-end;padding:0 14px 1px 0}
+.brand{display:flex;align-items:center;gap:6px;font:700 15px -apple-system,system-ui;letter-spacing:-.02em;color:var(--t)}.brand svg{display:block;height:17px;width:auto}.brand{cursor:pointer;user-select:none}
+.search{flex:none;padding:0 10px 8px}
+.sbox{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--h);background:var(--bg);color:var(--t2);font:inherit;cursor:text;text-align:left}
+.sbox:hover{border-color:#3d3846}.sbox:focus-visible{outline:2px solid var(--a)}
+.ask{display:none;position:absolute;z-index:40;transition:width .32s cubic-bezier(.2,.85,.25,1)}
+.aq{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--h);border-radius:8px;background:var(--bg);color:var(--t2)}
+.aq input{flex:1;min-width:0;background:none;border:none;outline:none;color:var(--t);font:13px -apple-system,system-ui;height:100%;padding:0}
+.aq input::placeholder{color:var(--t2);opacity:1}
+.ad{margin-top:6px;background:#1b1920;border:1px solid transparent;border-radius:10px;max-height:0;opacity:0;overflow:hidden;transition:max-height .3s ease .08s,opacity .2s ease .12s,box-shadow .3s}
+.ask.open .ad{max-height:480px;opacity:1;border-color:#3d3846;box-shadow:0 24px 60px rgba(0,0,0,.55)}
+.sc{display:flex;align-items:center;gap:8px;padding:8px 14px 2px;font-size:12px;color:var(--t2)}
+.scope{display:flex;align-items:center;gap:6px;flex:none;border:1px solid var(--h);background:var(--r);color:var(--t);font:12px -apple-system,system-ui;border-radius:6px;height:22px;padding:0 8px;cursor:pointer;white-space:nowrap}
+.scope .cv{color:var(--t2);font-size:10px}
+.ab{max-height:440px;overflow:auto;padding:4px 0 8px}
+.ah2{font-size:11px;font-weight:600;color:var(--t2);padding:8px 14px 4px}
+.sug,.res{display:flex;align-items:center;gap:9px;width:calc(100% - 12px);margin:0 6px;padding:7px 8px;border:none;background:none;color:var(--t);font:13px -apple-system,system-ui;text-align:left;border-radius:6px;cursor:pointer}
+.sug:hover,.res:hover,.sug:focus-visible,.res:focus-visible{background:#2a2630;outline:none}
+.sug .ic,.res .ic{color:var(--t2);display:grid;place-items:center;width:14px}.res .n{flex:1}.res .zc{display:flex;align-items:center;gap:5px;color:var(--t2);font-size:12px}
+.askrow .ic{color:var(--a)}.askrow kbd{font:11px -apple-system;color:var(--t2);border:1px solid var(--h);border-radius:4px;padding:0 5px}
+.smenu{position:absolute;z-index:45;background:var(--r);border:1px solid var(--h);border-radius:8px;padding:4px;min-width:170px;box-shadow:0 12px 30px rgba(0,0,0,.5)}
+.smenu button{display:flex;align-items:center;gap:7px;width:100%;border:none;background:none;color:var(--t);font:12.5px -apple-system,system-ui;padding:6px 8px;border-radius:5px;cursor:pointer;text-align:left}
+.smenu button.in{padding-left:22px}.smenu button:hover{background:#35303D}.smenu button.on{color:var(--a)}
+.ans{padding:6px 16px 4px;font-size:13.5px;line-height:1.5;color:#e4dfe8}
+.ans .ahd{font-weight:600;color:var(--t);margin-bottom:4px}.ans p{margin:4px 0}.ans ul{margin:4px 0;padding-left:18px}.ans li{margin:2px 0}
+.think{display:flex;align-items:center;gap:9px;color:var(--t2);padding:4px 0}
+.spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--h);border-top-color:var(--a);animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.srcs{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.src{display:flex;align-items:center;gap:6px;border:1px solid var(--h);background:var(--r);color:var(--t);font:12px -apple-system,system-ui;border-radius:12px;padding:2px 9px 2px 7px;cursor:pointer}
+.src:hover{border-color:var(--a)}.src.tk{color:var(--t2);cursor:default;padding-left:9px}
+@media(prefers-reduced-motion:reduce){.ask,.ab,.scope{transition:none}}
+.switch{flex:none;padding:2px 10px 8px}
+.switch .grpby{width:100%;border-radius:8px;padding:2px}
+.switch .grpby button{flex:1;font-size:12px;padding:5px 0;border-radius:6px}
+.list{padding-top:4px}
+.zg{margin:4px 8px 6px}.zg.sub{margin:4px 0 2px}
+.zgh{display:flex;align-items:center;gap:7px;width:100%;min-height:30px;border:none;font:600 12.5px -apple-system,system-ui;color:var(--t);background:color-mix(in srgb,var(--zc) 15%,transparent);border-radius:7px;padding:0 8px 0 9px;cursor:pointer;text-align:left}
+.zgh .more{display:none;opacity:1;margin:0}.zgh:hover .more,.zgh:focus-within .more{display:block}.zgh:has(.more):hover .pills,.zgh:has(.more):focus-within .pills{display:none}
+.row:focus-visible,.zgh:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+.fold{border:none;background:none;padding:0;display:grid;place-items:center;color:inherit;cursor:pointer;width:9px;height:20px;flex:none}.fold:focus-visible{outline:2px solid var(--a)}
+.zgh:hover{background:color-mix(in srgb,var(--zc) 24%,transparent)}.zgh:focus-visible{outline:2px solid var(--a)}
+.zgh .n{flex:1}
+.cnt{font-size:11px;font-weight:600;color:var(--t2);background:rgba(244,241,246,.07);border-radius:9px;padding:0 7px;line-height:17px;min-width:20px;text-align:center}
+.pills{display:flex;gap:4px;align-items:center}
+.cnt.wait{color:var(--warn);background:color-mix(in srgb,var(--warn) 18%,transparent)}
+.cnt.work{position:relative;overflow:hidden;color:#fff;background:color-mix(in srgb,var(--zc) 30%,transparent)}
+.cnt.work b{position:relative;z-index:1;font-weight:600;text-shadow:0 0 4px rgba(0,0,0,.6)}
+.chev{color:var(--t2);transition:transform .15s;flex:none}.zgh>.fold{margin-right:2.5px}.zg.closed>.zgh .chev{transform:rotate(-90deg)}
+.zsq{width:10px;height:10px;border-radius:3px;background:var(--zc);flex:none}.zg.sub>.zgh .zsq,.zsq.sub{background:color-mix(in srgb,var(--zc) 45%,#fff)}
+.zb{margin:3px 0 0 12px;padding-left:6px}.zg.closed>.zb{display:none}
+.zb .row{margin:1px 0}
+.ti{flex:none}.dim{color:var(--t2)}.age{color:var(--warn);font-size:11px}
+.grpby{display:flex;background:var(--bg);border:1px solid var(--h);border-radius:6px;padding:1px}
+.grpby button{border:none;background:none;color:var(--t2);font:600 10.5px -apple-system,system-ui;padding:2px 7px;border-radius:5px;cursor:pointer}
+.grpby button.on{background:var(--r);color:var(--t)}.grpby button:focus-visible{outline:2px solid var(--a)}
+.badge{font-size:10.5px;font-weight:700;color:#1a1300;background:var(--warn);border-radius:8px;padding:0 6px;line-height:15px}
+.list{flex:1;overflow-y:auto;padding-bottom:16px;position:relative}
+.sec{font-size:11px;font-weight:600;color:var(--t2);padding:12px 14px 5px;display:flex;justify-content:space-between;align-items:center;min-height:36px}
+.row{display:flex;align-items:center;gap:8px;margin:1px 8px;padding:5px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;min-height:28px}
+.row:hover{background:#25212B}.row.on{background:#35303D}
+.row{position:relative;overflow:visible}
+.smoke{position:absolute;inset:0;width:100%;height:100%;border-radius:inherit;pointer-events:none;z-index:0}.row>:not(.smoke){position:relative;z-index:1}.row+.row::before{content:"";position:absolute;left:8px;right:8px;top:-1px;height:1px;background:rgba(244,241,246,.07);pointer-events:none}
+.row:hover::before,.row:hover+.row::before,.row.on::before,.row.on+.row::before,.row:focus-visible::before,.row:focus-visible+.row::before{opacity:0}
+.row .n{overflow:hidden;text-overflow:ellipsis;flex:1}.row .c{color:var(--t2);font-size:11px}
+.more{border:none;background:none;color:var(--t2);cursor:pointer;width:22px;height:22px;border-radius:5px;font-size:15px;line-height:1;opacity:0;margin:0 -4px 0 -2px}
+.row:hover .more,.more:focus-visible{opacity:1}.more:hover{background:var(--h);color:var(--t)}
+.sq{width:9px;height:9px;border-radius:3px;flex:none}.dot{width:7px;height:7px;border-radius:50%;flex:none}
+.dot.working{background:var(--ok);box-shadow:0 0 0 3px rgba(63,178,127,.18)}.dot.waiting{background:var(--warn)}.dot.idle{background:#5a5360}.dot.asleep{border:1.5px solid #6a6370}
+.ind{padding-left:24px}
+.grp{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--t2);padding:9px 16px 3px}.grp.ind{padding-left:32px}
+.pill{font-size:10.5px;padding:0 6px;border-radius:8px;background:var(--r);border:1px solid var(--h);color:var(--t2);flex:none}
+.pill.working{color:var(--ok);border-color:rgba(63,178,127,.4)}.pill.review{color:var(--blue);border-color:rgba(76,141,246,.4)}.pill.blocked{color:var(--bad);border-color:rgba(229,72,77,.45)}
+/* zone page */
+.back{display:flex;align-items:center;gap:4px;border:none;background:none;color:var(--t2);font:inherit;cursor:pointer;padding:4px 6px;border-radius:6px}
+.back:hover{color:var(--t);background:var(--r)}
+.zh{display:flex;align-items:center;gap:9px;padding:4px 14px 2px}.zh h2{font-size:17px;margin:0;flex:1}
+.meta{padding:2px 14px;color:var(--t2);font-size:12px;display:flex;gap:6px;align-items:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brief{margin:8px 14px 2px;padding:8px 10px;background:var(--bg);border:1px solid var(--h);border-radius:8px;color:#cfc8d6;font-size:12.5px}
+.newbtn{display:flex;align-items:center;gap:8px;margin:12px 14px 0;padding:8px 12px;border:1px dashed #4a4452;border-radius:8px;background:none;color:var(--t);font:inherit;cursor:pointer;width:calc(100% - 28px)}
+.newbtn:hover,.newbtn:focus-visible{border-color:var(--a);color:var(--a);outline:none}
+.menu{position:absolute;z-index:20;max-width:calc(100% - 28px);background:var(--r);border:1px solid var(--h);border-radius:9px;padding:4px;box-shadow:0 12px 30px rgba(0,0,0,.5);min-width:min(190px,calc(100% - 28px))}
+.menu button{display:flex;gap:8px;width:100%;text-align:left;border:none;background:none;color:var(--t);font:inherit;padding:7px 9px;border-radius:6px;cursor:pointer}
+.menu button:hover{background:var(--a)}.menu small{color:var(--t2);display:block;font-size:11px}.menu button:hover small{color:#fff}
+.slide{animation:slide .18s ease}@keyframes slide{from{transform:translateX(18px);opacity:0}}
+.slideback{animation:slideb .18s ease}@keyframes slideb{from{transform:translateX(-18px);opacity:0}}
+.mini{flex:none;height:150px;padding:0 10px 10px;display:flex;flex-direction:column;background:var(--s);position:relative}
+#mpct{position:absolute;right:18px;bottom:16px;font-size:11px;font-weight:600;color:var(--t2);pointer-events:none}
+#msvg{flex:1;width:100%;background:var(--bg);border:1px solid var(--h);border-radius:8px;cursor:pointer;display:block}
+#msvg.drag{cursor:grabbing}
+/* canvas */
+.canvas{flex:1;position:relative;overflow:hidden;cursor:grab;background:var(--bg)}.canvas.drag{cursor:grabbing}
+.world{position:absolute;left:0;top:0;transform-origin:0 0}.world.glide{transition:transform .45s cubic-bezier(.25,.8,.3,1)}
+.grid{position:absolute;inset:0;background-image:radial-gradient(circle,#26222c 1.2px,transparent 1.3px);pointer-events:none}
+.zone{position:absolute;border:2px solid;border-radius:16px}.zone.sub{border-width:1px;border-radius:12px}.zone.sub .zl{font-size:14px;top:-27px}
+.zone .zl{position:absolute;top:-30px;left:6px;font-weight:600;font-size:15px;display:flex;gap:8px;align-items:center;white-space:nowrap}.zone .zl .zsq{width:.8em;height:.8em;border-radius:.24em}
+.card{position:absolute;background:var(--term-bg);border:1px solid var(--hairline);border-radius:var(--card-radius);overflow:hidden;display:flex;flex-direction:column;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.ch{position:relative;height:var(--card-header);flex:none;display:flex;align-items:center;gap:10px;padding:0 10px 0 14px;background:var(--s);border-bottom:1px solid var(--bar-hairline);overflow:hidden;white-space:nowrap}
+.ch>:not(.smoke),.tab>*{position:relative;z-index:1}
+.ai{width:20px;height:20px;flex:none;display:grid;place-items:center}
+.mt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.m1{display:flex;align-items:center;gap:7px;font:600 11.5px/15px -apple-system,system-ui;color:#A39BA9}.m1 .nm{opacity:.76}
+.m1 .tk{font:600 10px/1.5 ui-monospace,Menlo,monospace;padding:0 5px;border-radius:4px;background:rgba(244,241,246,.08)}
+.m1 .wt{display:flex;align-items:center;gap:3px;color:#8C8496}
+.m2{font:600 13.5px/18px -apple-system,system-ui;letter-spacing:-.1px;color:var(--t);overflow:hidden;text-overflow:ellipsis}
+.st{flex:none;font:600 11px -apple-system,system-ui;padding:3px 9px;border-radius:999px}.st.waiting{color:var(--warn);background:rgba(224,162,58,.14)}.st.asleep{color:#8C8496;background:rgba(244,241,246,.07)}
+.ch .fold{flex:none;width:26px;height:26px;border-radius:50%;border:none;background:rgba(244,241,246,.07);color:var(--t2);display:grid;place-items:center;cursor:pointer}.ch .fold:hover{color:var(--t);background:rgba(244,241,246,.12)}
+.tabs{flex:none;background:var(--s);border-bottom:1px solid var(--bar-hairline)}
+.tab{display:flex;align-items:center;gap:9px;height:46px;padding:0 14px 0 38px;white-space:nowrap}
+.panes{flex:1;display:flex;min-height:0}
+.pane{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;padding:10px 14px 8px;font:var(--term-size)/var(--term-cell) "JetBrains Mono",ui-monospace,Menlo,monospace;color:var(--term-fg);border-right:1px solid var(--bar-hairline);overflow:hidden}.pane:last-child{border-right:none}
+.out{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}
+.ln{white-space:pre-wrap;word-break:break-all;flex:none}
+.pane .b{color:var(--t)}.pane .g{color:#5FCB8A}.pane .y{color:#E0B55A}.pane .d{color:#8C8496}.pane .c{color:#6FA8FF}.pane .k{color:#F27BC4}
+.spin{margin-top:6px;white-space:pre;overflow:hidden;text-overflow:ellipsis;flex:none}
+.pbox{flex:none;margin-top:8px;padding:5px 2px;border-top:1px solid var(--hairline);border-bottom:1px solid var(--hairline);color:var(--t)}
+.cur{display:inline-block;width:7px;height:14px;background:#E8E2EE;vertical-align:-3px;margin-left:1px}
+.card:not(.focus) .cur{background:none;box-shadow:inset 0 0 0 1px #8C8496}
+.mode{flex:none;margin-top:5px;font-size:11px;white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.qbox{flex:none;margin-top:8px;padding:8px 12px;border:1px solid rgba(224,162,58,.45);border-radius:8px;background:rgba(224,162,58,.05)}
+.qbox .q{color:var(--t);font-weight:700;margin-bottom:3px}.qbox .o{white-space:pre;color:var(--term-fg)}.qbox .o.on{color:var(--warn)}.qbox .hintq{margin-top:3px;font-size:11px}
+.pane.zz .out,.pane.zz .pbox,.pane.zz .mode{opacity:.35}
+.wake{position:absolute;left:50%;top:42%;transform:translate(-50%,-50%);font:600 12px -apple-system,system-ui;color:var(--t2);background:var(--r);border:1px solid var(--h);border-radius:999px;padding:6px 14px;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.cur{animation:none}}
+.cf{height:var(--card-bar);flex:none;display:flex;align-items:center;padding:0 12px;background:var(--s);border-top:1px solid rgba(255,255,255,.06);color:#A39BA9;white-space:nowrap;position:relative}
+.cf:hover{box-shadow:inset 0 0 0 999px rgba(255,255,255,.012)}.cf.edit{box-shadow:inset 0 0 0 999px rgba(255,255,255,.04)}
+.cf .lane{display:flex;align-items:center;height:100%;flex:none}.cf .mid{flex:1;min-width:4px;align-self:stretch;cursor:default}
+.cf .slot{display:flex;align-items:center;height:30px}.cf .slot.gone{display:none}
+.cf .gap{flex:none;height:16px;display:flex;justify-content:center}.cf .gap.dv{width:25px}.cf .gap.dv::before{content:"";width:1px;background:rgba(232,226,238,.17)}.cf .gap.half{width:12px}
+.cf .bm{display:flex;align-items:center;gap:6px;height:28px;background:none;border:none;padding:0;color:#A39BA9;font:600 11.5px -apple-system,system-ui;transition:color .1s}
+.cf .act{cursor:pointer}.cf .act:hover,.cf .act.lit{color:#E8E2EE}.cf .act.dim{opacity:.55;cursor:default}.cf .act.dim:hover{color:#A39BA9}
+.cf.edit .act{cursor:grab}.cf.edit .act:hover{color:#A39BA9}.cf .chv{opacity:.75}
+.cf .ring{position:relative;width:30px;height:30px;justify-content:center}.cf .ring svg{display:block}
+.cf .uh{position:absolute;left:0;right:0;top:0;height:50%}.cf .uh.lo{top:50%}
+.cf .met{gap:5px;font-weight:500;font-variant-numeric:tabular-nums}
+.cf .bx{width:26px;height:30px;border:none;background:none;padding:0 0 0 4px;display:grid;place-items:center;cursor:pointer;animation:bxin .15s cubic-bezier(.2,.75,.25,1)}
+@keyframes bxin{from{opacity:0;transform:translateX(-12px)}}
+.cf .tgt{flex:none;height:32px;border-radius:7px;background:#E8E2EE;opacity:.04;animation:breathe .95s ease-in-out infinite alternate}.cf .tgt.on{opacity:.23;animation:none}
+@keyframes breathe{to{opacity:.19}}
+.btip{position:fixed;z-index:60;pointer-events:none;font:11px -apple-system,system-ui;color:#E8E2EE;background:#302D35;border:1px solid #49444F;border-radius:6px;padding:6px 9px;white-space:nowrap}
+.bmenu{position:fixed;z-index:60;min-width:200px;background:rgba(40,37,45,.97);border:1px solid #49444F;border-radius:8px;padding:5px;box-shadow:0 12px 30px rgba(0,0,0,.5);font:13px -apple-system,system-ui}
+.bmi{display:flex;align-items:center;gap:6px;width:100%;border:none;background:none;color:#E8E2EE;text-align:left;font:inherit;padding:4px 10px 4px 6px;border-radius:5px;cursor:pointer}.bmi:hover{background:#3478F6;color:#fff}
+.bmi .ck{width:14px;font-size:12px}.bsep{height:1px;background:#49444F;margin:5px 4px}
+.bpills{position:absolute;z-index:5;height:67px;display:flex;gap:8px;align-items:flex-start;padding-top:8px;pointer-events:none}
+.bpills.open{pointer-events:auto}
+.pl{position:relative;display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:12px;background:#19171D;color:#A39BA9;font:13px -apple-system,system-ui;white-space:nowrap;cursor:grab;user-select:none}
+.pl span{color:#E8E2EE}.pl:hover{background:#2B2831}
+.bpills .pl{opacity:0;transform:translateY(-48px);transition:transform .17s cubic-bezier(.2,.75,.25,1) var(--d),opacity .17s cubic-bezier(.2,.75,.25,1) var(--d)}
+.bpills.open .pl{opacity:1;transform:none}
+.pl em{position:absolute;left:0;top:100%;padding-top:3px;font:normal 600 11.5px -apple-system,system-ui;color:#fff;opacity:0;transform:translateY(-8px);transition:opacity .14s,transform .14s;pointer-events:none}
+.pl:hover em{opacity:1;transform:none}
+.bghost{position:fixed;z-index:70;pointer-events:none}.bghost .pl{box-shadow:0 8px 20px rgba(0,0,0,.45)}
+.bghost.rm .pl{background:linear-gradient(rgba(255,69,79,.28),rgba(255,69,79,.28)),#19171D}.bghost.rm .pl::after{content:"✕";color:#FF454F;font-weight:700;margin-left:2px}
+.shp{flex:none;height:30px;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px;background:#1D1B21;border-top:1px solid rgba(255,255,255,.04);color:#A39BA9;font:12px -apple-system,system-ui;white-space:nowrap;overflow:hidden}
+.shp b{color:#E8E2EE;font-weight:600}.shp .chip{background:rgba(232,226,238,.12);color:#E8E2EE;border-radius:999px;padding:2px 9px;font-size:11.5px}.shp .more{color:#A39BA9;font-size:14px}.shp .sp{flex:1}
+.shp .shx{border:none;background:none;color:#A39BA9;font-size:16px;cursor:pointer;padding:0 4px}.shp .shx:hover{color:#E8E2EE}
+.tier{flex:none;display:block}
+.smp{margin-left:8px;vertical-align:1px;font:600 9.5px -apple-system,system-ui;letter-spacing:.02em;color:var(--text-secondary);border:1px solid var(--hairline);border-radius:999px;padding:0 6px}
+.tab{width:100%;border:none;background:none;color:inherit;text-align:left;cursor:pointer;font:inherit}.tab:hover{background:rgba(255,255,255,.012)}.tab.on{background:rgba(255,255,255,.04)}
+/* The pin, spacing by Gemini: 8px from mark to words, the time at the right, a full-width rule. */
+.pin {flex: none; display: flex; flex-direction: column; background: var(--term-bg); padding: 12px 14px 4px; font: 12.5px/20px "JetBrains Mono", ui-monospace, Menlo, monospace; color: #D9D6DC; white-space: nowrap; overflow: hidden;} .pin .pa {color: #fff; font-weight: 700; overflow: hidden; text-overflow: ellipsis;} .pin .plab {color: #908A97; font-weight: 400; padding-right: 4px;} .pin .pn {display: flex; align-items: center; gap: 8px; margin-top: 4px; overflow: hidden;} .pin .pt {flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;} .pin .tm {flex: none; margin-left: 12px; font-variant-numeric: tabular-nums; text-align: right;} .pin .pm {display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; flex: none; transform: translateY(-1px);} .pin .pm svg {display: block;} .pin .pm.working {color: #7FD39B;} .pin .pm.waiting {color: #E8C070;} .pin .pm.failed {color: #FF8F98;} .pin .pm.done {color: #908A97;} .pin .pr {display: flex; align-items: center; height: 8px; line-height: 8px; margin-top: 8px; color: #908A97; overflow: hidden; user-select: none;} .pin + .panes .pane {padding-top: 2px;}.pin .pa+.pr{margin-top:6px}.pin.pnow{padding:0 14px 10px}.pin.pnow .pr{margin:0 0 6px}.pin.pnow .pn{margin-top:0}.pin+.panes .out{-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 10px);mask-image:linear-gradient(to bottom,transparent 0,#000 10px)} 
+
+
+.tvs{color:#8C8496}.tvn{color:var(--term-fg)}
+.tstrip{flex:none;background:var(--card-bg,#17151B);border-top:1px solid #2B2831;max-height:222px;overflow-y:auto}
+.trow{display:flex;align-items:center;gap:8px;height:26px;padding:0 12px;cursor:pointer;position:relative}.trow.ruled{box-shadow:inset 0 -1px #1D1B22}
+.trow:hover{background:#1C1A21}.trow.timer{cursor:default}.trow.timer:hover{background:none}.trow.open{background:#24212A}.trow.open::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:#E8E2EE}
+.trow.stuck{background:rgba(230,199,132,.07)}.trow.over{opacity:.6}
+.tm1{width:16px;height:16px;flex:none;display:flex;align-items:center;justify-content:center;font:700 12px -apple-system,system-ui}
+.tspin{width:12px;height:12px;border-radius:50%;border:1.5px solid #3A3640;border-top-color:#A39BA9;box-sizing:border-box;animation:tspin 1s linear infinite}@keyframes tspin{to{transform:rotate(360deg)}}
+.tring{width:12px;height:12px;border-radius:50%;border:1.5px solid #3A3640;box-sizing:border-box}.tok{color:#8FD9AD}.tno{color:#F2A3A8}.tq{color:#E6C784}.tst{width:9px;height:9px;border-radius:1.5px;background:#A39BA9}
+.tki{width:12px;height:12px;flex:none;margin:0 2px;fill:none;stroke:#A39BA9;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+.tn{font:600 12px -apple-system,system-ui;color:#E8E2EE;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:40%;flex:none}
+.tl{font:11px ui-monospace,Menlo,monospace;color:#857D8D;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
+.tt{font:11.5px -apple-system,system-ui;font-variant-numeric:tabular-nums;color:#A39BA9;flex:none;white-space:nowrap}.trow.stuck .tt{color:#E6C784}
+.tx{background:none;border:0;color:#857D8D;font:12px -apple-system,system-ui;cursor:pointer;padding:0 0 0 2px}.tx:hover{color:#E8E2EE}
+.tview{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card-bg,#17151B)}
+.tvh{height:30px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;box-shadow:inset 0 -1px #2B2831;font:600 12px -apple-system,system-ui;color:rgba(255,255,255,.75)}
+.tback{background:none;border:0;color:rgba(255,255,255,.9);font:600 12px -apple-system,system-ui;cursor:pointer;padding:0}
+.tvb{padding:12px;font:12px/1.55 ui-monospace,Menlo,monospace;color:rgba(255,255,255,.7);overflow:auto}.tvb .tf{color:#F26666}.tvb .td{color:#66CC80}
+.foot{flex:none}.foot .ln{white-space:pre;overflow:hidden}
+.card{transition:border-color .22s ease-out,box-shadow .22s ease-out}.card.focus{border-color:rgba(240,236,244,.8);box-shadow:0 0 0 1px rgba(240,236,244,.24),0 10px 30px rgba(0,0,0,.45)}
+
+.flash{animation:flash 1s ease}.pane.flash{animation:flashin 1s ease}@keyframes flashin{0%,60%{box-shadow:inset 0 0 0 2px rgba(232,226,238,.6)}100%{box-shadow:inset 0 0 0 0 rgba(232,226,238,0)}}@keyframes flash{0%,60%{box-shadow:0 0 0 4px rgba(232,226,238,.5)}100%{box-shadow:0 0 0 0 rgba(232,226,238,0)}}
+.toast{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:var(--r);border:1px solid var(--h);border-radius:18px;padding:7px 14px;font-size:12.5px;opacity:0;transition:opacity .2s;pointer-events:none}.toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){.world.glide{transition:none}.slide,.slideback,.flash{animation:none}}
+</style></head><body>
+<div class="hint">Side menu prototype · click rows to pan · the search box searches or answers · click a zone to go there, <b>›</b> opens it · drag the map · pinch to zoom · <kbd>⌃⌘J</kbd> next waiting · <kbd>⌃⌘S</kbd> hides the menu</div>
+<div class="win">
+ <div class="chrome" id="chrome">
+  <span class="light" style="background:#FF5F57"></span><span class="light" style="background:#FEBC2E"></span><span class="light" style="background:#28C840"></span>
+  <button class="tbtn on" id="toggle" title="Hide Side Menu (⌃⌘S)" aria-label="Hide Side Menu"><svg width="16" height="14" viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="1" y="1" width="14" height="12" rx="2.5"/><line x1="6" y1="1" x2="6" y2="13"/></svg></button><span class="brand cbrand" role="img" aria-label="wex"><svg class="logo" viewBox="-1 11 153.6 44" xmlns="http://www.w3.org/2000/svg"></svg></span>
+ </div>
+ <div class="body">
+  <nav class="side" id="side" style="width:270px" aria-label="Side menu">
+   <div class="top" id="top"><span class="brand" role="img" aria-label="wex"><svg class="logo" viewBox="-1 11 153.6 44" xmlns="http://www.w3.org/2000/svg"></svg></span></div>
+   <div class="search"><button class="sbox" id="sbox"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="6" cy="6" r="4.5"/><path d="M9.5 9.5L13 13" stroke-linecap="round"/></svg><span>Search or ask</span></button></div>
+   <div class="switch"><div class="grpby" id="grpby" role="group" aria-label="Group by"></div></div>
+   <div class="list" id="list"></div>
+   <div class="mini" id="mini"><span id="mpct"></span><svg id="msvg" aria-label="Map of the canvas: click or drag to move there"></svg></div>
+  </nav><div class="grip" id="grip"></div>
+  <div class="canvas" id="canvas"><div class="grid" id="grid"></div><div class="world" id="world"></div>
+   <div class="toast" id="toast"></div>
+   </div>
+ </div>
+ <div class="ask" id="ask" role="dialog" aria-label="Search or ask">
+  <div class="aq"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="6" cy="6" r="4.5"/><path d="M9.5 9.5L13 13" stroke-linecap="round"/></svg><input id="q" autocomplete="off" placeholder="Search or ask" aria-label="Search terminals or ask anything"></div>
+  <div class="ad"><div class="sc"><span>In</span><button class="scope" id="scope"></button></div><div class="ab" id="ab"></div></div>
+ </div>
+</div>
+<script>
+{
+const zones=[
+ {id:'lostty',name:'wex',color:'blue',x:0,y:0,w:1680,h:1600,branch:'lostty/main',folder:'~/projectrepos/lostty',prefix:'LT',brief:'Mac terminal and iPhone companion on Ghostty\'s engine.'},
+ {id:'canvasz',name:'Canvas',color:'purple',parent:'lostty',x:60,y:880,w:1560,h:660,branch:'lostty/canvas-pan',folder:'~/projectrepos/lostty',brief:'Panning, zoom and card layout.'},
+ {id:'berry',name:'Berry',color:'green',x:1900,y:80,w:860,h:1580,branch:'berry/main',folder:'~/projectrepos/berry',prefix:'BE',brief:'Contacts app with an iPhone widget.'},
+ {id:'web',name:'Website',color:'orange',x:300,y:1760,w:900,h:600,branch:'website/custom',folder:'~/projectrepos/lostty',prefix:'WE',brief:'The wex site and its Custom page.'},
+];
+// A sub-zone is a part of its project: it takes the parent's color, and its name tells it apart.
+for(const z of zones)if(z.parent)z.color=zones.find(p=>p.id===z.parent).color;
+const cards=[
+ {id:'c1',x:60,y:60,w:760,h:760,real:1,sharpened:['goal first','\u2013filler','done check','proof','split asks'],panes:[{name:'side menu',status:'working',manager:1,job:'Feature',tk:'LT-41',wt:'wt-7',model:'Opus 5.5',text:'⏺ Reading CanvasModel.swift…\n⏺ Writing SideMenuView.swift'}],
+  tabs:[{job:'Research',wt:'wt-7-5',name:'Gemini 1: wex look in Lostty',cap:'gemini1',ask:'Round 2. Another session answered the same questions on its own',sum:'round 2: compare with the other session\'s answer'},{job:'Review',wt:'wt-7-8',name:'Gemini 4: fresh check of answer 1',cap:'gemini4',ask:'Check another session\'s answer: the "wex" look in Lostty',sum:'check other session\'s wex look answer'}]},
+ {id:'c2',x:880,y:60,w:740,h:700,panes:[{name:'sharpen',status:'waiting',since:12,job:'Feature',tk:'LT-39',wt:'wt-5',model:'Opus 5.5',text:'? Pasted prompts: sharpen or skip?\n  1. Skip (Recommended)'}]},
+ {id:'c3',x:120,y:940,w:900,h:560,panes:[{name:'Gemini 3: self-check',status:'working',agent:'gemini',job:'Research',tk:'LT-42',wt:'wt-7-7',model:'Gemini 4 Neon (Medium)',text:'⏺ Searching prior art…'},{name:'zsh · build',kind:'shell',status:'idle',text:'~/lostty $ macos/build.nu\n** BUILD SUCCEEDED **\n~/lostty $ █'}]},
+ {id:'c4',x:1080,y:940,w:480,h:560,panes:[{name:'canvas pan perf',status:'asleep',job:'Performance',tk:'LT-37',wt:'wt-9',model:'Opus 5.5',text:'(asleep · resumes when you click)'}]},
+ {id:'c5',x:1960,y:140,w:740,h:760,panes:[{name:'contacts sync',status:'working',job:'Bug fix',tk:'BE-12',wt:'sync-deletes',model:'Sonnet 5.5',text:'⏺ Running ContactsTests…'}]},
+ {id:'c6',x:1960,y:960,w:740,h:640,panes:[{name:'push fix',status:'waiting',since:4,job:'Bug fix',tk:'BE-13',wt:'widget-push',model:'Opus 5.5',text:'? Install on your iPhone now?'}]},
+ {id:'c7',x:360,y:1820,w:780,h:480,panes:[{name:'custom page',kind:'shell',status:'idle',text:'~/website $ pnpm dev\nready on :3000'}]},
+ {id:'c8',x:1500,y:1820,w:560,h:380,panes:[{name:'zsh ~',kind:'shell',status:'idle',text:'~ $ █'}]},
+];
+const tickets=[
+ {key:'LT-41',zone:'lostty',title:'Side menu',state:'working',pane:'c1:0'},
+ {key:'LT-39',zone:'lostty',title:'Pasted prompts and Sharpen',state:'review',pane:'c2:0'},
+ {key:'LT-42',zone:'canvasz',title:'wex look: self-check',state:'working',pane:'c3:0'},
+ {key:'LT-37',zone:'canvasz',title:'Pan stutter at 30%',state:'blocked'},
+ {key:'LT-43',zone:'lostty',title:'Phone shows zones',state:'queued'},
+ {key:'BE-12',zone:'berry',title:'Sync deletes',state:'working',pane:'c5:0'},
+ {key:'BE-13',zone:'berry',title:'Widget push',state:'review',pane:'c6:0'},
+ {key:'WE-5',zone:'web',title:'Custom page copy',state:'queued'},
+];
+const recipes=[['Coordinator','Plans, hands out tickets, takes the manager seat'],['Worker','Builds one ticket'],['Verifier','Runs the app and checks the work']];
+const $=(t,cls,html)=>{const e=document.createElement(t);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e};
+const within=(c,z)=>c.x>=z.x&&c.y>=z.y&&c.x+c.w<=z.x+z.w&&c.y+c.h<=z.y+z.h;
+const zoneOf=c=>{let b=null;for(const z of zones)if(within(c,z)&&(!b||z.w*z.h<b.w*b.h))b=z;return b};
+const zById=id=>zones.find(z=>z.id===id);
+const world=document.getElementById('world'),canvas=document.getElementById('canvas'),grid=document.getElementById('grid'),list=document.getElementById('list'),side=document.getElementById('side');
+let view={x:-80,y:-80,z:.6},focused='c1',sel={kind:'pane',id:'c1:0'},mode='zone',page=null,anim='';
+
+function drawWorld(){world.innerHTML='';
+ for(const z of zones){const e=$('div','zone'+(z.parent?' sub':''));e.id='z-'+z.id;Object.assign(e.style,{left:z.x+'px',top:z.y+'px',width:z.w+'px',height:z.h+'px',borderColor:z.parent?`color-mix(in srgb,var(--${z.color}) 55%,transparent)`:`var(--${z.color})`,background:z.parent?`color-mix(in srgb,var(--${z.color}) 7%,transparent)`:`color-mix(in srgb,var(--${z.color}) 6%,var(--bg))`});
+  e.appendChild($('div','zl',`<span class="zsq${z.parent?' sub':''}" style="--zc:var(--${z.color})"></span>${z.parent?zById(z.parent).name+' › ':''}${z.name}`));world.appendChild(e)}
+ for(const c of cards){const e=$('div','card'+(c.id===focused?' focus':''));e.id='c-'+c.id;Object.assign(e.style,{left:c.x+'px',top:c.y+'px',width:c.w+'px',height:c.h+'px'});{const z=zoneOf(c);e.style.setProperty('--zc',z?hexOf[z.color]:'#A39CAA')}
+  fillCard(e,c);
+  e.addEventListener('mousedown',ev=>{const pe=ev.target.closest('.pane');focused=c.id;const was=paneIn(c);sel={kind:'pane',id:pe?pe.id.slice(2):c.id+':0'};if(paneIn(c)!==was)setTimeout(()=>refreshCard(c));document.querySelectorAll('.card').forEach(x=>x.classList.toggle('focus',x===e));render(true)});world.appendChild(e)}}
+let lastMove=0;
+function apply(glide){lastMove=performance.now();world.classList.toggle('glide',!!glide);world.style.transform=`translate(${-view.x*view.z}px,${-view.y*view.z}px) scale(${view.z})`;
+ const g=24*view.z;grid.style.backgroundSize=`${g}px ${g}px`;grid.style.backgroundPosition=`${-view.x*view.z}px ${-view.y*view.z}px`;drawMini()}
+function flash(el){if(!el)return;el.classList.remove('flash');void el.offsetWidth;setTimeout(()=>el.classList.add('flash'),380)}
+// the map: every zone and card, scaled to fit; the white box is what the canvas shows, pink is the focused card
+const msvg=document.getElementById('msvg');let mfit=null;
+function drawMini(){const W=msvg.clientWidth,H=msvg.clientHeight;if(!W||!H)return;
+ const rs=[...zones,...cards];const pad=120;
+ const bx=Math.min(...rs.map(r=>r.x))-pad,by=Math.min(...rs.map(r=>r.y))-pad,bw=Math.max(...rs.map(r=>r.x+r.w))+pad-bx,bh=Math.max(...rs.map(r=>r.y+r.h))+pad-by;
+ const s=Math.min(W/bw,H/bh),ox=(W-bw*s)/2,oy=(H-bh*s)/2;mfit={s,ox,oy,bx,by};
+ const X=x=>ox+(x-bx)*s,Y=y=>oy+(y-by)*s;
+ const tone={waiting:'var(--warn)',working:'var(--ok)',idle:'#5a5360',asleep:'#3a3540'};
+ const rank=['waiting','working','idle','asleep'];
+ let h=zones.map(z=>`<rect x="${X(z.x)}" y="${Y(z.y)}" width="${z.w*s}" height="${z.h*s}" rx="3" fill="var(--${z.color})" fill-opacity=".08" stroke="var(--${z.color})" stroke-width="1.2"/>`).join('');
+ h+=cards.map(c=>{const st=rank.find(r=>c.panes.some(p=>p.status===r));const on=c.id===focused;
+  return `<rect x="${X(c.x)}" y="${Y(c.y)}" width="${c.w*s}" height="${c.h*s}" rx="1.5" fill="${tone[st]}" fill-opacity="${st==='asleep'?.5:.75}" ${on?'stroke="rgba(232,226,238,.75)" stroke-width="1.5"':''}/>`}).join('');
+ const cw=canvas.clientWidth/view.z,chh=canvas.clientHeight/view.z;
+ h+=`<rect x="${X(view.x)}" y="${Y(view.y)}" width="${cw*s}" height="${chh*s}" rx="3" fill="rgba(244,241,246,.07)" stroke="var(--t)" stroke-width="1.5"/>`;
+ msvg.innerHTML=h;document.getElementById('mpct').textContent=Math.round(view.z*100)+'%'}
+let mdrag=false;
+function mapTo(e,glide){if(!mfit)return;const b=msvg.getBoundingClientRect();const wx=(e.clientX-b.left-mfit.ox)/mfit.s+mfit.bx,wy=(e.clientY-b.top-mfit.oy)/mfit.s+mfit.by;
+ view.x=wx-canvas.clientWidth/2/view.z;view.y=wy-canvas.clientHeight/2/view.z;gridGlide(glide);apply(glide)}
+msvg.addEventListener('mousedown',e=>{if(e.button!==0)return;mdrag=true;msvg.classList.add('drag');mapTo(e,true);e.preventDefault()});
+addEventListener('mousemove',e=>{if(mdrag)mapTo(e,false)});
+addEventListener('mouseup',()=>{mdrag=false;msvg.classList.remove('drag')});
+const mro=new ResizeObserver(()=>drawMini());mro.observe(msvg);mro.observe(canvas);
+// pan only: the rect's center to the view's center, zoom and focus unchanged
+let gT;function gridGlide(on){clearTimeout(gT);grid.style.transition=on?'background-position .45s cubic-bezier(.25,.8,.3,1)':'';if(on)gT=setTimeout(()=>grid.style.transition='',500)}
+function panTo(r,el){const W=canvas.clientWidth,H=canvas.clientHeight;view.x=r.x+r.w/2-W/2/view.z;view.y=r.y+r.h/2-H/2/view.z;
+ gridGlide(true);apply(true);flash(el)}
+let tt;function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('show'),2200)}
+
+const allPanes=()=>cards.flatMap(c=>c.panes.map((p,i)=>({c,p,i,key:c.id+':'+i,z:zoneOf(c)})));
+const reading=(a,b)=>a.c.y-b.c.y||a.c.x-b.c.x||a.i-b.i;
+const panesIn=z=>allPanes().filter(x=>x.z===z).sort(reading);
+const ordered=()=>{const tops=zones.filter(z=>!z.parent).sort((a,b)=>a.name.localeCompare(b.name));return tops.flatMap(t=>[t,...zones.filter(z=>z.parent===t.id).sort((a,b)=>a.name.localeCompare(b.name))])};
+// A sub-zone's square is a lighter shade of its parent's color, so the two read apart.
+const zsqBg=z=>z.parent?`color-mix(in srgb,var(--${z.color}) 45%,#fff)`:`var(--${z.color})`;
+const deep=z=>[z,...zones.filter(s=>s.parent===z.id)];
+const waitingIn=z=>deep(z).flatMap(panesIn).filter(x=>x.p.status==='waiting').length;
+const statusTitle={working:'Working',waiting:'Waiting on you',idle:'Idle',asleep:'Asleep'};
+
+// a terminal's icon: its kind by shape (agent spark, shell prompt), its status by color
+const tone={working:'var(--ok)',waiting:'var(--warn)',idle:'#7d7585',asleep:'#5a5360'};
+// The tile and "wex" as Gemini refined them: a squircle tile, a bolder X, "wex" kerned tight.
+const LOGO_PRO_VB="0 0 153.80 44.00";
+function logoSVG(){return `<path fill="#F4F1F6" d="M22.00 1.00C33.74 1.00 37.50 1.04 40.23 3.77C42.96 6.50 43.00 10.26 43.00 22.00C43.00 33.74 42.96 37.50 40.23 40.23C37.50 42.96 33.74 43.00 22.00 43.00C10.26 43.00 6.50 42.96 3.77 40.23C1.04 37.50 1.00 33.74 1.00 22.00C1.00 10.26 1.04 6.50 3.77 3.77C6.50 1.04 10.26 1.00 22.00 1.00Z"/><path fill="#17151B" d="M9.20 9.20L12.26 15.48L28.52 31.74L34.80 34.80L31.74 28.52L15.48 12.26Z"/><path fill="#17151B" d="M9.20 34.80L15.48 31.74L31.74 15.48L34.80 9.20L28.52 12.26L12.26 28.52Z"/><path fill="#F4F1F6" d="M60.14 37.25 51.60 7.05H58.87L64.17 28.28H64.45L69.86 7.05H77.05L82.48 28.17H82.76L88.00 7.05H95.26L86.72 37.25H79.30L73.64 16.85H73.23L67.57 37.25Z"/><path fill="#F4F1F6" d="M111.09 37.85Q106.54 37.85 103.25 35.94Q99.96 34.04 98.19 30.55Q96.41 27.06 96.41 22.32Q96.41 17.67 98.19 14.14Q99.97 10.61 103.18 8.63Q106.39 6.66 110.71 6.66Q113.50 6.66 115.99 7.55Q118.47 8.45 120.39 10.31Q122.31 12.17 123.41 15.06Q124.51 17.94 124.51 21.91V24.10H99.75V19.30H117.68Q117.67 17.25 116.81 15.65Q115.95 14.05 114.40 13.13Q112.86 12.21 110.81 12.21Q108.62 12.21 106.97 13.25Q105.32 14.30 104.40 16.00Q103.49 17.70 103.48 19.73V23.91Q103.48 26.55 104.43 28.42Q105.39 30.30 107.12 31.30Q108.85 32.30 111.18 32.30Q112.73 32.30 113.99 31.86Q115.26 31.42 116.17 30.55Q117.09 29.68 117.57 28.39L124.22 29.15Q123.59 31.78 121.83 33.73Q120.06 35.69 117.33 36.77Q114.61 37.85 111.09 37.85Z"/><path fill="#F4F1F6" d="M132.83 7.05 138.93 18.20 145.13 7.05H152.65L143.55 22.15L152.80 37.25H145.32L138.93 26.38L132.61 37.25H125.06L134.24 22.15L125.28 7.05Z"/>`}
+// A terminal's status mark: a dot, a gap, then a ring. Asleep: the ring alone.
+function markPath(fill,stroke,sw){const c=fill==='none'?stroke:fill;
+ return `<circle cx="6.5" cy="6.5" r="5.4" fill="none" stroke="${c}" stroke-width="1.3"/>`+(fill==='none'?'':`<circle cx="6.5" cy="6.5" r="2.6" fill="${c}"/>`)}
+// A tap on the logo switches between it and the earlier all-block WEX; the choice is remembered.
+const LOGO_BLOCK="M0.00 15.00Q0 12 3.00 12.00L9.00 12.00Q12 12 12.00 15.00L12.00 40.00Q12 42 14.00 42.00L16.00 42.00Q18 42 18.00 40.00L18.00 25.00Q18 22 21.00 22.00L27.00 22.00Q30 22 30.00 25.00L30.00 40.00Q30 42 32.00 42.00L34.00 42.00Q36 42 36.00 40.00L36.00 15.00Q36 12 39.00 12.00L45.00 12.00Q48 12 48.00 15.00L48.00 46.00Q48 54 40.00 54.00L8.00 54.00Q0 54 0.00 46.00ZM54.00 20.00Q54 12 62.00 12.00L87.00 12.00Q90 12 90.00 15.00L90.00 19.50Q90 22.5 87.00 22.50L68.00 22.50Q66 22.5 66.00 24.50L66.00 25.75Q66 27.75 68.00 27.75L79.00 27.75Q82 27.75 82.00 30.75L82.00 35.25Q82 38.25 79.00 38.25L68.00 38.25Q66 38.25 66.00 40.25L66.00 41.50Q66 43.5 68.00 43.50L87.00 43.50Q90 43.5 90.00 46.50L90.00 51.00Q90 54 87.00 54.00L62.00 54.00Q54 54 54.00 46.00ZM96.00 15.00Q96 12 99.00 12.00L108.00 12.00Q111 12 111.00 15.00L111.00 23.00Q111 25 113.00 25.00L119.00 25.00Q121 25 121.00 23.00L121.00 15.00Q121 12 124.00 12.00L133.00 12.00Q136 12 136.00 15.00L136.00 23.00Q136 26 133.00 26.00L131.00 26.00Q129 26 129.00 28.00L129.00 38.00Q129 40 131.00 40.00L133.00 40.00Q136 40 136.00 43.00L136.00 51.00Q136 54 133.00 54.00L124.00 54.00Q121 54 121.00 51.00L121.00 43.00Q121 41 119.00 41.00L113.00 41.00Q111 41 111.00 43.00L111.00 51.00Q111 54 108.00 54.00L99.00 54.00Q96 54 96.00 51.00L96.00 43.00Q96 40 99.00 40.00L101.00 40.00Q103 40 103.00 38.00L103.00 28.00Q103 26 101.00 26.00L99.00 26.00Q96 26 96.00 23.00Z";
+let logoBlock=localStorage.wexLogoBlock==='1';
+function drawLogo(){for(const b of document.querySelectorAll('.brand')){const v=b.querySelector('svg.logo');
+ v.style.height=logoBlock?'13px':'';v.setAttribute('viewBox',logoBlock?'-1 11 138 44':LOGO_PRO_VB);v.innerHTML=logoBlock?`<path fill="#F4F1F6" d="${LOGO_BLOCK}"/>`:logoSVG();
+ b.title=logoBlock?'wex, block logo · tap for the tile logo':'wex · tap for the block logo'}}
+function swapLogo(){logoBlock=!logoBlock;localStorage.wexLogoBlock=logoBlock?'1':'0';drawLogo()}
+function icon(p){const c=tone[p.status];
+ const g=p.kind==='shell'?`<path d="M2 3l3.5 3.5L2 10" stroke="${c}" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 10.5h4.5" stroke="${c}" stroke-width="1.7" stroke-linecap="round"/>`
+  :`${markPath(p.status==='asleep'?'none':c,c,p.status==='asleep'?1.2:0)}`;
+ return `<svg class="ti" width="13" height="13" viewBox="0 0 13 13" aria-hidden="true">${g}</svg>`}
+// A working row's smoke: Orca's Advected Smoke (OrcaSmoke.swift), the same wisps, mask and hairline, in the zone's color.
+// Its vertical math is the tab's 46pt row; a shorter row samples it scaled to fit.
+const SM={ramp:' ·.:;-=+#',col:6,row:6.5,inOpen:1/28,reach:150,lean:.82,max:48,cut:4.2,VH:46};
+const hexOf={blue:'#4C8DF6',green:'#3FB27F',orange:'#F08A3C',purple:'#9B6BF2',teal:'#2EB6B0',pink:'#E5199C',yellow:'#E0C23A',red:'#E5484D'};
+const sClamp=v=>v<0?0:v>1?1:v,sSmooth=t=>t*t*(3-2*t),sMix=(a,b,t)=>a+(b-a)*t;
+function sHash(xi,yi,seed){let h=Math.imul(xi,374761393)>>>0;h=(h+(Math.imul(yi,668265263)>>>0))>>>0;h=(h^(Math.imul(seed,-2048144777)>>>0))>>>0;h=Math.imul(h^(h>>>13),1274126177)>>>0;h=(h^(h>>>16))>>>0;return h/4294967296}
+function sNoise(nxi,nu,ny,seed){const nyi=Math.floor(ny),v=sSmooth(ny-nyi);return sMix(sMix(sHash(nxi,nyi,seed),sHash(nxi+1,nyi,seed),nu),sMix(sHash(nxi,nyi+1,seed),sHash(nxi+1,nyi+1,seed),nu),v)}
+const sWake=y=>y<=18?0:y>=34?1:Math.pow(sSmooth((y-18)/16),1.8);
+class Smoke{
+ constructor(){this.w=[];this.until=0;this.last=null}
+ get empty(){return !this.w.length}
+ shape(width,height,textRight,full){const s={width:Math.max(1,width),height:Math.max(1,height),tr:textRight==null?null:textRight+4,full:!!full};s.scale=s.width/140;s.root=Math.sqrt(s.scale);
+  s.maxX=s.tr!=null&&!s.full?Math.min(s.width,s.tr+SM.reach+SM.VH*.5*SM.lean):s.width;return s}
+ warm(S){const n=Math.min(140,Math.floor(55*S.root));for(let i=0;i<n;i++)this.advance(1/15,true,S)}
+ step(now,emit,S){const dt=this.last==null?1/15:now-this.last;this.last=now;this.advance(Math.min(.15,Math.max(0,dt)),emit,S)}
+ advance(dt,emit,S){
+  if(emit){this.until-=dt;if(this.until<=0){if(this.w.length<SM.max){const y=Math.random()<.6?34+Math.random()*10:12+Math.random()*24;
+   this.w.push({x:-10-Math.random()*12,y,speed:(24+Math.random()*29)*S.root,phase:Math.random()*6.28,age:0,life:(3.5+Math.random()*2)*S.root,amp:(4+Math.random()*9)*.85,seed:(1+Math.random()*4294967294)>>>0,cy:0})}
+   this.until=(.18+Math.random()*.28)/S.root}}
+  const inv=1/(180*S.scale),cull=S.maxX+75;
+  this.w=this.w.filter(w=>{w.age+=dt;w.x+=w.speed*dt;if(w.x>=cull||w.age>=w.life)return false;w.cy=w.y+Math.sin(w.phase+w.age*1.5)*w.amp*(.5+w.x*inv);return true})}
+ draw(ctx,S,ink,fine){if(!this.w.length)return;const k=S.height/SM.VH,inv110=1/(110*S.scale),cs=fine?3:SM.col,rs=fine?3.2:SM.row,boost=fine?1.9:1;
+  const P=[];for(const w of this.w){const env=sClamp(w.age*4)*sClamp((w.life-w.age)*2);if(env<=.01)continue;const g=(1+sClamp(w.x*inv110)*.7)*1.1,qx=19*g,qy=7*g;
+   P.push({x:w.x,cy:w.cy,ph:w.phase,iqx:1/qx,iqy:1/qy,mdx:2.05*qx,amp:env*1.2,nyo:w.age*.35,seed:w.seed})}
+  if(!P.length)return;const rows=[];for(let ry=(fine?2:4)*k;ry<S.height;ry+=rs){const vy=ry/k;rows.push([ry,vy,sWake(vy)])}
+  const invCol=1/(58*S.root),halfH=SM.VH*.5;ctx.fillStyle=ink;ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=(fine?'6px':'9px')+' ui-monospace,Menlo,monospace';
+  for(let x=fine?1.5:3;x<S.maxX;x+=cs){const column=sClamp((S.width-x)*invCol),open=S.tr!=null?sSmooth(sClamp((x-S.tr)*SM.inOpen)):1;
+   const C=[];for(const w of P){const dx=x-w.x;if(Math.abs(dx)>=w.mdx)continue;const qx=dx*w.iqx,qx2=qx*qx;if(qx2>=SM.cut)continue;const nx=dx/17,nxi=Math.floor(nx);
+    C.push({cy:w.cy,wob:Math.sin(dx*.1+w.ph)*5,iqy:w.iqy,qx2,amp:w.amp,nyo:w.nyo,nxi,nu:sSmooth(nx-nxi),seed:w.seed})}
+   let rail=0;
+   if(C.length)for(const [ry,vy,wake] of rows){const spatial=sMix(wake,1,open);if(spatial<=.01)continue;
+    const edge=S.tr!=null&&!S.full?Math.min(column,sSmooth(sClamp((S.tr+SM.reach+(halfH-vy)*SM.lean-x)*SM.inOpen))):column;if(edge<=.01)continue;
+    let v=0;for(const c of C){const qy=(vy-c.cy+c.wob)*c.iqy,q2=c.qx2+qy*qy;if(q2>=SM.cut)continue;const up=Math.exp(-.7*q2)*c.amp;if(up*1.25<=v)continue;
+     const g=sNoise(c.nxi,c.nu,vy/13+c.nyo,c.seed),val=up*(.45+.8*g);if(val>v)v=val}
+    v=sClamp(v)*edge;if(vy>=34&&v>rail)rail=v;const shown=v*spatial;if(shown<.08)continue;
+    const i=Math.max(1,Math.min(8,Math.floor(shown*8)));ctx.globalAlpha=Math.min(1,(.24+.38*shown)*edge*spatial*boost);ctx.fillText(SM.ramp[i],x,ry)}
+   const rf=S.tr!=null&&!S.full?Math.min(column,sSmooth(sClamp((S.tr+SM.reach+(halfH-(SM.VH-1))*SM.lean-x)*SM.inOpen))):column;
+   if(rf>.01&&!fine){ctx.globalAlpha=(.08+.62*rail)*rf;ctx.fillRect(x-SM.col*.5,S.height-1.5,SM.col+.5,1.5)}}
+  ctx.globalAlpha=1}
+}
+const sims=new Map();const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function smokeCanvas(key,p,z){const sim=sims.get(key);if(calm||(p.status!=='working'&&(!sim||sim.empty)))return null;
+ const c=document.createElement('canvas');c.className='smoke';c.dataset.k=key;c.dataset.ink=z?hexOf[z.color]:'#E8E2F2';return c}
+function smokeTick(){const now=performance.now()/1000,dpr=devicePixelRatio||1;
+ const cvr=canvas.getBoundingClientRect(),still=now*1000-lastMove>180;
+ for(const c of document.querySelectorAll('canvas.smoke')){const row=c.parentElement,r=row.getBoundingClientRect();if(!r.width||!r.height)continue;
+  if(c.dataset.k[0]==='h'){if(view.z<.45){c.style.visibility='hidden';continue}c.style.visibility='';if(!still||r.right<cvr.left||r.left>cvr.right||r.bottom<cvr.top||r.top>cvr.bottom)continue}
+  const key=c.dataset.k,x=c.dataset.on?null:allPanes().find(x=>x.key===key.replace(/^h/,''));const working=c.dataset.on?true:!!x&&x.p.status==='working';
+  let tr=null;const ends=c.dataset.on?[]:c.dataset.k[0]==='h'?[...row.querySelectorAll('.m1,.m2')]:[row.querySelector('.n')].filter(Boolean);// a card header leaves a gap after its text, as a row does after its name, then runs to the edge as before
+  for(const n of ends){const rg=document.createRange();rg.selectNodeContents(n);const e=rg.getBoundingClientRect().right-r.left;if(tr==null||e>tr)tr=e}
+  let sim=sims.get(key);const S=new Smoke().shape(r.width,r.height,tr,key[0]==='h');if(!sim){sim=new Smoke();if(working)sim.warm(S);sims.set(key,sim)}
+  sim.step(now,working,S);
+  if(c.width!==Math.round(r.width*dpr)||c.height!==Math.round(r.height*dpr)){c.width=Math.round(r.width*dpr);c.height=Math.round(r.height*dpr)}
+  const ctx=c.getContext('2d');ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,r.width,r.height);sim.draw(ctx,S,c.dataset.ink,!!c.dataset.on);
+  if(!working&&sim.empty){sims.delete(key);c.remove()}}}
+setInterval(smokeTick,1000/15);
+const WEX_TOKENS={"comment": "One source for wex: the page's CSS, the terminal palette, and later Swift (LosttyTheme, LosttyWindowStyle's base Ghostty config).", "ui": {"background": "#0C0B0E", "surface": "#17151B", "surfaceRaised": "#211E26", "hairline": "#2C2833", "barHairline": "#26222C", "textPrimary": "#F4F1F6", "textSecondary": "#A39CAA", "accent": "#E5199C", "success": "#3FB27F", "warning": "#E0A23A", "danger": "#E5484D"}, "zones": {"blue": "#4C8DF6", "green": "#3FB27F", "orange": "#F08A3C", "purple": "#9B6BF2", "pink": "#E5199C", "teal": "#2EB6B0", "yellow": "#E0C23A", "red": "#E5484D"}, "card": {"radius": 12, "headerHeight": 54, "barHeight": 46}, "terminal": {"background": "#121015", "foreground": "#CFC8D6", "boldColor": "#F4F1F6", "cursor": "#E8E2EE", "selection": "#3A3442", "fontSize": 13, "cellHeight": 20, "faintOpacity": 0.5, "palette": ["#2C2832", "#E8737E", "#5FCB8A", "#E0B55A", "#6FA8FF", "#D58AD0", "#5CC6C9", "#E8E2EE", "#8C8496", "#F29AA2", "#8ADBA9", "#ECCB85", "#9DC3FF", "#E3ADDF", "#8AD8DA", "#F1EEF5"]}};
+const CAPS={"claude": {"body": ["      import json,html…)", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> <\/span>ok", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> Shell<\/span> <span style=\"color:#AFAFAF\">cwd<\/span> <span style=\"color:#AFAFAF\">was<\/span> <span style=\"color:#AFAFAF\">reset<\/span> <span style=\"color:#AFAFAF\">to<\/span>", "     <span style=\"color:#AFAFAF\">~/projectrepos/lostty/.claude/worktrees/wt-7<\/span>", "", "<span style=\"color:#AFD787\">⏺<\/span> <span style=\"color:#F4F1F6;font-weight:700\">Bash<\/span>(cd /private/tmp/claude-501/s/394980573391/scratchpad/wexstyle &amp;&amp; python3 -", "      &lt;&lt;'EOF'", "      p='results.html';s=open(p).read()…)", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> <\/span>ok", "     (3200, 19278)", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> Shell<\/span> <span style=\"color:#AFAFAF\">cwd<\/span> <span style=\"color:#AFAFAF\">was<\/span> <span style=\"color:#AFAFAF\">reset<\/span> <span style=\"color:#AFAFAF\">to<\/span>", "     <span style=\"color:#AFAFAF\">~/projectrepos/lostty/.claude/worktrees/wt-7<\/span>", "", "  <span style=\"color:#AFAFAF\">Read <\/span><span style=\"color:#AFAFAF;font-weight:700\">1<\/span><span style=\"color:#AFAFAF\"> file, called Claude Artifacts (ctrl+o to expand)<\/span>", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> Updated<\/span> <span style=\"color:#D78787\">⧉<\/span><span style=\"color:#AFAFAF\"> https://claude.ai/artifact/CE8WBvVZeNNzJwKaGeq9X3<\/span>", "", "<span style=\"color:#AFD787\">⏺<\/span> <span style=\"color:#F4F1F6;font-weight:700\">Bash<\/span>(lostty +visual", "      /private/tmp/claude-501/s/394980573391/scratchpad/wexstyle/index.html &amp;&amp; cat &gt;&gt;", "      /private/tmp/claude-501/s/394980573391/scratchpad/wexstyle/experi…)", "<span style=\"color:#AFAFAF\">  ⎿  <\/span>opened /private/tmp/claude-501/s/394980573391/scratchpad/wexstyle/index.htm", "     l in a card beside this terminal", "", "<span style=\"color:#FFFFD7\">⏺<\/span> I ran every setup for real and took exact token counts from Gemini's own records.", "  The cheapest per finding was one session answering and then checking its own work:", "  26 true points, all 4 of its mistakes caught, 114k new tokens. A fresh second", "  session as the checker was just as thorough but used about twice the tokens. Two", "  sessions checking each other did worst per token.", "  Caveats: it's one run per setup, the cross-check prompt was worded differently from", "  the others, and the self-check session also wrote the best first answer. The", "  table, per-run counts and all outputs are beside you and at ⧉", "  <span style=\"color:#9DC3FF\">https://claude.ai/artifact/CE8WBvVZeNNzJwKaGeq9X3<\/span>. The self-check also found that", "  the card look I copied from your screen comes from another branch, not the one I'd", "  build on.", "  Should I repeat each setup 3 times with the same check wording, to confirm the", "  winner?", "", "<span style=\"color:#AFAFAF\">✻<\/span> <span style=\"color:#AFAFAF\">Crunched<\/span> <span style=\"color:#AFAFAF\">for<\/span> <span style=\"color:#AFAFAF\">1m<\/span> <span style=\"color:#AFAFAF\">42s<\/span> <span style=\"color:#AFAFAF\">·<\/span> <span style=\"color:#AFAFAF\">done<\/span> <span style=\"color:#AFAFAF\">10:18<\/span> <span style=\"color:#AFAFAF\">PM<\/span>", "", "<span style=\"background:#1C1C1C\">❯ <\/span><span style=\"color:#FFFFD7;background:#1C1C1C\">combine the findings and implement them on the artifact so i can test it out. show<\/span><span style=\"background:#1C1C1C\"> <\/span>", "  <span style=\"color:#FFFFD7\">me what changed when you're done.<\/span>", "", "<span style=\"color:#AFD787\">⏺<\/span> <span style=\"color:#F4F1F6;font-weight:700\">Bash<\/span>(cd ~/projectrepos/lostty &amp;&amp; for b in ui-revamp UI-improvements;", "      do echo \"== $b $(git log -1 --format='%cr %s' $b | cut -c1-90)\"; git grep -l", "      '\"Pro…)", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> <\/span>== ui-revamp 5 weeks ago lostty: ui revamp: the mono font helper lives in i", "     ts own file, as on main", "     == UI-improvements 7 weeks ago Merge more-UI-improvements into main: ticket", "     <span style=\"opacity:0.5\">…<\/span> <span style=\"opacity:0.5\">+3<\/span> <span style=\"opacity:0.5\">lines<\/span> <span style=\"opacity:0.5\">(ctrl+o<\/span> <span style=\"opacity:0.5\">to<\/span> <span style=\"opacity:0.5\">expand)<\/span>", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> Shell<\/span> <span style=\"color:#AFAFAF\">cwd<\/span> <span style=\"color:#AFAFAF\">was<\/span> <span style=\"color:#AFAFAF\">reset<\/span> <span style=\"color:#AFAFAF\">to<\/span>", "     <span style=\"color:#AFAFAF\">~/projectrepos/lostty/.claude/worktrees/wt-7<\/span>", "", "<span style=\"color:#AFD787\">⏺<\/span> <span style=\"color:#F4F1F6;font-weight:700\">Bash<\/span>(cd ~/projectrepos/lostty &amp;&amp; git grep -n", "      'Text(\"Prompt\")\\|\"Prompt\"' orca/stacked-rows -- macos/Sources | head -5; git", "      grep -ln 'Sharpened\\|jobLabel…)", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> <\/span>orca/stacked-rows:macos/Sources/Editions/Orca/RaceSheet.swift:57:", "       section(\"Prompt\") {", "     orca/stacked-rows:macos/Sources/Editions/Orca/OrcaBottomBar.swift", "     <span style=\"opacity:0.5\">… +7 lines (ctrl+o to expand)<\/span>", "<span style=\"color:#AFAFAF\">  ⎿  Shell cwd was reset to <\/span>", "     <span style=\"color:#AFAFAF\">~/projectrepos/lostty/.claude/worktrees/wt-7<\/span>", "", "<span style=\"color:#AFD787\">⏺<\/span> <span style=\"color:#F4F1F6;font-weight:700\">Bash<\/span>(cd ~/projectrepos/lostty &amp;&amp; git show", "      orca/stacked-rows:macos/Sources/Editions/Orca/OrcaBottomBar.swift | grep -n", "      \"///\\|Text(\\|systemName\\|height\\|…)", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> <\/span>6:/// Orca: a card's bottom bar in the Quiet Precision design, as tall as a", "     7:/// tab. Its modules sit in two lanes, one from each edge: the plan's usa", "     ge", "     <span style=\"opacity:0.5\">…<\/span> <span style=\"opacity:0.5\">+47<\/span> <span style=\"opacity:0.5\">lines<\/span> <span style=\"opacity:0.5\">(ctrl+o<\/span> <span style=\"opacity:0.5\">to<\/span> <span style=\"opacity:0.5\">expand)<\/span>", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> Shell<\/span> <span style=\"color:#AFAFAF\">cwd<\/span> <span style=\"color:#AFAFAF\">was<\/span> <span style=\"color:#AFAFAF\">reset<\/span> <span style=\"color:#AFAFAF\">to<\/span>", "     <span style=\"color:#AFAFAF\">~/projectrepos/lostty/.claude/worktrees/wt-7<\/span>", "", "<span style=\"color:#AFD787\">⏺<\/span> <span style=\"color:#F4F1F6;font-weight:700\">Bash<\/span>(echo \"me: $TMUX_PANE\"; tmux -L lostty list-panes -a -F '#{session_id}", "      #{pane_id} #{session_name} #{pane_current_command} #{pane_current_path}'", "      2&gt;/dev/null | gre…)", "<span style=\"color:#AFAFAF\"> <\/span> <span style=\"color:#AFAFAF\">⎿<\/span> <span style=\"color:#AFAFAF\"> <\/span>me: %44", "     $25 %25 wt-3 zsh ~/projectrepos/lostty/.claude/worktrees/wt-3", "     $38 %38 wt-3-2 2.1.346 ~/projectrepos/lostty/.claude/worktree", "     <span style=\"opacity:0.5\">…<\/span> <span style=\"opacity:0.5\">+18<\/span> <span style=\"opacity:0.5\">lines<\/span> <span style=\"opacity:0.5\">(ctrl+o<\/span> <span style=\"opacity:0.5\">to<\/span> <span style=\"opacity:0.5\">expand)<\/span>", "", "<span style=\"color:#FFFFD7\">⏺<\/span> Combining the findings into the prototype now. First I'm capturing real terminal", "  output from sessions I own (mine and the Gemini tabs) so the cards show real", "  terminals, not hand-written text.", "", "<span style=\"color:#AFAFAF\">⏺<\/span> <span style=\"color:#F4F1F6;font-weight:700\">Bash<\/span>(C=/private/tmp/claude-501/s/394980573391/scratchpad/realcards/caps; mkdir -p", "      $C; for p in %44 %53 %55 %56; do tmux -L lostty capture-pane -p -e -J -S -150", "      -t \"$…)", "<span style=\"color:#AFAFAF\">  ⎿  Running…<\/span>", "", "<span style=\"color:#D78787\">✢<\/span> <span style=\"color:#FFAF87\">Pontificating…<\/span><span style=\"color:#D78787\"> <\/span><span style=\"color:#AFAFAF\">(1m 24s · ↓<\/span> <span style=\"color:#AFAFAF\">6.6k tokens)<\/span>", ""], "foot": ["<span style=\"color:#3A3A3A\">─────────────────────────────────────────────────────────────────────────────────────<\/span>", "<span style=\"color:#AFAFAF\">❯ <\/span>", "<span style=\"color:#3A3A3A\">─────────────────────────────────────────────────────────────────────────────────────<\/span>", "  <span style=\"color:#FF87AF\">⏵⏵<\/span> <span style=\"color:#FF87AF\">bypass<\/span> <span style=\"color:#FF87AF\">permissions<\/span> <span style=\"color:#FF87AF\">on<\/span><span style=\"color:#AFAFAF\"> (shift+tab<\/span> <span style=\"color:#AFAFAF\">to<\/span> <span style=\"color:#AFAFAF\">cycle)<\/span> <span style=\"color:#AFAFAF\">·<\/span> <span style=\"color:#D78787\">⧉<\/span> <span style=\"color:#AFAFAF\">3<\/span> <span style=\"color:#AFAFAF\">·<\/span> <span style=\"color:#AFAFAF\">esc<\/span> <span style=\"color:#AFAFAF\">to<\/span> <span style=\"color:#AFAFAF\">interrupt<\/span>", "                                             <span style=\"color:#AFD787\">✔<\/span> <span style=\"color:#AFD787\">Update<\/span> <span style=\"color:#AFD787\">installed<\/span> <span style=\"color:#AFD787\">·<\/span> <span style=\"color:#AFD787\">/restart<\/span> <span style=\"color:#AFD787\">to<\/span> <span style=\"color:#AFD787\">apply<\/span>"]}, "gemini1": {"body": ["    (crops: realcards/head.png, realcards/foot.png in the same folder).", "  - The wex prototype (a single HTML page, the design we're converging on):", "    /private/tmp/claude-501/s/394980573391/scratchpad/side-menu-artifact/index.html", "    Its palette: --bg #0C0B0E, surface #17151B, raised #211E26, hairline #2C2833,", "  text #F4F1F6, dim #A39CAA,", "    accent pink #E5199C, ok #3FB27F, warn #E0A23A, zone colors blue #4C8DF6 green", "  #3FB27F orange #F08A3C purple #9B6BF2.", "    12px window corners, a 54px two-line card header (job + ticket + worktree, then", "  bold title), ASCII \"smoke\"", "    animation in the header of working terminals, a 36px bottom bar, monospace", "  terminal text.", "  - A draft of real-looking cards in that prototype: realcards/close.png and", "  realcards/berry.png", "    (same scratchpad folder). Those terminals are HTML mock-ups of Claude Code", "  output that stream new lines.", "", "  ## Questions", "  1. Lostty side: how should we bring the wex look into the real cards? Name the", "  files and the smallest set", "     of changes. Is it a third window style, a replacement for the Mockup style, or", "  tokens shared by both?", "     What goes into the Ghostty base config (palette, background, font) versus Swift", "  chrome (header, bottom", "     bar, edges)? What breaks or gets risky: skins (currently paused), Classic", "  style, the iPhone app, zone tints,", "     upstream merges, performance at many cards.", "  2. Prototype side: how should the HTML prototype show \"the real terminal\"", "  faithfully? Options to weigh:", "     hand-written HTML mock-ups (today's draft); replaying recorded real sessions", "  (e.g. asciinema/ttyrec", "     captured from Lostty's tmux) through xterm.js inside each card; or screenshots.", "  Which is most honest to", "     what the owner will get, and simplest to keep in sync with the Swift build? How", "  would one design source", "     (tokens) feed both the HTML and the Swift?", "  3. Your pick for each, with one line on why, and the top 3 risks.", "", "  Keep it short: bullets, no long prose. The owner is visual and reads little text.", "", "  First run: lostty +job \"Research\"", "", "<span style=\"color:#BDC1C6\">○<\/span> <span style=\"color:#BDC1C6\">Thought for 1m 2s<\/span> <span style=\"color:#BDC1C6\">(Synthesis of the codebase mapping, application captures, an...)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Ran<\/span> <span style=\"color:#BDC1C6\">(lostty +job \"Research\")<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Explored<\/span> <span style=\"color:#E8EAED\">11 files<\/span> <span style=\"color:#BDC1C6\">(LosttyWindowStyle.swift, CardView.swift, CardHeaderView.swi...)<\/span>", "… 9 more actions (3 reads, 6 commands: 2 failed) …", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Ran<\/span> <span style=\"color:#BDC1C6\">(grep -rn \"cornerRadius\\|headerHeight\\|barHeight\" macos/Sources/Features/C...)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Edited<\/span> <span style=\"color:#E8EAED\">1 file<\/span> <span style=\"color:#BDC1C6\">(gemini.md)<\/span> <span style=\"color:#BDC1C6\">(ctrl+o to expand)<\/span>", "", "  <span style=\"color:#E8EAED\">done — written to<\/span>", "  <span style=\"color:#8AB4F8;text-decoration:underline\">/private/tmp/claude-501/s/394980573391/scratchpad/wexstyle/gemini.md<\/span><span style=\"color:#E8EAED\">.           <\/span>", "", "<span style=\"color:#3C4043\">────────────────────────────────────────────────────────────<\/span>", "<span style=\"color:#8AB4F8;font-weight:700\">&gt; Round 2. Another session answered the same questions on its own:<\/span>", "  /private/tmp/claude-501/s/394980573391/scratchpad/wexstyle/gemini2.md . Read it", "  and check its claims against the code in", "  ~/projectrepos/lostty/.claude/worktrees/wt-7 . Write", "  /private/tmp/claude-501/s/394980573391/scratchpad/wexstyle/cross1.md with three", "  bullet lists: (A) things it caught that your answer missed, each marked VERIFIED", "  or FALSE with file:line evidence; (B) claims in it that are wrong, with evidence;", "  (C) claims in your own answer you now think are wrong. Do not edit the repo.", "  Bullets only, short. Say done when written.", "", "<span style=\"color:#BDC1C6\">○<\/span> <span style=\"color:#BDC1C6\">Thought for 34.8s<\/span> <span style=\"color:#BDC1C6\">(`TransparentTitlebarTerminalWindow.swift` omits custom heig...)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Explored<\/span> <span style=\"color:#E8EAED\">3 files<\/span> <span style=\"color:#BDC1C6\">(gemini2.md, TransparentTitlebarTerminalWindow.swift, Ghostty...)<\/span>", "<span style=\"color:#F28B82\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Ran<\/span> <span style=\"color:#E8EAED\">2 commands<\/span> <span style=\"color:#BDC1C6\">(grep -rn \"barHeight\\... · grep -rn \"\\.mode\\b\" ...: failed)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Edited<\/span> <span style=\"color:#E8EAED\">1 file<\/span> <span style=\"color:#BDC1C6\">(cross1.md)<\/span> <span style=\"color:#BDC1C6\">(ctrl+o to expand)<\/span>", "", "  <span style=\"color:#E8EAED\">done — written to <\/span>", "  <span style=\"color:#8AB4F8;text-decoration:underline\">/private/tmp/claude-501/s/394980573391/scratchpad/wexstyle/cross1.md<\/span><span style=\"color:#E8EAED\">.<\/span>", ""], "foot": ["<span style=\"color:#3C4043\">─────────────────────────────────────────────────────────────────────────────────────<\/span>", "<span style=\"color:#8AB4F8\">&gt;<\/span>", "<span style=\"color:#3C4043\">─────────────────────────────────────────────────────────────────────────────────────<\/span>", "<span style=\"color:#9AA0A6\">? for shortcuts<\/span>                                         <span style=\"color:#F9AB00\">auto<\/span><span style=\"color:#9AA0A6\"> · Gemini 4 Neon · medium<\/span>"]}, "gemini3": {"body": ["  title), ASCII \"smoke\"", "    animation in the header of working terminals,", "  a 36px bottom bar, monospace terminal text.", "  - A draft of real-looking cards in that", "  prototype: realcards/close.png and", "  realcards/berry.png", "    (same scratchpad folder). Those terminals are", "  HTML mock-ups of Claude Code output that stream", "  new lines.", "", "  ## Questions", "  1. Lostty side: how should we bring the wex", "  look into the real cards? Name the files and", "  the smallest set", "     of changes. Is it a third window style, a", "  replacement for the Mockup style, or tokens", "  shared by both?", "     What goes into the Ghostty base config", "  (palette, background, font) versus Swift chrome", "  (header, bottom", "     bar, edges)? What breaks or gets risky:", "  skins (currently paused), Classic style, the", "  iPhone app, zone tints,", "     upstream merges, performance at many cards.", "  2. Prototype side: how should the HTML", "  prototype show \"the real terminal\" faithfully?", "  Options to weigh:", "     hand-written HTML mock-ups (today's draft);", "  replaying recorded real sessions (e.g.", "  asciinema/ttyrec", "     captured from Lostty's tmux) through", "  xterm.js inside each card; or screenshots.", "  Which is most honest to", "     what the owner will get, and simplest to", "  keep in sync with the Swift build? How would", "  one design source", "    <span style=\"color:#8AB4F8;font-weight:700\"> (tokens) feed both the HTML and the Swift?<\/span>", "  3. Your pick for each, with one line on why,", "  and the top 3 risks.", "", "  Keep it short: bullets, no long prose. The", "  owner is visual and reads little text.", "", "  First run: lostty +job \"Research\"", "", "<span style=\"color:#BDC1C6\">○<\/span> <span style=\"color:#BDC1C6\">Thought for 55.7s<\/span> <span style=\"color:#BDC1C6\">(Existing codebase reveal...)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Ran<\/span> <span style=\"color:#BDC1C6\">(lostty +job \"Research\")<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Explored<\/span> <span style=\"color:#E8EAED\">10 files<\/span> <span style=\"color:#BDC1C6\">(LosttyWindowStyle.swift,...)<\/span>", "… 8 more actions (3 reads, 5 commands: 1 failed)", "...", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Ran<\/span> <span style=\"color:#BDC1C6\">(grep -rn \"LosttyTheme\" macos/Sources/)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Edited<\/span> <span style=\"color:#E8EAED\">1 file<\/span> <span style=\"color:#BDC1C6\">(gemini3.md)<\/span> <span style=\"color:#BDC1C6\">(ctrl+o to expand)<\/span>", "", "  <span style=\"color:#E8EAED\">done                                         <\/span>", "", "<span style=\"color:#3C4043\">───────────────────────────────────────────────<\/span>", "<span style=\"color:#8AB4F8;font-weight:700\">&gt; Round 2. Re-check your own answer at<\/span>", "<span style=\"color:#8AB4F8;font-weight:700\">  /private/tmp/claude-501/s/394980573391/scratchp<\/span>", "<span style=\"color:#8AB4F8;font-weight:700\">  ad/wexstyle/gemini3.md<\/span>", "<span style=\"color:#8AB4F8;font-weight:700\">  against the code in<\/span>", "  ~/projectrepos/lostty/.claude/wor", "  ktrees/wt-7", "  . Write", "  /private/tmp/claude-501/s/394980573391/scratchp", "  ad/wexstyle/selfcheck3.md", "  with two short bullet lists: (B) claims in your", "  answer that are wrong or misleading, with", "  file:line evidence; (C) important things your", "  answer missed, with evidence. Do not edit the", "  repo. Bullets only. Say done when written.", "", "<span style=\"color:#BDC1C6\">○<\/span> <span style=\"color:#BDC1C6\">Thought for 48.1s<\/span> <span style=\"color:#BDC1C6\">(Target dark canvas backg...)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Ran<\/span> <span style=\"color:#E8EAED\">2 commands<\/span> <span style=\"color:#BDC1C6\">(+1 · grep -rni \"smoke\" ma...)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Explored<\/span> <span style=\"color:#E8EAED\">2 files<\/span> <span style=\"color:#BDC1C6\">(CardController.swift, Tra...)<\/span>", "<span style=\"color:#BDC1C6\">… 6 more actions (3 reads, 3 commands) …<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Explored<\/span> <span style=\"color:#E8EAED\">1 file<\/span> <span style=\"color:#BDC1C6\">(CanvasSurface.swift)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Edited<\/span> <span style=\"color:#E8EAED\">1 file<\/span> <span style=\"color:#BDC1C6\">(selfche...)<\/span> <span style=\"color:#BDC1C6\">(ctrl+o to expand)<\/span>", "", "  <span style=\"color:#E8EAED\">done<\/span>", ""], "foot": ["<span style=\"color:#3C4043\">──────────────────────────────────────────────────<\/span>", "<span style=\"color:#8AB4F8\">&gt;<\/span>", "<span style=\"color:#3C4043\">──────────────────────────────────────────────────<\/span>", "<span style=\"color:#9AA0A6\">? for shortcuts<\/span>      <span style=\"color:#F9AB00\">auto<\/span><span style=\"color:#9AA0A6\"> · Gemini 4 Neon · medium<\/span>"]}, "gemini4": {"body": ["  macos/). It is being renamed \"wex\".", "    Never propose changing upstream Ghostty code (src/ engine, src/apprt/gtk, etc.);", "  Lostty's own Swift is fair game.", "  - Lostty has a canvas: terminals live in \"cards\" you pan and zoom. Real code, read", "  it:", "    - macos/Sources/Features/Canvas/CardView.swift (card: corners, edge, shadow,", "  zone tint, header + TerminalView)", "    - macos/Sources/Features/Canvas/CardHeaderView.swift (title bar; \"Mockup\" style", "  shows agent name and title)", "    - macos/Sources/Features/LosttyDesign/LosttyWindowStyle.swift (the current", "  \"Mockup\" window style: colors, bar height, a base Ghostty config with font size,", "  cell height and the ANSI palette)", "    - macos/Sources/Features/Claude/ClaudeUsageBar.swift (bottom bar: Prompt,", "  sharpener, model picker, meters)", "    - macos/Sources/Features/Canvas/CanvasZoneView.swift (zones)", "    The worktree to read from:", "  ~/projectrepos/lostty/.claude/worktrees/wt-7", "  - A screenshot of the real app today:", "  /private/tmp/claude-501/s/394980573391/scratchpad/realcards/small.png", "    (crops: realcards/head.png, realcards/foot.png in the same folder).", "  - The wex prototype (a single HTML page, the design we're converging on):", "    /private/tmp/claude-501/s/394980573391/scratchpad/side-menu-artifact/index.html", "    Its palette: --bg #0C0B0E, surface #17151B, raised #211E26, hairline #2C2833,", "  text #F4F1F6, dim #A39CAA,", "    accent pink #E5199C, ok #3FB27F, warn #E0A23A, zone colors blue #4C8DF6 green", "  #3FB27F orange #F08A3C purple #9B6BF2.", "    12px window corners, a 54px two-line card header (job + ticket + worktree, then", "  bold title), ASCII \"smoke\"", "    animation in the header of working terminals, a 36px bottom bar, monospace", "  terminal text.", "  - A draft of real-looking cards in that prototype: realcards/close.png and", "  realcards/berry.png", "    (same scratchpad folder). Those terminals are HTML mock-ups of Claude Code", "  output that stream new lines.", "", "  ## Questions", "  1. Lostty side: how should we bring the wex look into the real cards? Name the", "  files and the smallest set", "     of changes. Is it a third window style, a replacement for the Mockup style, or", "  tokens shared by both?", "     What goes into the Ghostty base config (palette, background, font) versus Swift", "  chrome (header, bottom", "    <span style=\"color:#8AB4F8;font-weight:700\"> bar, edges)? What breaks or gets risky: skins (currently paused), Classic<\/span>", "  style, the iPhone app, zone tints,", "    <span style=\"color:#8AB4F8;font-weight:700\"> upstream merges, performance at many cards.<\/span>", "  2. Prototype side: how should the HTML prototype show \"the real terminal\"", "  faithfully? Options to weigh:", "    <span style=\"color:#8AB4F8;font-weight:700\"> hand-written HTML mock-ups (today's draft); replaying recorded real sessions<\/span>", "  (e.g. asciinema/ttyrec", "    <span style=\"color:#8AB4F8;font-weight:700\"> captured from Lostty's tmux) through xterm.js inside each card; or screenshots.<\/span>", "  Which is most honest to", "    <span style=\"color:#8AB4F8;font-weight:700\"> what the owner will get, and simplest to keep in sync with the Swift build? How<\/span>", "  would one design source", "    <span style=\"color:#8AB4F8;font-weight:700\"> (tokens) feed both the HTML and the Swift?<\/span>", "  3. Your pick for each, with one line on why, and the top 3 risks.", "", "  Keep it short: bullets, no long prose. The owner is visual and reads little text.", "", "  First run: lostty +job \"Review\"", "", "<span style=\"color:#BDC1C6\">○<\/span> <span style=\"color:#BDC1C6\">Thought for 1m 15s<\/span> <span style=\"color:#BDC1C6\">(Target platform conditions in the model file require verif...)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Ran<\/span> <span style=\"color:#BDC1C6\">(lostty +job \"Review\")<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Explored<\/span> <span style=\"color:#E8EAED\">7 files<\/span> <span style=\"color:#BDC1C6\">(gemini.md, LosttyTheme.swift, LosttyWindowStyle.swift, +4)<\/span>", "… 36 more actions (16 reads, 20 commands: 4 failed) …", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Explored<\/span> <span style=\"color:#E8EAED\">2 files<\/span> <span style=\"color:#BDC1C6\">(TicketBoardView.swift, CanvasModel.swift)<\/span>", "<span style=\"color:#81C995\">●<\/span> <span style=\"color:#FDD663;font-weight:700\">Edited<\/span> <span style=\"color:#E8EAED\">1 file<\/span> <span style=\"color:#BDC1C6\">(fresh-check-1.md)<\/span> <span style=\"color:#BDC1C6\">(ctrl+o to expand)<\/span>", "", "  <span style=\"color:#E8EAED\">done — <\/span>", "  <span style=\"color:#8AB4F8;text-decoration:underline\">/private/tmp/claude-501/s/394980573391/scratchpad/wexstyle/fresh-check-1.md<\/span>", ""], "foot": ["<span style=\"color:#3C4043\">─────────────────────────────────────────────────────────────────────────────────────<\/span>", "<span style=\"color:#8AB4F8\">&gt;<\/span> <span style=\"color:#9AA0A6\">Auto mode: edits &amp; safe commands auto-approved (shift+tab to cycle)<\/span>", "<span style=\"color:#3C4043\">─────────────────────────────────────────────────────────────────────────────────────<\/span>", "<span style=\"color:#9AA0A6\">? for shortcuts<\/span>                                         <span style=\"color:#F9AB00\">auto<\/span><span style=\"color:#9AA0A6\"> · Gemini 4 Neon · medium<\/span>"]}, "shell": {"body": ["<span style=\"color:#5CC6C9\">~/projectrepos/lostty/.claude/worktrees/wt-7<\/span> <span style=\"color:#8C8496\">%<\/span> git log --oneline --color=always -5", "<span style=\"color:#E0B55A\">0a91958d0 (<\/span><span style=\"color:#5CC6C9;font-weight:700\">HEAD<\/span><span style=\"color:#E0B55A\"> -&gt; <\/span><span style=\"color:#5FCB8A;font-weight:700\">side-menu-zones-and-terminals<\/span><span style=\"color:#E0B55A\">, <\/span><span style=\"color:#E8737E;font-weight:700\">origin/main<\/span><span style=\"color:#E0B55A\">, <\/span><span style=\"color:#E8737E;font-weight:700\">origin/HEAD<\/span><span style=\"color:#E0B55A\">, <\/span><span style=\"color:#5FCB8A;font-weight:700\">wt-8<\/span><span style=\"color:#E0B55A\">, <\/span><span style=\"color:#5FCB8A;font-weight:700\">wt-6<\/span><span style=\"color:#E0B55A\">, <\/span><span style=\"color:#5FCB8A;font-weight:700\">main<\/span><span style=\"color:#E0B55A\">)<\/span> Merge three-agents into main: the sent-message tag stays 7 seconds, glows, and a click goes to that terminal", "<span style=\"color:#E0B55A\">f3c484dc1 (<\/span><span style=\"color:#5FCB8A;font-weight:700\">three-agents<\/span><span style=\"color:#E0B55A\">)<\/span> Merge branch 'main' into three-agents", "<span style=\"color:#E0B55A\">45069622c<\/span> lostty: canvas: the sent-message tag is a button, so a click or VoiceOver press goes to its terminal", "<span style=\"color:#E0B55A\">98ecfa452<\/span> lostty: canvas: a sent message's tag for an off-screen terminal stays 7 seconds, stands out, and a click goes to that terminal", "<span style=\"color:#E0B55A\">762379ada<\/span> Merge agents-cleanup-rule into main: every Debug test copy gets its own bundle ID and is cleaned up after", "<span style=\"color:#5CC6C9\">~/projectrepos/lostty/.claude/worktrees/wt-7<\/span> <span style=\"color:#8C8496\">%<\/span> git status -sb", "## <span style=\"color:#5FCB8A\">side-menu-zones-and-terminals<\/span>", "<span style=\"color:#5CC6C9\">~/projectrepos/lostty/.claude/worktrees/wt-7<\/span> <span style=\"color:#8C8496\">%<\/span> macos/build.nu --help | head -6", "Usage:", "  &gt; build.nu {flags}", "", "Flags:", "  -h, --help: Display the help message for this command", "  --scheme &lt;string&gt;: Xcode scheme (Lostty, Lostty-iOS, DockTilePlugin) (default: 'Lostty')", "<span style=\"color:#5CC6C9\">~/projectrepos/lostty/.claude/worktrees/wt-7<\/span> <span style=\"color:#8C8496\">%<\/span>"], "foot": []}};
+// A card as wex draws it: Lostty's canvas card (CardView: title bar, helper tabs, the terminal, the bottom bar) in wex's palette.
+// Terminals marked with a capture show real output from real sessions (tmux capture-pane, converted in the wex terminal palette);
+// working ones replay it a line at a time. The rest are samples for states with no live session now (waiting, asleep, other projects).
+const B=t=>`<span class="b">●</span> ${t}`,T=(t,ok=1)=>`<span class="${ok?'g':'y'}">●</span> <span class="b">${t}</span>`,R=t=>`<span class="d">  ⎿  ${t}</span>`,
+ // The pin's first line is a short summary of the request, in one line, grammar optional; the full request is its tooltip.
+ // Turn view (orca/turn-view, mods/lostty-turn-view): each step is one quiet line; Claude's notes stay word for word
+ // without the bullet; only the answer has it; a turn ends on "4m 32s, replied 2:41 PM". The words of a step are its description.
+ S=(t,state)=>`<span class="tvs" data-step="${t}">    ${t}</span>${state?`  <span class="${state==='failed'?'b':'d'}">${state}</span>`:''}`,
+ N=t=>`<span class="tvn">  ${t}</span>`,A=t=>`<span class="b">●</span> ${t}`,END=t=>`<span class="d">  ${t}</span>`,
+ SH=(dir,br,cmd)=>`<span class="c">${dir}</span>${br?` <span class="d">${br}</span>`:''} <span class="b">$</span> ${cmd}`;
+const TERM={
+ 'c1:0':{base:['',S('Search the commits about shells'),S('Read the turn view design'),S('Read the pin\'s drawing code'),S('Read how the mod draws each step'),'',
+   N('The pin and the step lines live on the turn-view branch. Copying their look into the prototype.'),'',S('Read how the prototype writes its sample terminals'),S('Edit index.html')],
+  stream:[S('Check the page\'s scripts'),S('Screenshot the cards before and after'),'',N('The pin sits above each agent\'s terminal now. Checking the cards.'),'',S('Run the 28 checks'),S('Edit changes.html')],
+  turn:{sum:'match canvas terminals to the real one, turn view first',ask:'some features still don\'t match how the terminal actually behaves. start with the shell changes we made, where the shell reads a different output for the text'}},
+ 'c2:0':{base:['',S('Read PaneSharpens.swift'),S('Mock both ways to handle a paste, to compare them'),S('Show the two options beside this terminal'),'',N('Two ways to handle pasted prompts. I mocked both.')],
+  ask:{q:'Pasted prompts: sharpen or skip?',o:['Skip (Recommended)','Sharpen every paste','Ask each time']},
+  turn:{sum:'pasted prompts sharpened when they shouldn\'t, mock both + ask',ask:'pasted prompts get sharpened when they shouldn\'t. mock both ways and ask me',now:'Asks you: Pasted prompts: sharpen or skip?',mood:'waiting'}},
+ 'c3:0':{cap:'gemini3',turn:{sum:'re-check gemini3.md answer against Lostty code',ask:'Round 2. Re-check your own answer at gemini3.md against the code in Lostty'}},
+ 'c3:1':{cap:'shell'},
+ 'c4:0':{base:['',S('Measure the pan at 30% zoom, with 40 cards'),S('Read MinimapView.swift'),S('Profile a pan, to see what redraws'),'',
+   N('Pan stutters at 30% zoom with 40 cards: frame p95 24.1 ms, 61 dropped frames.'),'',S('Read CanvasScrollView.swift'),'',
+   A('The minimap redraws on every scroll event. Throttling it next.'),'',END('4m 32s, replied 2:41 PM')],
+  turn:{sum:'find why pan stutters zoomed out with many cards',ask:'the canvas stutters when i pan zoomed out with lots of cards. find why',now:'Replied: The minimap redraws on every scroll event.',mood:'done'}},
+ 'c5:0':{base:['',S('Read ContactsSync.swift'),S('Edit ContactsSync.swift'),S('Run the sync tests, to see if deletes reach the Mac')],
+  stream:['',N('Deletes sync now, offline too. Running the widget tests.'),'',S('Run the widget tests'),S('Read WidgetTimeline.swift'),S('Edit WidgetTimeline.swift'),S('Run the widget tests again')],
+  turn:{sum:'fix phone contact deletes not reaching Mac',ask:'deleting a contact on the phone doesn\'t remove it on the mac. fix it'}},
+ 'c6:0':{base:['',S('Read WidgetPush.swift'),S('Edit WidgetPush.swift'),S('Build the release, to sign the widget fix'),'',N('The widget push fix is built and signed.')],
+  ask:{q:'Install on your iPhone now?',o:['Yes, over the cable','Not now','Tell Claude what to do instead']},
+  turn:{sum:'fix widget not updating after push, install on phone',ask:'the widget doesn\'t update after a push. fix it and get it on my phone',now:'Asks you: Install on your iPhone now?',mood:'waiting'}},
+ 'c7:0':{shell:1,base:[SH('~/website','custom','pnpm dev'),'','<span class="g">  ▲ Next.js 16.1</span>','<span class="d">  - Local:   http://localhost:3000</span>','',' <span class="g">✓</span> Ready in 1.4s',' <span class="d">○ Compiling /custom …</span>',' <span class="g">✓</span> Compiled /custom in 812ms',' <span class="d">GET /custom 200 in 46ms</span>']},
+ 'c8:0':{shell:1,base:[SH('~','',''),]},
+};
+const SPIN='·✢✳✶✻✽',VERBS=['Mustering','Cooking','Pondering','Brewing'];const runs=new Map();
+const cardIcon=p=>p.agent==='gemini'?spark('#4C8DF6',20):p.kind==='shell'
+ ?`<svg width="18" height="18" viewBox="0 0 13 13" aria-hidden="true"><path d="M2 3l3.5 3.5L2 10" stroke="#A39CAA" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 10.5h4.5" stroke="#A39CAA" stroke-width="1.5" stroke-linecap="round"/></svg>`
+ :`<svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" fill="#E8946A">${[0,30,60,90,120,150].map(a=>`<rect x="9.1" y="1.5" width="1.8" height="17" rx=".9" transform="rotate(${a} 10 10)"/>`).join('')}</svg>`;
+const spark=(c,n=16)=>`<svg width="${n}" height="${n}" viewBox="0 0 13 13" aria-hidden="true"><path d="M6.5 1l1.4 4.1L12 6.5 7.9 7.9 6.5 12 5.1 7.9 1 6.5l4.1-1.4z" fill="${c}"/></svg>`;
+const wand=`<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><path d="M2 12l6.5-6.5M7.5 4.5l2 2"/><path d="M10.5 1.5v2M9.5 2.5h2M12 6v1.6M11.2 6.8h1.6M4 2v1.6M3.2 2.8h1.6"/></svg>`;
+const ring=`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.3" stroke="currentColor" stroke-width="1.3" stroke-dasharray="7 2.2"/><rect x="5.6" y="5.6" width="4.8" height="4.8" rx="1" transform="rotate(45 8 8)" fill="currentColor"/></svg>`;
+const tier=royal=>royal?'<svg class="tier" width="12" height="11" viewBox="0 0 14 12" aria-label="Main terminal"><path d="M1 2l3.5 3L7 1l2.5 4L13 2l-1.5 8h-9z" fill="#C8A35C"/></svg>'
+ :'<svg class="tier" width="12" height="11" viewBox="0 0 14 12" aria-label="Helper"><path d="M2 8V6a5 5 0 0 1 10 0v2z" fill="#A38A73"/><rect x="1" y="7" width="12" height="3" rx="1" fill="#806A59"/></svg>';
+const metaLine=(job,royal,name)=>`<span class="m1">${job?`<span>${job}</span>`:''}${tier(royal)}${name?`<span class="nm">${name}</span>`:''}</span>`;
+function paneIn(c){return sel.kind==='pane'&&sel.id.startsWith(c.id+':')?+sel.id.split(':')[1]:0}
+function cardHead(c){const p=c.panes[paneIn(c)],z=zoneOf(c),key=c.id+':'+paneIn(c);
+ const h=$('div','ch',`<span class="ai">${cardIcon(p)}</span><span class="mt">${p.kind==='shell'?metaLine('Shell',true,z?z.name:''):metaLine(p.job,true,p.wt)}<span class="m2">${p.name}${(TERM[key]&&TERM[key].cap)||c.real?'':'<span class="smp">sample</span>'}</span></span>`
+  +(p.status==='waiting'?`<span class="st waiting">Waiting ${p.since}m</span>`:p.status==='asleep'?'<span class="st asleep">Asleep</span>':'')
+  +(c.tabs?`<button class="fold" title="Hide helpers" aria-label="Hide helpers"><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 6.5l3-3 3 3" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`:''));
+ const sc=smokeCanvas('h'+key,p,z);if(sc)h.prepend(sc);
+ const f=h.querySelector('.fold');if(f)f.onclick=e=>{e.stopPropagation();c.folded=!c.folded;refreshCard(c)};return h}
+function capBody(pe,cap,live,r){const C=CAPS[cap],n=C.body.length;
+ if(!r.cap){r.cap=cap;r.shown=live?Math.floor(n*.7):n}
+ const out=$('div','out');for(const l of C.body.slice(0,r.shown))out.appendChild($('div','ln',l||' '));pe.appendChild(out);
+ if(C.foot.length){const f=$('div','foot');for(const l of C.foot)f.appendChild($('div','ln',l||' '));pe.appendChild(f)}
+ else if(out.lastChild)out.lastChild.innerHTML+='<span class="cur"></span>';return pe}
+function paneBody(c,i){const p=c.panes[i],key=c.id+':'+i,t=TERM[key]||{base:[]};
+ if(c.tab!=null&&i===0){const tb=c.tabs[c.tab],pe=$('div','pane');pe.id='p-'+key;let r=runs.get('tab:'+tb.cap);if(!r){r={};runs.set('tab:'+tb.cap,r)}return capBody(pe,tb.cap,false,r)}
+ if(t.cap){const pe=$('div','pane'+(p.status==='asleep'?' zz':''));pe.id='p-'+key;let r=runs.get(key);if(!r){r={};runs.set(key,r)}return capBody(pe,t.cap,p.status==='working',r)}
+ let r=runs.get(key);if(!r){r={lines:[...t.base],si:0,t0:performance.now()-(5+Math.random()*40)*1000,tok:1.2+Math.random()*3,verb:VERBS[Math.floor(Math.random()*VERBS.length)]};runs.set(key,r)}
+ const pe=$('div','pane'+(p.status==='asleep'?' zz':''));pe.id='p-'+key;const out=$('div','out');
+ for(const l of r.lines)out.appendChild($('div','ln',l||' '));pe.appendChild(out);
+ if(t.shell){const last=out.lastChild;if(last)last.innerHTML+='<span class="cur"></span>';return pe}
+ if(p.status==='working')pe.appendChild($('div','spin',''));
+ if(p.status==='waiting'&&t.ask)pe.appendChild($('div','qbox',`<div class="q">${t.ask.q}</div>${t.ask.o.map((o,k)=>`<div class="${k?'o':'o on'}">${k?' ':'❯'} ${k+1}. ${o}</div>`).join('')}<div class="d hintq">Enter to select · Esc to cancel</div>`));
+ else pe.appendChild($('div','pbox','<span class="k">›</span> <span class="cur"></span>'));
+ pe.appendChild($('div','mode','<span class="k">▸▸ bypass permissions on</span> <span class="d">(shift+tab to cycle)</span>'));
+ if(p.status==='asleep')pe.appendChild($('div','wake','Asleep · click to wake'));
+ tickSpin(pe,r);return pe}
+// The bottom bar, as on the installed card (OrcaBottomBar, OrcaBarEdit): modules in two lanes, one from each edge.
+// The model opens a menu, Prompt turns Sharpen on and off, the ring's halves show each limit, and a click on the
+// empty middle edits the bar: its modules get an X, and the ones it lacks drop down as pills under the card to drag in.
+// One bar for every card, kept like bar.json.
+const BAR_NAMES={usage:'Usage',model:'Model selector',wand:'Sharpen',context:'Context window',cpu:'CPU',ram:'RAM'};
+const BAR_ALL=['usage','model','wand','context','cpu','ram'];
+let barG=null;
+function bar(){if(!barG){try{const g=JSON.parse(localStorage.wexBar||'');if(g&&Array.isArray(g.left)&&Array.isArray(g.right))barG=g}catch{}
+ if(!barG)barG={left:['wand'],right:['model','usage']}}return barG}
+function barSave(){try{localStorage.wexBar=JSON.stringify(barG)}catch{}}
+const barAvail=()=>BAR_ALL.filter(m=>!bar().left.includes(m)&&!bar().right.includes(m));
+const ART={model:'<path d="M8 1.5v13M1.5 8h13M3.4 3.4l9.2 9.2m0-9.2-9.2 9.2"/>',wand:'<path d="m3 13 8-8 2 2-8 8zM3 2v4M1 4h4M12 1v4m-2-2h4M12 11v4m-2-2h4"/>',
+ context:'<circle cx="8" cy="8" r="5.5"/><path d="M8 2.5v5.5h5.5"/>',
+ cpu:'<rect x="4" y="4" width="8" height="8" rx="1.3"/><rect x="6.5" y="6.5" width="3" height="3" rx=".4"/><path d="M6 2v2m4-2v2M6 12v2m4-2v2M2 6h2m-2 4h2m8-4h2m-2 4h2"/>',
+ ram:'<rect x="2" y="4" width="12" height="7" rx="1.2"/><path d="M5 6.5v2M8 6.5v2m3-2v2M4 11v2m3-2v2m3-2v2m3-2v2"/>'};
+ART.usage=ART.cpu;
+const art=(k,n=16,w=1.25,ink='currentColor')=>`<svg width="${n}" height="${n}" viewBox="0 0 16 16" fill="none" stroke="${ink}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ART[k]}</svg>`;
+const chev='<svg class="chv" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 4 3 3 3-3"/></svg>';
+const cross='<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1l10 10M11 1 1 11" stroke="#FF454F" stroke-width="2" stroke-linecap="round"/></svg>';
+function usageRing(five,week){const P=a=>{const r=a*Math.PI/180;return (16+12*Math.cos(r)).toFixed(2)+' '+(16+12*Math.sin(r)).toFixed(2)};
+ const arc=(d,v)=>`<path d="${d}" stroke="#55515B"/>`+(v>0?`<path d="${d}" stroke="#CECCCF" pathLength="100" stroke-dasharray="${Math.min(100,v)} 200"/>`:'');
+ return `<svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">${arc(`M${P(220)}A12 12 0 0 1 ${P(320)}`,five)}${arc(`M${P(190)}A12 12 0 1 0 ${P(-10)}`,week)}<rect x="12.25" y="12.25" width="7.5" height="7.5" rx="1.5" fill="#626064" transform="rotate(45 16 16)"/></svg>`}
+const MODELS={claude:['Fable 5.2','Opus 5.5','Sonnet 5.5','Haiku 5.5'],gemini:['Gemini 4 Neon (Medium)','Gemini 4 Neon (High)','Gemini 4 Neon (XHigh)','Gemini 4 Neon (Low)']};
+const LIMITS={claude:[71,64],gemini:[88,82]};
+// What the bar shows: the shown helper tab's Gemini, else the pane's agent; a plain shell has no bar.
+function barOf(c){if(c.tab!=null&&c.tabs){const t=c.tabs[c.tab];t.model=t.model||MODELS.gemini[0];return {s:t,agent:'gemini',working:false}}
+ const p=c.panes[paneIn(c)];if(p.kind==='shell')return null;const agent=p.agent==='gemini'?'gemini':'claude';
+ if(agent==='gemini'&&!MODELS.gemini.includes(p.model))p.model=MODELS.gemini[0];if(!p.model)p.model='Opus 5.5';if(p.sharpen==null)p.sharpen=agent==='claude';
+ return {s:p,agent,working:p.status==='working'}}
+let barEdit=null;
+function barFace(m,b){const s=b.s,who=b.agent==='claude'?'Claude':'Gemini';
+ if(m==='usage'){const [f,w]=LIMITS[b.agent];return `<span class="bm ring" data-m="usage" aria-label="${who} usage: 5-hour · ${f}% left, Weekly · ${w}% left">${usageRing(f,w)}<i class="uh" data-tip="${who} 5-hour · ${f}% left"></i><i class="uh lo" data-tip="${who} weekly · ${w}% left"></i></span>`}
+ if(m==='model'){const icon=b.agent==='claude'?art('model',16,1.25,'#D69C82'):spark('#4C8DF6',16);
+  const tip=s.next?`Switches to ${s.next} when ${who} finishes`:'Switch model';
+  return `<button class="bm act" data-m="model" title="${barEdit?'':tip}">${icon}<span>${s.model}${s.next?' → '+s.next:''}</span>${chev}</button>`}
+ if(m==='wand'){const works=b.agent==='claude',on=works&&s.sharpen;
+  const tip=!works?'Sharpens prompts in a Claude terminal.':on?"Sharpening this terminal's prompts. Click to send them as typed.":"Sharpen this terminal's prompts: a sloppy one is rewritten before Claude reads it.";
+  return `<button class="bm act${on?' lit':''}${works?'':' dim'}" data-m="wand" title="${barEdit?'':tip}" aria-label="${on?'Stop sharpening prompts':'Sharpen prompts'}">${art('wand')}<span>Prompt</span></button>`}
+ const v={context:['41k / 160k',"Context used, of where it's expected to compact"],cpu:['4%','CPU used by what runs in this pane'],ram:['412 MB','Memory used by what runs in this pane']}[m];
+ return `<span class="bm met" data-m="${m}" title="${barEdit?'':v[1]}">${art(m,15,1.2)}<span>${v[0]}</span></span>`}
+function barLane(lane,b,c){const own=barEdit&&barEdit.card===c.id,d=own&&barEdit.drag;let mods=[...bar()[lane]];
+ let items=mods.map(m=>({m,hide:d&&d.from&&d.m===m}));
+ if(d&&d.target&&d.target.lane===lane){let seen=0,at=items.length;for(let i=0;i<items.length;i++){if(items[i].hide)continue;if(seen===d.target.index){at=i;break}seen++}items.splice(at,0,{tgt:true})}
+ else if(d){items.push({tgt:true,idle:true})}
+ if(lane==='right')items.reverse();
+ let html='',before=null;
+ for(const it of items){if(it.hide){html+=`<span class="slot gone" data-m="${it.m}"></span>`;continue}
+  const isMod=!it.tgt;if(before!=null)html+=before&&isMod?'<span class="gap dv"></span>':'<span class="gap half"></span>';before=isMod;
+  if(it.tgt){html+=`<span class="tgt${it.idle?'':' on'}" style="width:${barW(d.m)}px"></span>`;continue}
+  html+=`<span class="slot" data-m="${it.m}">${barFace(it.m,b)}${own?`<button class="bx" data-x="${it.m}" aria-label="Remove ${BAR_NAMES[it.m]}">${cross}</button>`:''}</span>`}
+ return `<div class="lane ${lane}">${html}</div>`}
+const barW=m=>Math.max(34,({usage:30,model:104,wand:66,context:96,cpu:52,ram:70})[m]+8);
+function cardFoot(c){const b=barOf(c);if(!b)return null;const own=barEdit&&barEdit.card===c.id;
+ const f=$('div','cf'+(own?' edit':''),barLane('left',b,c)+`<div class="mid" role="button" tabindex="0" aria-label="${own?'Stop customizing the bottom bar':'Customize bottom bar'}"></div>`+barLane('right',b,c));
+ f.addEventListener('mousedown',ev=>{if(ev.button!==0)return;ev.stopPropagation();
+  const x=ev.target.closest('.bx');if(x){for(const k of['left','right'])barG[k]=bar()[k].filter(m=>m!==x.dataset.x);barSave();barRedrawAll();barPills(c);return}
+  if(ev.target.closest('.mid')){barToggle(c);return}
+  const slot=ev.target.closest('.slot');if(own&&slot){barPress(ev,slot.dataset.m,true,c);return}
+  const a=ev.target.closest('.act');if(!a||own)return;
+  if(a.dataset.m==='wand'){if(b.agent!=='claude')return;b.s.sharpen=!b.s.sharpen;barRedraw(c);const s=document.querySelector('#c-'+c.id+' .shp');if(s)s.hidden=!b.s.sharpen}
+  if(a.dataset.m==='model')barMenu(a,b,c)});
+ f.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.classList.contains('mid')){ev.preventDefault();barToggle(c)}});
+ f.addEventListener('mouseover',ev=>{const h=ev.target.closest('.uh');if(h&&!barEdit)barTip(h);});
+ f.addEventListener('mouseout',ev=>{if(ev.target.closest('.uh'))barTip(null)});
+ return f}
+function barRedraw(c){const e=document.getElementById('c-'+c.id);const old=e&&e.querySelector('.cf');if(!old)return;const n=cardFoot(c);if(n)old.replaceWith(n)}
+function barRedrawAll(){for(const c of cards)barRedraw(c)}
+// The usage ring's tip: above for the 5-hour half, below for the week.
+function barTip(h){document.querySelectorAll('.btip').forEach(t=>t.remove());if(!h)return;const r=h.parentElement.getBoundingClientRect(),t=$('div','btip',h.dataset.tip);document.body.appendChild(t);
+ const lo=h.classList.contains('lo');t.style.left=r.left+'px';t.style.top=(lo?r.bottom+7:r.top-7-t.offsetHeight)+'px'}
+// The model menu: a check on the model in use (or the one it switches to); a working agent switches once its turn ends.
+function barMenu(a,b,c){document.querySelectorAll('.bmenu').forEach(m=>m.remove());const s=b.s,m=$('div','bmenu');
+ const cur=s.next||s.model;
+ for(const name of MODELS[b.agent]){const it=$('button','bmi'+(name===cur?' on':''),`<span class="ck">${name===cur?'✓':''}</span>${name}`);
+  it.onclick=()=>{if(name===s.model)s.next=null;else if(b.working)s.next=name;else{s.model=name;s.next=null}m.remove();barRedraw(c)};m.appendChild(it)}
+ if(s.next){m.appendChild($('div','bsep'));const it=$('button','bmi','<span class="ck"></span>Don’t Switch to '+s.next);it.onclick=()=>{s.next=null;m.remove();barRedraw(c)};m.appendChild(it)}
+ document.body.appendChild(m);const r=a.getBoundingClientRect();m.style.left=Math.min(r.left,innerWidth-m.offsetWidth-8)+'px';
+ m.style.top=(r.bottom+m.offsetHeight+6>innerHeight?r.top-m.offsetHeight-4:r.bottom+4)+'px';
+ m.addEventListener('mousedown',e=>e.stopPropagation());
+ setTimeout(()=>addEventListener('mousedown',function h(e){if(m.contains(e.target))return;m.remove();removeEventListener('mousedown',h,true)},true))}
+// Editing: the bar washes lighter, its modules get an X, the rest drop down as pills under the card.
+function barToggle(c){if(barEdit&&barEdit.card===c.id)barEnd();else{barEnd();barTip(null);barEdit={card:c.id,drag:null};barRedraw(c);barPills(c,true)}}
+function barEnd(){if(!barEdit)return;const c=cards.find(x=>x.id===barEdit.card);barEdit=null;document.querySelectorAll('.bghost').forEach(g=>g.remove());
+ const p=document.querySelector('.bpills');if(p){p.classList.remove('open');setTimeout(()=>p.remove(),190+40*p.children.length)}if(c)barRedraw(c)}
+function barPills(c,fresh){let p=document.querySelector('.bpills');const e=document.getElementById('c-'+c.id);if(!e)return;
+ if(!p){p=$('div','bpills');p.addEventListener('mousedown',ev=>{ev.stopPropagation();const pl=ev.target.closest('.pl');if(pl&&ev.button===0)barPress(ev,pl.dataset.m,false,c)});world.appendChild(p)}
+ p.style.left=c.x+'px';p.style.top=(c.y+e.offsetHeight+8)+'px';p.style.width=c.w+'px';
+ p.innerHTML=barAvail().map((m,i)=>`<div class="pl" data-m="${m}" style="--d:${i*40}ms" aria-label="${BAR_NAMES[m]}: drag to add">${art(m,20,1.25*20/16)}<span>${BAR_NAMES[m]}</span><em>Drag to add</em></div>`).join('');
+ if(fresh)requestAnimationFrame(()=>requestAnimationFrame(()=>p.classList.add('open')));else p.classList.add('open')}
+// A drag from a pill or from the bar: a pill follows the pointer, the bar opens a gap where it would land,
+// and a module from the bar let go off the card is taken out.
+function barPress(ev,m,from,c){ev.preventDefault();const x0=ev.clientX,y0=ev.clientY;let g=null;
+ const move=e=>{if(!barEdit)return up();if(!g){if(Math.hypot(e.clientX-x0,e.clientY-y0)<4)return;barEdit.drag={m,from,target:null,out:false};
+   g=$('div','bghost',`<div class="pl">${art(m,20,1.25*20/16)}<span>${BAR_NAMES[m]}</span></div>`);document.body.appendChild(g);barRedraw(c)}
+  g.style.left=(e.clientX-g.offsetWidth/2)+'px';g.style.top=(e.clientY-g.offsetHeight/2)+'px';
+  const d=barEdit.drag,ce=document.getElementById('c-'+c.id),cr=ce.getBoundingClientRect(),f=ce.querySelector('.cf'),fr=f.getBoundingClientRect();
+  const out=from&&!(e.clientX>=cr.left&&e.clientX<=cr.right&&e.clientY>=cr.top&&e.clientY<=cr.bottom);
+  if(out!==d.out){d.out=out;g.classList.toggle('rm',out);const p=document.querySelector('.bpills');if(p)p.style.opacity=out?0:''}
+  let t=null;if(e.clientX>=fr.left&&e.clientX<=fr.right&&e.clientY>=fr.top-6&&e.clientY<=fr.bottom+6){
+   const L=f.querySelector('.lane.left').getBoundingClientRect(),R=f.querySelector('.lane.right').getBoundingClientRect();
+   const lane=e.clientX<(L.right+R.left)/2?'left':'right';
+   const tg=f.querySelector('.lane.'+lane+' .tgt.on');if(d.target&&d.target.lane===lane&&tg){const r=tg.getBoundingClientRect();if(e.clientX>=r.left&&e.clientX<=r.right)t=d.target}
+   if(!t){const others=bar()[lane].filter(o=>o!==m),mids=others.map(o=>{const s=f.querySelector(`.slot[data-m="${o}"]`).getBoundingClientRect();return (s.left+s.right)/2});
+    let i=mids.findIndex(x=>lane==='right'?e.clientX>x:e.clientX<x);if(i<0)i=mids.length;t={lane,index:i}}}
+  if(JSON.stringify(t)!==JSON.stringify(d.target)){d.target=t;barRedraw(c)}};
+ const up=()=>{removeEventListener('mousemove',move);removeEventListener('mouseup',up);removeEventListener('keydown',esc,true);if(g)g.remove();
+  if(!barEdit||!barEdit.drag)return;const d=barEdit.drag;barEdit.drag=null;
+  if(d.target||(d.out&&d.from)){for(const k of['left','right'])barG[k]=barG[k].filter(o=>o!==d.m);if(d.target)barG[d.target.lane].splice(Math.min(d.target.index,barG[d.target.lane].length),0,d.m);barSave();barRedrawAll()}
+  else barRedraw(c);const p=document.querySelector('.bpills');if(p)p.style.opacity='';barPills(c)};
+ const esc=e=>{if(e.key==='Escape'&&barEdit&&barEdit.drag){e.stopPropagation();barEdit.drag={...barEdit.drag,target:null,out:false};up()}};
+ addEventListener('mousemove',move);addEventListener('mouseup',up);addEventListener('keydown',esc,true)}
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.querySelector('.bmenu')){document.querySelectorAll('.bmenu').forEach(m=>m.remove());return}if(barEdit&&!barEdit.drag)barEnd()});
+addEventListener('mousedown',e=>{if(barEdit&&!e.target.closest('.cf.edit')&&!e.target.closest('.bpills'))barEnd()},true);
+// The line Sharpen leaves under the bar is off for now; its look gets redone later.
+function sharpLine(c,b){return null;if(!c.sharpened||!b||b.agent!=='claude'||c.tab!=null)return null;const s=$('div','shp',`${art('wand',13,1.3)}<b>Sharpened</b>${c.sharpened.map(x=>`<span class="chip">${x}</span>`).join('')}<span class="more" title="See what changed">›</span><span class="sp"></span><button class="shx" aria-label="Hide what Sharpen changed">×</button>`);
+ s.hidden=!b.s.sharpen;s.querySelector('.shx').onclick=ev=>{ev.stopPropagation();c.sharpened=null;s.remove()};s.addEventListener('mousedown',ev=>ev.stopPropagation());return s}
+function pinOf(c){if(c.tab!=null&&c.tabs){const t=c.tabs[c.tab];return t.ask?{ask:t.ask,sum:t.sum,now:'Turn ended',mood:'done'}:null}
+ const i=paneIn(c),p=c.panes[i],t=TERM[c.id+':'+i];if(!t||!t.turn||p.kind==='shell')return null;const u=t.turn;
+ if(u.now&&p.status!=='working')return {ask:u.ask,sum:u.sum,now:u.now,mood:u.mood};
+ if(p.status==='asleep')return {ask:u.ask,sum:u.sum,now:'Turn ended',mood:'done'};
+ return {ask:u.ask,sum:u.sum,mood:'working',key:c.id+':'+i,gem:p.agent==='gemini'}}
+function liveStep(pp){if(pp.gem)return 'Thinking';const r=runs.get(pp.key);const ls=r&&r.lines?r.lines:[];
+ for(let k=ls.length-1;k>=0;k--){const m=/data-step="([^"]*)"/.exec(ls[k]||'');if(m)return m[1]}return 'Thinking'}
+function pinTime(pp){const r=runs.get(pp.key);const sec=Math.floor((performance.now()-(r&&r.stepAt||r&&r.t0||performance.now()))/1000);return sec<60?sec+'s':Math.floor(sec/60)+'m '+(sec%60)+'s'}
+// The task sits alone at the top of the terminal, a divider under it; what the agent does now sits at the bottom,
+// a divider above it, in the same type.
+function pinEl(c){const pp=pinOf(c);if(!pp)return null;const e=$('div','pin');e.dataset.card=c.id;
+ const esc=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+ e.innerHTML=`<div class="pa"><span class="plab">Task: </span>${esc(pp.sum||pp.ask)}</div><div class="pr">${'─'.repeat(200)}</div>`;
+ e.title='You asked: '+pp.ask;return e}
+function nowEl(c){const pp=pinOf(c);if(!pp)return null;const e=$('div','pin pnow');e.dataset.card=c.id;
+ const esc=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+ e.innerHTML=`<div class="pr">${'─'.repeat(200)}</div><div class="pn"><span class="pm ${pp.mood}"><svg width="13" height="13" viewBox="0 0 13 13" aria-hidden="true">${markPath('currentColor','currentColor',0)}</svg></span><span class="pt">${esc(pp.mood==='working'?liveStep(pp):pp.now)}</span>${pp.mood==='working'?`<span class="tm">${pinTime(pp)}</span>`:''}</div>`;
+ return e}
+setInterval(()=>{for(const e of document.querySelectorAll('.pnow')){const c=cards.find(x=>x.id===e.dataset.card);const pp=c&&pinOf(c);if(!pp||pp.mood!=='working')continue;
+
+ e.querySelector('.tm').textContent=pinTime(pp)}},1000);
+// Background tasks: one line each above the bottom bar, as Lostty draws them (PaneTaskRows.swift on orca/stacked-rows).
+// Mark, kind, name, latest output, time. Failed first, then maybe stuck, then the rest, newest first.
+// A click shows its full output in the terminal's place; Esc or "‹ Terminal" goes back. A timer has no output.
+const T0=Date.now();
+const TASKS={
+ c1:[{id:'a',kind:'subagent',title:'Explore',caption:'Find where zones load',status:'running',ago:42,out:['Read CanvasModel.swift','Search for "ZoneStore" in macos/Sources','Read ZoneStore.swift','Zones load in ZoneStore.load(), called from CanvasController.init']},
+  {id:'b',kind:'shell',title:'make lint',status:'failed',ago:70,took:7,out:['swiftlint lint --strict','SideMenu.swift:41: error: Line Length Violation: 182 > 160','error: SideMenu.swift:41: line too long (182 > 160)']}],
+ c2:[{id:'c',kind:'shell',title:'swift build -c release',status:'running',ago:760,quiet:390,out:['Building for production...','[412/980] Compiling LosttyKit PaneSharpens.swift']}],
+ c5:[{id:'d',kind:'shell',title:'swift test --filter ContactsSyncTests',status:'running',ago:95,out:["Test Case 'testAddSyncs' passed (0.31 s)","Test Case 'testRenameSyncs' passed (0.28 s)","Test Case 'testDeleteSyncs' passed (0.42 s)"]},
+  {id:'e',kind:'subagent',title:'Explore',caption:'Find every caller of deleteContact',status:'done',ago:130,took:38,out:['Search for "deleteContact("','4 callers: ContactsSync, PhoneBridge, WidgetPush, Tests','Done']},
+  {id:'f',kind:'watch',title:'Watch the phone log',status:'running',ago:1500,out:['[phone] sync: 2 changes sent','[phone] sync: delete BE-12 acknowledged']},
+  {id:'g',kind:'team',title:'Review team · 3 agents',status:'running',ago:300,out:['Opus 5.5: reading the diff','Sonnet 5.5: 2 notes on offline deletes','Haiku 5.5: tests look complete']},
+  {id:'h',kind:'timer',title:'Check CI',status:'running',ago:2400,every:'Every 15 minutes',due:720}]};
+const openTask={};
+const TK_ICON={shell:'<path d="M2.5 3.5L5.5 6 2.5 8.5M6.5 9H10"/>',subagent:'<path d="M6 1.5L7.2 4.8 10.5 6 7.2 7.2 6 10.5 4.8 7.2 1.5 6 4.8 4.8Z"/>',
+ watch:'<path d="M1 6C1 6 2.8 2.8 6 2.8S11 6 11 6 9.2 9.2 6 9.2 1 6 1 6Z"/><circle cx="6" cy="6" r="1.3"/>',timer:'<circle cx="6" cy="6" r="4.5"/><path d="M6 3.5V6L7.7 7"/>',
+ team:'<circle cx="6" cy="2.7" r="1.5"/><circle cx="2.7" cy="9" r="1.5"/><circle cx="9.3" cy="9" r="1.5"/><path d="M5.2 4L3.5 7.6M6.8 4L8.5 7.6"/>'};
+const TK_NAME={shell:'Shell',subagent:'Subagent',watch:'Watcher',timer:'Timer',team:'Agent team'};
+const clock=s=>{s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(r).padStart(2,'0')}`:`${m}:${String(r).padStart(2,'0')}`};
+const until=s=>{s=Math.max(0,Math.ceil(s));if(s<60)return `in ${s}s`;const m=Math.floor((s+30)/60);return m<60?`in ${m}m`:`in ${Math.floor(m/60)}h${m%60?' '+m%60+'m':''}`};
+const tkEsc=x=>x.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+function tkNow(t){return (Date.now()-T0)/1000+t.ago}
+function tkStuck(t){return t.status==='running'&&t.kind!=='watch'&&t.kind!=='timer'&&t.quiet?t.quiet+(Date.now()-T0)/1000:null}
+function tkOrdered(list){const rank=t=>t.status==='failed'?0:tkStuck(t)?1:2;return [...list].sort((a,b)=>rank(a)-rank(b)||a.ago-b.ago)}
+function tkMark(t){if(t.status==='running'&&tkStuck(t))return '<span class="tq" title="Maybe stuck">!</span>';
+ if(t.status==='running'&&t.kind==='timer')return '<span class="tring" title="Waiting"></span>';
+ if(t.status==='running')return '<span class="tspin" title="Working"></span>';
+ if(t.status==='done')return '<span class="tok" title="Done">✓</span>';if(t.status==='failed')return '<span class="tno" title="Failed">✕</span>';return '<span class="tst" title="Stopped"></span>'}
+function tkTrail(t){if(t.kind==='timer')return until(t.due-(Date.now()-T0)/1000);
+ if(t.status==='running'){const q=tkStuck(t);return q?`quiet ${Math.floor(q/60)}m · ${clock(tkNow(t))}`:clock(tkNow(t))}return clock(t.took||0)}
+function tkRow(c,t,last){const title=t.kind==='subagent'?t.caption:t.title,latest=t.kind==='timer'?t.every.charAt(0).toLowerCase()+t.every.slice(1):(t.out||[]).slice(-1)[0]||'';
+ const r=$('div','trow'+(last?'':' ruled')+(tkStuck(t)?' stuck':'')+(t.status==='done'?' over':'')+(openTask[c.id]===t.id?' open':'')+(t.kind==='timer'?' timer':''),
+  `<span class="tm1">${tkMark(t)}</span><svg class="tki" viewBox="0 0 12 12" aria-label="${TK_NAME[t.kind]}">${TK_ICON[t.kind]}</svg><span class="tn">${tkEsc(title)}</span><span class="tl">${tkEsc(latest)}</span><span class="tt" data-task="${c.id}:${t.id}">${tkTrail(t)}</span>${t.status==='failed'?'<button class="tx" title="Dismiss">×</button>':''}`);
+ r.title=t.kind==='timer'?title:`${title}\nShow its full output in the terminal's place`;
+ r.onmousedown=ev=>ev.stopPropagation();
+ r.onclick=ev=>{ev.stopPropagation();if(ev.target.closest('.tx')){TASKS[c.id]=TASKS[c.id].filter(x=>x!==t);if(openTask[c.id]===t.id)delete openTask[c.id];refreshCard(c);return}
+  if(t.kind==='timer')return;openTask[c.id]=openTask[c.id]===t.id?undefined:t.id;refreshCard(c)};
+ return r}
+function taskStrip(c){if(c.tab!=null||c.folded)return null;const list=TASKS[c.id];if(!list||!list.length)return null;
+ const s=$('div','tstrip');const o=tkOrdered(list);o.forEach((t,k)=>s.appendChild(tkRow(c,t,k===o.length-1)));return s}
+function taskView(c){const t=(TASKS[c.id]||[]).find(x=>x.id===openTask[c.id]);if(!t)return null;
+ const v=$('div','tview',`<div class="tvh"><button class="tback" title="Back to the terminal (Esc)">‹ Terminal</button><span>${tkEsc(t.kind==='subagent'?t.title+' · '+t.caption:t.title)}</span></div><div class="tvb">${(t.out||[]).map(l=>`<div class="${/error|failed/i.test(l)?'tf':/^Done$|passed/.test(l)?'td':''}">${tkEsc(l)}</div>`).join('')}</div>`);
+ v.onmousedown=ev=>ev.stopPropagation();v.querySelector('.tback').onclick=ev=>{ev.stopPropagation();delete openTask[c.id];refreshCard(c)};return v}
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const id=Object.keys(openTask).find(k=>openTask[k]);if(!id)return;delete openTask[id];const c=cards.find(x=>x.id===id);if(c)refreshCard(c)});
+setInterval(()=>{for(const el of document.querySelectorAll('.tstrip .tt')){const [cid,tid]=el.dataset.task.split(':');const t=(TASKS[cid]||[]).find(x=>x.id===tid);if(t&&t.status==='running')el.textContent=tkTrail(t)}},1000);
+function fillCard(e,c){e.innerHTML='';e.appendChild(cardHead(c));
+ if(c.tabs&&!c.folded){const tb=$('div','tabs');c.tabs.forEach((t,k)=>{const r=$('button','tab'+(c.tab===k?' on':''),`<span class="ai">${spark('#4C8DF6')}</span><span class="mt">${metaLine(t.job,false,t.wt)}<span class="m2">${t.name}</span></span>`);r.title=c.tab===k?'Back to the main terminal':'Show this helper';r.onmousedown=ev=>ev.stopPropagation();r.onclick=ev=>{ev.stopPropagation();c.tab=c.tab===k?null:k;refreshCard(c)};tb.appendChild(r)});e.appendChild(tb)}
+ const ps=$('div','panes');c.panes.forEach((p,i)=>ps.appendChild(paneBody(c,i)));{const pn=pinEl(c);if(pn)e.appendChild(pn)}{const tv=taskView(c);if(tv){ps.style.display='none';e.appendChild(tv)}}e.appendChild(ps);{const nw=nowEl(c);if(nw){if(openTask[c.id])nw.style.display='none';e.appendChild(nw)}}{const ts=taskStrip(c);if(ts)e.appendChild(ts)}const f=cardFoot(c);if(f)e.appendChild(f);const sl=sharpLine(c,barOf(c));if(sl)e.appendChild(sl)}
+function refreshCard(c){const e=document.getElementById('c-'+c.id);if(e)fillCard(e,c)}
+function tickSpin(pe,r){const s=pe.querySelector('.spin');if(!s)return;const sec=Math.floor((performance.now()-r.t0)/1000);
+ s.innerHTML=`<span class="k">${SPIN[Math.floor(performance.now()/160)%SPIN.length]} ${r.verb}…</span> <span class="d">(${sec}s · ↓ ${(r.tok+sec*.04).toFixed(1)}k tokens · esc to interrupt)</span>`}
+setInterval(()=>{for(const [key,r] of runs){const pe=document.getElementById('p-'+key);if(pe)tickSpin(pe,r)}},160);
+setInterval(()=>{for(const c of cards)c.panes.forEach((p,i)=>{if(p.status!=='working')return;const key=c.id+':'+i,t=TERM[key],r=runs.get(key);
+ if(t&&t.cap&&r&&r.cap&&!(c.tab!=null&&i===0)){const C=CAPS[t.cap];r.shown=r.shown>=C.body.length?Math.floor(C.body.length*.7):r.shown+1;
+  const pe=document.getElementById('p-'+key);if(pe){const out=pe.querySelector('.out');out.innerHTML='';for(const l of C.body.slice(0,r.shown))out.appendChild($('div','ln',l||' '))}return}
+ if(!t||!t.stream||!r)return;
+ if(r.si>=t.stream.length){r.lines=[...t.base];r.si=0}else r.lines.push(t.stream[r.si++]);
+ if(r.lines.length>40)r.lines.splice(0,r.lines.length-40);const pe=document.getElementById('p-'+key);if(!pe)return;
+ const out=pe.querySelector('.out');out.innerHTML='';for(const l of r.lines)out.appendChild($('div','ln',l||' '))})},calm?4000:1300);
+
+function press(el,fk){el.tabIndex=0;el.setAttribute('role','button');el.dataset.fk=fk;el.addEventListener('keydown',e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();el.click()}});return el}
+function paneRow(x,{ind=false,chip=false,extra=''}={}){
+ const r=$('div','row'+(ind?' ind':'')+(focused&&sel.kind==='pane'&&sel.id===x.key?' on':''),
+  `<span title="${statusTitle[x.p.status]}${x.p.kind==='shell'?' · shell':' · agent'}" style="display:flex">${icon(x.p)}</span><span class="n${x.p.status==='asleep'?' dim':''}">${x.p.name}</span>${x.p.status==='waiting'&&!extra?`<span class="age">${x.p.since}m</span>`:''}${extra}${chip&&x.z?`<span class="sq" title="${x.z.name}" style="background:${zsqBg(x.z)}"></span>`:''}`);
+ {const sc=smokeCanvas(x.key,x.p,x.z);if(sc)r.prepend(sc)}
+ r.id='r-'+x.key;r.onclick=()=>{sel={kind:'pane',id:x.key};render(true);panTo(x.c,document.getElementById('p-'+x.key))};return press(r,'p'+x.key)}
+function zoneRow(z){const w=waitingIn(z);
+ const r=$('div','row'+(z.parent?' ind':'')+(sel.kind==='zone'&&sel.id===z.id?' on':''),
+  `<span class="sq" style="background:${zsqBg(z)}"></span><span class="n">${z.name}</span>${w?`<span class="badge" title="${w} waiting on you">${w}</span>`:''}`);
+ const more=$('button','more','›');more.title='Open '+z.name;more.setAttribute('aria-label','Open '+z.name);
+ more.onclick=e=>{e.stopPropagation();openZone(z)};r.appendChild(more);
+ r.onclick=()=>{sel={kind:'zone',id:z.id};render(true);panTo(z,document.getElementById('z-'+z.id));document.getElementById('g-'+z.id)?.scrollIntoView({behavior:'smooth',block:'start'})};
+ r.ondblclick=()=>openZone(z);return press(r,'z'+z.id)}
+function openZone(z){page=z.id;anim='slide';sel={kind:'zone',id:z.id};render();panTo(z,document.getElementById('z-'+z.id))}
+
+function renderGroupBy(){const gb=document.getElementById('grpby');gb.innerHTML='';
+ [['zone','Zone'],['status','Status']].forEach(([m,l])=>{const b=$('button',mode===m&&!page?'on':'',l);b.title='Group by '+l.toLowerCase();b.onclick=()=>{mode=m;page=null;render(true)};gb.appendChild(b)})}
+function renderHome(){const zs=ordered();
+ if(mode==='status')return renderByStatus();
+ for(const z of zs.filter(z=>!z.parent)){const b=block(z);if(b)list.appendChild(b)}
+ const nb=block(null);if(nb)list.appendChild(nb)}
+const folded=new Set();
+function block(z){const subs=z?zones.filter(s=>s.parent===z.id).sort((a,b)=>a.name.localeCompare(b.name)):[];
+ const ps=panesIn(z),all=z?deep(z).flatMap(panesIn):ps;if(!all.length)return null;
+ const key=z?z.id:'none',wk=all.filter(x=>x.p.status==='working').length,wt=all.filter(x=>x.p.status==='waiting').length;
+ const g=$('div','zg'+(z&&z.parent?' sub':'')+(folded.has(key)?' closed':''));g.style.setProperty('--zc',z?`var(--${z.color})`:'#6a6370');if(z)g.id='g-'+z.id;
+ const h=$('div','zgh',`<button class="fold" aria-label="Fold ${z?z.name:'No zone'}" aria-expanded="${!folded.has(key)}"><svg class="chev" width="9" height="9" viewBox="0 0 9 9"><path d="M1.5 3l3 3 3-3" stroke="currentColor" stroke-width="1.5" fill="none"/></svg></button><span class="zsq"></span><span class="n">${z?z.name:'No zone'}</span><span class="pills">${wt?`<span class="cnt wait" title="${wt} waiting on you">${wt}</span>`:''}${wk?`<span class="cnt work" title="${wk} working"><canvas class="smoke" data-k="zone:${key}" data-on="1" data-ink="${z?hexOf[z.color]:'#E8E2F2'}"></canvas><b>${wk}</b></span>`:''}<span class="cnt" title="${all.length} terminals">${all.length}</span></span>`);
+ h.querySelector('.fold').dataset.fk='f'+key;h.querySelector('.fold').onclick=e=>{e.stopPropagation();folded.has(key)?folded.delete(key):folded.add(key);render(true)};
+ if(z){const more=$('button','more','›');more.title='Open '+z.name;more.setAttribute('aria-label','Open '+z.name);more.onclick=e=>{e.stopPropagation();openZone(z)};h.appendChild(more);
+  h.title='Show '+z.name;h.onclick=()=>{sel={kind:'zone',id:z.id};panTo(z,document.getElementById('z-'+z.id))};press(h,'h'+key);more.dataset.fk='m'+key}
+ g.appendChild(h);
+ const body=$('div','zb');ps.forEach(x=>body.appendChild(paneRow(x)));subs.forEach(s=>{const b=block(s);if(b)body.appendChild(b)});g.appendChild(body);return g}
+function renderByStatus(){const all=allPanes();
+ for(const s of ['waiting','working','idle','asleep']){let ps=all.filter(x=>x.p.status===s);if(!ps.length)continue;
+  ps=s==='waiting'?ps.sort((a,b)=>b.p.since-a.p.since):ps.sort((a,b)=>(!a.z)-(!b.z)||(a.z&&b.z?a.z.name.localeCompare(b.z.name):0)||reading(a,b));
+  list.appendChild($('div','grp',`${statusTitle[s]} · ${ps.length}`));
+  ps.forEach(x=>list.appendChild(paneRow(x,{chip:true,extra:s==='waiting'?`<span class="c">${x.p.since}m</span>`:''})))}}
+function renderPage(){const z=zById(page),par=z.parent&&zById(z.parent);
+ const back=$('button','back',`‹ ${par?par.name:'Back'}`);back.onclick=()=>{page=par?par.id:null;anim='slideback';render()};list.appendChild(back);
+ list.appendChild($('div','zh',`<span class="sq" style="background:${zsqBg(z)};width:12px;height:12px"></span><h2>${z.name}</h2>`));
+ list.appendChild($('div','meta',`⎇ ${z.branch}`));list.appendChild($('div','meta',z.folder));
+ list.appendChild($('div','brief',z.brief));
+ const subs=zones.filter(s=>s.parent===z.id);
+ if(subs.length){list.appendChild($('div','sec',`<span>Sub-zones</span><span>${subs.length}</span>`));subs.forEach(s=>list.appendChild(zoneRow(s)))}
+ const ps=panesIn(z);list.appendChild($('div','sec',`<span>Terminals</span><span>${ps.length}</span>`));
+ ps.forEach(x=>list.appendChild(paneRow(x,{extra:x.p.manager?'<span class="pill">manager</span>':''})));
+ if(!ps.length)list.appendChild($('div','meta','No terminals here yet.'));
+ const order={blocked:0,review:1,working:2,queued:3};const ts=tickets.filter(t=>t.zone===z.id).sort((a,b)=>order[a.state]-order[b.state]);
+ const prefix=z.prefix||zById(z.parent)?.prefix;
+ list.appendChild($('div','sec',`<span>Tickets</span><span>${prefix} · ${ts.length} open</span>`));
+ ts.forEach(t=>{const r=press($('div','row'),'t'+t.key);r.innerHTML=(`<span class="pill">${t.key}</span><span class="n">${t.title}</span><span class="pill ${t.state}">${t.state}</span>`);
+  r.onclick=()=>{if(t.pane){const [cid]=t.pane.split(':');sel={kind:'pane',id:t.pane};render(true);panTo(cards.find(c=>c.id===cid),document.getElementById('p-'+t.pane))}else toast(`${t.key} opens in the tickets panel`)};list.appendChild(r)});
+ const nb=$('button','newbtn',`<span style="color:var(--a);font-size:16px">＋</span> New agent in ${z.name}`);nb.onclick=e=>recipeMenu(e,z);list.appendChild(nb)}
+function recipeMenu(e,z){document.querySelector('.menu')?.remove();const m=$('div','menu');
+ recipes.forEach(([n,d])=>{const b=$('button','',`<span>${n}<small>${d}</small></span>`);b.onclick=()=>{m.remove();newAgent(z,n)};m.appendChild(b)});
+ const r=e.currentTarget.getBoundingClientRect(),sr=side.getBoundingClientRect();m.style.left='14px';side.style.position='relative';side.appendChild(m);m.style.top=Math.max(8,r.top-sr.top-m.offsetHeight-6)+'px';
+ setTimeout(()=>addEventListener('mousedown',function h(ev){if(!m.contains(ev.target)){m.remove();removeEventListener('mousedown',h)}}),0)}
+function freeSpot(z,w,h){const pad=40,gap=20,obst=[...cards,...zones.filter(s=>s.parent===z.id)];
+ for(let y=z.y+pad;y+h<=z.y+z.h-pad;y+=40)for(let x=z.x+pad;x+w<=z.x+z.w-pad;x+=40)
+  if(!obst.some(o=>!(x+w+gap<=o.x||o.x+o.w+gap<=x||y+h+gap<=o.y||o.y+o.h+gap<=y)))return {x,y};return null}
+function newAgent(z,kind){const taken=allPanes().filter(x=>x.z===z);const w=420,h=300;let spot=freeSpot(z,w,h);
+ if(!spot){const bottom=z.y+z.h,dh=h+40;spot={x:z.x+40,y:bottom};
+  // a full zone grows down, and whatever sits below it moves down to make room
+  const below=r=>r.y>=bottom-1&&r.x<z.x+z.w&&r.x+r.w>z.x;
+  const movers=zones.filter(o=>o!==z&&below(o));
+  zones.forEach(o=>{if(movers.includes(o))o.y+=dh});cards.forEach(c=>{if(below(c))c.y+=dh});
+  let g=z;while(g){g.h=Math.max(g.h,spot.y+h+40-g.y);g=g.parent&&zById(g.parent)}}
+ const {x,y}=spot;
+ const id='c'+(cards.length+1)+Date.now()%1000;cards.push({id,x,y,w,h,panes:[{name:kind.toLowerCase()+' '+(taken.length+1),status:'working',text:`⏺ Starting ${kind} in ${z.folder}…`}]});
+ drawWorld();sel={kind:'pane',id:id+':0'};render(true);const c=cards.at(-1);setTimeout(()=>panTo(c,document.getElementById('c-'+id)),30);toast(`${kind} started in ${z.name}`)}
+
+// ⌃⌘J: the next terminal waiting on you, oldest first, round and round
+let lastJump=null;
+function jump(){closeAsk();const ws=allPanes().filter(x=>x.p.status==='waiting').sort((a,b)=>b.p.since-a.p.since);if(!ws.length)return;
+ const i=ws.findIndex(x=>x.key===lastJump);const x=ws[(i+1)%ws.length];lastJump=x.key;sel={kind:'pane',id:x.key};render(true);panTo(x.c,document.getElementById('p-'+x.key))}
+function render(keepScroll){const st=list.scrollTop,fk=document.activeElement?.dataset?.fk;list.innerHTML='';drawMini();renderGroupBy();
+ if(page)renderPage();else renderHome();
+ list.classList.remove('slide','slideback');if(anim){void list.offsetWidth;list.classList.add(anim);anim=''}
+ if(keepScroll)list.scrollTop=st;if(fk)list.querySelector(`[data-fk="${CSS.escape(fk)}"]`)?.focus({preventScroll:true})}
+let listDown=false;list.addEventListener('mousedown',()=>listDown=true);addEventListener('mouseup',()=>setTimeout(()=>listDown=false));
+// pan + zoom by hand
+let drag=null;canvas.addEventListener('mousedown',e=>{if(e.button!==0)return;gridGlide(false);drag={x:e.clientX,y:e.clientY,vx:view.x,vy:view.y,bare:!e.target.closest('.card')};canvas.classList.add('drag')});
+addEventListener('mousemove',e=>{if(!drag)return;view.x=drag.vx-(e.clientX-drag.x)/view.z;view.y=drag.vy-(e.clientY-drag.y)/view.z;apply()});
+addEventListener('mouseup',e=>{if(drag&&drag.bare&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4&&focused){focused=null;document.querySelectorAll('.card.focus').forEach(x=>x.classList.remove('focus'));render(true)}drag=null;canvas.classList.remove('drag')});
+function zoomAt(f,cx,cy){const nz=Math.min(1.5,Math.max(.15,view.z*f));const wx=view.x+cx/view.z,wy=view.y+cy/view.z;view.z=nz;view.x=wx-cx/nz;view.y=wy-cy/nz;apply()}
+canvas.addEventListener('wheel',e=>{e.preventDefault();const b=canvas.getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoomAt(Math.exp(-e.deltaY*.01),e.clientX-b.left,e.clientY-b.top);else{view.x+=e.deltaX/view.z;view.y+=e.deltaY/view.z;apply()}},{passive:false});
+// hide + resize, remembered
+const toggle=document.getElementById('toggle');
+const store={get:k=>{try{return localStorage[k]}catch{return null}},set:(k,v)=>{try{localStorage[k]=v}catch{}}};
+function setHidden(h){if(h)closeAsk();side.inert=h;side.classList.toggle('hidden',h);document.getElementById('chrome').classList.toggle('over',h);toggle.classList.toggle('on',!h);toggle.title=(h?'Show':'Hide')+' Side Menu (⌃⌘S)';store.set('cmbHidden',h?'1':'')}
+toggle.onclick=()=>setHidden(!side.classList.contains('hidden'));
+addEventListener('keydown',e=>{if(e.key==='Escape'&&document.querySelector('.menu')){document.querySelector('.menu').remove();return}if(e.ctrlKey&&e.metaKey&&e.key.toLowerCase()==='s'){e.preventDefault();toggle.click()}else if(e.ctrlKey&&e.metaKey&&e.key.toLowerCase()==='j'){e.preventDefault();jump()}});
+let rs=null;document.getElementById('grip').addEventListener('mousedown',e=>{if(e.button!==0)return;rs={x:e.clientX,w:side.offsetWidth};side.style.transition='none';e.preventDefault()});
+addEventListener('mousemove',e=>{if(!rs)return;const w=Math.max(200,Math.min(440,win.clientWidth-320,rs.w+e.clientX-rs.x));side.style.width=w+'px';store.set('cmbWidth',w)});
+addEventListener('mouseup',()=>{if(rs){rs=null;side.style.transition=''}});
+// statuses change now and then, so the dots and the badge read as live
+setInterval(()=>{const p=cards[1].panes[0];p.status=p.status==='waiting'?'working':'waiting';p.since=1;
+ refreshCard(cards[1]);render(true)},7000);
+// Search and ask. The answers here come from the sample data below; the real one asks Claude with every project's terminals, tickets and recent turns in its context.
+const activity=[
+ {zone:'lostty',pane:'c1:0',ago:3,text:'side menu grouped the terminal list by zone, with fold arrows'},
+ {zone:'lostty',pane:'c2:0',ago:12,text:'sharpen asked whether pasted prompts get sharpened, and waits on you'},
+ {zone:'canvasz',pane:'c3:0',ago:20,text:'Gemini 3 checked its own answer on the wex look against the code'},
+ {zone:'canvasz',pane:'c4:0',ago:95,text:'canvas pan perf fell asleep after an hour idle'},
+ {zone:'berry',pane:'c5:0',ago:6,text:'contacts sync started the ContactsTests run'},
+ {zone:'berry',pane:'c6:0',ago:4,text:'push fix asks to install on your iPhone, and waits on you'},
+ {zone:'web',pane:'c7:0',ago:40,text:'custom page started the dev server on :3000'},
+];
+const facts=[
+ {zone:'lostty',keys:['sleep','asleep','idle','wake','awake'],pane:'c4:0',text:'A Claude card falls asleep once it has been idle long enough with nothing under way or waiting, no scheduled work, no Keep Awake mark and an empty input box. wex checks once a minute. Clicking the card wakes it in the same conversation.'},
+ {zone:'lostty',keys:['sharpen','paste','pasted','wand'],pane:'c2:0',ticket:'LT-39',text:'Sharpen rewrites a prompt you type before it goes out, while the wand is on. Pasted text goes out as it is: you ruled that today.'},
+ {zone:'canvasz',keys:['zoom','pinch','pan','stutter'],pane:'c4:0',ticket:'LT-37',text:'After a pinch, terminals re-render at the new zoom once it holds still for a moment. The pan stutter at 30% is blocked.'},
+ {zone:'berry',keys:['sync','delete','deletes','contacts'],pane:'c5:0',ticket:'BE-12',text:'Sync is being reworked so a contact deleted on the phone is deleted on the Mac too. contacts sync is running its tests now.'},
+ {zone:'web',keys:['custom','page','copy'],pane:'c7:0',ticket:'WE-5',text:'The Custom page copy is queued. Its dev server is running in custom page.'},
+];
+const ask=document.getElementById('ask'),q=document.getElementById('q'),ab=document.getElementById('ab'),sbox=document.getElementById('sbox'),scopeBtn=document.getElementById('scope'),win=document.querySelector('.win');
+let scope=null,asked=null,streamT=null,thinkT=null,autoScope=false;
+const inScope=zid=>!scope||deep(zById(scope)).some(z=>z.id===zid);
+const scopeName=()=>scope?zById(scope).name:'all projects';
+const mag='<svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="6" cy="6" r="4.5"/><path d="M9.5 9.5L13 13" stroke-linecap="round"/></svg>';
+function drawScope(){scopeBtn.innerHTML=scope?`<span class="sq" style="background:${zsqBg(zById(scope))}"></span>${zById(scope).name} <span class="cv">▾</span>`:'All projects <span class="cv">▾</span>'}
+function openAsk(){if(ask.classList.contains('open'))return;const w=win.getBoundingClientRect(),b=sbox.getBoundingClientRect();
+ Object.assign(ask.style,{left:b.left-w.left-win.clientLeft+'px',top:b.top-w.top-win.clientTop+'px',width:b.width+'px',display:'block'});void ask.offsetWidth;
+ ask.style.width=Math.min(640,w.width-(b.left-w.left)-24)+'px';ask.classList.add('open');sbox.style.visibility='hidden';
+ if(!scope||autoScope){scope=page||null;autoScope=!!page}drawScope();results();setTimeout(()=>q.focus(),30)}
+function closeAsk(){if(!ask.classList.contains('open'))return;document.querySelector('.smenu')?.remove();ask.classList.remove('open');ask.style.width=sbox.getBoundingClientRect().width+'px';clearInterval(streamT);clearTimeout(thinkT);asked=null;
+ setTimeout(()=>{if(!ask.classList.contains('open')){ask.style.display='none';sbox.style.visibility='';q.value='';asked=null}},260)}
+sbox.onclick=openAsk;
+addEventListener('resize',()=>{if(!ask.classList.contains('open'))return;const w=win.getBoundingClientRect();ask.style.width=Math.min(640,w.width-parseFloat(ask.style.left)-24)+'px'});
+addEventListener('mousedown',e=>{if(ask.classList.contains('open')&&!ask.contains(e.target)&&!e.target.closest('.smenu'))closeAsk()});
+q.addEventListener('keydown',e=>{if(e.key==='Enter'&&q.value.trim()){answer(q.value.trim())}});
+addEventListener('keydown',e=>{if(e.key!=='Escape'||!ask.classList.contains('open'))return;e.stopPropagation();const m=document.querySelector('.smenu');if(m){m.remove();q.focus()}else{closeAsk();document.activeElement.blur()}});
+q.addEventListener('input',()=>{asked=null;clearInterval(streamT);clearTimeout(thinkT);document.querySelector('.smenu')?.remove();results()});
+scopeBtn.onclick=e=>{e.stopPropagation();const old=document.querySelector('.smenu');if(old){old.remove();return}const m=$('div','smenu');
+ const opt=(id,label,html,ind)=>{const b=$('button',(scope===id?'on':'')+(ind?' in':''),html);b.onclick=()=>{scope=id;autoScope=false;m.remove();drawScope();asked?answer(asked):results();q.focus()};m.appendChild(b)};
+ opt(null,'All','All projects');ordered().forEach(z=>opt(z.id,z.name,`<span class="sq" style="background:${zsqBg(z)}"></span>${z.name}`,!!z.parent));
+ const w=win.getBoundingClientRect(),sb=scopeBtn.getBoundingClientRect();win.appendChild(m);m.style.top=sb.bottom-w.top-win.clientTop+4+'px';m.style.left=Math.max(8,sb.left-w.left-win.clientLeft)+'px';m.style.right='auto'};
+ask.addEventListener('mousedown',e=>{if(!e.target.closest('#scope'))document.querySelector('.smenu')?.remove()});
+function jumpTo(key){const x=allPanes().find(x=>x.key===key);if(!x)return;sel={kind:'pane',id:key};closeAsk();render(true);panTo(x.c,document.getElementById('p-'+key))}
+function results(){ab.innerHTML='';const t=q.value.trim().toLowerCase();
+ if(!t){
+  [`Catch me up on ${scope?zById(scope).name:'everything'}`,'What’s waiting on me?',scope==='berry'?'How do deletes sync?':'How does sleep work?'].forEach(s=>{const r=$('button','sug',`<span class="ic">${mag}</span>${s}`);r.onclick=()=>{q.value=s;answer(s)};ab.appendChild(r)});return}
+ const ps=allPanes().filter(x=>(!scope||(x.z&&inScope(x.z.id)))&&(x.p.name.includes(t)||(x.z&&x.z.name.toLowerCase().includes(t)))).slice(0,6);
+ if(ps.length){ab.appendChild($('div','ah2','Terminals'));ps.forEach(x=>{const r=$('button','res',`${icon(x.p)}<span class="n">${x.p.name}</span>${x.z?`<span class="zc"><span class="sq" style="background:${zsqBg(x.z)}"></span>${x.z.name}</span>`:''}`);r.onclick=()=>jumpTo(x.key);ab.appendChild(r)})}
+ const r=$('button','res askrow',`<span class="ic">✦</span><span class="n">Ask <b></b> in ${scopeName()}</span><kbd>return</kbd>`);r.querySelector('b').textContent=`“${q.value.trim()}”`;r.onclick=()=>answer(q.value.trim());ab.appendChild(r)}
+function compose(text){const t=text.toLowerCase(),acts=activity.filter(a=>inScope(a.zone)).sort((a,b)=>a.ago-b.ago);
+ const waits=allPanes().filter(x=>x.p.status==='waiting'&&(!scope||(x.z&&inScope(x.z.id))));
+ const tks=tickets.filter(k=>inScope(k.zone));const ago=m=>m<60?`${m}m ago`:`${Math.round(m/60)}h ago`;
+ if(/catch|summar|happen|changed|update|status|going on/.test(t)){
+  const by={};tks.forEach(k=>by[k.state]=(by[k.state]||0)+1);
+  return {head:`${scope?zById(scope).name:'All projects'}, lately`,blocks:[...acts.slice(0,5).map(a=>({li:`${a.text}, ${ago(a.ago)}.`})),
+   {p:waits.length?`Waiting on you: ${waits.map(x=>x.p.name).join(' and ')}.`:'Nothing waits on you here.'},
+   {p:`Tickets: ${Object.entries(by).map(([s,n])=>`${n} ${s}`).join(', ')}.`}],src:[...new Set([...waits.map(x=>x.key),...acts.slice(0,3).map(a=>a.pane)])],tix:tks.filter(k=>k.state!=='queued').map(k=>k.key)}}
+ if(/wait|need|blocked|stuck/.test(t)){const bl=tks.filter(k=>k.state==='blocked');
+  return {head:'Waiting on you',blocks:[...waits.sort((a,b)=>b.p.since-a.p.since).map(x=>({li:`${x.p.name}${x.z?` (${x.z.name})`:''}, for ${x.p.since}m: ${x.p.text.split('\n')[0].replace(/^\? /,'')}`})),...(bl.length?[{p:`Blocked: ${bl.map(k=>`${k.key} ${k.title}`).join(', ')}.`}]:[]),...(!waits.length&&!bl.length?[{p:`Nothing waits on you in ${scopeName()}.`}]:[])],src:waits.map(x=>x.key),tix:bl.map(k=>k.key)}}
+ let best=null,score=0;for(const f of facts.filter(f=>inScope(f.zone))){const s=f.keys.filter(k=>t.includes(k)).length;if(s>score){score=s;best=f}}
+ if(best)return {head:zById(best.zone).name,blocks:[{p:best.text}],src:[best.pane],tix:best.ticket?[best.ticket]:[]};
+ const mgr=allPanes().find(x=>x.p.manager&&(!scope||(x.z&&inScope(x.z.id))))||allPanes().find(x=>x.z&&inScope(x.z.id));
+ return {head:'Not sure yet',blocks:[{p:`Nothing the terminals in ${scopeName()} have said answers that. ${mgr?`${mgr.p.name} would know: ask it there?`:''}`}],src:mgr?[mgr.key]:[],tix:[]}}
+function answer(text){asked=text;clearInterval(streamT);clearTimeout(thinkT);document.querySelector('.smenu')?.remove();const a=compose(text);
+ const nT=allPanes().filter(x=>!scope||(x.z&&inScope(x.z.id))).length,nK=tickets.filter(k=>inScope(k.zone)).length;
+ ab.innerHTML=`<div class="ans"><div class="think"><span class="spin"></span>Reading ${nT} terminals and ${nK} tickets in ${scopeName()}…</div></div>`;
+ thinkT=setTimeout(()=>{if(asked!==text)return;clearInterval(streamT);const box=ab.querySelector('.ans');box.innerHTML=`<div class="ahd">${a.head}</div>`;
+  const els=a.blocks.map(b=>{let e;if(b.li){let ul=box.querySelector('ul:last-child');if(!ul||box.lastElementChild!==ul){ul=$('ul');box.appendChild(ul)}e=$('li');ul.appendChild(e)}else{e=$('p');box.appendChild(e)}e.dataset.full=b.li||b.p;return e});
+  const words=els.flatMap((e,i)=>e.dataset.full.split(' ').map(w=>[e,w]));let i=0;
+  streamT=setInterval(()=>{for(let k=0;k<3&&i<words.length;k++,i++){const [e,w]=words[i];e.textContent+=(e.textContent?' ':'')+w}
+   if(i>=words.length){clearInterval(streamT);const s=$('div','srcs');a.src.forEach(key=>{const x=allPanes().find(x=>x.key===key);if(!x)return;const b=$('button','src',`${icon(x.p)}${x.p.name}`);b.onclick=()=>jumpTo(key);s.appendChild(b)});
+    a.tix.forEach(k=>s.appendChild($('span','src tk',k)));if(s.children.length)box.appendChild(s)}},45)},700)}
+drawScope();
+if(store.get('cmbWidth'))side.style.width=store.get('cmbWidth')+'px';if(store.get('cmbHidden'))setHidden(true);
+
+drawWorld();render();apply();
+drawLogo();for(const b of document.querySelectorAll('.brand')){b.setAttribute('role','button');b.tabIndex=0;
+ b.addEventListener('click',e=>{e.stopPropagation();swapLogo()});b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();swapLogo()}})}
+}
+</script></body></html>

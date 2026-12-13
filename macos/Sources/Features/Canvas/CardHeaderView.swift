@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import LosttyRemote
 import SwiftUI
 
 /// A card's title bar: the title and a pencil that renames the card, and
@@ -12,36 +13,57 @@ final class CardHeaderView: NSView {
     private weak var canvas: CanvasController?
     private let content: PassthroughHostingView<CardHeaderContent>
     private let rename: CardRenameButton
+    /// Orca: a row per terminal, when the card holds its royal's helpers.
+    private let stack: OrcaStackRows
     /// Where a drag started, and where the cards it moves were then.
     private var start: (point: CGPoint, origins: [UUID: CGPoint])?
+    /// Whether the press moved the card: a press that didn't picks a row.
+    private var dragged = false
+    /// Where the press was, in the window: a wobble shorter than
+    /// `dragSlop` is still a click.
+    private var pressedAt: CGPoint = .zero
+    private static let dragSlop: CGFloat = 3
 
     init(card: CardController, canvas: CanvasController) {
         self.card = card
         self.canvas = canvas
         let rename = CardRenameButton { [weak card] in card?.promptTabTitle() }
         self.rename = rename
+        stack = OrcaStackRows(card: card, canvas: canvas)
         content = PassthroughHostingView(rootView: CardHeaderContent(card: card) { rename.frame = $0 })
         super.init(frame: .zero)
         wantsLayer = true
         addSubview(content)
         addSubview(rename)
+        addSubview(stack)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Orca: whether the card is in view, so its rows stop looking for new
+    /// titles while it isn't.
+    func setOnScreen(_ shown: Bool) {
+        stack.setOnScreen(shown)
+    }
 
     override var isFlipped: Bool { true }
     override var wantsUpdateLayer: Bool { true }
 
     override func updateLayer() {
         let chrome = card.sidebar.chromeColor ?? .windowBackgroundColor
-        layer?.backgroundColor = (LosttyWindowStyle.isMockup ? card.paneColor ?? chrome : chrome).cgColor
+        layer?.backgroundColor = chrome.cgColor
         rename.isHidden = LosttyWindowStyle.isMockup
     }
 
     override func layout() {
         super.layout()
         content.frame = bounds
+        stack.frame = bounds
+        let stacked = !OrcaStack.headerRows(of: card).isEmpty
+        content.isHidden = stacked
+        stack.isHidden = !stacked
+        rename.isHidden = stacked || LosttyWindowStyle.isMockup
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -52,34 +74,55 @@ final class CardHeaderView: NSView {
         }
         guard let canvas, let point = documentPoint(event) else { return }
         start = (point, canvas.beginMove(card.id))
+        dragged = false
+        pressedAt = event.locationInWindow
     }
 
     override func mouseDragged(with event: NSEvent) {
         guard let canvas, let start else { return }
-        // Off the canvas, a lone card holds still while it counts down.
-        guard start.origins.count > 1 || !CanvasUnmerge.shared.dragged(card, on: canvas) else { return }
         guard let point = documentPoint(event) else { return }
+        let moved = hypot(event.locationInWindow.x - pressedAt.x, event.locationInWindow.y - pressedAt.y)
+        guard dragged || moved >= Self.dragSlop else { return }
+        dragged = true
         canvas.move(start.origins, by: CGSize(width: point.x - start.point.x, height: point.y - start.point.y))
     }
 
     override func mouseUp(with event: NSEvent) {
         guard start != nil else { return }
         start = nil
-        CanvasUnmerge.shared.cancel()
         canvas?.endMove()
+        // Orca: a click on a stack's row shows its terminal.
+        if !dragged, !stack.isHidden { stack.click(at: convert(event.locationInWindow, from: nil)) }
+    }
+
+    /// Orca: a sideways scroll moves a stack's tabs; any other pans the canvas.
+    override func scrollWheel(with event: NSEvent) {
+        if stack.isHidden || !stack.scroll(event) { super.scrollWheel(with: event) }
     }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
         menu.addItem(withTitle: "Rename…", action: #selector(renameCard), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Move to Window", action: #selector(moveToWindow), keyEquivalent: "").target = self
+        // Orca: a stack's helpers as rows under the header, or as tabs.
+        if !OrcaStack.rows(of: card).isEmpty {
+            let title = OrcaStackModes.shared.isTabbed(card) ? "Show Helpers as Rows" : "Show Helpers as Tabs"
+            menu.addItem(withTitle: title, action: #selector(toggleHelperTabs), keyEquivalent: "").target = self
+        }
         let awake = menu.addItem(withTitle: "Keep Awake", action: #selector(toggleKeepAwake), keyEquivalent: "")
         awake.target = self
         awake.state = keptAwake ? .on : .off
         awake.toolTip = "Lostty won't put this card's Claude to sleep when it's idle."
         menu.addItem(.separator())
+        // Orca: a race entry kept, or a worktree Lostty made thrown away.
+        if let keep = RaceKeep.menuItem(for: card) { menu.addItem(keep) }
+        if let discard = WorktreeDiscard.menuItem(for: card) { menu.addItem(discard) }
         menu.addItem(withTitle: "Close Card", action: #selector(closeCard), keyEquivalent: "").target = self
+        canvas?.orcaAddReviewItems(to: menu, card: card)
         return menu
+    }
+
+    @objc private func toggleHelperTabs() {
+        OrcaStackModes.shared.toggle(card)
     }
 
     @objc private func closeCard() {
@@ -97,10 +140,6 @@ final class CardHeaderView: NSView {
 
     @objc private func toggleKeepAwake() {
         canvas?.setKeepAwake(!keptAwake, for: card)
-    }
-
-    @objc private func moveToWindow() {
-        canvas?.moveToWindow(card)
     }
 
     private func documentPoint(_ event: NSEvent) -> CGPoint? {
@@ -262,6 +301,11 @@ struct CardHeaderContent: View {
     @ObservedObject var card: CardController
     @ObservedObject private var sidebar: ExtensionSidebarModel
     @ObservedObject private var style = WindowStylePreferences.shared
+    /// The agent the focused pane's hooks report; only this card's pane,
+    /// so a change elsewhere doesn't redraw it.
+    @State private var hookAgent: TerminalAgent?
+    /// Whether the focused pane's agent is working, for the smoke.
+    @State private var working = false
     let pencilMoved: (CGRect) -> Void
 
     init(card: CardController, pencilMoved: @escaping (CGRect) -> Void) {
@@ -274,14 +318,30 @@ struct CardHeaderContent: View {
         sidebar.focusedSurfaceID.flatMap { id in card.surfaceTree.first { $0.id == id } }
     }
 
+    /// Who drives the focused pane: its hooks say, or Claude Code's title
+    /// mark does before its first hook.
+    private var agent: TerminalAgent? {
+        hookAgent ?? (CardController.titleIsClaude(card.title) ? .claude : CardController.launchedAgent(card.title))
+    }
+
+    /// A sleeping pane's Claude has quit, but the card is still its: only
+    /// Claude sleeps.
+    private func readAgent() {
+        let seen = sidebar.focusedSurfaceID.flatMap { pane in
+            PaneAgentModels.shared.agents[pane] ?? (PaneSleep.shared.phase(pane) != nil ? .claude : nil)
+        }
+        if hookAgent != seen { hookAgent = seen }
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             if style.isMockup {
-                mockupTitle
+                mockupTitle.orcaSmokeText()
             } else {
-                title(size: 13, color: .primary.opacity(0.8))
+                title(size: 13, color: .primary.opacity(0.8)).orcaSmokeText()
             }
             Spacer(minLength: 8)
+            RaceDiffChip(card: card)
             if card.checkingClose {
                 Text("Checking…")
                     .font(.system(size: 11, weight: .medium))
@@ -295,7 +355,19 @@ struct CardHeaderContent: View {
         .padding(.leading, Self.titleInset)
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Its agent is working: smoke drifts across the title bar, as on a
+        // stack's rows.
+        .orcaSmoke(working: working, tint: card.canvas.flatMap { canvas in
+            canvas.model.card(card.id).flatMap { canvas.zoneTint(of: $0.frame) }
+        })
+        .onReceive(ClaudeRuntime.shared.$phases) { phases in
+            let now: Bool = if let pane = sidebar.focusedSurfaceID, case .racing = phases[pane] { true } else { false }
+            if working != now { working = now }
+        }
         .coordinateSpace(name: Self.space)
+        .onReceive(PaneAgentModels.shared.$agents) { _ in readAgent() }
+        .onReceive(PaneSleep.shared.$phases) { _ in readAgent() }
+        .onChange(of: sidebar.focusedSurfaceID) { readAgent() }
     }
 
     private var mockupTitleColor: Color {
@@ -304,11 +376,34 @@ struct CardHeaderContent: View {
         return Color(nsColor: LosttyWindowStyle.titleColor(skin: skin, bar: bar).withAlphaComponent(1))
     }
 
-    /// The Mockup window style's: the agent's name and the title, bold, and
-    /// nothing else but a ticket's key.
+    /// The Mockup window style's: the agent's name and a ticket's key, and
+    /// the title under them, a little bigger. A plain shell, with no agent
+    /// or ticket: its icon alone.
     private var mockupTitle: some View {
-        let topic = CardController.topic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil)
-        return HStack(spacing: 6) {
+        let topic = CardController.bareTopic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil)
+        return HStack(spacing: 8) {
+            TerminalLogo(agent: agent, size: 20, ink: mockupTitleColor)
+            VStack(alignment: .leading, spacing: 2) {
+                if card.agentName != nil || card.ticketKey != nil { mockupName }
+                if !topic.isEmpty, card.agentName != nil || card.ticketKey != nil || agent != nil {
+                    Text(topic)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(mockupTitleColor)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+        }
+    }
+
+    private var mockupName: some View {
+        HStack(spacing: 6) {
+            if let name = card.agentName {
+                Text(name)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(mockupTitleColor.opacity(0.7))
+                    .lineLimit(1)
+            }
             if let key = card.ticketKey {
                 Text(key)
                     .font(PaneFont.mono(10.5, .semibold))
@@ -318,11 +413,6 @@ struct CardHeaderContent: View {
                     .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                     .help("Working on \(key)")
             }
-            Text([card.agentName, topic.isEmpty ? nil : topic].compactMap { $0 }.joined(separator: " · "))
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(mockupTitleColor)
-                .lineLimit(1)
-                .truncationMode(.tail)
         }
     }
 
@@ -340,13 +430,14 @@ struct CardHeaderContent: View {
                     .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                     .help("Working on \(key)")
             }
+            TerminalLogo(agent: agent, size: size + 1, ink: color)
             if let name = card.agentName {
                 Text(name)
                     .font(PaneFont.mono(size, .bold))
                     .foregroundStyle(color)
                     .fixedSize()
             }
-            Text(CardController.topic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil))
+            Text(CardController.bareTopic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil))
                 .font(PaneFont.mono(size, card.agentName == nil ? .bold : .regular))
                 .foregroundStyle(card.agentName == nil ? AnyShapeStyle(color) : AnyShapeStyle(.secondary))
                 .lineLimit(1)
@@ -358,6 +449,60 @@ struct CardHeaderContent: View {
     }
 
     private static let space = "CardHeaderContent"
+}
+
+/// The logo of the agent driving a pane: Claude's, OpenAI's for Codex,
+/// Gemini's for Gemini (agy), in its own colour (Codex's in the title's ink).
+struct AgentLogo: View {
+    let agent: TerminalAgent
+    let size: CGFloat
+    let ink: Color
+
+    var body: some View {
+        Image(Self.image(agent))
+            .resizable()
+            .renderingMode(.template)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .foregroundStyle(color)
+            .help(agent.name)
+    }
+
+    static func image(_ agent: TerminalAgent) -> String {
+        switch agent {
+        case .claude: "AgentClaude"
+        case .codex: "AgentCodex"
+        case .agy: "AgentGemini"
+        }
+    }
+
+    private var color: Color {
+        switch agent {
+        case .claude: Color(red: 0.85, green: 0.47, blue: 0.34)
+        case .codex: ink
+        case .agy: Color(red: 0.19, green: 0.53, blue: 1)
+        }
+    }
+}
+
+/// What a terminal runs, before its title: its agent's logo, or a prompt for
+/// a plain shell. Never nothing.
+struct TerminalLogo: View {
+    let agent: TerminalAgent?
+    let size: CGFloat
+    let ink: Color
+
+    var body: some View {
+        if let agent {
+            AgentLogo(agent: agent, size: size, ink: ink)
+        } else {
+            PaneTaskIcon(kind: .shell)
+                .stroke(ink.opacity(0.7), style: StrokeStyle(lineWidth: size * 0.08, lineCap: .round, lineJoin: .round))
+                .frame(width: size, height: size)
+                .help("Shell")
+                .accessibilityLabel("Shell")
+        }
+    }
 }
 
 /// The pencil after a card's title: asks for a new title for the card.
