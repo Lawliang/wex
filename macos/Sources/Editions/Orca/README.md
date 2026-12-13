@@ -333,7 +333,8 @@ Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-we
   between the app and the prototype (board: claude.ai/artifact/Vw8c2kiViddhw9NkwFf5Lz)
   and these changed to match:
   - Canvas: zone labels show only the square and name. Notifications, the
-    + button and the dock are flat in the wex palette. The zoom meter is
+    + button and the dock are flat in the wex palette. The dock sits at
+    the bottom left, opposite the +, and opens up and to the right. The zoom meter is
     gone (the map shows the zoom). ⌃-scroll zooms over a focused card too.
     A zone with no name reads "Untitled". A new agent is called "worker 3"
     until it names itself.
