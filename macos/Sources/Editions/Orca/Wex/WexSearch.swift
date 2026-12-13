@@ -278,7 +278,6 @@ final class WexAskModel: ObservableObject {
 struct WexAskPanel: View {
     @ObservedObject var ask: WexAskModel
     @ObservedObject var model: WexMenuModel
-    @FocusState private var focused: Bool
     @State private var revealed: CGFloat = 0
     @State private var bodyHeight: CGFloat = 0
     @State private var listHeight: CGFloat = 0
@@ -297,8 +296,6 @@ struct WexAskPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .coordinateSpace(name: Self.space)
         .opacity(ask.visible ? 1 : 0)
-        .onChange(of: ask.focusField) { _, on in focused = on }
-        .onChange(of: focused) { _, on in if !on, ask.focusField { ask.focusField = false } }
         .onChange(of: ask.isOpen) { _, open in
             withAnimation(WexAskStyle.ease(0.3).delay(0.08)) { revealed = open ? 480 : 0 }
         }
@@ -311,19 +308,14 @@ struct WexAskPanel: View {
                 // macOS draws a prompt in its own grey, so the placeholder is a Text in the artifact's.
                 if ask.query.isEmpty {
                     Text("Search or ask")
+                        .font(.system(size: 13))
                         .foregroundStyle(WexTheme.textSecondary)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
-                TextField("", text: $ask.query)
-                    .textFieldStyle(.plain)
-                    .foregroundStyle(WexTheme.textPrimary)
-                    .focused($focused)
-                    .onSubmit { ask.answer(ask.query) }
+                WexQueryField(text: $ask.query, focused: $ask.focusField) { ask.answer(ask.query) }
                     .onChange(of: ask.query) { _, _ in ask.typed() }
-                    .accessibilityLabel("Search terminals or ask anything")
             }
-            .font(.system(size: 13))
         }
         .foregroundStyle(WexTheme.textSecondary)
         .padding(.horizontal, 11)
@@ -538,6 +530,92 @@ struct WexAskPanel: View {
             .onDisappear { ask.menuRect = .zero }
             .offset(x: max(8 - 10, ask.scopeRect.minX), y: ask.scopeRect.maxY + 4)
         }
+    }
+}
+
+/// The open field's text: an NSTextField with its own field editor, so the caret is the artifact's,
+/// 1pt in the text color (#F4F1F6); a SwiftUI TextField uses the window's shared editor and the
+/// system's 2pt accent caret.
+struct WexQueryField: NSViewRepresentable {
+    @Binding var text: String
+    @Binding var focused: Bool
+    var submit: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSTextField {
+        let field = NSTextField()
+        field.cell = WexQueryCell(textCell: "")
+        field.isEditable = true
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.usesSingleLineMode = true
+        field.cell?.isScrollable = true
+        field.cell?.wraps = false
+        field.font = .systemFont(ofSize: 13)
+        field.textColor = NSColor(losttyHex: 0xF4F1F6)
+        field.delegate = context.coordinator
+        field.setAccessibilityLabel("Search terminals or ask anything")
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        return field
+    }
+
+    func updateNSView(_ field: NSTextField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text { field.stringValue = text }
+        // Losing focus needs nothing here: once the panel has closed, the canvas window hands the
+        // keys back to the focused terminal (WexCanvasContent.askChanged).
+        if focused, field.currentEditor() == nil {
+            DispatchQueue.main.async { if focused, field.currentEditor() == nil { field.window?.makeFirstResponder(field) } }
+        }
+    }
+
+    final class Coordinator: NSObject, NSTextFieldDelegate {
+        var parent: WexQueryField
+
+        init(_ parent: WexQueryField) { self.parent = parent }
+
+        func controlTextDidChange(_ note: Notification) {
+            guard let field = note.object as? NSTextField else { return }
+            parent.text = field.stringValue
+        }
+
+        func controlTextDidBeginEditing(_ note: Notification) {
+            if !parent.focused { parent.focused = true }
+        }
+
+        func controlTextDidEndEditing(_ note: Notification) {
+            if parent.focused { parent.focused = false }
+        }
+
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertNewline(_:)) else { return false }
+            parent.submit()
+            return true
+        }
+    }
+}
+
+final class WexQueryCell: NSTextFieldCell {
+    private let editor = WexCaretEditor()
+
+    override func fieldEditor(for controlView: NSView) -> NSTextView? { editor }
+}
+
+/// A field editor with the legacy caret (AppKit keeps it for a text view that draws its own),
+/// narrowed to 1pt and drawn in the text color.
+final class WexCaretEditor: NSTextView {
+    convenience init() {
+        self.init(usingTextLayoutManager: false)
+        isFieldEditor = true
+        insertionPointColor = NSColor(losttyHex: 0xF4F1F6)
+    }
+
+    override func drawInsertionPoint(in rect: NSRect, color: NSColor, turnedOn flag: Bool) {
+        var line = rect
+        line.size.width = 1
+        super.drawInsertionPoint(in: line, color: color, turnedOn: flag)
     }
 }
 

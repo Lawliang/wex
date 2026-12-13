@@ -120,10 +120,11 @@ final class WexCanvasContent: NSView {
     private func askChanged() {
         needsLayout = true
         let ask = sideMenu.ask
-        askHost.isHidden = !ask.visible
+        // Before hiding the panel: hiding it would hand the keys to the window first.
         if !ask.isOpen, let responder = window?.firstResponder as? NSView, responder.isDescendant(of: askHost) {
             window?.makeFirstResponder(sideMenu.canvas?.focusedCard?.focusedSurface)
         }
+        askHost.isHidden = !ask.visible
     }
 
     override var isFlipped: Bool { true }
