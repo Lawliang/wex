@@ -425,7 +425,7 @@ struct OrcaBottomBar: View {
         }
         if let next {
             items.append(nil)
-            items.append(OrcaMenu.Item(title: "Don't Switch to \(next)", checked: false) { switches.cancel(pane) })
+            items.append(OrcaMenu.Item(title: "Don’t Switch to \(next)", checked: false) { switches.cancel(pane) })
         }
         OrcaMenu.pop(items)
     }
