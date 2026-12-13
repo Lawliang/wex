@@ -150,7 +150,7 @@ struct WexPaneRow: View {
         let zone = snapshot.zone(pane.zone)
         HStack(spacing: 8) {
             WexTerminalIcon(status: pane.status, isShell: pane.isShell)
-                .offset(y: WexListType.markNudge)
+                .offset(y: WexListType.markNudge + (showsZone ? WexListType.statusNudge : 0))
                 .help("\(pane.status.title) · \(pane.isShell ? "shell" : "agent")")
             Text(pane.name)
                 .font(.system(size: 13))
@@ -163,6 +163,7 @@ struct WexPaneRow: View {
             trailingView
             if showsZone, let zone {
                 WexZoneSquare(color: snapshot.color(of: zone), sub: zone.parent != nil, size: 9)
+                    .offset(y: WexListType.statusNudge / 2)
                     .help(zone.name)
             }
         }
@@ -180,6 +181,7 @@ struct WexPaneRow: View {
             Text("\(snapshot.waitedMinutes(pane))m").font(.system(size: 11)).foregroundStyle(WexTheme.warning)
         case .minutes where pane.status == .waiting:
             Text("\(snapshot.waitedMinutes(pane))m").font(.system(size: 11)).foregroundStyle(WexTheme.textSecondary)
+                .offset(y: WexListType.statusNudge)
         case .manager:
             WexPill(text: "manager")
         default:
@@ -267,6 +269,8 @@ enum WexListType {
     static let markNudge: CGFloat = 0.5
     static let headerNudge: CGFloat = 0.5
     static let pillNudge: CGFloat = 1
+    /// A Status row's mark and wait sit a point higher than a Zone row's, its square half a point.
+    static let statusNudge: CGFloat = -1
 }
 
 enum WexListColors {
