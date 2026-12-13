@@ -330,6 +330,7 @@ final class OrcaStackRows: NSView {
     private let host: PassthroughHostingView<OrcaStackRowsContent>
     private let state = OrcaStackState()
     private var modes: AnyCancellable?
+    private var foldsTasks: AnyCancellable?
     private var slide: Timer?
     private var revealPending = false
     /// The line along the header's bottom (wex's bar hairline).
@@ -375,6 +376,11 @@ final class OrcaStackRows: NSView {
                 stackModes.sliding[self.card.id] = stackModes.sliding[self.card.id] ?? OrcaStack.headerHeight(of: self.card)
                 DispatchQueue.main.async { self.modeChanged() }
             }
+        // As wex's fold: the card's task rows fold away with its helpers.
+        foldsTasks = stackModes.$folded
+            .map { [weak card] folded in card.flatMap(OrcaStackModes.key(of:)).map(folded.contains) ?? false }
+            .removeDuplicates()
+            .sink { [weak card] in card?.sidebar.tasksFolded = $0 }
     }
 
     @available(*, unavailable)

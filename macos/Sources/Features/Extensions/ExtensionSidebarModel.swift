@@ -110,6 +110,9 @@ final class ExtensionSidebarModel: ObservableObject {
     @Published var showsTurn = false
     /// What was typed shows beside what Claude got, over the terminal.
     @Published var showsSharpened = false
+    /// Orca: the card's helpers are folded away (its header's fold button),
+    /// and its task rows with them, as in wex.
+    @Published var tasksFolded = false
     /// The one shown in the terminal's place (PaneTaskView), by id.
     @Published private(set) var openTaskID: String?
     /// Grows the window (or card) by `delta`, or shrinks it for a negative
@@ -143,13 +146,14 @@ final class ExtensionSidebarModel: ObservableObject {
         available = LosttyExtension.available(in: channel, skinsPaused: skinsPaused, branchesHidden: branchesHidden)
         showsNotifications = notifications
         tasksWatch = PaneTasks.shared.$lists
-            .combineLatest(PaneSharpens.shared.$entries, PaneTurns.shared.$turns, $focusedSurfaceID)
-            .sink { [weak self] lists, sharpens, turns, pane in
+            .combineLatest(PaneSharpens.shared.$entries, PaneTurns.shared.$turns, $focusedSurfaceID.combineLatest($tasksFolded))
+            .sink { [weak self] lists, sharpens, turns, focus in
                 MainActor.assumeIsolated {
+                    let (pane, folded) = focus
                     if let pane { PaneTurns.shared.loadOnce(pane) }
                     self?.rowsChanged(
                         pane.flatMap { lists[$0] } ?? [], sharpened: pane.flatMap { sharpens[$0] }?.id,
-                        hasAsk: pane.flatMap { turns[$0] } != nil)
+                        hasAsk: pane.flatMap { turns[$0] } != nil, folded: folded)
                 }
             }
     }
@@ -175,7 +179,7 @@ final class ExtensionSidebarModel: ObservableObject {
     /// The focused pane's tasks, its sharpened prompt or its request changed:
     /// the rows, the line and the pin come, grow or go, resizing the window first so the
     /// terminal is laid out once.
-    private func rowsChanged(_ list: [PaneTask], sharpened: String?, hasAsk: Bool) {
+    private func rowsChanged(_ list: [PaneTask], sharpened: String?, hasAsk: Bool, folded: Bool) {
         if !hasAsk { showsTurn = false }
         if let open = openTaskID, !list.contains(where: { $0.id == open }) { closeTask() }
         if sharpened != sharpenedID {
@@ -183,7 +187,7 @@ final class ExtensionSidebarModel: ObservableObject {
             showsSharpened = false
         }
         setHeights(
-            tasks: PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil || !showsSharpenLine ? 0 : PaneTaskRows.rowHeight,
+            tasks: folded ? 0 : PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil || !showsSharpenLine ? 0 : PaneTaskRows.rowHeight,
             pin: hasAsk ? TurnPin.height : 0)
     }
 
