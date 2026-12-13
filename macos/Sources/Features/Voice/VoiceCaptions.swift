@@ -17,6 +17,8 @@ final class VoiceCaptionsModel: ObservableObject {
     @Published var live = false
     /// The pane's zone's; purple outside every zone.
     @Published var color = CanvasZone.Color.purple
+    /// The height of the pane they're on: the words grow until they fill it.
+    @Published var room: CGFloat = .infinity
     var progress: (Date) -> Double = { _ in 0 }
 
     func level(_ level: Double) {
@@ -24,15 +26,17 @@ final class VoiceCaptionsModel: ObservableObject {
     }
 }
 
-/// Live captions across the bottom of a pane while it listens: up to three
-/// lines of words, faint until they're set, newest at the bottom, the top line fading only when
-/// there's more above it; under them a red dot, the sound wave, the send
+/// Live captions across the bottom of a pane while it listens: every line of
+/// the words, faint until they're set, newest at the bottom, on a ground that
+/// grows with them. Only words that would pass the pane's top are cut, the
+/// top line fading then; under them a red dot, the sound wave, the send
 /// bar, which fills while you're quiet and sends when it's full, and the
 /// key that throws the message away. On the colour of the pane's zone.
 @MainActor
 final class VoiceCaptions {
     let model = VoiceCaptionsModel()
     private let host: VoiceCaptionsHost
+    private var resizing: NSObjectProtocol?
 
     init() {
         host = VoiceCaptionsHost(rootView: VoiceCaptionsView(model: model))
@@ -53,12 +57,22 @@ final class VoiceCaptions {
             host.leadingAnchor.constraint(equalTo: pane.leadingAnchor),
             host.trailingAnchor.constraint(equalTo: pane.trailingAnchor),
             host.bottomAnchor.constraint(equalTo: pane.bottomAnchor),
+            host.topAnchor.constraint(greaterThanOrEqualTo: pane.topAnchor),
         ])
+        model.room = pane.bounds.height
+        pane.postsFrameChangedNotifications = true
+        resizing = NotificationCenter.default.addObserver(forName: NSView.frameDidChangeNotification, object: pane, queue: .main) {
+            [weak model] note in
+            guard let height = (note.object as? NSView)?.bounds.height else { return }
+            MainActor.assumeIsolated { model?.room = height }
+        }
     }
 
     /// Fades out, then leaves the pane.
     func remove(after delay: TimeInterval = 0) {
         let host = host
+        if let resizing { NotificationCenter.default.removeObserver(resizing) }
+        resizing = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
             NSAnimationContext.runAnimationGroup({ context in
                 context.duration = 0.3
@@ -90,17 +104,22 @@ private final class VoiceCaptionsHost: NSHostingView<VoiceCaptionsView> {
 
 struct VoiceCaptionsView: View {
     @ObservedObject var model: VoiceCaptionsModel
-    @State private var tall = false
+    @State private var natural: CGFloat = 0
+    private var tall: Bool { natural > limit + 1 }
 
     static let size: CGFloat = 14
     static let spacing: CGFloat = 3
-    static let lines: CGFloat = 3
+    static let top: CGFloat = 30
+    static let bottom: CGFloat = 12
     /// How solid a word is while it's still a guess.
     static let faint = 0.55
     private static let ink = Color(red: 0xEC / 255, green: 0xEA / 255, blue: 0xF0 / 255)
     private static let night = NSColor(srgbRed: 0x14 / 255, green: 0x13 / 255, blue: 0x18 / 255, alpha: 1)
-    private static var limit: CGFloat {
-        NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: size)) * lines + spacing * (lines - 1)
+    private static var lineHeight: CGFloat { NSLayoutManager().defaultLineHeight(for: .systemFont(ofSize: size)) }
+    /// The words' most: the pane's height, less the fade over them and the
+    /// dot's row under them.
+    private var limit: CGFloat {
+        max(Self.lineHeight, model.room - Self.top - Self.bottom - (model.live ? 8 + 14 : 0))
     }
 
     /// The captions' ground: the zone's colour, dark enough to read on.
@@ -118,9 +137,10 @@ struct VoiceCaptionsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(GeometryReader { Color.clear.preference(key: Natural.self, value: $0.size.height) })
-                    // A fixed height once it's over: a flexible one still asks the window for
-                    // every line, which pushed the dot and the send bar out of the pane's bottom.
-                    .frame(height: tall ? Self.limit : nil, alignment: .bottom)
+                    // Always the height the lines take, measured: left to itself the host asks the
+                    // window for one long line, and the lines past it pushed the dot and the send
+                    // bar out of the pane's bottom. At most the pane's room.
+                    .frame(height: natural > 0 ? min(natural, limit) : nil, alignment: .bottom)
                     .clipped()
                     .mask(LinearGradient(
                         stops: [.init(color: tall ? .clear : .black, location: 0), .init(color: .black, location: tall ? 0.3 : 0)],
@@ -128,14 +148,17 @@ struct VoiceCaptionsView: View {
                 if model.live { meta(now) }
             }
             .padding(.horizontal, 18)
-            .padding(.top, 30)
-            .padding(.bottom, 12)
-            .background(LinearGradient(
-                stops: [.init(color: ground.opacity(0), location: 0), .init(color: ground.opacity(0.98), location: 0.4)],
-                startPoint: .top, endPoint: .bottom))
+            .padding(.top, Self.top)
+            .padding(.bottom, Self.bottom)
+            // The fade stays over the words, and the ground under every line of them.
+            .background(VStack(spacing: 0) {
+                LinearGradient(colors: [ground.opacity(0), ground.opacity(0.98)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Self.top)
+                ground.opacity(0.98)
+            })
         }
         // Measured on the words' own layout, which no animation moves, so the top fade never flickers.
-        .onPreferenceChange(Natural.self) { tall = $0 > Self.limit + 1 }
+        .onPreferenceChange(Natural.self) { natural = $0 }
     }
 
     private func words(_ now: Date) -> Text {
