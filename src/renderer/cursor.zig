@@ -29,6 +29,21 @@ pub const Style = enum {
 /// tmux.conf uses it to hide tmux's cursor while the wheel scrolls history.
 pub const hidden_cursor_color: terminal.color.RGB = .{ .r = 1, .g = 2, .b = 3 };
 
+/// Lostty: the cursor's color in an unfocused terminal when
+/// `cursor-color-unfocused` is set; null (the usual color) otherwise.
+pub fn unfocusedColor(focused: bool, unfocused: ?terminal.color.RGB) ?terminal.color.RGB {
+    if (focused) return null;
+    return unfocused;
+}
+
+test "unfocusedColor: only an unfocused terminal with it set" {
+    const testing = std.testing;
+    const grey: terminal.color.RGB = .{ .r = 0x8C, .g = 0x84, .b = 0x96 };
+    try testing.expectEqual(@as(?terminal.color.RGB, null), unfocusedColor(false, null));
+    try testing.expectEqual(@as(?terminal.color.RGB, null), unfocusedColor(true, grey));
+    try testing.expectEqual(@as(?terminal.color.RGB, grey), unfocusedColor(false, grey));
+}
+
 pub const StyleOptions = struct {
     preedit: bool = false,
     focused: bool = false,
