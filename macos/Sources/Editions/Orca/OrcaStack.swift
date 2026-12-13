@@ -722,6 +722,9 @@ struct OrcaStackRowsContent: View {
         .padding(.trailing, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         .orcaSmoke(working: working(pane), tint: zoneTint, full: true)
+        // As wex's border-bottom: the words and the smoke's rail sit in the
+        // 53 points above the hairline, not under it.
+        .padding(.bottom, 1)
         .overlay(alignment: .bottom) { Rectangle().fill(WexTheme.barHairline).frame(height: 1) }
         .clipped()
         .background(GeometryReader { geometry in
