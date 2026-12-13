@@ -282,7 +282,9 @@ private struct WexZoneList: View {
                 WexZoneBlock(list: list, snapshot: snapshot, zone: nil)
             }
         }
+        // The first group's 4pt margin and the last one's 6pt (the list adds 4 and 16 to both).
         .padding(.top, 4)
+        .padding(.bottom, 6)
         .padding(.horizontal, 8)
     }
 }
