@@ -321,8 +321,10 @@ Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-we
   Return (or pick a suggestion) to ask a question: Claude Haiku reads the
   terminals in the chosen scope (their names, statuses, zones and last
   screen lines) and their tickets, and answers in a few lines, with chips
-  for the terminals and tickets it used. "In All projects ▾" narrows the
-  scope to one zone. Esc or a click outside closes it. Each question is
+  for the terminals and tickets it used. The pill in the field ("All
+  projects ▾") narrows the scope to one zone; so does typing "/" and a
+  project's name ("/wex", even misspelled): space or Return puts the
+  first match in the pill. Esc or a click outside closes it. Each question is
   one headless Haiku run, shown in the usage breakdown as "questions".
 - **The map.** At the bottom of the menu: every zone and card, each card
   in its status's color, the focused card outlined, and a white box for
