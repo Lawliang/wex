@@ -262,6 +262,7 @@ private struct WexGroupBySwitch: View {
         }
         .buttonStyle(.plain)
         .backport.pointerStyle(.link)
+        .modifier(WexKeyFocus(radius: 6) { list.setMode(mode) })
         .help("Group by \(title.lowercased())")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
