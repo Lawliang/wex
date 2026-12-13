@@ -247,7 +247,7 @@ struct CanvasDock: View {
                     app: app, lifted: lifted == app, grown: grown, label: label(app, slot), action: { open(app) })
                     .popover(isPresented: app == .usage ? $showingUsage : .constant(false), arrowEdge: .top) {
                         TimelineView(.everyMinute) { _ in
-                            ClaudeUsageDetails(usage: .shared, accent: .accentColor)
+                            ClaudeUsageDetails(usage: .shared, accent: LosttyTheme.accent)
                         }
                     }
                     .offset(lifted == app ? liftOffset : .zero)
@@ -440,7 +440,7 @@ private struct UsageDockGauge: View {
                 Circle().stroke(LosttyTheme.hairline, lineWidth: width)
                 Circle()
                     .trim(from: 0, to: min(max(percent, 0), 100) / 100)
-                    .stroke(ClaudeUsageBlocks.fill(for: percent, accent: .accentColor),
+                    .stroke(ClaudeUsageBlocks.fill(for: percent, accent: LosttyTheme.accent),
                             style: StrokeStyle(lineWidth: width, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(ClaudeUsageFormat.percent(percent))
