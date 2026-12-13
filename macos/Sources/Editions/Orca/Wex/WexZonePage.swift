@@ -35,20 +35,25 @@ struct WexZonePage: View {
                 meta(list.branch(of: zone.id).map { "⎇ \($0)" } ?? "")
                 meta(folder)
             }
-            if !zone.brief.isEmpty {
-                Text(zone.brief)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(WexListColors.brief)
-                    .lineSpacing(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    // The artifact's 1.35 line height leaves 2pt more under the last line.
-                    .padding(.top, 9)
-                    .padding(.bottom, 10.95)
-                    .padding(.horizontal, 11)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.background))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.hairline, lineWidth: 1))
-                    .padding(EdgeInsets(top: 8, leading: 14, bottom: 2, trailing: 14))
+            // The brief's box shows even with no brief: just its padding and border, as an empty div.
+            Group {
+                if zone.brief.isEmpty {
+                    Color.clear.frame(height: 0)
+                } else {
+                    Text(zone.brief)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(WexListColors.brief)
+                        .lineSpacing(2)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // The artifact's 1.35 line height leaves 2pt more under the last line.
+            .padding(.top, 9)
+            .padding(.bottom, zone.brief.isEmpty ? 9 : 10.95)
+            .padding(.horizontal, 11)
+            .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.background))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.hairline, lineWidth: 1))
+            .padding(EdgeInsets(top: 8, leading: 14, bottom: 2, trailing: 14))
             if !subs.isEmpty {
                 section("Sub-zones", "\(subs.count)")
                 WexRowRun(list: list, keys: subs.map { "z" + $0.id.uuidString }) { index, rule in
@@ -115,7 +120,7 @@ struct WexZonePage: View {
             .font(.system(size: 12))
             .foregroundStyle(WexTheme.textSecondary)
             .lineLimit(1)
-            .truncationMode(.middle)
+            .truncationMode(.tail)
             .offset(y: -0.5)
             .frame(maxWidth: .infinity, minHeight: 16.2, alignment: .leading)
             .padding(.vertical, 2)
