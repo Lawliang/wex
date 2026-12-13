@@ -160,6 +160,14 @@ final class WexAskModel: ObservableObject {
 
     /// The query changed by hand: back to results. A suggestion fills it in as it's asked; that stays.
     func typed() {
+        let head = String(query.dropLast())
+        if query.hasSuffix(" "), let slash = Self.slash(in: head) {
+            let word = head[head.index(after: slash)...]
+            if !word.isEmpty, !word.contains(" "), let first = Self.projects(String(word), in: snapshot().ordered).first {
+                pickTyped(first)
+                return
+            }
+        }
         guard query.trimmingCharacters(in: .whitespacesAndNewlines) != asked else { return }
         stop()
         scopeMenu = false
@@ -175,6 +183,53 @@ final class WexAskModel: ObservableObject {
     }
 
     var scopeName: String { snapshot().zone(scope)?.name ?? "all projects" }
+
+    /// "/name" at the query's end: the project name typed so far, without the slash.
+    var scopeWord: String? {
+        guard let slash = Self.slash(in: query) else { return nil }
+        let word = query[query.index(after: slash)...]
+        return word.contains(" ") ? nil : String(word)
+    }
+
+    /// The last "/" that starts a word: a path's slash ("src/build") isn't a project.
+    static func slash(in text: String) -> String.Index? {
+        guard let slash = text.lastIndex(of: "/") else { return nil }
+        return slash == text.startIndex || text[text.index(before: slash)].isWhitespace ? slash : nil
+    }
+
+    /// The projects the typed word picks, best first: names that start with it, then names that
+    /// hold its letters in order ("losty" finds Lostty). "All projects" is nil.
+    static func projects(_ word: String, in zones: [WexSnapshot.Zone]) -> [WexSnapshot.Zone?] {
+        let word = word.lowercased()
+        func inOrder(_ name: String) -> Bool {
+            var rest = word[...]
+            for char in name where rest.first == char { rest = rest.dropFirst() }
+            return rest.isEmpty
+        }
+        let all: [WexSnapshot.Zone?] = "all projects".hasPrefix(word) && !word.isEmpty ? [nil] : []
+        let starts = zones.filter { $0.name.lowercased().hasPrefix(word) }
+        let rest = zones.filter { !$0.name.lowercased().hasPrefix(word) && inOrder($0.name.lowercased()) }
+        return all + starts + rest
+    }
+
+    func typedProjects() -> [WexSnapshot.Zone?] {
+        scopeWord.map { Self.projects($0, in: snapshot().ordered) } ?? []
+    }
+
+    /// A project from "/name": it fills the pill and leaves the query.
+    func pickTyped(_ zone: WexSnapshot.Zone?) {
+        if let slash = Self.slash(in: query) { query = String(query[..<slash]) }
+        setScope(zone?.id)
+    }
+
+    /// Return: the first project while "/name" is typed, else the question.
+    func submit() {
+        if scopeWord != nil {
+            if let first = typedProjects().first { pickTyped(first) }
+        } else {
+            answer(query)
+        }
+    }
 
     func inScope(_ zone: UUID?) -> Bool {
         guard let scope else { return true }
@@ -318,7 +373,7 @@ struct WexAskPanel: View {
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
-                WexQueryField(text: $ask.query, focused: $ask.focusField) { ask.answer(ask.query) }
+                WexQueryField(text: $ask.query, focused: $ask.focusField) { ask.submit() }
                     .onChange(of: ask.query) { _, _ in ask.typed() }
             }
         }
@@ -401,7 +456,9 @@ struct WexAskPanel: View {
     }
 
     @ViewBuilder private var results: some View {
-        if ask.query.trimmingCharacters(in: .whitespaces).isEmpty {
+        if ask.scopeWord != nil {
+            projects
+        } else if ask.query.trimmingCharacters(in: .whitespaces).isEmpty {
             ForEach(ask.suggestions, id: \.self) { text in
                 WexAskRow { ask.query = text; ask.answer(text) } label: {
                     WexMagnifier().foregroundStyle(WexTheme.textSecondary).frame(width: 14)
@@ -446,6 +503,41 @@ struct WexAskPanel: View {
                     .padding(.vertical, 1)
                     .overlay(RoundedRectangle(cornerRadius: 4, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
             }
+        }
+    }
+
+    /// "/name": the projects it picks; return takes the first, as the hint says.
+    @ViewBuilder private var projects: some View {
+        let found = ask.typedProjects()
+        Text("Projects")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(WexTheme.textSecondary)
+            .padding(EdgeInsets(top: 8, leading: 14, bottom: 4, trailing: 14))
+        if found.isEmpty {
+            Text("No project called “\(ask.scopeWord ?? "")”")
+                .font(.system(size: 13))
+                .foregroundStyle(WexTheme.textSecondary)
+                .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
+        }
+        ForEach(Array(found.enumerated()), id: \.offset) { index, zone in
+            WexAskRow { ask.pickTyped(zone) } label: {
+                if let zone {
+                    WexAskSquare(zone: zone, size: 9, snap: snap).frame(width: 14)
+                    Text(zone.name).frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text("✦").foregroundStyle(WexTheme.textSecondary).frame(width: 14)
+                    Text("All projects").frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if index == 0 {
+                    Text("return")
+                        .font(.system(size: 11))
+                        .foregroundStyle(WexTheme.textSecondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .overlay(RoundedRectangle(cornerRadius: 4, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
+                }
+            }
+            .accessibilityIdentifier("wexAskProject:\(zone?.name ?? "All projects")")
         }
     }
 
