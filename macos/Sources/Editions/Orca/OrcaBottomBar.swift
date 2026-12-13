@@ -464,8 +464,9 @@ struct OrcaBottomBar: View {
         }
         .onChange(of: showsSharpen) { _, shows in if !shows { sharpenClosed = Date() } }
         .onChange(of: pane) { showsSharpen = false }
-        .help(edit.editing ? "" : works ? "Sharpen: tidies rambly messages before Claude reads them."
-            : "Sharpens messages in a Claude terminal.")
+        .help(edit.editing ? "" : !works ? "Sharpens prompts in a Claude terminal."
+            : isOn ? "Sharpening this terminal's prompts. Click to send them as typed."
+            : "Sharpen this terminal's prompts: a sloppy one is rewritten before Claude reads it.")
         .accessibilityLabel(works && !isOn ? "Sharpen, off" : "Sharpen")
     }
 
