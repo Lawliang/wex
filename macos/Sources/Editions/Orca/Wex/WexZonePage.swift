@@ -30,8 +30,11 @@ struct WexZonePage: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(EdgeInsets(top: 4, leading: 14, bottom: 2, trailing: 14))
-            if let branch = list.branch(of: zone.id) { meta("⎇ \(branch)") }
-            if let folder = list.folder(of: zone.id) { meta(folder) }
+            if let folder = list.folder(of: zone.id) {
+                // The branch comes from git after the page opens: its line keeps its room till then.
+                meta(list.branch(of: zone.id).map { "⎇ \($0)" } ?? "")
+                meta(folder)
+            }
             if !zone.brief.isEmpty {
                 Text(zone.brief)
                     .font(.system(size: 12.5))
