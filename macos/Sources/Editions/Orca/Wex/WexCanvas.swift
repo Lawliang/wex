@@ -129,7 +129,8 @@ enum WexCanvas {
 }
 
 /// A press on the bare canvas: dragging pans it 1:1 with the pointer (drawn there as a
-/// trackpad pan is, scrolled there on release); a press that moves less than `tapSlop` is a tap.
+/// trackpad pan is, scrolled there on release), under the closed hand only while it drags;
+/// a press that moves less than `tapSlop` is a tap.
 @MainActor
 struct WexCanvasPan {
     private let start: NSPoint
@@ -140,7 +141,6 @@ struct WexCanvasPan {
         start = event.locationInWindow
         origin = scrollView.shownRect.origin
         zoom = scrollView.shownZoom
-        NSCursor.closedHand.set()
     }
 
     func dragged(_ event: NSEvent, in scrollView: CanvasScrollView) {
@@ -153,7 +153,7 @@ struct WexCanvasPan {
     /// Settles the pan; true when it was a tap.
     func ended(_ event: NSEvent, in scrollView: CanvasScrollView) -> Bool {
         scrollView.settleDrawn()
-        NSCursor.openHand.set()
+        NSCursor.arrow.set()
         return hypot(event.locationInWindow.x - start.x, event.locationInWindow.y - start.y) < WexCanvas.tapSlop
     }
 }

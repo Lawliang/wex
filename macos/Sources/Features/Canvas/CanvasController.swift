@@ -1231,9 +1231,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     }
 
     /// While New Zone waits, a crosshair with New Zone's icon where a drag
-    /// draws the zone; else an open hand over the bare canvas, which a drag
-    /// pans, and over a group of selected cards, which drags them; the
-    /// panes' own cursors everywhere else.
+    /// draws the zone; else the arrow over the bare canvas (a pan shows the
+    /// closed hand only while it drags), an open hand over a group of
+    /// selected cards, which drags them; the panes' own cursors elsewhere.
     func updateGroupHover(at point: NSPoint) {
         let bare = surface.hitTest(point) === scrollView.document
         let draws = drawsZone && bare
@@ -1250,6 +1250,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         }
         if draws {
             Self.zoneCursor.setIfNeeded()
+        } else if bare, groupDrag == nil {
+            NSCursor.arrow.setIfNeeded()
         } else if over, groupDrag == nil {
             NSCursor.openHand.setIfNeeded()
         }
