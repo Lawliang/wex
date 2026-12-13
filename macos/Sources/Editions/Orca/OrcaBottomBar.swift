@@ -293,13 +293,18 @@ struct OrcaBottomBar: View {
         case .context:
             let context = pane.flatMap { hasSession ? usage.contexts[$0] : nil }
             metric(.context, OrcaBarArt.context, context.map {
-                "\(ClaudeUsageFormat.thousands($0.used)) / \(ClaudeUsageFormat.thousands($0.compactPoint))"
+                "\(Self.thousands($0.used)) / \(Self.thousands($0.compactPoint))"
             }, help: "Context used, of where it's expected to compact")
         case .cpu:
             metric(.cpu, OrcaBarArt.cpu, resources.map { ClaudeUsageFormat.percent($0.cpu) }, help: "CPU used by what runs in this pane")
         case .ram:
             metric(.ram, OrcaBarArt.ram, resources.map { PaneResourceMath.memory($0.memory) }, help: "Memory used by what runs in this pane")
         }
+    }
+
+    /// wex's units: "41k", lowercase.
+    static func thousands(_ tokens: Int) -> String {
+        ClaudeUsageFormat.thousands(tokens).lowercased()
     }
 
     /// An icon and a reading; a dash before there's one.
