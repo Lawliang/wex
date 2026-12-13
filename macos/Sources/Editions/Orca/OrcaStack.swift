@@ -316,7 +316,9 @@ final class OrcaStackState: ObservableObject {
         didSet { if frames != oldValue { framesChanged?() } }
     }
     var framesChanged: (() -> Void)?
-    var chevron: CGRect = .null
+    var chevron: CGRect = .null {
+        didSet { if chevron != oldValue { framesChanged?() } }
+    }
 }
 
 /// Orca: every card's header in the wex look, in place of its one-row
@@ -352,6 +354,7 @@ final class OrcaStackRows: NSView {
             } else {
                 clampScroll()
             }
+            placeTips()
         }
         edge.backgroundColor = NSColor(losttyHex: 0x26222C).cgColor
         layer?.addSublayer(edge)
@@ -379,6 +382,9 @@ final class OrcaStackRows: NSView {
 
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override var isHidden: Bool {
+        didSet { if isHidden != oldValue { placeTips() } }
+    }
 
     override func layout() {
         super.layout()
@@ -396,6 +402,7 @@ final class OrcaStackRows: NSView {
             state.showsTabs = OrcaStack.isTabbed(card)
         }
         clampScroll()
+        placeTips()
     }
 
     override func viewDidMoveToWindow() {
@@ -534,6 +541,19 @@ final class OrcaStackRows: NSView {
         slide = timer
     }
 
+    /// wex's tooltips on the fold button and the helper rows. They go on
+    /// the header, which takes the pointer: this view takes no hits.
+    private func placeTips() {
+        guard let header = superview else { return }
+        header.removeAllToolTips()
+        guard !isHidden, !isTabbed else { return }
+        let helpers = OrcaStack.rows(of: card).dropFirst().compactMap { state.frames[$0.id] }
+        for rect in helpers + [state.chevron] {
+            let tip = convert(rect, to: header).intersection(header.bounds)
+            if !tip.isEmpty { header.addToolTip(tip, owner: self, userData: nil) }
+        }
+    }
+
     private func refreshHover() {
         guard let window else { return }
         let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
@@ -555,6 +575,16 @@ final class OrcaStackRows: NSView {
         if frame.maxX - state.scroll > room { state.scroll = frame.maxX - room }
         if frame.minX - state.scroll < 0 { state.scroll = frame.minX }
         clampScroll()
+    }
+}
+
+extension OrcaStackRows: NSViewToolTipOwner {
+    func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
+        let point = convert(point, from: view)
+        if onChevron(point) { return OrcaStackModes.shared.isFolded(card) ? "Show helpers" : "Hide helpers" }
+        let rows = OrcaStack.rows(of: card)
+        guard let id = pane(at: point), let pane = rows.dropFirst().first(where: { $0.id == id }) else { return "" }
+        return OrcaStack.shown(in: card) === pane ? "Back to the main terminal" : "Show this helper"
     }
 }
 
