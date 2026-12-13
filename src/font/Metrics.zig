@@ -57,6 +57,11 @@ face_height: f64,
 /// potentially adjusted cell height.
 face_y: f64,
 
+/// Lostty: whether `adjust-cursor-height` is set. Without it the block
+/// cursors fill the cell, `adjust-cell-height` and all, as upstream's do.
+/// Last: `Key` takes the number fields before it.
+cursor_height_set: bool = false,
+
 /// Minimum acceptable values for some fields to prevent modifiers
 /// from being able to, for example, cause 0-thickness underlines.
 const Minimums = struct {
@@ -424,8 +429,18 @@ pub fn apply(self: *Metrics, mods: ModifierSet) void {
         }
     }
 
+    if (mods.contains(.cursor_height)) self.cursor_height_set = true;
+
     // Prevent modifiers from pushing metrics out of their allowable range.
     self.clamp();
+}
+
+/// Lostty: the block cursors' height in a cell `height` tall: the whole
+/// cell unless `adjust-cursor-height` is set, then `cursor_height`, at
+/// most the cell's.
+pub fn blockCursorHeight(self: Metrics, height: u32) u32 {
+    if (!self.cursor_height_set) return height;
+    return @max(1, @min(self.cursor_height, height));
 }
 
 /// Helper function for adding an f64 to a u32.
@@ -670,6 +685,39 @@ test "Metrics: adjust-cursor-width takes 12.5% off a 16px cell" {
     m.apply(set);
     try testing.expectEqual(@as(u32, 16), m.cell_width);
     try testing.expectEqual(@as(u32, 14), m.cursor_width);
+}
+
+test "Metrics: adjust-cell-height alone keeps the cursor the whole cell" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var set: ModifierSet = .{};
+    defer set.deinit(alloc);
+    try set.put(alloc, .cell_height, try Modifier.parse("30%"));
+
+    var m: Metrics = init();
+    m.cell_height = 34;
+    m.cursor_height = 34;
+    m.apply(set);
+    try testing.expectEqual(@as(u32, 44), m.cell_height);
+    try testing.expectEqual(@as(u32, 44), m.blockCursorHeight(m.cell_height));
+}
+
+test "Metrics: adjust-cursor-height sets the cursor under a taller cell" {
+    const testing = std.testing;
+    const alloc = testing.allocator;
+
+    var set: ModifierSet = .{};
+    defer set.deinit(alloc);
+    try set.put(alloc, .cell_height, try Modifier.parse("17%"));
+    try set.put(alloc, .cursor_height, try Modifier.parse("-18%"));
+
+    var m: Metrics = init();
+    m.cell_height = 34;
+    m.cursor_height = 34;
+    m.apply(set);
+    try testing.expectEqual(@as(u32, 40), m.cell_height);
+    try testing.expectEqual(@as(u32, 28), m.blockCursorHeight(m.cell_height));
 }
 
 test "Metrics: apply modifiers" {
