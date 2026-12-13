@@ -261,6 +261,7 @@ private struct WexGroupBySwitch: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
         .help("Group by \(title.lowercased())")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
