@@ -32,8 +32,16 @@ struct WexLogoView: View {
             if block {
                 ctx.fill(SVGPath.parse(WexLogoArt.block), with: .color(Color(losttyHex: 0xF4F1F6)))
             } else {
-                for (fill, d) in WexLogoArt.tile {
-                    ctx.fill(SVGPath.parse(d), with: .color(Color(losttyHex: fill)))
+                for (index, (fill, d)) in WexLogoArt.tile.enumerated() {
+                    let path = SVGPath.parse(d)
+                    ctx.fill(path, with: .color(Color(losttyHex: fill)))
+                    // The tile: the icon's sheen from the top and its light rim, so it holds on the dark menu.
+                    if index == 0 {
+                        ctx.fill(path, with: .linearGradient(
+                            Gradient(colors: [.white.opacity(0.10), .white.opacity(0)]),
+                            startPoint: CGPoint(x: 0, y: 1), endPoint: CGPoint(x: 0, y: 22)))
+                        ctx.stroke(path, with: .color(.white.opacity(0.16)), lineWidth: 1 / s)
+                    }
                 }
             }
         }
