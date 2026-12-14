@@ -117,7 +117,7 @@ async function draw($: any, e: any, all: Line[], isOpener: boolean) {
     const tail = [
       ...(l.heed ? ['  ', Text({ color: 'warning', children: l.heed })] : []),
       ...(l.aside ? ['  ', Text({ color: QUIET, children: l.aside })] : []),
-      ...(l.state ? ['  ', Text({ color: l.isLoud ? 'error' : l.state === 'failed' ? 'text' : QUIET, bold: Boolean(l.isLoud), children: l.state })] : []),
+      ...(l.state ? ['  ', Text({ color: l.state === 'failed' ? 'error' : QUIET, bold: Boolean(l.isLoud), children: l.state })] : []),
     ]
     return Box({
       flexDirection: 'column',
