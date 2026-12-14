@@ -166,9 +166,11 @@ final class WexMenuModel: ObservableObject {
                 let agent = OrcaStack.agent(in: pane)
                 let name: String = {
                     if index == 0, let title = card.titleOverride, !title.isEmpty { return title }
-                    if let title = titles.rows[pane.id.uuidString]?.title, !title.isEmpty { return title }
                     let claim = canvas.featureClaims[pane.id]?.first, recap = RecapTitles.shared.titles[pane.id]
                     let title = canvas.title(of: pane)
+                    // A topic named since beats the title its opener gave it.
+                    let named = recap != nil && CardController.titleIsClaude(title)
+                    if !named, let title = titles.rows[pane.id.uuidString]?.title, !title.isEmpty { return title }
                     if let name = WexNewAgentName.shown(pane: pane.id, title: title, claim: claim, recap: recap) {
                         return name
                     }

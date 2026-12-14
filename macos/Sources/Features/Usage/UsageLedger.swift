@@ -11,6 +11,9 @@ enum LosttyRunSource: String, Codable, Sendable {
     case taskSummary
     /// Orca edition only too: a question asked in the wex search panel.
     case wexAsk
+    /// The prompt sharpener's check and rewrite, from its own log
+    /// (SharpenUsage), not a ledger.
+    case sharpen
 }
 
 /// One Claude run Lostty started by itself, and its tokens per model.

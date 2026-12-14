@@ -126,8 +126,8 @@ struct WexKeyFocus: ViewModifier {
 }
 
 /// A terminal's row: its mark (or the prompt icon for a shell), its name, and what's at the right;
-/// smoke behind it in its zone's color while it works. The pages it showed with `wex +visual`
-/// sit under it, shown or hidden by the button at its right.
+/// smoke behind it in its zone's color while it works. Under an agent's name, what it does now.
+/// The pages it showed with `wex +visual` sit under it, shown or hidden by the button at its right.
 struct WexPaneRow: View {
     enum Trailing {
         /// Zone mode: "4m" in amber while it waits.
@@ -162,6 +162,7 @@ struct WexPaneRow: View {
     private func row(_ mine: [WexPages.Page], expanded: Bool) -> some View {
         let zone = snapshot.zone(pane.zone)
         return
+        VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
             WexTerminalIcon(status: pane.status, isShell: pane.isShell)
                 .offset(y: WexListType.markNudge + (showsZone ? WexListType.statusNudge : 0))
@@ -182,6 +183,8 @@ struct WexPaneRow: View {
                     .offset(y: WexListType.statusNudge / 2)
                     .help(zone.name)
             }
+        }
+        if !pane.isShell { WexNowLine(pane: pane.id).padding(.leading, 21) }
         }
         .modifier(WexRowChrome(
             list: list, key: Self.key(pane), rule: rule,
@@ -210,6 +213,38 @@ struct WexPaneRow: View {
             WexPill(text: "manager")
         default:
             EmptyView()
+        }
+    }
+}
+
+/// What an agent's terminal does now, as its pin's now line says it: its step while it works,
+/// what it asks you, or how it replied. Nothing before its first turn.
+struct WexNowLine: View {
+    @StateObject private var pin: PanePin
+
+    init(pane: UUID) {
+        _pin = StateObject(wrappedValue: PanePin(pane))
+    }
+
+    var body: some View {
+        let now = pin.now
+        if pin.turn != nil || now.mood != .done {
+            Text(now.mood == .working ? "▸ " + now.text : now.text)
+                .font(.system(size: 11))
+                .foregroundStyle(Self.ink(now.mood))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .padding(.bottom, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel("Now: \(now.text)")
+        }
+    }
+
+    static func ink(_ mood: TurnNow.Mood) -> Color {
+        switch mood {
+        case .waiting: WexTheme.warning
+        case .failed: WexTheme.danger
+        case .working, .done: WexTheme.textSecondary
         }
     }
 }
