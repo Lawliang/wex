@@ -2,27 +2,27 @@
 # Builds the iPhone app and installs it on the iPhone plugged into this Mac,
 # signed with the Apple Account added in Xcode → Settings → Accounts.
 #   --build-only        build and sign it, without a phone
-#   LOSTTY_TEAM=…       the team to sign with (default: the account's team)
-#   LOSTTY_BUNDLE_ID=…  the app's identifier (default: one made from the team)
+#   WEX_TEAM=…          the team to sign with (default: the account's team)
+#   WEX_BUNDLE_ID=…     the app's identifier (default: one made from the team)
 set -eu
 cd "$(dirname "$0")/.."
 OUT="$PWD/macos/build/phone-install"
 mkdir -p "$OUT"
 
 # The team Xcode signs for with the account you added: a paid one first.
-TEAM=${LOSTTY_TEAM:-$(defaults export com.apple.dt.Xcode - 2>/dev/null | python3 -I -c '
+TEAM=${WEX_TEAM:-${LOSTTY_TEAM:-$(defaults export com.apple.dt.Xcode - 2>/dev/null | python3 -I -c '
 import plistlib, sys
 prefs = plistlib.loads(sys.stdin.buffer.read())
 teams = [t for ts in prefs.get("IDEProvisioningTeamByIdentifier", prefs.get("IDEProvisioningTeams", {})).values()
          for t in ts if t.get("teamID")]
 teams.sort(key=lambda t: bool(t.get("isFreeProvisioningTeam")))
-print(teams[0]["teamID"] if teams else "")' 2>/dev/null || true)}
+print(teams[0]["teamID"] if teams else "")' 2>/dev/null || true)}}
 if [ -z "$TEAM" ]; then
   echo "Add your Apple Account in Xcode → Settings → Accounts, then run this again." >&2
   exit 1
 fi
 # An identifier belongs to one team, so each team gets its own.
-BUNDLE=${LOSTTY_BUNDLE_ID:-com.lostty.mobile.$(echo "$TEAM" | tr '[:upper:]' '[:lower:]')}
+BUNDLE=${WEX_BUNDLE_ID:-${LOSTTY_BUNDLE_ID:-com.lostty.mobile.$(echo "$TEAM" | tr '[:upper:]' '[:lower:]')}}
 
 DESTINATION=generic/platform=iOS
 if [ "${1:-}" != "--build-only" ]; then
@@ -68,4 +68,4 @@ xcrun devicectl device install app --device "$DEVICE" "$APP" > "$OUT/install.log
   || { tail -5 "$OUT/install.log"; echo "Couldn't install it. $HINTS" >&2; exit 1; }
 xcrun devicectl device process launch --device "$DEVICE" "$BUNDLE" > "$OUT/launch.log" 2>&1 \
   || { echo "Installed, but it didn't open. $HINTS" >&2; exit 1; }
-echo "Lostty is on your iPhone."
+echo "Wex is on your iPhone."
