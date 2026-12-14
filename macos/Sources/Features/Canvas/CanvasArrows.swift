@@ -139,6 +139,10 @@ struct CanvasArrowsMarkers: View {
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: state.markers.map(\.id))
+        // Markers are placed in the view's own points, which `hitTest`
+        // checks: under wex's transparent title bar, a safe area would draw
+        // them lower than they take clicks.
+        .ignoresSafeArea()
     }
 }
 
