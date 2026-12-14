@@ -1294,7 +1294,7 @@ class BaseTerminalController: NSWindowController,
     }
 
     func windowDidChangeOcclusionState(_ notification: Notification) {
-        let visible = self.window?.occlusionState.contains(.visible) ?? false
+        let visible = TestDoor.showing(self.window)
         for view in surfaceTree {
             if let surface = view.surface {
                 ghostty_surface_set_occlusion(surface, visible)

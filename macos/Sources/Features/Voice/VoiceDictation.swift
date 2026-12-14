@@ -10,7 +10,8 @@ import os
 /// (VoiceWatch), and when it's full the words are typed into the agent and
 /// sent. Backtick again sends at once, Escape
 /// drops it, and typing in the pane holds the send. Elsewhere backtick is
-/// just a backtick.
+/// just a backtick. A text field can take dictation too (`VoiceField`):
+/// its words show in the field as they come, and are sent from there.
 @MainActor
 final class VoiceDictation {
     static let shared = VoiceDictation()
@@ -29,18 +30,25 @@ final class VoiceDictation {
     private static let escape: UInt16 = 53
     private static let log = Logger(subsystem: "com.lawliang.lostty", category: "voice")
 
-    /// The one dictation: the pane it types into.
+    /// The one dictation: the pane it types into, or the field it fills.
     @MainActor
     private final class Take {
-        let pane: UUID
+        let pane: UUID?
+        weak var field: VoiceField?
         let recorder = VoiceRecorder()
         let captions = VoiceCaptions()
         var started = Date()
         var watch = VoiceWatch()
         var listening = false
 
-        init(pane: UUID) { self.pane = pane }
+        init(pane: UUID?, field: VoiceField?) {
+            self.pane = pane
+            self.field = field
+        }
     }
+
+    /// The text field that takes dictation now, if one has the keys.
+    var field: () -> VoiceField? = { nil }
 
     private var take: Take?
     private var timer: Timer?
@@ -59,9 +67,11 @@ final class VoiceDictation {
     }
 
     private func keyDown(_ event: NSEvent) -> NSEvent? {
-        guard let view = NSApp.keyWindow?.firstResponder as? Ghostty.SurfaceView else { return event }
+        let view = NSApp.keyWindow?.firstResponder as? Ghostty.SurfaceView
+        let field = view == nil ? self.field() : nil
+        guard view != nil || field != nil else { return event }
         let isKey = event.characters == Self.key && event.modifierFlags.isDisjoint(with: [.command, .control, .option])
-        if let take, take.pane == view.id {
+        if let take, view.map({ take.pane == $0.id }) ?? (take.field === field) {
             if isKey {
                 if !event.isARepeat { finish() }
                 return nil
@@ -75,10 +85,10 @@ final class VoiceDictation {
             return event
         }
         if event.keyCode == Self.escape, Date().timeIntervalSince(dropped) < Self.escapeAgain { return nil }
-        guard isKey, PaneAgentModels.shared.agents[view.id] != nil else { return event }
+        guard isKey, field != nil || view.map({ PaneAgentModels.shared.agents[$0.id] != nil }) == true else { return event }
         if !event.isARepeat {
             finish()
-            begin(view)
+            if let view { begin(view) } else if let field { begin(field) }
         }
         return nil
     }
@@ -98,47 +108,60 @@ final class VoiceDictation {
     }
 
     private func begin(_ view: Ghostty.SurfaceView) {
+        guard let take = record(Take(pane: view.id, field: nil), retry: { VoiceDictation.shared.begin(view) }, warn: { VoiceCaptions.flash($0, on: view) }) else { return }
+        take.captions.model.live = true
+        if !ready { take.captions.model.note = Self.loadingNote }
+        take.captions.model.progress = { [weak take] now in take?.watch.progress(now: now) ?? 0 }
+        take.captions.attach(to: view)
+    }
+
+    private func begin(_ field: VoiceField) {
+        guard record(Take(pane: nil, field: field), retry: { VoiceDictation.shared.begin(field) }, warn: { field.voiceEnded(nil, note: $0) }) != nil else { return }
+        field.voiceBegan(note: ready ? nil : Self.loadingNote)
+    }
+
+    /// Starts the mic for `take` and the timers that listen; nil when there's no mic.
+    private func record(_ take: Take, retry: @escaping @MainActor () -> Void, warn: (String) -> Void) -> Take? {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
         case .authorized: break
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .audio) { granted in
                 guard granted else { return }
-                Task { @MainActor in VoiceDictation.shared.begin(view) }
+                Task { @MainActor in retry() }
             }
-            return
+            return nil
         default:
-            VoiceCaptions.flash("Allow Wex the microphone in System Settings › Privacy", on: view)
-            return
+            warn("Allow Wex the microphone in System Settings › Privacy")
+            return nil
         }
-        let take = Take(pane: view.id)
         do {
             try take.recorder.start()
         } catch {
             Self.log.error("voice: no mic: \(error.localizedDescription, privacy: .public)")
-            VoiceCaptions.flash("Wex can't hear the microphone", on: view)
-            return
+            warn("Wex can't hear the microphone")
+            return nil
         }
         self.take = take
         load()
-        take.captions.model.live = true
-        if !ready { take.captions.model.note = Self.loadingNote }
-        take.captions.model.progress = { [weak take] now in take?.watch.progress(now: now) ?? 0 }
-        take.captions.attach(to: view)
         timer = Timer.scheduledTimer(withTimeInterval: Self.tick, repeats: true) { _ in
             MainActor.assumeIsolated { VoiceDictation.shared.listen() }
         }
         waveTimer = Timer.scheduledTimer(withTimeInterval: Self.waveTick, repeats: true) { _ in
             MainActor.assumeIsolated {
                 guard let take = VoiceDictation.shared.take else { return }
-                take.captions.model.level(Double(VoiceLevel.of(take.recorder.level) - 1) / 7)
+                let level = Double(VoiceLevel.of(take.recorder.level) - 1) / 7
+                take.captions.model.level(level)
+                take.field?.voiceTick(level: level, progress: take.watch.progress(now: Date()))
             }
         }
+        return take
     }
 
     /// One pass over everything heard so far.
     private func listen() {
         guard let take else { return }
-        guard PaneTyping.surface(take.pane) != nil else { return drop() }
+        if let pane = take.pane, PaneTyping.surface(pane) == nil { return drop() }
+        if take.pane == nil, take.field == nil { return drop() }
         guard ready else {
             take.started = Date()
             return
@@ -155,6 +178,7 @@ final class VoiceDictation {
             if let words {
                 model.note = nil
                 model.words.heard(words, now: now)
+                take.field?.voiceHeard(model.words.text)
             }
             let step = take.watch.update(VoiceFrame(words: model.words.text, level: heard.level), now: now)
             if step == .send { finish() }
@@ -169,10 +193,19 @@ final class VoiceDictation {
         guard let take = end() else { return }
         guard ready else {
             take.captions.leave(saying: "Voice wasn't ready yet, so nothing was sent.", after: 1.5)
+            take.field?.voiceEnded(nil, note: "Voice wasn't ready yet, so nothing was sent.")
             return
         }
         let samples = take.recorder.heard.samples
         let model = take.captions.model
+        if let field = take.field {
+            Task {
+                if let words = try? await VoiceEngine.shared.text(of: samples) { model.words.heard(words, now: Date(), final: true) }
+                let message = model.words.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                field.voiceEnded(message.isEmpty ? nil : message, note: nil)
+            }
+            return
+        }
         model.note = nil
         model.sent = true
         take.captions.remove(after: Self.sendWait)
@@ -180,15 +213,18 @@ final class VoiceDictation {
             if let words = try? await VoiceEngine.shared.text(of: samples) { model.words.heard(words, now: Date(), final: true) }
             take.captions.remove(after: 0.6)
             let message = model.words.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !message.isEmpty else { return }
-            PaneTyping.type(take.pane, [.text(message)])
+            guard !message.isEmpty, let pane = take.pane else { return }
+            PaneSharpens.shared.noteDictated(message, in: pane)
+            PaneTyping.type(pane, [.text(message)])
             try? await Task.sleep(for: .seconds(TicketDelivery.enterDelay))
-            PaneTyping.type(take.pane, [.enter])
+            PaneTyping.type(pane, [.enter])
         }
     }
 
     private func drop() {
-        end()?.captions.remove()
+        guard let take = end() else { return }
+        take.captions.remove()
+        take.field?.voiceEnded(nil, note: nil)
     }
 
     @discardableResult
@@ -202,5 +238,17 @@ final class VoiceDictation {
         take.recorder.stop()
         return take
     }
+}
+/// A text field that takes backtick dictation in place of a pane.
+@MainActor
+protocol VoiceField: AnyObject {
+    /// Listening: `note` says the voice is still loading.
+    func voiceBegan(note: String?)
+    /// Everything heard so far.
+    func voiceHeard(_ words: String)
+    /// The mic's level (0 to 1) and how far the send bar has filled.
+    func voiceTick(level: Double, progress: Double)
+    /// Done: the words to send, or nil when it was dropped or failed (`note` says why).
+    func voiceEnded(_ words: String?, note: String?)
 }
 #endif

@@ -99,11 +99,14 @@ enum LosttyWindowStyle {
     /// under the font's 17pt line, which is its base, not the 20pt cell),
     /// outlined in grey at 1pt while its terminal isn't focused, and the
     /// ANSI colors in the same tone.
+    /// The terminal's inset at its left, in points.
+    static let mockupPaddingX: CGFloat = 14
+
     private static let mockupColors = """
         font-size = 13
         font-thicken = true
         adjust-cell-height = 17%
-        window-padding-x = 14
+        window-padding-x = \(Int(mockupPaddingX))
         window-padding-y = 10,8
         background = #121015
         foreground = #CFC8D6

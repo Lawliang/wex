@@ -1,6 +1,6 @@
 #!/bin/zsh
 # A wex-port test copy, isolated: its own bundle id and process name (wex<name>), home, tmux socket.
-#   app.sh <name> start <worktree>   build must exist: <worktree>/macos/build/Debug/Lostty.app
+#   app.sh <name> start <worktree>   build must exist: <worktree>/macos/build/Debug/Wex.app (or Lostty.app)
 #   app.sh <name> pid | shot <out.png> | ax <args...> | quit | clean
 # Never touches /Applications/Lostty.app or the shared `tmux -L lostty` server.
 # Never deletes anything: each start reuses one run folder and overwrites the app copy in place (ditto); `clean` queues the old ones in
@@ -22,15 +22,18 @@ start)
   [ -s $S/pid ] && kill -0 $(cat $S/pid) 2>/dev/null && { echo "already running $(cat $S/pid)"; exit 1; }
   [ -n "$R" ] || { R=$S/run-1; echo $R > $S/run; }
   A=$R/Wex$NAME.app; SOCK=$R/tmux/tmux-501/lostty
-  mkdir -p $R && ditto $WT/macos/build/Debug/Lostty.app $A || exit 1
+  B=$WT/macos/build/Debug/Wex.app; [ -d $B ] || B=$WT/macos/build/Debug/Lostty.app
+  mkdir -p $R && ditto $B $A || exit 1
   P=$A/Contents/Info.plist
-  cp $A/Contents/MacOS/lostty $A/Contents/MacOS/wex$NAME
+  cp $A/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" $P) $A/Contents/MacOS/wex$NAME
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BID" -c "Set :CFBundleName Wex$NAME" -c "Set :LosttyEdition orca" -c "Set :CFBundleExecutable wex$NAME" $P
   codesign --force --deep -s - $A >/dev/null 2>&1 || { echo sign failed; exit 1; }
   mkdir -p $R/home $R/tmux
   WEX_BIN=$A/Contents/MacOS/wex$NAME python3 -I $T/fixture.py $R/home $BID || exit 1
   cd $R/home
-  env -i HOME=$R/home CFFIXED_USER_HOME=$R/home CLAUDE_CONFIG_DIR=$R/home/.claude ZDOTDIR=$R/home TMUX_TMPDIR=$R/tmux USER=$USER LOGNAME=$LOGNAME SHELL=/bin/zsh TERM=xterm-256color \
+  # WEX_TEST_DOOR: it stays behind the owner's windows and takes `door` input (TestDoor.swift).
+  rm -f $R/door.out
+  env -i WEX_TEST_DOOR=$R/door HOME=$R/home CFFIXED_USER_HOME=$R/home CLAUDE_CONFIG_DIR=$R/home/.claude ZDOTDIR=$R/home TMUX_TMPDIR=$R/tmux USER=$USER LOGNAME=$LOGNAME SHELL=/bin/zsh TERM=xterm-256color \
     PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 \
     $A/Contents/MacOS/wex$NAME > $R/app.log 2>&1 &
   echo $! > $S/pid
@@ -42,12 +45,20 @@ start)
 pid) cat $S/pid;;
 shot) python3 -I $T/shot.py $(cat $S/pid) "$1";;
 ax) $S/../ax $(cat $S/pid) "$@";;
+door)
+  # door <command>: fed to the test copy's own window, never the owner's (TestDoor.swift).
+  n=$(cat $R/door.out 2>/dev/null | wc -l); echo "$*" > $R/door
+  for i in {1..40}; do [ "$(cat $R/door.out 2>/dev/null | wc -l)" -gt $n ] && break; sleep 0.05; done
+  tail -1 $R/door.out 2>/dev/null;;
+front)
+  # Which app is in front, and whether the test copy's window sits above any of the owner's.
+  python3 -I $T/front.py $(cat $S/pid);;
 tmux) env -u TMUX tmux -S $SOCK "$@";;
 quit)
   pid=$(cat $S/pid 2>/dev/null)
   [ -n "$pid" ] && { osascript -e "tell application \"$A\" to quit" >/dev/null 2>&1 & }
   # Running agents (the fakes) make it ask "Quit Lostty?": answer by AX, by pid.
-  for i in {1..20}; do kill -0 $pid 2>/dev/null || break; $S/../ax $pid press 'Close Lostty' >/dev/null 2>&1; sleep 0.5; done
+  for i in {1..20}; do kill -0 $pid 2>/dev/null || break; $S/../ax $pid press 'Close Wex' >/dev/null 2>&1 || $S/../ax $pid press 'Close Lostty' >/dev/null 2>&1; sleep 0.5; done
   kill -0 $pid 2>/dev/null && echo "STILL RUNNING $pid" || echo "quit $pid"
   [ -S $SOCK ] && env -u TMUX tmux -S $SOCK kill-server 2>/dev/null
   : > $S/pid;;

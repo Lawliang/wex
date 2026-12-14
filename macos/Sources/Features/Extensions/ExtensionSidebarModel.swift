@@ -106,9 +106,8 @@ final class ExtensionSidebarModel: ObservableObject {
     /// The height of the line that says the focused pane's prompt was
     /// sharpened (SharpenLine); 0 while there's none.
     @Published private(set) var sharpenLineHeight: CGFloat = 0
-    /// What the pin with the focused pane's request (TurnPin) and its now
-    /// line (TurnNowLine) take together; 0 while no agent was asked anything.
-    @Published private(set) var turnPinHeight: CGFloat = 0
+    /// The focused pane's agent was asked something: its pin (TurnPin) may show.
+    @Published private(set) var hasTurn = false
     /// All of the request shows over the top of the terminal.
     @Published var showsTurn = false
     /// What was typed shows beside what Claude got, over the terminal.
@@ -122,7 +121,7 @@ final class ExtensionSidebarModel: ObservableObject {
     /// one, so the terminal keeps its size as the strip comes and goes;
     /// false when it can't. Set by the window's controller.
     var resizeForTasks: @MainActor (CGFloat) -> Bool = { _ in false }
-    /// How much the window grew for the rows, the line and the pin, to give
+    /// How much the window grew for the rows and the line, to give
     /// back when they go. A saved size leaves it out: they come back and
     /// grow it again.
     private(set) var grownForTasks: CGFloat = 0
@@ -184,27 +183,26 @@ final class ExtensionSidebarModel: ObservableObject {
     /// terminal is laid out once.
     private func rowsChanged(_ list: [PaneTask], sharpened: String?, hasAsk: Bool, folded: Bool) {
         if !hasAsk { showsTurn = false }
+        if hasTurn != hasAsk { hasTurn = hasAsk }
         if let open = openTaskID, !list.contains(where: { $0.id == open }) { closeTask() }
         if sharpened != sharpenedID {
             sharpenedID = sharpened
             showsSharpened = false
         }
         setHeights(
-            tasks: folded ? 0 : PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil || !showsSharpenLine ? 0 : PaneTaskRows.rowHeight,
-            pin: hasAsk ? TurnPin.height : 0)
+            tasks: folded ? 0 : PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil || !showsSharpenLine ? 0 : PaneTaskRows.rowHeight)
     }
 
-    private func setHeights(tasks: CGFloat, sharpen: CGFloat, pin: CGFloat) {
-        guard tasks != taskStripHeight || sharpen != sharpenLineHeight || pin != turnPinHeight else { return }
-        let delta = tasks + sharpen + pin - grownForTasks
+    private func setHeights(tasks: CGFloat, sharpen: CGFloat) {
+        guard tasks != taskStripHeight || sharpen != sharpenLineHeight else { return }
+        let delta = tasks + sharpen - grownForTasks
         // Grow only from a window that grew for them already, or for the
         // first one; shrink by no more than it grew.
-        if delta != 0, grownForTasks > 0 || taskStripHeight + sharpenLineHeight + turnPinHeight == 0 || delta < 0, resizeForTasks(delta) {
+        if delta != 0, grownForTasks > 0 || taskStripHeight + sharpenLineHeight == 0 || delta < 0, resizeForTasks(delta) {
             grownForTasks += delta
         }
         if taskStripHeight != tasks { taskStripHeight = tasks }
         if sharpenLineHeight != sharpen { sharpenLineHeight = sharpen }
-        if turnPinHeight != pin { turnPinHeight = pin }
     }
 
     /// Clicking an icon opens its extension; clicking the open one closes it.

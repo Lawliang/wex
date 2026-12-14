@@ -19,6 +19,8 @@ final class WexListModel: ObservableObject {
     @Published private(set) var page: UUID?
     @Published var selection: Selection?
     @Published private(set) var folded: Set<String>
+    /// The terminals whose pages show under their rows.
+    @Published private(set) var expanded: Set<UUID>
     /// The row under the pointer: its fill, and the hairlines beside it hidden.
     @Published var hovered: String?
     /// The row the keyboard is on: the hairlines beside it hidden, as beside a hovered row.
@@ -42,10 +44,14 @@ final class WexListModel: ObservableObject {
     private var watch: AnyCancellable?
     private var clicks: Any?
     private static let foldedKey = "WexListFolded"
+    private static let expandedKey = "WexListExpanded"
+    /// A page row clicked: it opens over the window.
+    var openPage: (WexPages.Page) -> Void = { _ in }
 
     init(model: WexMenuModel) {
         self.model = model
         folded = Set(UserDefaults.standard.stringArray(forKey: Self.foldedKey) ?? [])
+        expanded = Set((UserDefaults.standard.stringArray(forKey: Self.expandedKey) ?? []).compactMap(UUID.init(uuidString:)))
     }
 
     deinit { if let clicks { NSEvent.removeMonitor(clicks) } }
@@ -91,6 +97,21 @@ final class WexListModel: ObservableObject {
     func toggleFold(_ key: String) {
         if folded.contains(key) { folded.remove(key) } else { folded.insert(key) }
         UserDefaults.standard.set(Array(folded), forKey: Self.foldedKey)
+    }
+
+    func toggleExpand(_ pane: UUID) {
+        if expanded.contains(pane) { expanded.remove(pane) } else { expanded.insert(pane) }
+        UserDefaults.standard.set(expanded.map(\.uuidString), forKey: Self.expandedKey)
+    }
+
+    /// A terminal showed a page: its pages show, with the zone that holds it unfolded.
+    func expand(_ pane: UUID) {
+        if !expanded.contains(pane) { toggleExpand(pane) }
+        let snapshot = model.snapshot
+        let zone = snapshot.panes.first { $0.id == pane }?.zone
+        for id in [zone, snapshot.zone(zone)?.parent].compactMap({ $0 }) where folded.contains(id.uuidString) {
+            toggleFold(id.uuidString)
+        }
     }
 
     /// A terminal's row: selects it, pans to its card, and flashes the pane.
@@ -275,7 +296,8 @@ private struct WexGroupBySwitch: View {
     }
 }
 
-/// Zone mode: each project with its terminals and its sub-zones nested inside, then "No zone".
+/// Zone mode: each project with its terminals and its sub-zones nested inside, then the
+/// terminals in no zone as plain rows, with no group of their own.
 private struct WexZoneList: View {
     @ObservedObject var list: WexListModel
     let snapshot: WexSnapshot
@@ -285,8 +307,11 @@ private struct WexZoneList: View {
             ForEach(snapshot.zones.filter { $0.parent == nil && snapshot.hasTerminals($0.id) }.sorted(by: WexSnapshot.byName)) { zone in
                 WexZoneBlock(list: list, snapshot: snapshot, zone: zone)
             }
-            if snapshot.panes.contains(where: { $0.zone == nil }) {
-                WexZoneBlock(list: list, snapshot: snapshot, zone: nil)
+            let loose = snapshot.panes(in: nil)
+            if !loose.isEmpty {
+                WexRowRun(list: list, keys: loose.map(WexPaneRow.key)) { index, rule in
+                    WexPaneRow(list: list, snapshot: snapshot, pane: loose[index], rule: rule)
+                }
             }
         }
         // The first group's 4pt margin and the last one's 6pt (the list adds 4 and 16 to both).
