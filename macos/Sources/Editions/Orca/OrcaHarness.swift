@@ -30,7 +30,7 @@ enum OrcaHarness {
         side menu, and the owner opens it from there. Iterating on the same thing, rewrite that file and \
         run it again: its row is marked new, and it reloads if it's open. A new topic gets a new file, \
         listed as its own row. \
-        When you start work, name its kind with `wex +job "<Feature|Refactor|Bug fix|Performance|Explore>"`: \
+        When you start work, run `wex +job "Feature"`: \
         it shows on your terminal's row.
         """
 
