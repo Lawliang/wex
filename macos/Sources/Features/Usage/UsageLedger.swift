@@ -31,7 +31,7 @@ final class UsageLedger: @unchecked Sendable {
 
     static var defaultURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/usage-ledger.json")
+            .appendingPathComponent("Wex/usage-ledger.json")
     }
 
     private struct Contents: Codable {

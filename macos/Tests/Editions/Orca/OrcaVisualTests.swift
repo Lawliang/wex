@@ -114,7 +114,7 @@ struct OrcaCanvasItemsTests {
     }
 
     @Test func theEditionKeepsItsCardsInItsOwnFolder() {
-        #expect(OrcaCanvasItems.shared.file.path.hasSuffix("Library/Application Support/Lostty/editions/orca/canvas.json"))
+        #expect(OrcaCanvasItems.shared.file.path.hasSuffix("Library/Application Support/Wex/editions/orca/canvas.json"))
     }
 }
 

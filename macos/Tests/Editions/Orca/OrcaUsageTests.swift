@@ -62,7 +62,7 @@ struct OrcaUsageTests {
     }
 
     @Test func theEditionKeepsItsOwnLedgerFile() {
-        #expect(OrcaUsage.ledgerURL.path.hasSuffix("Lostty/editions/orca/usage-ledger.json"))
+        #expect(OrcaUsage.ledgerURL.path.hasSuffix("Wex/editions/orca/usage-ledger.json"))
         #expect(OrcaUsage.ledgerURL != UsageLedger.defaultURL)
     }
 }

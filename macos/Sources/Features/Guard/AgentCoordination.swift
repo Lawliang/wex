@@ -2,7 +2,7 @@
 import Foundation
 
 /// Lostty's agent coordination (the guard, and what's built on it) is off
-/// unless `~/.config/lostty/guard.json` says `"enabled": true`, read the
+/// unless `~/.config/wex/guard.json` says `"enabled": true`, read the
 /// way the CLI reads it (src/cli/guard/config.zig). Off, the app behaves as
 /// if it were never built: nothing starts, nothing shows, and the hook
 /// wording is what it was before. Read once at launch: a change takes
@@ -11,7 +11,7 @@ enum AgentCoordination {
     static let isOn: Bool = isOn(home: FileManager.default.homeDirectoryForCurrentUser)
 
     static func isOn(home: URL) -> Bool {
-        guard let data = try? Data(contentsOf: home.appendingPathComponent(".config/lostty/guard.json")) else { return false }
+        guard let data = try? Data(contentsOf: home.appendingPathComponent(".config/wex/guard.json")) else { return false }
         return isOn(json: data)
     }
 

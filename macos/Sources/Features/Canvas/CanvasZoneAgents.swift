@@ -292,7 +292,7 @@ struct CanvasZoneFile: Equatable, Encodable {
 /// Once, taken by the one SendMessage it names.
 struct CanvasZoneStore: Sendable {
     static let standard = CanvasZoneStore(panes: FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/Lostty/handoff/panes"))
+        .appendingPathComponent("Library/Application Support/Wex/handoff/panes"))
 
     let panes: URL
 
