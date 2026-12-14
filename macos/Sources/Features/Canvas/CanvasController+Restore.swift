@@ -11,7 +11,9 @@ extension CanvasController {
             : (pendingView ?? (CanvasModel.middle, 1))
         let saved = model.cards.compactMap { entry -> CanvasSaved<SplitTree<Ghostty.SurfaceView>>.Card? in
             guard let card = cards.first(where: { $0.id == entry.id }), !card.surfaceTree.isEmpty else { return nil }
-            return .init(frame: entry.frame, tree: card.surfaceTree, focused: card.focusedSurface?.id.uuidString)
+            var frame = entry.frame
+            frame.size.height -= card.sidebar.grownForTasks
+            return .init(frame: frame, tree: card.surfaceTree, focused: card.focusedSurface?.id.uuidString)
         }
         let panels = model.cards.enumerated().compactMap { stack, entry in
             ticketPanels[entry.id].map { CanvasSaved<SplitTree<Ghostty.SurfaceView>>.Board.Panel(

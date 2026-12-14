@@ -112,6 +112,7 @@ struct TerminalView<ViewModel: TerminalViewModel>: View {
                 }
             }
             .frame(maxWidth: .greatestFiniteMagnitude, maxHeight: .greatestFiniteMagnitude)
+            .coordinateSpace(name: NewWindowPromptOverlay.space)
         }
     }
 
@@ -121,7 +122,11 @@ struct TerminalView<ViewModel: TerminalViewModel>: View {
             // If we're running in debug mode we show a warning so that users
             // know that performance will be degraded.
             if Ghostty.info.mode == GHOSTTY_BUILD_MODE_DEBUG || Ghostty.info.mode == GHOSTTY_BUILD_MODE_RELEASE_SAFE {
-                DebugBuildWarningView()
+                // Lostty: off unless LosttyShowsDebugBanner is set; it
+                // crowds the canvas's cards.
+                if UserDefaults.standard.bool(forKey: "LosttyShowsDebugBanner") {
+                    DebugBuildWarningView()
+                }
             }
 
             TerminalSplitTreeView(

@@ -22,6 +22,9 @@ struct RestartHandoff: Codable, Equatable {
     /// Each pane's conversation file for the turn observer, by pane UUID;
     /// nil from a build before the observer.
     var transcripts: [String: String]? = nil
+    /// Each pane's background tasks, by pane UUID; nil from a build before
+    /// they were handed on.
+    var tasks: [String: [PaneTask]]?
     /// Every terminal window and the canvas, to rebuild as they were; nil
     /// from a build before the snapshot, or with no windows open.
     var windows: WindowSnapshot? = nil

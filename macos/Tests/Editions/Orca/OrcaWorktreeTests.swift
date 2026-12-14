@@ -1,6 +1,7 @@
 #if os(macOS)
 import Foundation
 import Testing
+import LosttyRemote
 @testable import Lostty
 
 /// Real repos in a temporary folder: an "origin" (bare) and a clone of it,
@@ -39,6 +40,16 @@ struct OrcaWorktreeTests {
 
     private func config(_ key: String, in dir: String) -> String? {
         Git.run(["config", "--get", key], in: dir)?.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    @Test func aHelperIsATabInTheAskersCardWhateverItsFolderUnlessItStartsABranch() {
+        let asker = "11111111-1111-1111-1111-111111111111"
+        // A review given a scratch folder, the home folder, or the asker's own.
+        for folder in ["/private/tmp/scratch/review", root.path, clone] {
+            #expect(OrcaStack.joinsAsker(NewTerminalRequest(folder: folder, agent: nil, from: asker, cwd: clone)))
+        }
+        // New work on a branch of its own gets a card.
+        #expect(!OrcaStack.joinsAsker(NewTerminalRequest(folder: clone, branch: "fix", agent: nil, from: asker, cwd: clone)))
     }
 
     @Test func ignoredFilesListedInWorktreeIncludeAreCopiedIn() throws {

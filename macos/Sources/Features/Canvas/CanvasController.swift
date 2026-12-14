@@ -118,9 +118,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     private var agentNames: [String: String] = [:]
     /// The zoom the terminals last rendered at.
     var settledZoom: CGFloat = 1
+    /// The zoom the hairlines were last sized for.
+    private var hairlineZoom: CGFloat = 0
     var settleWork: DispatchWorkItem?
     /// The glide to a card under way (CanvasController+Glide).
     var glide: CanvasGlide?
+    /// The canvas was drawn somewhere new (a glide, a pinch): the wex minimap follows.
+    var wexShownMoved: (() -> Void)?
     var waits = CanvasWaits()
     /// The view to show when the window first opens (a restored canvas's).
     var pendingView: (center: CGPoint, zoom: CGFloat)?
@@ -136,22 +140,41 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// Opens the canvas, making it the first time; an empty canvas gets a
     /// fresh card unless panes are about to move in.
     @discardableResult
-    static func show(_ ghostty: Ghostty.App, freshCard: Bool = true) -> CanvasController {
+    static func show(_ ghostty: Ghostty.App) -> CanvasController {
         let canvas = shared ?? CanvasController(ghostty)
         shared = canvas
         canvas.showWindow(nil)
         NSApp.activate(ignoringOtherApps: true)
-        if freshCard, canvas.isEmpty { canvas.newCard() }
         return canvas
+    }
+
+    /// Lostty's terminals live on the canvas, never in a window of their
+    /// own: a new window is a new card, with the canvas brought forward.
+    @discardableResult
+    static func newWindow(_ ghostty: Ghostty.App, config: Ghostty.SurfaceConfiguration? = nil)
+        -> (card: CardController, config: Ghostty.SurfaceConfiguration?) {
+        show(ghostty).newCard(baseConfig: config)
+    }
+
+    /// Panes that once made a window of their own: a card of them.
+    @discardableResult
+    static func newWindow(_ ghostty: Ghostty.App, tree: SplitTree<Ghostty.SurfaceView>) -> CardController {
+        let canvas = show(ghostty)
+        let card = canvas.addCard(tree: tree, focused: tree.root?.leftmostLeaf())
+        canvas.focus(card)
+        return card
     }
 
     init(_ ghostty: Ghostty.App) {
         self.ghostty = ghostty
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
         window.title = "Canvas"
+        // wex: the side menu and the canvas run up under a see-through title bar.
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.tabbingMode = .disallowed
         // Saved with the app's own state (CanvasRestorableState): window
         // restoration skips hidden windows, and a hidden canvas still holds
@@ -163,10 +186,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         window.delegate = self
         // Plain AppKit, not in an NSHostingView: AppKit then hit tests the
         // cards for an accessibility app, and each answers as it's zoomed.
-        window.contentView = surface
+        window.contentView = WexCanvasContent(surface: surface, canvas: self)
         if !window.setFrameUsingName("LosttyCanvas") { window.center() }
         window.setFrameAutosaveName("LosttyCanvas")
-        installTitleAccessory()
         observe()
         // A window dragged onto the title bar moves onto the canvas.
         CanvasDrop.shared.start()
@@ -194,20 +216,11 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         guard !placed, window?.isVisible == true else { return }
         placed = true
         window?.contentView?.layoutSubtreeIfNeeded()
-        let view = pendingView ?? (CanvasModel.middle, 1)
+        let view = pendingView ?? wexFirstView
         pendingView = nil
         scrollView.magnification = CanvasZoom.clamped(view.zoom)
         center(on: view.center)
         settleZoom()
-    }
-
-    private func installTitleAccessory() {
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.layoutAttribute = .trailing
-        let host = NSHostingView(rootView: CanvasTitleAccessory(sidebar: sidebar) { [weak self] in self?.jump() })
-        host.frame.size = NSSize(width: 340, height: 28)
-        accessory.view = host
-        window?.addTitlebarAccessoryViewController(accessory)
     }
 
     private func observe() {
@@ -215,6 +228,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         document.clicked = { [weak self, weak document] adding in
             self?.canvasClicked(at: document?.start)
             self?.marqueeBegan(adding: adding)
+        }
+        document.marquees = { [weak self] event in
+            event.modifierFlags.contains(.shift) || self?.drawsZone == true
         }
         document.dragged = { [weak self] rect in self?.marqueeMoved(to: rect) }
         document.dragEnded = { [weak self] in self?.marqueeEnded() }
@@ -230,7 +246,11 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         surface.addMenu.choseAgent = { [weak self] recipe in self?.newAgent(recipe) }
         NotificationCenter.default.addObserver(
             self, selector: #selector(canvasMoved), name: NSView.boundsDidChangeNotification, object: scrollView.contentView)
-        surface.shownMoved = { [weak self] in self?.updateVisibility() }
+        surface.shownMoved = { [weak self] in
+            self?.updateVisibility()
+            self?.updateHairlines()
+            self?.wexShownMoved?()
+        }
         scrollView.userMoves = { [weak self] in self?.stopGlide(keep: true) }
         scrollView.focusedPane = { [weak self] in self?.focusedCard?.focusedSurface }
         // Focus follows the window's first responder: whichever card holds
@@ -249,7 +269,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             .sink { [weak self] in self?.surface.updateArrows() }
             .store(in: &cancellables)
         surface.arrowTargets = { [weak self] in self?.arrowTargets() ?? [] }
+        surface.arrowsReached = { [weak self] panes in self?.flashArrival(panes) }
         surface.arrows.state.open = { [weak self] pane in self?.goToWaiting(pane) }
+        surface.trailState.open = { [weak self] card in self?.zoom(toCard: card) }
         ClaudeRuntime.shared.$phases
             .map { Set($0.keys) }
             .removeDuplicates()
@@ -297,6 +319,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
                 wakeClicked(event)
                 if drawsZone, surface.hitTest(event.locationInWindow) !== scrollView.document { drawsZone = false }
                 if groupPressed(event) || selectionClicked(event) { return nil }
+                // Zoomed, a click on a card's controls finds only the card
+                // (CardTerminalHost): at 100% the same click finds them.
+                if scrollView.magnification != 1, CanvasZoom.nearActual.contains(scrollView.magnification),
+                   surface.hitTest(event.locationInWindow) is CanvasStacked {
+                    scrollView.zoomToActual(around: event.locationInWindow)
+                    settleZoom()
+                }
                 ticketClicked(event)
                 return event
             case .rightMouseDown:
@@ -341,18 +370,31 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     @discardableResult
     func newCard(beside other: CardController, baseConfig: Ghostty.SurfaceConfiguration?, folder: String? = nil)
         -> (card: CardController, config: Ghostty.SurfaceConfiguration?) {
-        let frame = model.placement(beside: other.id) ?? model.placement(in: scrollView.documentVisibleRect)
+        var frame = model.placement(beside: other.id) ?? model.placement(in: scrollView.documentVisibleRect)
+        // It grows by that much itself once its own agent is asked something.
+        frame.size.height -= other.sidebar.grownForTasks
         if let home = model.card(other.id).flatMap({ model.zone(for: $0.frame) }), model.growZone(home, toHold: frame) {
             zonesDidChange()
         }
         return newCard(at: frame, zone: model.startZone(beside: other.id, at: frame), baseConfig: baseConfig, folder: folder)
     }
 
-    /// Where a new card goes in zone `id`: in its middle, the zone
-    /// growing to hold it if it can.
+    /// Where a new agent's card goes in zone `id`: its first free spot; else
+    /// the zone grows down, pushing what's below (wex); else in its middle,
+    /// the zone growing to hold it if it can.
     func newCardSpot(in id: UUID) -> CGRect {
-        guard let zone = model.zone(id) else { return model.placement(in: scrollView.documentVisibleRect) }
-        let frame = model.placement(in: zone.frame)
+        let size = WexCanvas.agentCardSize
+        guard let zone = model.zone(id) else { return model.placement(size: size, in: scrollView.documentVisibleRect) }
+        if let spot = model.wexFreeSpot(in: zone, size: size) { return spot }
+        var grown = model
+        if let spot = grown.wexGrowDown(id, toHold: size) {
+            let moved = grown.cards.filter { model.card($0.id)?.frame != $0.frame }
+            model = grown
+            for card in moved { setFrame(card.frame, of: card.id) }
+            zonesDidChange()
+            return spot
+        }
+        let frame = model.placement(size: size, in: zone.frame)
         if model.growZone(id, toHold: frame) { zonesDidChange() }
         return frame
     }
@@ -428,7 +470,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     private func add(_ item: CanvasAddMenuView.Item) {
         drawsZone = false
         switch item {
-        case .terminal: newCard()
+        case .terminal:
+            let made = newCard()
+            NewWindowChoice.ask(made.card, config: made.config)
         case .agent: surface.addMenu.openAgents()
         case .zone: startDrawingZone()
         case .race: showRaceSheet()
@@ -593,6 +637,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         view.layer?.setAffineTransform(
             CGAffineTransform(translationX: frame.minX - view.frame.minX, y: frame.minY - view.frame.minY))
         CATransaction.commit()
+        surface.kin.refreshNow()
     }
 
     /// The cards a drag drew elsewhere take their frames from the model.
@@ -795,6 +840,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             add(card, frame: frame)
             focus(card)
         }
+        OrcaStack.keepOneShown(card)
         updateVisibility()
         views[card.id]?.panesChanged()
         saveSoon()
@@ -836,7 +882,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             noticeLeft(card, zone: left, id: move.from.flatMap(before.model.projectZone),
                        now: move.to.flatMap(model.zoneTitle))
         }
-        updateZoneCaptions()
         relistTickets()
         deliverSoon()
     }
@@ -867,8 +912,14 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// The name of the Claude running in pane `pane`, as its agents call
     /// it, where one runs, or the one sleeping there.
     func agentName(of pane: UUID) -> String? {
-        TmuxOwnership.showing(pane, ownedBy: ProcessInfo.processInfo.processIdentifier, in: tmuxSessions)
-            .lazy.compactMap { self.agentNames[$0.name] }.first ?? PaneSleep.shared.phase(pane)?.agent.name
+        let sessions = TmuxOwnership.showing(pane, ownedBy: ProcessInfo.processInfo.processIdentifier, in: tmuxSessions)
+        if let name = sessions.lazy.compactMap({ self.agentNames[$0.name] }).first ?? PaneSleep.shared.phase(pane)?.agent.name {
+            return name
+        }
+        // Codex and Gemini have no session name of their own: their tmux
+        // session's, as the phone lists it.
+        guard let agent = PaneAgentModels.shared.agents[pane], agent != .claude else { return nil }
+        return sessions.first?.name
     }
 
     /// Reads Claude's session names again, off the main thread; the cards
@@ -910,13 +961,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         writeOrcaTicketFiles()
     }
 
-    private func updateZoneCaptions() {
-        let captions = model.zones.map { zone in
-            (zone.id, CanvasZoneCaption(zone, folder: model.startFolder(ofZone: zone.id)))
-        }
-        surface.zones.showCaptions(Dictionary(uniqueKeysWithValues: captions))
-    }
-
     /// Lists Lostty's tmux sessions again, off the main thread, and brings
     /// the zone files' members up to date.
     private func tmuxSessionsDidChange() {
@@ -926,6 +970,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             tmuxSessions = sessions
             for card in cards { card.applyTitleToWindow() }
             readAgentNames()
+            readPaneFacts()
             zoneMembershipDidChange()
         }
     }
@@ -944,14 +989,28 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             detail: "\(CanvasModel.noticeTitle(card.title)) tried to message \(target), outside the zone.",
             actionTitle: "Allow Once",
             action: { [weak self] in
-                self?.zoneStore.writeAllow(pane, target: target)
-                self?.zoneStore.appendSay(pane, "You may retry your message to \(target) once.")
+                self?.allowOnce(from: pane, to: target)
                 LosttyNotifications.shared.dismiss(kind: kind)
             },
             secondaryTitle: "Zone Settings",
             secondaryAction: { [weak self] in self?.showZoneSettings(project) },
             open: { [weak self, id = card.id] in self?.goTo(id) },
             zone: project))
+    }
+
+    /// Allow Once: the message kept inside goes to `target`'s terminal on
+    /// the canvas, and the sender hears it went. With no message kept, or
+    /// no such terminal here, the sender may retry once instead.
+    private func allowOnce(from pane: UUID, to target: String) {
+        let receiver = cards.lazy.flatMap(\.surfaceTree).first { self.agentName(of: $0.id) == target }?.id
+        if let receiver, let held = zoneStore.takeHeld(pane, to: target) {
+            let from = held.from ?? agentName(of: pane) ?? "another agent"
+            tell(receiver, "Message from \(from): \(held.message)")
+            zoneStore.appendSay(pane, "The owner allowed your message to \(target), and Lostty delivered it. Don't resend it.")
+            return
+        }
+        zoneStore.writeAllow(pane, target: target)
+        zoneStore.appendSay(pane, "You may retry your message to \(target) once.")
     }
 
     /// Pane `pane`'s Claude's name and topic as its card's header shows
@@ -1018,28 +1077,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         if shown != target { glide(to: shown) }
     }
 
-    /// Move to Window: the card's panes become a normal window; nothing restarts.
-    /// The card's undo history goes with it: undoing a split it made would
-    /// pull the window's panes back into a second card. Dragged off the
-    /// canvas (CanvasUnmerge), the window's title bar comes under `point`.
-    func moveToWindow(_ card: CardController, under point: NSPoint? = nil) {
-        let tree = card.surfaceTree
-        guard !tree.isEmpty else { return }
-        let width = tree.root?.viewBounds().width ?? 0
-        let position = point.map { NSPoint(x: $0.x - width / 2, y: $0.y + 14) }
-        let undo = (NSApp.delegate as? AppDelegate)?.undoManager
-        undo?.removeAllActions(withTarget: card)
-        moving.insert(card.id)
-        card.surfaceTree = .init()
-        moving.remove(card.id)
-        // No "Undo New Window" either: undoing it would close the moved panes.
-        if let undo {
-            undo.disableUndoRegistration { _ = TerminalController.newWindow(ghostty, tree: tree, position: position) }
-        } else {
-            _ = TerminalController.newWindow(ghostty, tree: tree, position: position)
-        }
-    }
-
     // MARK: Tickets
 
     /// M: a panel opens in the middle of the view, or the one in
@@ -1075,7 +1112,6 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         if let placed = model.card(board.id)?.frame { view.frame = placed }
         restack()
         saveSoon()
-        updateZoneCaptions()
         return view
     }
 
@@ -1093,11 +1129,12 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         selection.remove(id)
         view.removeFromSuperview()
         saveSoon()
-        updateZoneCaptions()
     }
 
-    /// An edition's card `view` at `frame`, in front.
+    /// An edition's card `view` at `frame`, in front. It replaces the view
+    /// card `id` had: one left behind couldn't be moved or closed.
     func addEditionItem(_ view: NSView & CanvasStacked, id: UUID, frame: CGRect) {
+        editionItems[id]?.removeFromSuperview()
         editionItems[id] = view
         model.add(id, frame: frame)
         scrollView.document.addSubview(view)
@@ -1194,11 +1231,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     }
 
     /// While New Zone waits, a crosshair with New Zone's icon where a drag
-    /// draws the zone; else an open hand over a group of selected cards,
-    /// which drags them; the panes' own cursors everywhere else.
+    /// draws the zone; else the arrow over the bare canvas (a pan shows the
+    /// closed hand only while it drags), an open hand over a group of
+    /// selected cards, which drags them; the panes' own cursors elsewhere.
     func updateGroupHover(at point: NSPoint) {
-        let draws = drawsZone && surface.hitTest(point) === scrollView.document
-        let over = draws || groupCard(at: point) != nil
+        let bare = surface.hitTest(point) === scrollView.document
+        let draws = drawsZone && bare
+        let over = bare || groupCard(at: point) != nil
         if over != ownsCursor {
             ownsCursor = over
             if over {
@@ -1211,6 +1250,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         }
         if draws {
             Self.zoneCursor.setIfNeeded()
+        } else if bare, groupDrag == nil {
+            NSCursor.arrow.setIfNeeded()
         } else if over, groupDrag == nil {
             NSCursor.openHand.setIfNeeded()
         }
@@ -1256,7 +1297,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             if !selection.contains(id) { selection = [] }
             return false
         }
-        guard point.y < frame.minY + CardView.headerHeight else { return false }
+        // Orca: a stack's header is a row per terminal.
+        let header = cards.first { $0.id == id }.map(OrcaStack.headerHeight(of:)) ?? CardView.headerHeight
+        guard point.y < frame.minY + header else { return false }
         toggleSelection(id)
         return true
     }
@@ -1285,17 +1328,24 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     @objc private func canvasMoved() {
         updateVisibility()
         saveSoon()
+        updateHairlines()
         guard scrollView.magnification != settledZoom else { return }
-        // As thick on screen as the zoom changes.
-        for id in selection { view(id)?.updateRing() }
-        surface.zones.updateEdges()
-        surface.kin.refresh()
         // While the zoom moves the panes keep their pixels (the compositor
         // scales them) and their grid; they re-render once it settles.
         for card in cards {
             for surface in card.surfaceTree where !surface.canvasZoomInFlight { surface.canvasZoomInFlight = true }
         }
         scheduleSettle()
+    }
+
+    /// The selection rings and the active card's ring: as thin on screen
+    /// at every zoom, mid-pinch too. (wex's zone edges scale with the zoom.)
+    private func updateHairlines() {
+        let zoom = scrollView.shownZoom
+        guard zoom != hairlineZoom else { return }
+        hairlineZoom = zoom
+        for id in selection { view(id)?.updateRing() }
+        surface.kin.refreshNow()
     }
 
     func center(on point: CGPoint) {

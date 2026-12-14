@@ -42,8 +42,11 @@ final class CanvasZoneLayer: NSView {
             let title = titles[zone.id] ?? CanvasZoneTitle(id: zone.id, canvas: canvas)
             views[zone.id] = view
             titles[zone.id] = title
-            view.show(zone, zoom: zoom)
-            title.show(zone)
+            // wex: a sub-zone takes its project's color.
+            let parent = zone.parent.flatMap { id in zones.first { $0.id == id } }
+            let style = WexCanvas.ZoneStyle(color: parent?.color ?? zone.color, sub: parent != nil)
+            view.show(zone, style: style)
+            title.show(zone, style: style, parent: parent.map(\.shownName))
             return (view: view, title: title)
         }
         if subviews != shown.map(\.view) { subviews = shown.map(\.view) }
@@ -53,16 +56,6 @@ final class CanvasZoneLayer: NSView {
     func showSettings(_ id: UUID) {
         titles[id]?.label.showSettings()
     }
-
-    func showCaptions(_ captions: [UUID: CanvasZoneCaption]) {
-        for (id, caption) in captions { titles[id]?.caption.show(caption) }
-    }
-
-    func updateEdges() {
-        for view in views.values { view.updateEdge(zoom: zoom) }
-    }
-
-    private var zoom: CGFloat { enclosingScrollView?.magnification ?? 1 }
 }
 
 /// The zones' labels: the document's second subview, over the zones and
@@ -79,11 +72,17 @@ final class CanvasZoneLabelLayer: NSView {
 final class CanvasZoneView: NSView {
     private var handles: [CardEdgeHandle] = []
     private var isDomain = false
+    /// The border as a stroked path, not the layer's border, which snaps to whole pixels:
+    /// a browser draws wex's 2pt at 60% as 2.4px.
+    private let edge = CAShapeLayer()
+    private var style: WexCanvas.ZoneStyle?
 
     init(id: UUID, canvas: CanvasController) {
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerCurve = .continuous
+        layer?.cornerCurve = .circular
+        edge.fillColor = nil
+        layer?.addSublayer(edge)
         for edges in CanvasModel.handleEdges {
             let handle = CardEdgeHandle(
                 edges: edges,
@@ -105,49 +104,47 @@ final class CanvasZoneView: NSView {
         return hit === self ? nil : hit
     }
 
-    func show(_ zone: CanvasZone, zoom: CGFloat) {
+    /// wex's zone frame (`WexCanvas.ZoneStyle`).
+    func show(_ zone: CanvasZone, style: WexCanvas.ZoneStyle) {
         isDomain = zone.parent != nil
         frame = zone.frame
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.cornerRadius = isDomain ? 16 : 22
-        layer?.backgroundColor = zone.color.tint.withAlphaComponent(0.06).cgColor
-        layer?.borderColor = zone.color.tint.withAlphaComponent(0.5).cgColor
+        layer?.cornerRadius = style.radius
+        layer?.backgroundColor = style.fill.cgColor
+        edge.strokeColor = style.border.cgColor
+        edge.lineWidth = style.borderWidth
         CATransaction.commit()
-        updateEdge(zoom: zoom)
+        self.style = style
         needsLayout = true
-    }
-
-    func updateEdge(zoom: CGFloat) {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer?.borderWidth = (isDomain ? 1.5 : 2) / max(zoom, CanvasZoom.minimum)
-        CATransaction.commit()
     }
 
     override func layout() {
         super.layout()
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
+        guard let style else { return }
+        // Stroked down the middle of the CSS border box: inset half its width, the corner too.
+        let half = style.borderWidth / 2, rect = bounds.insetBy(dx: half, dy: half)
+        guard rect.width > 0, rect.height > 0 else { return }
+        let corner = max(0, min(style.radius - half, rect.width / 2, rect.height / 2))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        edge.frame = bounds
+        edge.path = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
+        CATransaction.commit()
     }
 }
 
-/// A zone's label and caption inside its top edge, as tall as the label
-/// and no wider than the zone. Nothing behind them, and only the label
-/// takes clicks, so a card under the caption shows through and keeps its
-/// clicks.
+/// A zone's label above its top edge, as wex draws it
+/// (`WexCanvas.ZoneStyle`): its square and name only, as tall as the label
+/// and no wider than the zone. Only the label takes clicks.
 final class CanvasZoneTitle: NSView {
     let label: CanvasZoneLabel
-    let caption = CanvasZoneCaptionView()
-    /// Orca: what the zone's agents need.
-    let rollup: OrcaZoneRollup
 
     init(id: UUID, canvas: CanvasController) {
         label = CanvasZoneLabel(id: id, canvas: canvas)
-        rollup = OrcaZoneRollup(zone: id)
         super.init(frame: .zero)
         addSubview(label)
-        addSubview(rollup)
-        addSubview(caption)
     }
 
     @available(*, unavailable)
@@ -160,17 +157,13 @@ final class CanvasZoneTitle: NSView {
         return hit === self ? nil : hit
     }
 
-    func show(_ zone: CanvasZone) {
-        let isDomain = zone.parent != nil
-        label.show(zone.name, color: zone.color, isDomain: isDomain)
-        caption.color = zone.color
-        caption.isDomain = isDomain
-        rollup.color = zone.color.caption
-        rollup.isDomain = isDomain
-        let inset = isDomain ? CGPoint(x: 12, y: 10) : CGPoint(x: 14, y: 12)
+    /// `parent`: a sub-zone's project, whose name goes first ("wex › Canvas").
+    func show(_ zone: CanvasZone, style: WexCanvas.ZoneStyle, parent: String?) {
+        label.show(parent.map { "\($0) › \(zone.shownName)" } ?? zone.shownName, style: style)
+        let origin = style.labelOrigin
         frame = CGRect(
-            x: zone.frame.minX + inset.x, y: zone.frame.minY + inset.y,
-            width: max(0, zone.frame.width - 2 * inset.x), height: label.pillSize.height)
+            x: zone.frame.minX + origin.x, y: zone.frame.minY + origin.y,
+            width: max(0, zone.frame.width - origin.x), height: label.pillSize.height)
         needsLayout = true
     }
 
@@ -178,21 +171,17 @@ final class CanvasZoneTitle: NSView {
         super.layout()
         let size = label.pillSize
         label.frame = CGRect(x: 0, y: 0, width: min(size.width, bounds.width), height: size.height)
-        let width = min(rollup.width, max(0, bounds.width - label.frame.maxX - 8))
-        rollup.frame = CGRect(x: label.frame.maxX + 8, y: 0, width: width, height: size.height)
-        let start = (width > 0 ? rollup.frame.maxX : label.frame.maxX) + 8
-        caption.frame = CGRect(x: start, y: 0, width: max(0, bounds.width - start), height: size.height)
     }
 }
 
-/// A zone's name on a pill of its color. Dragging it moves the zone and
-/// everything in it; a click opens its settings, a right-click its menu.
+/// A zone's name after a square of its color, as wex draws it. Dragging it
+/// moves the zone and everything in it; a click opens its settings, a
+/// right-click its menu.
 final class CanvasZoneLabel: NSView {
     private let id: UUID
     private weak var canvas: CanvasController?
     private var text = NSAttributedString()
-    private var padding: CGFloat = 10
-    private var height: CGFloat = 26
+    private var style: WexCanvas.ZoneStyle?
     /// Where a drag started on the document, and how far the zone has
     /// been allowed to follow it.
     private var drag: (start: CGPoint, allowed: CGSize, moved: Bool)?
@@ -210,27 +199,35 @@ final class CanvasZoneLabel: NSView {
 
     override var isFlipped: Bool { true }
 
-    func show(_ name: String, color: CanvasZone.Color, isDomain: Bool) {
-        padding = isDomain ? 8 : 10
-        height = isDomain ? 22 : 26
+    func show(_ name: String, style: WexCanvas.ZoneStyle) {
+        guard name != text.string || style != self.style else { return }
+        self.style = style
         text = NSAttributedString(string: name, attributes: [
-            .font: NSFont.systemFont(ofSize: isDomain ? 12 : 13, weight: .semibold),
-            .foregroundColor: NSColor.white,
+            .font: NSFont.systemFont(ofSize: style.labelSize, weight: .semibold),
+            .foregroundColor: WexCanvas.labelText,
         ])
-        layer?.backgroundColor = color.pill.cgColor
-        layer?.cornerRadius = isDomain ? 7 : 8
         needsDisplay = true
         superview?.needsLayout = true
     }
 
+    /// The square: .8em, rounded .24em, 8pt before the name.
+    private var square: CGFloat { (style?.labelSize ?? 15) * 0.8 }
+    private static let squareGap: CGFloat = 8
+
     var pillSize: NSSize {
-        NSSize(width: (text.size().width + 2 * padding).rounded(.up), height: height)
+        NSSize(width: (square + Self.squareGap + text.size().width).rounded(.up), height: style?.labelHeight ?? 21)
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        let size = text.size()
+        guard let style else { return }
+        let box = CGRect(x: 0, y: (bounds.height - square) / 2, width: square, height: square)
+        style.square.setFill()
+        NSBezierPath(roundedRect: box, xRadius: square * 0.3, yRadius: square * 0.3).fill()
+        // Centered in the row: a browser snaps the name's baseline to whole pixels, so
+        // it lands within half a pixel of this either way.
+        let size = text.size(), left = square + Self.squareGap
         text.draw(with: CGRect(
-            x: padding, y: (bounds.height - size.height) / 2, width: bounds.width - 2 * padding, height: size.height),
+            x: left, y: (bounds.height - size.height) / 2, width: max(0, bounds.width - left), height: size.height),
             options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
     }
 
@@ -320,53 +317,9 @@ final class CanvasZoneLabel: NSView {
     }
 }
 
-/// A zone's caption beside its label: a project's folder, a domain's
-/// brief. Text only, so a press there goes to the card or the canvas under
-/// it.
-final class CanvasZoneCaptionView: NSView {
-    var color: CanvasZone.Color = .blue {
-        didSet { if color != oldValue { needsDisplay = true } }
-    }
-    var isDomain = false {
-        didSet { if isDomain != oldValue { needsDisplay = true } }
-    }
-    private var caption: CanvasZoneCaption?
-
-    override var isFlipped: Bool { true }
-
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-    func show(_ new: CanvasZoneCaption) {
-        guard new != caption else { return }
-        caption = new
-        needsDisplay = true
-    }
-
-    /// Made once: AppKit crashed twice laying out a caption in a font it
-    /// was handed fresh on every draw, with the Mac nearly out of memory.
-    private static let domainFont = NSFont.systemFont(ofSize: 11)
-    private static let folderFont = NSFont.monospacedSystemFont(ofSize: 11.5, weight: .regular)
-
-    override func viewDidChangeEffectiveAppearance() {
-        super.viewDidChangeEffectiveAppearance()
-        needsDisplay = true
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        guard let note = caption?.note, bounds.width > 0 else { return }
-        let font = isDomain ? Self.domainFont : Self.folderFont
-        // The line's height from the font, without laying the text out twice.
-        let height = ceil(font.ascender - font.descender + font.leading)
-        NSAttributedString(string: note, attributes: [
-            .font: font, .foregroundColor: color.caption(dark: isDark(effectiveAppearance)),
-        ]).draw(
-            with: CGRect(x: 0, y: (bounds.height - height) / 2, width: bounds.width, height: height),
-            options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
-    }
-}
-
-private func isDark(_ appearance: NSAppearance) -> Bool {
-    appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+extension CanvasZone {
+    /// Its name on the canvas, as the side menu shows it: "Untitled" when cleared.
+    var shownName: String { name.isEmpty ? "Untitled" : name }
 }
 
 extension CanvasZone.Color {
@@ -374,11 +327,6 @@ extension CanvasZone.Color {
     /// dark canvas, the pill's shade on the light one.
     func caption(dark: Bool) -> NSColor {
         dark ? tint.blended(withFraction: 0.4, of: .white) ?? tint : pill
-    }
-
-    /// The same, following the appearance (Orca's zone rollup).
-    var caption: NSColor {
-        NSColor(name: nil) { caption(dark: isDark($0)) }
     }
 
     var tint: NSColor {

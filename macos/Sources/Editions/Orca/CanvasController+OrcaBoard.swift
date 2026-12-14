@@ -7,10 +7,12 @@ import Combine
 extension CanvasController {
     /// Starts the board's watchers once the canvas is made: silent stops
     /// clear when their agent works again, and schedules tick every 60 s,
-    /// the first time just after launch.
+    /// the first time just after launch. Short output sits at the bottom
+    /// of its card (WexBottomPin).
     func orcaStartBoard() {
         let runtime = OrcaBoardRuntime.shared
         guard runtime.cancellables.isEmpty else { return }
+        WexBottomPin.shared.start()
         ClaudeRuntime.shared.$phases
             .sink { [weak self] phases in
                 guard let self else { return }
@@ -65,6 +67,10 @@ extension CanvasController {
     /// A `lostty +ticket` user var: the report Core applies, and for an add
     /// with `--after`, the link from the new ticket to the one it waits for.
     func orcaReported(json: String, from pane: UUID) {
+        if let job = OrcaRowTitles.job(json: json) {
+            OrcaRowTitles.shared.setJob(job, for: pane, open: Set(LastSessionStore.openPanes().map(\.uuidString)))
+            return
+        }
         let (core, after) = OrcaAfter.split(json)
         guard let report = TicketReport(json: core) else { return }
         let before = Set(tickets.compactMap(\.key))

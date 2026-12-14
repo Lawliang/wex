@@ -28,16 +28,21 @@ public struct NewTerminalRequest: Codable, Equatable, Sendable {
     /// The Lostty pane that asked (its `LOSTTY_SURFACE`), when a terminal
     /// on the Mac did: on the canvas, the new terminal opens beside it.
     public var from: String?
+    /// The folder the asking agent works in, where it ran the command;
+    /// its terminal's own folder can be another.
+    public var cwd: String?
     /// How freely the agent acts; nil: as the owner's own settings say.
     public var permission: AgentPermission?
     /// An absolute path on the Mac: the agent starts with this file's text
     /// as its first message.
     public var promptFile: String?
+    /// The card's title, as if renamed; nil: what its agent titles it.
+    public var title: String?
 
     public init(
         folder: String, branch: String? = nil, agent: TerminalAgent?, agentOptions: [String]? = nil,
         model: String? = nil, permission: AgentPermission? = nil, promptFile: String? = nil,
-        from: String? = nil, id: String = NewTerminalRequest.newID()
+        title: String? = nil, from: String? = nil, cwd: String? = nil, id: String = NewTerminalRequest.newID()
     ) {
         self.id = id
         self.folder = folder
@@ -47,7 +52,9 @@ public struct NewTerminalRequest: Codable, Equatable, Sendable {
         self.model = model
         self.permission = permission
         self.promptFile = promptFile
+        self.title = title
         self.from = from
+        self.cwd = cwd
     }
 
     /// What the new terminal types first, if anything.
@@ -162,6 +169,15 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// What goes before a first message: agy takes a prompt only after
+    /// `-i` (or `-p`, which prints and quits); the others, bare.
+    var promptFlag: [String] {
+        switch self {
+        case .claude, .codex: []
+        case .agy: ["-i"]
+        }
+    }
+
     /// Settings for a Codex that Lostty types into: keys typed quickly
     /// aren't taken for a paste, and no update prompt waits at the start.
     /// Before any subcommand.
@@ -218,7 +234,7 @@ public enum TerminalAgent: String, Codable, CaseIterable, Sendable {
         let options = options.filter { chosen.contains($0.id) }.flatMap(\.arguments)
         let permission = permission.flatMap { setsPermission(options) ? nil : permissionArguments($0) } ?? []
         let model = (model ?? defaultModelID).flatMap { AgentModel.isName($0) ? [modelFlag, $0] : nil } ?? []
-        let prompt = promptFile.map { ["\"$(cat \(TmuxRemote.shellQuote($0)))\""] } ?? []
+        let prompt = promptFile.map { promptFlag + ["\"$(cat \(TmuxRemote.shellQuote($0)))\""] } ?? []
         return ([command] + drivenArguments + options + permission + model + prompt).joined(separator: " ")
     }
 }

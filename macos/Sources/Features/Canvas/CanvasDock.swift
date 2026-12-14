@@ -12,11 +12,11 @@ final class CanvasDockState: ObservableObject {
     @Published var pointerX: CGFloat?
 }
 
-/// The dock at the bottom of the canvas, centered and over the cards:
-/// Lostty's apps as icons on the + menu's glass, laid out like macOS 26's Dock.
+/// The dock at the canvas's bottom left, opposite the + button, and over the cards:
+/// Lostty's apps as icons on the + menu's flat wex panel, laid out like macOS 26's Dock.
 /// For now Settings and Usage. Out of the way it's a miniature of itself,
 /// as far from the bottom edge; the pointer where it sits full size, or D,
-/// brings it out.
+/// brings it out, growing up and to the right.
 final class CanvasDockView: NSHostingView<CanvasDock> {
     /// Room round the shelf for its shadow.
     nonisolated static let shadowRoom: CGFloat = 16
@@ -25,7 +25,7 @@ final class CanvasDockView: NSHostingView<CanvasDock> {
     /// Room above the shelf for the icons' names and an icon dragged off.
     /// Clicks there go through to the canvas.
     nonisolated static let above: CGFloat = 160
-    /// Room each side of the shelf for it to widen as its icons grow.
+    /// Room right of the shelf for it to widen as its icons grow.
     nonisolated static let sideRoom: CGFloat = 40
     /// How far grown icons stand above the shelf, which is still the dock's.
     nonisolated static let grownRoom = CanvasDockIcon.size * (CanvasDock.magnified - 1)
@@ -45,10 +45,11 @@ final class CanvasDockView: NSHostingView<CanvasDock> {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// The dock's frame of `size` (with the room for its shadow) in
-    /// `bounds` (y up): centered, `margin` up from the bottom.
+    /// `bounds` (y up): the + button's margin in from the left, `margin` up from the bottom.
     nonisolated static func frame(size: CGSize, in bounds: CGRect) -> CGRect {
         CGRect(
-            x: (bounds.midX - size.width / 2).rounded(), y: bounds.minY + margin - shadowRoom,
+            x: bounds.minX + CanvasAddMenuView.margin - shadowRoom,
+            y: bounds.minY + margin - shadowRoom,
             width: size.width, height: size.height)
     }
 
@@ -56,7 +57,8 @@ final class CanvasDockView: NSHostingView<CanvasDock> {
     /// shadow, beside it or above them: where the pointer brings it out and
     /// grows its icons, and its clicks land.
     private var live: CGRect {
-        var live = bounds.insetBy(dx: Self.shadowRoom + Self.sideRoom, dy: Self.shadowRoom)
+        var live = bounds.insetBy(dx: Self.shadowRoom, dy: Self.shadowRoom)
+        live.size.width -= Self.sideRoom
         live.size.height -= Self.above - Self.grownRoom
         if isFlipped { live.origin.y += Self.above - Self.grownRoom }
         return live
@@ -138,21 +140,6 @@ enum CanvasDockApp: String, CaseIterable {
         }
     }
 
-    /// The icon's color at its top, then at its bottom.
-    var colors: [Color] {
-        switch self {
-        case .settings: [Color(white: 0.78), Color(white: 0.5)]
-        case .usage: [Color(white: 0.2), Color(white: 0.05)]
-        }
-    }
-
-    var glyph: Color {
-        switch self {
-        case .settings: Color(white: 0.94)
-        case .usage: .white
-        }
-    }
-
     /// Names, comma-separated, as apps: names it doesn't know and repeats
     /// dropped.
     static func apps(_ saved: String) -> [Self] {
@@ -205,12 +192,10 @@ struct CanvasDock: View {
     static let reach = 3 * pitch
 
     @ObservedObject var state: CanvasDockState
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(CanvasDockApp.orderKey, store: .ghostty) private var savedOrder = ""
     @AppStorage(CanvasDockApp.removedKey, store: .ghostty) private var removed = ""
     @State private var showingUsage = false
-    @State private var hovering = false
     /// The icon under a held mouse button, and whether it went past `slop`
     /// before lifting.
     @State private var pressed: CanvasDockApp?
@@ -231,7 +216,7 @@ struct CanvasDock: View {
     private var out: Bool { state.near || state.shown || pressed != nil || lifted != nil || showingUsage }
 
     /// The icons' places at rest, from the dock view's left edge.
-    private var firstSlot: CGFloat { CanvasDockView.shadowRoom + CanvasDockView.sideRoom + Self.inset.leading }
+    private var firstSlot: CGFloat { CanvasDockView.shadowRoom + Self.inset.leading }
 
     /// How much the icon in `slot` grows, by how far its place at rest is
     /// from the pointer. None while an icon is dragged.
@@ -264,7 +249,7 @@ struct CanvasDock: View {
                     app: app, lifted: lifted == app, grown: grown, label: label(app, slot), action: { open(app) })
                     .popover(isPresented: app == .usage ? $showingUsage : .constant(false), arrowEdge: .top) {
                         TimelineView(.everyMinute) { _ in
-                            ClaudeUsageDetails(usage: .shared, accent: .accentColor)
+                            ClaudeUsageDetails(usage: .shared, accent: LosttyTheme.accent)
                         }
                     }
                     .offset(lifted == app ? liftOffset : .zero)
@@ -274,21 +259,17 @@ struct CanvasDock: View {
             }
         }
         .padding(Self.inset)
-        // The + menu's glass without its prism, its rim lit the same way
-        // while the pointer is over it.
-        .modifier(CanvasAddLitGlass(shape: shape, dark: scheme == .dark, lit: hovering,
-                                    interactive: false, reduceMotion: reduceMotion, prism: false))
-        .onHover { inside in withAnimation(CanvasAddButton.light) { hovering = inside } }
+        .modifier(WexFlatPanel(shape: shape))
         .contextMenu {
             ForEach(CanvasDockApp.apps(removed), id: \.self) { app in
                 Button("Add \(app.name) to Dock") { putBack(app) }
             }
         }
-        .scaleEffect(out ? 1 : Self.mini, anchor: .bottom)
+        .scaleEffect(out ? 1 : Self.mini, anchor: .bottomLeading)
         .allowsHitTesting(out)
         .animation(reduceMotion ? nil : Self.move, value: out)
         .animation(.easeOut(duration: 0.12), value: state.pointerX == nil)
-        .frame(width: restWidth + 2 * CanvasDockView.sideRoom)
+        .frame(width: restWidth + CanvasDockView.sideRoom, alignment: .leading)
         .padding(CanvasDockView.shadowRoom)
         .padding(.top, CanvasDockView.above)
     }
@@ -393,10 +374,10 @@ struct CanvasDock: View {
     }
 }
 
-/// An app's icon, as macOS 26 draws one: a squircle of soft gradient with
-/// a fine light edge, the symbol flat on it. It grows up from the shelf by
-/// `grown` as the pointer nears, and lifted to be dragged it grows more,
-/// with a deeper shadow. Its name shows in a bubble above it.
+/// An app's icon, flat in wex's colors: a squircle a shade lighter than
+/// the shelf, the symbol on it. It grows up from the shelf by `grown` as
+/// the pointer nears, and lifted to be dragged it grows more. Its name
+/// shows in a bubble above it.
 struct CanvasDockIcon: View {
     static let size: CGFloat = 44
 
@@ -412,23 +393,17 @@ struct CanvasDockIcon: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Self.size * 0.24, style: .continuous)
         ZStack {
-            shape.fill(LinearGradient(colors: app.colors, startPoint: .top, endPoint: .bottom))
+            shape.fill(LosttyTheme.textPrimary.opacity(0.07))
             if app == .usage {
                 UsageDockGauge()
             } else {
                 Image(systemName: app.symbol)
                     .font(.system(size: Self.size * 0.56, weight: .regular))
-                    .foregroundStyle(app.glyph)
+                    .foregroundStyle(LosttyTheme.textPrimary)
             }
-            shape.strokeBorder(
-                LinearGradient(
-                    colors: [.white.opacity(0.5), .white.opacity(0.12), .white.opacity(0.25)],
-                    startPoint: .top, endPoint: .bottom),
-                lineWidth: 0.75)
         }
         .frame(width: Self.size, height: Self.size)
         .contentShape(shape)
-        .shadow(color: .black.opacity(lifted ? 0.35 : 0.18), radius: lifted ? 8 : 1.5, y: lifted ? 4 : 1)
         .scaleEffect(scale, anchor: .bottom)
         // Always there, faded out: a label in an `if` loses its alignment
         // guide and lands on the icon.
@@ -464,15 +439,15 @@ private struct UsageDockGauge: View {
             let percent = usage.percent(.weekly) ?? 0
             let width = CanvasDockIcon.size * 0.09
             ZStack {
-                Circle().stroke(Color.white.opacity(0.14), lineWidth: width)
+                Circle().stroke(LosttyTheme.hairline, lineWidth: width)
                 Circle()
                     .trim(from: 0, to: min(max(percent, 0), 100) / 100)
-                    .stroke(ClaudeUsageBlocks.fill(for: percent, accent: .accentColor),
+                    .stroke(ClaudeUsageBlocks.fill(for: percent, accent: LosttyTheme.accent),
                             style: StrokeStyle(lineWidth: width, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 Text(ClaudeUsageFormat.percent(percent))
                     .font(.system(size: CanvasDockIcon.size * 0.22, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
+                    .foregroundStyle(LosttyTheme.textPrimary)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                     .padding(width * 1.5)
@@ -483,20 +458,16 @@ private struct UsageDockGauge: View {
     }
 }
 
-/// The name over a dock icon, as the Dock shows one, in the dock's and the
-/// + menu's glass and rim: a bubble whose tail points at what it names
+/// The name over a dock icon, as the Dock shows one, in the + menu's flat
+/// wex panel: a bubble whose tail points at what it names
 /// (down to a dock icon; right, to a + menu item, with its key).
 struct CanvasDockLabel: View {
     let text: String
     var key: String?
     let tail: CanvasLabelBubble.Tail
 
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
-        let dark = scheme == .dark
-        let ink = dark ? Color.white : Color.black
+        let ink = LosttyTheme.textPrimary
         HStack(spacing: 6) {
             Text(text)
             if let key {
@@ -514,8 +485,7 @@ struct CanvasDockLabel: View {
         .padding(.vertical, 5)
         // Room for the tail, outside the text.
         .padding(tail == .bottom ? .bottom : .trailing, CanvasLabelBubble.tailLength)
-        .modifier(CanvasAddLitGlass(shape: CanvasLabelBubble(tail: tail), dark: dark, lit: false,
-                                    interactive: false, reduceMotion: reduceMotion, prism: false))
+        .modifier(WexFlatPanel(shape: CanvasLabelBubble(tail: tail)))
     }
 }
 

@@ -37,6 +37,28 @@ enum ClaudeMessage {
         return action
     }
 
+    /// `"helper":true`: the tool call is a subagent's.
+    static func isHelpers(_ value: String) -> Bool {
+        object(value)?["helper"] as? Bool == true
+    }
+
+    enum StepsEnded: Equatable {
+        case one(String)
+        case all
+    }
+
+    /// The step a PostToolUse says is over, `{"v":1,"state":"done","action":"Editing Foo.swift"}`,
+    /// or with no action every one: the agent thinks.
+    static func stepsEnded(_ value: String) -> StepsEnded? {
+        guard let object = object(value), object["state"] as? String == "done" else { return nil }
+        return (object["action"] as? String).map(StepsEnded.one) ?? .all
+    }
+
+    /// `"ask":true`: the pane's asks file has something new (PaneTurns).
+    static func hasAsk(_ value: String) -> Bool {
+        object(value)?["ask"] as? Bool == true
+    }
+
     /// The agent a SendMessage was for, when the hook kept it inside the
     /// pane's zone: `{"v":1,"state":"tool","action":"SendMessage","denied":"name"}`.
     static func denied(_ value: String) -> String? {
@@ -138,10 +160,21 @@ enum ClaudeMessage {
     }
 
     /// `{"v":1,"state":"sharpened"}` with no id: the pane's latest prompt
-    /// went out as typed, so its strip clears.
+    /// went out as typed, so its line clears.
     static func sharpenCleared(_ value: String) -> Bool {
         guard let object = object(value) else { return false }
         return object["state"] as? String == "sharpened" && object["id"] == nil
+    }
+
+    /// `{"v":1,"state":"sharpened","clean":true}`: it went out as typed
+    /// because it was fine.
+    static func sharpenClean(_ value: String) -> Bool {
+        sharpenCleared(value) && object(value)?["clean"] as? Bool == true
+    }
+
+    /// `{"v":1,"state":"sharpening"}`: the sharpener is reading the pane's prompt.
+    static func sharpening(_ value: String) -> Bool {
+        object(value)?["state"] as? String == "sharpening"
     }
 
     /// `{"v":1,"state":"start"}`: a Claude session started in the pane
@@ -157,10 +190,10 @@ enum ClaudeMessage {
     }
 
     /// A subagent starting (`subagent`) or finishing (`subagent_done`),
-    /// from the SubagentStart and SubagentStop hooks, or a background shell
-    /// starting (`shell`, PostToolUse) or finishing (`shell_done`, Claude
-    /// Code's task notification); nil for anything else. Not a ClaudeState:
-    /// it changes no phase.
+    /// from the SubagentStart and SubagentStop hooks, or another background
+    /// task starting (`task`, PostToolUse) or ending (`task_done`, Claude
+    /// Code's task notification or the call that ended it); nil for anything
+    /// else. Not a ClaudeState: it changes no phase.
     static func task(_ value: String) -> TaskEvent? {
         guard let object = object(value), let state = object["state"] as? String else { return nil }
         switch state {
@@ -170,16 +203,45 @@ enum ClaudeMessage {
                   let type = agent["type"] as? String, !type.isEmpty,
                   let transcript = agent["transcript"] as? String, !transcript.isEmpty else { return nil }
             return state == "subagent" ? .started(PaneTask(id: id, kind: .subagent, title: type, path: transcript)) : .finished(id)
-        case "shell":
-            guard let shell = object["shell"] as? [String: Any], let id = shell["id"] as? String, !id.isEmpty else { return nil }
-            let title = (shell["description"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Shell"
-            return .started(PaneTask(id: id, kind: .shell, title: title, path: shell["output"] as? String))
-        case "shell_done":
-            guard let id = (object["shell"] as? [String: Any])?["id"] as? String, !id.isEmpty else { return nil }
-            return .finished(id)
+        case "task":
+            guard let task = object["task"] as? [String: Any], let id = task["id"] as? String, !id.isEmpty,
+                  let kind = (task["kind"] as? String).flatMap(PaneTask.Kind.init(rawValue:)), kind != .subagent else { return nil }
+            let text = { (key: String) in (task[key] as? String).flatMap { $0.isEmpty ? nil : $0 } }
+            let named = text("description").map { kind == .team ? teamName($0) : $0 }
+            return .started(PaneTask(
+                id: id, kind: kind, title: named ?? text("command").flatMap(PaneTask.name(command:)) ?? unnamed(kind),
+                path: text("output"), due: (task["due"] as? Double).map { Date(timeIntervalSince1970: $0) },
+                cron: text("cron"), every: text("every")))
+        case "task_done":
+            guard let task = object["task"] as? [String: Any], let id = task["id"] as? String, !id.isEmpty else { return nil }
+            return .finished(id, (task["ended"] as? String).flatMap(PaneTask.Status.init(rawValue:)) ?? .done)
         default:
             return nil
         }
+    }
+
+    /// A Workflow's name as a person writes it: "review-changes" is "Review
+    /// changes".
+    private static func teamName(_ name: String) -> String {
+        guard !name.contains(" ") else { return name }
+        let words = name.split(whereSeparator: { $0 == "-" || $0 == "_" }).joined(separator: " ")
+        return words.prefix(1).uppercased() + words.dropFirst()
+    }
+
+    private static func unnamed(_ kind: PaneTask.Kind) -> String {
+        switch kind {
+        case .subagent: "Subagent"
+        case .shell: "Background command"
+        case .watch: "Watcher"
+        case .timer: "Timer"
+        case .team: "Agent team"
+        }
+    }
+
+    /// What a Stop says is still going in the background, by id; nil for
+    /// anything else.
+    static func alive(_ value: String) -> Set<String>? {
+        (object(value)?["alive"] as? [String]).map(Set.init)
     }
 
     struct SleepWake: Equatable {
@@ -190,8 +252,8 @@ enum ClaudeMessage {
 
     enum TaskEvent: Equatable {
         case started(PaneTask)
-        /// A subagent or background task finished, by id.
-        case finished(String)
+        /// A subagent or background task ended, by id, and how.
+        case finished(String, PaneTask.Status = .done)
     }
 
     private static func object(_ value: String) -> [String: Any]? {

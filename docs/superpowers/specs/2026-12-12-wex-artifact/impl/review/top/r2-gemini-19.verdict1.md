@@ -1,0 +1,3 @@
+PASS
+Commit e75df4705: WexLogoView's button gets WexKeyFocus(radius: 0): focusable (the artifact's tabIndex 0 on every .brand, index.html:835), Return/Space toggle the logo as the click does, and only for keyboard-moved focus (:focus-visible) a 2pt accent ring (#E5199C, LosttyTheme.accent) drawn 2pt outside the box, square (.brand has no radius). The owner ruled the accent ring over the browser default. Both logos (side menu top and the hidden-menu plate) use WexLogoView, matching the artifact's querySelectorAll('.brand').
+Hand test pending (owner): Tab to the logo shows the square accent ring; a click shows none.

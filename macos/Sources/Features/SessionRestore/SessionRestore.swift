@@ -45,7 +45,7 @@ enum SessionRestore {
                     continueSession(last, ghostty)
                 } else {
                     LastSession.delete(at: LastSession.standardURL)
-                    _ = TerminalController.newWindow(ghostty)
+                    _ = CanvasController.show(ghostty)
                 }
                 LastSessionStore.shared.start()
                 WorktreeCleanup.sweepSoon()

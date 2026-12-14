@@ -11,14 +11,15 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 
 ### Seeing what needs you
 
-- **A dot on every card.** Each card shows a small status dot at the right
-  end of its title bar that stays readable when you zoom out, and zone labels count their agents: "1 needs
-  permission · 2 need you · 3 working". A project label counts its features.
+- **Zone counts.** The side menu's zone pills count waiting, working and
+  all terminals. Zone labels on the canvas show only the color square and
+  the name, as in wex.
 - **It says why it waits.** When a terminal stops for you, it says "Needs
   your OK" (Claude asks to run something), "Has a question", "Failed" (an
   error ended its turn) or "Ready for response".
-- **Jump in order.** Jump goes to permission requests first, then failures,
-  then the longest wait, and its button shows how many. The command palette
+- **Jump in order.** ⌃⌘J goes to permission requests first, then failures,
+  then the longest wait. There is no Jump button in the title bar; the
+  side menu's amber pills show what waits. The command palette
   shows each card's state and zone.
 - **A quiet light dims.** If a terminal's light keeps running with no news
   for 30 minutes, it dims and says "no update in 34m". It is never shown as
@@ -72,18 +73,164 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   it needs right away and starts from the latest main. A repo can add a
   `.lostty/setup` script; each new card runs it before the agent starts,
   where you can see it.
+- **Pick the folder, agent and job in one popup.** A new card (⌘T, ⌘N, +
+  New Terminal) shows a search field over three columns, read left to
+  right: Recent folders (Search results while you type, Browse… and New +
+  at the top), Agent (Claude, Codex, Gemini, Shell) and Job (Feature, Bug
+  fix, Refactor, Performance, Explore, Review, the label its row shows).
+  The most recent folder, Claude and Feature are lit, so Return starts at
+  once. Type "co hu /bug" for Codex in hustleberry on a bug fix (the
+  agent's name counts once a space follows it). Clicks, ↑↓, 1–4 and Tab
+  light a choice; Return, Start or a double-click on a folder starts it.
+  Esc clears what's typed, then cancels the new card. Typing widens the
+  folders. Until a folder is picked, the popup sits in the middle of the
+  terminal, which is blank and takes no keys or clicks (what you type goes
+  to the search); the bottom bar is empty and the header's icon is the wex
+  logo's tile.
+  A card in a repo asks first what it's for (this branch, a new
+  worktree, another project).
+- **Agents start fast, behind a splash.** The agent you pick starts before
+  your shell's startup files (`.zprofile`, `.zshrc`), which often take over
+  a second, using the PATH your last terminal had. Until it's ready, the
+  terminal shows the Lostty wordmark with a band of light running through
+  it. The splash lifts when the agent says it started, when you press a
+  key, or after 5 seconds. Your shell starts as usual once the agent quits.
+  Agents that open agents (`lostty +open-terminal`) start the same way.
+  The first terminal after an install starts the agent at the prompt, as
+  before, while Lostty learns your PATH.
+- **Talk to any agent.** In a Claude, Codex or Gemini terminal, press the
+  backtick key (no Shift) and talk. Your words show across the bottom of the
+  terminal, in its zone's colour: faint while Lostty is still guessing, solid
+  once it's sure. When you pause, a bar fills, and when it's full they're sent.
+  Backtick again sends at once, Esc throws it away. It all runs on this Mac.
+  After an update, voice takes about a minute to get ready; it starts when
+  Lostty does, and says so if you talk before then.
 - **Agents can open agents.** An agent can open another agent's card beside
-  its own, with a first message. Cards opened that way can't open more, so
+  its own (Claude, Codex or Gemini), with a first message and a title
+  (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
   it never snowballs.
+- **Helpers share their royal's card.** When an agent opens a helper for
+  its own work, the helper doesn't get a card of its own: it joins the
+  royal's card. That's when the helper's folder is in the same worktree as
+  the folder the agent works in, its terminal's folder, or another tab's.
+  The command says whether it made a tab or a card. The card keeps the
+  royal's header (crown), and under it lists a row per helper (wool cap)
+  in the order it opened, as wex draws its helper tabs. Each row shows the
+  agent's logo, its job (Feature, Build, Verify…), its title and its
+  session name. An agent names its job with `lostty +job "Build"`: the
+  royal when it starts, each helper as its first step, as the
+  open-terminal skill tells it. The job only labels the row; it changes
+  nothing the agent may do. Click a helper's row to show its terminal in
+  the card (the row lights up); click it again to go back to the royal.
+  The round button at the header's right hides the helper rows and shows
+  them again. Right-click the header for Show Helpers as Tabs: one row of
+  tabs (Tab Mode), with a chevron back to the rows; the card remembers
+  its mode across restarts. A card too short for its rows shows tabs.
+  Tabs that don't fit scroll sideways.
+  Whichever terminal gets the keyboard (a closed helper's neighbour, a
+  split key) is the one shown, and when a card stops being a stack every
+  terminal shows again. A helper opened with `--branch` gets its
+  own card; the skill has agents ask you before opening one.
+- **Smoke on a working tab.** While a terminal's Claude works, wisps of
+  ASCII smoke drift across its row or title bar. Under the words they stay
+  in a low band, so the words stay readable; past the words they rise to
+  full height, then fade out a little further on. A thin line along the
+  bottom glows with them. The smoke takes the color of the card's zone.
+  On a card's header it keeps its screen size at any zoom, as wex draws
+  it, and with Reduce Motion on there is no smoke at all.
+  When the work ends, no new wisps start and the last ones drift out. It
+  replaces the light that traced the card's edge, which is switched off
+  in code (`TraceStyle.deprecated`).
+- **Your request stays up.** Once you ask an agent something, its card has a
+  pin at the top of the terminal: "Task:" and what you asked in a few
+  words, with a rule of `─` under it. Hover it for your request as you sent
+  it. Haiku (or Codex) writes the few words, once per request, kept across
+  restarts (`task-summaries.json`, by a hash of the request); until it
+  answers, the request's first line stands in, and a short one-line request
+  is its own summary with no call. At the bottom of the terminal, above any
+  background task rows, a rule and the now line: a status mark (green
+  working, amber waiting, red failed, grey done), what the agent does right
+  now with the step's time (in the step lines' own words: "Edit
+  index.html"), or "Asks you: …", "Replied: …", "Turn ended". The card
+  keeps its size: the pin, the now line and the task rows take their room
+  from the terminal, so a card never grows over the one below it.
+  The terminal's top row fades in under the pin. In Claude's terminals the
+  steps between your request and the answer read as one plain line each;
+  ctrl+o still shows every command. Design: the wex artifact
+  (`docs/superpowers/specs/2026-12-12-wex-artifact`) and
+  `docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md`.
+- **Background tasks above the bar.** While an agent has shells,
+  subagents, watchers, timers or teams going, each has a 26-point row above
+  the bottom bar: how it's doing, its kind, its name, its latest line and
+  its time ("quiet 6m · 12:41" when it may be stuck). Failed ones come
+  first, then maybe-stuck ones, then the newest; a failed one has × to
+  dismiss it, and stays until you do. Click a row for its full output in
+  the terminal's place; click it again, "‹ Terminal" or Esc to go back.
+- **A bottom bar you arrange.** A card's bottom bar is as tall as a tab
+  and holds modules in two lanes, one from each edge. It starts with the
+  usage ring (upper arc: what's left of the 5-hour limit; lower arc: the
+  week; hover either half to read it; each tab shows the plan of the
+  agent running in it: Claude's from its status line, Codex's sent by its
+  hook at each turn's end, Gemini's asked of `agy usage` every two minutes
+  while a Gemini tab shows), the model (click to switch) and
+  Sharpen. Click Sharpen for its switch in this terminal and your latest
+  messages; it says "Reading…" while it reads one and "Sent as is" when
+  it was fine. A message it rewrote gets a line above the bar, "Sharpened
+  your message", with what it added; click the line to see what you typed
+  beside what Claude got. In the Lostty window style (wex) that line is
+  hidden for now, as in the wex artifact, until its look is redone; its
+  code and data stay. Click the empty middle of
+  the bar to edit it: every module shows a red X to remove it, and the
+  ones the bar lacks (context window, CPU, RAM) drop down as pills under
+  the card. Drag a pill into either lane to add it, drag a module to
+  reorder it or move it across, or drag it off the card to remove it.
+  Escape or a click elsewhere ends the edit. When the lanes meet, each
+  scrolls. Your bar is the same on every card, saved in
+  `editions/orca/bar.json`. Design: `design-handoff/quiet-precision/`.
+  The card follows the design too: a 1pt #38333E edge outside the tabs
+  and bar, 12pt corners, the terminal at 12.5pt on #121212, inset 12pt
+  at the sides and 16pt at the top.
 - **Royal and peasant cards.** A card you opened (⌘T, ⌘N, a new card)
-  wears a little gold crown on its top-right corner: it's royal. A card
-  another terminal opened (or a race) wears crossed tools: it's a peasant,
-  and can't open more. Hover the badge to read which.
+  wears a jewelled gold crown, tipped so it hangs on its top-right corner:
+  it's royal. A card another terminal opened (or a race) wears a
+  peasant's brown wool cap the same way: it's a peasant, and can't open
+  more. Hover the badge to read which.
+  In the wex look the corner badge goes: every card has wex's 54pt
+  header (Claude's orange spark, Gemini's blue spark or a shell's prompt;
+  the job, crown or cap and session name; the title under them; "Waiting
+  12m" or "Asleep" at the right), so a lone card looks the same as one
+  with helpers. A plain shell's header reads "Shell", its crown and its
+  zone. A plain shell (no Claude, Codex or Gemini running) keeps its
+  bottom bar too: every card has both bars, always.
+- **wex cards.** A card is a terminal (#121015, JetBrains Mono 13 on a
+  20pt line, wex's colors) framed by a hairline, with its header and
+  bottom bar on wex's surface. The active card's edge turns near-white
+  with a faint ring round it, fading in and out as focus moves. The
+  bottom bar has Prompt on the left, and the usage ring and model on the
+  right. The zone's faint wash over a card is off in this look, so the
+  colors stay exact. So are the corner crown or cap (the header's first
+  line shows the tier) and the dark "Ready for response" veil (the
+  header's Waiting chip says it). A sleeping terminal fades its text and
+  shows wex's pill, "Asleep · click to wake".
+- **Only the canvas.** Lostty has no terminal windows of their own: New
+  Window, the dock, a dropped folder, Services, Shortcuts, AppleScript and
+  the first launch all open the canvas. Lostty opens on an empty canvas;
+  ⌘N, ⌘T and + New Terminal each make a card that asks where, which agent
+  (Claude, Codex, Gemini, or Shell for a plain one) and which job. A pane dragged out
+  of a card becomes a card, and Move to Window is gone.
+- **Change a card's tier.** Right-click a card's title bar. A peasant
+  has Make Royal: its line goes and it can open terminals again (handy
+  when its royal was closed). A royal has Make Peasant…: the cards it
+  opened are let go and become royal, then you click the royal card it
+  will serve (Esc cancels).
 - **Who works for whom.** A thin line runs from the side of each royal
   card that faces a card it opened, in the colour of the royal card's
   zone, fading toward the helper. It stays faint until you click into
-  the royal card or one of its helpers; then it lights up, a short pulse
-  runs along it, and the royal card gets a thin ring in the zone colour.
+  the royal card or one of its helpers; then it lights up and a short
+  pulse runs along it. It follows a card while you drag it.
+- **Active card border.** The card you're in has a thin off-white ring
+  just outside it. It and the zones' edges stay one fine line wide at
+  every zoom, while you pinch too.
 - **Continue keeps settings.** Continue brings agents back with the same
   model and permissions they started with. Codex started by Lostty doesn't
   stall on update or paste prompts.
@@ -100,6 +247,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   Notes stay until an agent has them.
 - **See what agents make.** An agent can show you a chart or page in a card
   beside it (`lostty +visual <file>`). The page can't reach the internet.
+  Each terminal keeps one such card: its next page opens there as a tab,
+  and showing a page again reloads its tab, so nothing goes stale.
+  Right-click a tab to close it.
 - **Past sessions.** Right-click a zone to see its folder's earlier Claude
   conversations and resume one.
 - **Resolve conflicts.** When a merge or rebase stops on conflicts, the
@@ -153,6 +303,62 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   the phone app with push turned on. Phone Access → Push to iPhone on the
   Mac lists them, with where to get each.
 
+### The wex look (side menu, canvas and cards)
+
+Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-wex-artifact/`).
+
+- **A side menu left of the canvas.** It pushes the canvas over rather than
+  covering it. Drag its edge to resize it (200–440pt; the width is
+  remembered). ⌃⌘S or the button beside the traffic lights hides it, and
+  the wex logo then shows in the title bar.
+- **The wex logo.** The X tile and "wex" sit at the top of the menu. Tap it
+  to switch to the block WEX; the choice is remembered.
+- **The title bar.** The traffic lights sit in the middle of a 40pt row,
+  with the side menu button beside them. With the menu hidden, they sit
+  on a dark plate with the logo.
+- **Search or ask.** Click the box under the logo: it widens into a panel.
+  Type to find terminals by name or zone; click one to pan to it. Press
+  Return (or pick a suggestion) to ask a question: Claude Haiku reads the
+  terminals in the chosen scope (their names, statuses, zones and last
+  screen lines) and their tickets, and answers in a few lines, with chips
+  for the terminals and tickets it used. "In All projects ▾" narrows the
+  scope to one zone. Esc or a click outside closes it. Each question is
+  one headless Haiku run, shown in the usage breakdown as "questions".
+- **The map.** At the bottom of the menu: every zone and card, each card
+  in its status's color, the focused card outlined, and a white box for
+  what the canvas shows, with the zoom. Click it to glide there, or drag
+  to move the view.
+
+- **Matching wex, detail by detail.** The owner reviewed 145 differences
+  between the app and the prototype (board: claude.ai/artifact/Vw8c2kiViddhw9NkwFf5Lz)
+  and these changed to match:
+  - Canvas: zone labels show only the square and name. Notifications, the
+    + button and the dock are flat in the wex palette. The dock sits at
+    the bottom left, opposite the +, and opens up and to the right. The zoom meter is
+    gone (the map shows the zoom). ⌃-scroll zooms over a focused card too.
+    A zone with no name reads "Untitled". A new agent is called "worker 3"
+    until it names itself.
+  - Cards: short output sits at the bottom of the terminal. Text is a
+    little heavier, rows are wex's height even if your config sets another,
+    and the cursor is a 7×14 block with a dim gray outline when the card
+    isn't focused. Classic windows keep your own rows and cursor.
+  - Card bar: Prompt (Sharpen) starts on for new Claude terminals; when off,
+    its wand has a slash. The bar's tooltips, the model menu's apostrophe,
+    lowercase "k" for context, "MB"/"GB" for memory and each pill's own icon
+    match wex. Pills in bar editing scale with the zoom.
+  - Card header and tasks: tooltips on the fold button, helper rows and
+    status marks. Folding helpers folds the task rows too. The task view
+    opens without a fade. A stuck row keeps its amber under the pointer.
+    Smoke stops above the header line and is gone with Reduce Motion.
+  - Side menu: helper tabs aren't listed as their own rows. A row's wait
+    time matches its card. Pointing-hand and I-beam pointers and focus
+    rings as in wex. On the canvas the pointer stays a plain arrow and turns
+    into a closed hand only while you drag to pan. The zone page scrolls to the top, wraps a long title
+    and keeps room for the branch while it loads.
+  - Top: the search box draws its placeholder and caret in wex's colors,
+    the toast is 33pt and wraps, flashes shrink into the edge, and the
+    title-bar plate fits the logo.
+
 ### Gemini (from Core)
 
 - Gemini terminals (the Antigravity CLI, `agy`) show when Gemini works, its
@@ -177,6 +383,6 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 ## Not checked on screen yet
 
 Everything here is covered by tests, but the edition was built overnight
-without launching the app. The first time you use it, look at: the card dot
-and zone counts, the Race sheet, the diff card's drag, the crew lines, and
+without launching the app. The first time you use it, look at: the zone
+counts, the Race sheet, the diff card's drag, the crew lines, and
 the Repeat row.
