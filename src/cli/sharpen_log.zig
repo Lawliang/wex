@@ -3,6 +3,7 @@ const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
 const asks = @import("claude/asks.zig");
 const protocol = @import("claude/protocol.zig");
+const wex = @import("wex.zig");
 const claude_state = @import("claude_state.zig");
 
 pub const Options = struct {
@@ -17,11 +18,11 @@ pub const Options = struct {
     }
 };
 
-/// The `sharpen-log` command is run by Lostty's prompt sharpener mod
+/// The `sharpen-log` command is run by Wex's prompt sharpener mod
 /// (mods/lostty-sharpener) once per prompt. It reads one JSON entry on
 /// stdin (what was typed, what was sent, the verdict and why), adds an id
 /// and the time, and appends it as one line to
-/// `~/Library/Application Support/Lostty/sharpener/log.jsonl`. A
+/// `~/Library/Application Support/Wex/sharpener/log.jsonl`. A
 /// `rewritten` entry also tells the pane, so it can show yours next to the
 /// rewrite; any other prompt clears that. A `checking` one, sent while the
 /// model reads a prompt, is only told to the pane. It prints the entry's id and never fails the prompt: on any
@@ -56,12 +57,12 @@ pub fn run(gpa: Allocator) !u8 {
 fn keepTyped(alloc: Allocator, home: []const u8, input: []const u8) void {
     const Entry = struct { original: []const u8, sent: []const u8 };
     const entry = std.json.parseFromSliceLeaky(Entry, alloc, input, .{ .ignore_unknown_fields = true }) catch return;
-    const file = asks.path(alloc, home, std.posix.getenv(protocol.surface_env) orelse return) orelse return;
+    const file = asks.path(alloc, home, wex.env("SURFACE") orelse return) orelse return;
     asks.rewritten(alloc, file, entry.original, entry.sent);
 }
 
 fn tell(alloc: Allocator, what: PaneSignal, id: ?[]const u8) u8 {
-    if (what == .none or std.posix.getenv(protocol.surface_env) == null) return 0;
+    if (what == .none or wex.env("SURFACE") == null) return 0;
     const seq = signal(alloc, what, id, claude_state.inTmux()) catch return 0;
     _ = claude_state.send(alloc, seq);
     return 0;
@@ -71,7 +72,7 @@ pub const log_name = "log.jsonl";
 
 /// Where the sharpener keeps its log and its off switch (`off`).
 pub fn logDir(alloc: Allocator, home: []const u8) ![]u8 {
-    return std.fs.path.join(alloc, &.{ home, "Library", "Application Support", "Lostty", "sharpener" });
+    return std.fs.path.join(alloc, &.{ home, wex.support(home), "sharpener" });
 }
 
 /// `input`, a JSON object with a string `verdict`, with `id` and `time`
@@ -162,7 +163,7 @@ test "sharpen log: an entry that isn't an object with a verdict is refused" {
     try std.testing.expectError(error.BadEntry, entryLine(a, "not json", "x", 1));
 }
 
-test "sharpen log: the log lives in Lostty's Application Support" {
+test "sharpen log: the log lives in the app's Application Support, Lostty's until Wex's exists" {
     const a = std.testing.allocator;
     const p = try logDir(a, "/Users/me");
     defer a.free(p);
