@@ -142,6 +142,9 @@ pub fn newSessionArgv(alloc: Allocator, s: NewSession) ![]const []const u8 {
     if (s.env.guard_socket) |v| try appendEnv(alloc, &argv, "LOSTTY_GUARD_SOCKET", v);
     // Claude Code loads Lostty's mods (the prompt sharpener) from these.
     if (s.env.plugin_dirs) |v| try appendEnv(alloc, &argv, "CLAUDE_CODE_PLUGIN_DIRS", v);
+    // Claude Code draws in 256 colors inside tmux unless told it may not:
+    // its theme's dark request ground came out light grey.
+    try appendEnv(alloc, &argv, "CLAUDE_CODE_TMUX_TRUECOLOR", "1");
     if (s.env.shell_features) |v| try appendEnv(alloc, &argv, "GHOSTTY_SHELL_FEATURES", v);
     // Orca: the agent the new shell starts first (lostty-tmux.zsh).
     if (s.env.start) |v| try appendEnv(alloc, &argv, "LOSTTY_START", v);
@@ -334,6 +337,7 @@ test "lostty tmux session: newSessionArgv for zsh" {
     try t.expect(hasPair(argv, "-e", "LOSTTY_APP_PID=4242"));
     try t.expect(hasPair(argv, "-e", "LOSTTY_GUARD_SOCKET=/Users/me/.config/lostty/coord/guard-com.lawliang.lostty.sock"));
     try t.expect(hasPair(argv, "-e", "CLAUDE_CODE_PLUGIN_DIRS=/R/lostty-mods/lostty-sharpener"));
+    try t.expect(hasPair(argv, "-e", "CLAUDE_CODE_TMUX_TRUECOLOR=1"));
     try t.expect(hasPair(argv, "-e", "GHOSTTY_RESOURCES_DIR=/R"));
     try t.expect(hasPair(argv, "-e", "GHOSTTY_SHELL_FEATURES=cursor,title"));
     try t.expect(hasPair(argv, "-e", "ZDOTDIR=/R/shell-integration/lostty-tmux/zsh"));
