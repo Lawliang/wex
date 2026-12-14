@@ -99,6 +99,9 @@ struct OrcaLaunchTests {
         #expect(OrcaRowTitles.job(json: #"["job"," "]"#) == nil)
         #expect(OrcaRowTitles.job(json: #"["working","Karaoke"]"#) == nil)
         #expect(OrcaRowTitles.job(json: "not json") == nil)
+        #expect(OrcaRowTitles.shown("Build") == "Feature")
+        #expect(OrcaRowTitles.shown("Bug fix") == "Feature")
+        #expect(OrcaRowTitles.shown(nil) == nil)
     }
 
     @Test func aLineGoesFromEachRoyalCardToThePeasantsItOpened() {

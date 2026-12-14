@@ -76,10 +76,10 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 - **Pick the folder, agent and job in one popup.** A new card (⌘T, ⌘N, +
   New Terminal) shows a search field over three columns, read left to
   right: Recent folders (Search results while you type, Browse… and New +
-  at the top), Agent (Claude, Codex, Gemini, Shell) and Job (Feature, Bug
-  fix, Refactor, Performance, Explore, Review, the label its row shows).
+  at the top), Agent (Claude, Codex, Gemini, Shell) and Job (only Feature for now,
+  the label its row shows).
   The most recent folder, Claude and Feature are lit, so Return starts at
-  once. Type "co hu /bug" for Codex in hustleberry on a bug fix (the
+  once. Type "co hu /fea" for Codex in hustleberry on a feature (the
   agent's name counts once a space follows it). Clicks, ↑↓, 1–4 and Tab
   light a choice; Return, Start or a double-click on a folder starts it.
   Esc clears what's typed, then cancels the new card. Typing widens the
@@ -122,8 +122,9 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   the folder the agent works in, its terminal's folder, or another tab's.
   The command says whether it made a tab or a card. The card keeps the
   royal's header, and under it a row per helper, in the order they
-  opened: the agent's logo, its job (Feature, Build, Verify…) over its
-  title. An agent names its job with `wex +job "Build"`: the
+  opened: the agent's logo, its job over its title. Every job reads
+  "Feature" for now, whatever word the agent named, until jobs do
+  something of their own. An agent names its job with `wex +job "Feature"`: the
   royal when it starts, each helper as its first step, as the
   open-terminal skill tells it. The job only labels the row; it changes
   nothing the agent may do. Click a helper to show its terminal in the

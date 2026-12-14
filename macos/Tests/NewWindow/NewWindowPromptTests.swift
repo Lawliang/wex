@@ -281,11 +281,11 @@ struct NewWindowPromptTests {
         #expect(NewWindowPrompt.split("co").agent == nil)
         #expect(NewWindowPrompt.split("core").folder == "core")
         #expect(NewWindowPrompt.split("lostty").agent == nil)
-        let typed = NewWindowPrompt.split("co hu /bug")
+        let typed = NewWindowPrompt.split("co hu /fea")
         #expect(typed.agent == .some(.codex))
         #expect(typed.folder == "hu")
-        #expect(typed.job.map { NewWindowPrompt.jobs[$0] } == "Bug fix")
-        #expect(NewWindowPrompt.split("my app /re").folder == "my app")
+        #expect(typed.job.map { NewWindowPrompt.jobs[$0] } == "Feature")
+        #expect(NewWindowPrompt.split("my app /fe").folder == "my app")
         #expect(NewWindowPrompt.split("a/b").folder == "a/b")
     }
 
@@ -311,7 +311,7 @@ struct NewWindowPromptTests {
         }
     }
 
-    @Test func theJobStartsAsFeatureTabMovesItAndItGoesWithTheTerminal() throws {
+    @Test func theOneJobIsFeatureTabKeepsItAndItGoesWithTheTerminal() throws {
         try withProjects(["lostty"]) { dir in
             let window = makeWindow()
             let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _, _ in }
@@ -319,11 +319,11 @@ struct NewWindowPromptTests {
             #expect(prompt.take(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
                 context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48)!))
-            #expect(NewWindowPrompt.jobs[prompt.jobIndex] == "Bug fix")
+            #expect(NewWindowPrompt.jobs[prompt.jobIndex] == "Feature")
             prompt.pickJob(5)
             #expect(prompt.job == nil)
             prompt.chooseSelected()
-            #expect(prompt.job == "Review")
+            #expect(prompt.job == "Feature")
         }
     }
 
@@ -344,15 +344,15 @@ struct NewWindowPromptTests {
     @Test func aTypedJobGoesWithTheTerminalAndAClickGivesWayToIt() throws {
         try withProjects(["lostty"]) { dir in
             let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow()) { _, _ in }
-            prompt.query = "co lo /perf"
-            #expect(prompt.jobChoice == 3)
+            prompt.query = "co lo /fe"
+            #expect(prompt.jobChoice == 0)
             prompt.pickJob(0)
             #expect(prompt.query == "co lo")
             prompt.click(.claude)
             #expect(prompt.query == "lo")
-            prompt.query = "lo /exp"
+            prompt.query = "lo /feat"
             prompt.chooseSelected()
-            #expect(prompt.job == "Explore")
+            #expect(prompt.job == "Feature")
         }
     }
 
