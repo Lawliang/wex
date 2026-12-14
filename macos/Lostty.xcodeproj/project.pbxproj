@@ -86,10 +86,10 @@
 		A586167B2B7703CC009BDB1D /* fish */ = {isa = PBXFileReference; lastKnownFileType = folder; name = fish; path = "../zig-out/share/fish"; sourceTree = "<group>"; };
 		A5985CE52C33060F00C57AD3 /* man */ = {isa = PBXFileReference; lastKnownFileType = folder; name = man; path = "../zig-out/share/man"; sourceTree = "<group>"; };
 		A5A1F8842A489D6800D1E8BC /* terminfo */ = {isa = PBXFileReference; lastKnownFileType = folder; name = terminfo; path = "../zig-out/share/terminfo"; sourceTree = "<group>"; };
-		A5B30531299BEAAA0047F10C /* Lostty.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lostty.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A5B30531299BEAAA0047F10C /* Wex.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Wex.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5B30538299BEAAB0047F10C /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A5B3053D299BEAAB0047F10C /* Lostty.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Lostty.entitlements; sourceTree = "<group>"; };
-		A5D4499D2B53AE7B000F5B83 /* Lostty.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Lostty.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A5D4499D2B53AE7B000F5B83 /* Wex.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Wex.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A5D495A1299BEC7E00DD1313 /* GhosttyKit.xcframework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; path = GhosttyKit.xcframework; sourceTree = "<group>"; };
 		FC5218F92D10FFC7004C93E0 /* zsh */ = {isa = PBXFileReference; lastKnownFileType = folder; name = zsh; path = "../zig-out/share/zsh"; sourceTree = "<group>"; };
 		FC9ABA9B2D0F538D0020D4C8 /* bash-completion */ = {isa = PBXFileReference; lastKnownFileType = folder; name = "bash-completion"; path = "../zig-out/share/bash-completion"; sourceTree = "<group>"; };
@@ -351,8 +351,8 @@
 		A5B30532299BEAAA0047F10C /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				A5B30531299BEAAA0047F10C /* Lostty.app */,
-				A5D4499D2B53AE7B000F5B83 /* Lostty.app */,
+				A5B30531299BEAAA0047F10C /* Wex.app */,
+				A5D4499D2B53AE7B000F5B83 /* Wex.app */,
 				A54F45F32E1F047A0046BD5C /* LosttyTests.xctest */,
 				810ACC9F2E9D3301004F8F92 /* LosttyUITests.xctest */,
 				8193244D2F24E6C000A9ED8F /* DockTilePlugin.plugin */,
@@ -463,7 +463,7 @@
 				4C7F0A022F90000000F1A1D0 /* FluidAudio */,
 			);
 			productName = Lostty;
-			productReference = A5B30531299BEAAA0047F10C /* Lostty.app */;
+			productReference = A5B30531299BEAAA0047F10C /* Wex.app */;
 			productType = "com.apple.product-type.application";
 		};
 		A5D4499C2B53AE7B000F5B83 /* Lostty-iOS */ = {
@@ -486,7 +486,7 @@
 				4C5A00062F7A000000C0FFEE /* LosttyRemote */,
 			);
 			productName = "Lostty-iOS";
-			productReference = A5D4499D2B53AE7B000F5B83 /* Lostty.app */;
+			productReference = A5D4499D2B53AE7B000F5B83 /* Wex.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -633,11 +633,12 @@
 			outputFileListPaths = (
 			);
 			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/lostty",
 				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_FOLDER_PATH)/ghostty",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# Builds before the Lostty rename named the executable `ghostty`. tmux\n# sessions, Claude Code hooks and shell aliases may still run\n# Contents/MacOS/ghostty, so keep that path working. This runs before\n# Xcode signs the app, so the signature seals the symlink.\nln -sfh \"${EXECUTABLE_NAME}\" \"${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/ghostty\"\n";
+			shellScript = "# Builds before the Wex rename named the executable `lostty`, and\n# before that `ghostty`. tmux sessions, Claude Code hooks and shell\n# aliases may still run Contents/MacOS/lostty or ghostty, so keep those\n# paths working. This runs before Xcode signs the app, so the signature\n# seals the symlinks.\nln -sfh \"${EXECUTABLE_NAME}\" \"${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/lostty\"\nln -sfh \"${EXECUTABLE_NAME}\" \"${TARGET_BUILD_DIR}/${EXECUTABLE_FOLDER_PATH}/ghostty\"\n";
 			showEnvVarsInLog = 0;
 		};
 /* End PBXShellScriptBuildPhase section */
@@ -770,29 +771,29 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				EXECUTABLE_NAME = lostty;
+				EXECUTABLE_NAME = wex;
 				GCC_OPTIMIZATION_LEVEL = fast;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Lostty-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Lostty;
+				INFOPLIST_KEY_CFBundleDisplayName = Wex;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within Lostty would like to use AppleScript.";
-				INFOPLIST_KEY_NSAudioCaptureUsageDescription = "A program running within Lostty would like to access your system's audio.";
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within Lostty would like to use Bluetooth.";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within Lostty would like to access your Calendar.";
-				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within Lostty would like to use the camera.";
-				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within Lostty would like to access your Contacts.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within Wex would like to use AppleScript.";
+				INFOPLIST_KEY_NSAudioCaptureUsageDescription = "A program running within Wex would like to access your system's audio.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within Wex would like to use Bluetooth.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within Wex would like to access your Calendar.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within Wex would like to use the camera.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within Wex would like to access your Contacts.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Lostty uses the local network to pair your iPhone. Programs running in Lostty may use it too.";
-				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within Lostty would like to use your location temporarily.";
-				INFOPLIST_KEY_NSLocationUsageDescription = "Lostty reads Wi-Fi network names to find and join your iPhone hotspot when Wi-Fi drops. Programs running in Lostty may ask for your location too.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Wex uses the local network to pair your iPhone. Programs running in Wex may use it too.";
+				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within Wex would like to use your location temporarily.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "Wex reads Wi-Fi network names to find and join your iPhone hotspot when Wi-Fi drops. Programs running in Wex may ask for your location too.";
 				INFOPLIST_KEY_NSMainNibFile = MainMenu;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within Lostty would like to use your microphone.";
-				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within Lostty would like to access motion data.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within Lostty would like to access your Photo Library.";
-				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within Lostty would like to access your reminders.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within Lostty would like to use speech recognition.";
-				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within Lostty requires elevated privileges.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within Wex would like to use your microphone.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within Wex would like to access motion data.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within Wex would like to access your Photo Library.";
+				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within Wex would like to access your reminders.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within Wex would like to use speech recognition.";
+				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within Wex requires elevated privileges.";
 				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -802,7 +803,8 @@
 				MARKETING_VERSION = 0.1;
 				"OTHER_LDFLAGS[arch=*]" = "-lstdc++";
 				PRODUCT_BUNDLE_IDENTIFIER = com.lawliang.lostty;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = Lostty;
+				PRODUCT_NAME = Wex;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/App/macOS/ghostty-bridging-header.h";
 				SWIFT_VERSION = 5.0;
@@ -888,7 +890,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Lostty Dock Tile Plugin";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wex Dock Tile Plugin";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSPrincipalClass = "";
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Bundles";
@@ -917,7 +919,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Lostty Dock Tile Plugin";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wex Dock Tile Plugin";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSPrincipalClass = "";
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Bundles";
@@ -946,7 +948,7 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = "Lostty Dock Tile Plugin";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wex Dock Tile Plugin";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
 				INFOPLIST_KEY_NSPrincipalClass = "";
 				INSTALL_PATH = "$(LOCAL_LIBRARY_DIR)/Bundles";
@@ -985,7 +987,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lostty.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/lostty";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Wex.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/wex";
 			};
 			name = Debug;
 		};
@@ -1008,7 +1010,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lostty.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/lostty";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Wex.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/wex";
 			};
 			name = Release;
 		};
@@ -1031,7 +1033,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Lostty.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/lostty";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Wex.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/wex";
 			};
 			name = ReleaseLocal;
 		};
@@ -1169,27 +1171,27 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				EXECUTABLE_NAME = lostty;
+				EXECUTABLE_NAME = wex;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Lostty-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = "Lostty[DEBUG]";
+				INFOPLIST_KEY_CFBundleDisplayName = "Wex[DEBUG]";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within Lostty would like to use AppleScript.";
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within Lostty would like to use Bluetooth.";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within Lostty would like to access your Calendar.";
-				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within Lostty would like to use the camera.";
-				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within Lostty would like to access your Contacts.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within Wex would like to use AppleScript.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within Wex would like to use Bluetooth.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within Wex would like to access your Calendar.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within Wex would like to use the camera.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within Wex would like to access your Contacts.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Lostty uses the local network to pair your iPhone. Programs running in Lostty may use it too.";
-				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within Lostty would like to use your location temporarily.";
-				INFOPLIST_KEY_NSLocationUsageDescription = "Lostty reads Wi-Fi network names to find and join your iPhone hotspot when Wi-Fi drops. Programs running in Lostty may ask for your location too.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Wex uses the local network to pair your iPhone. Programs running in Wex may use it too.";
+				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within Wex would like to use your location temporarily.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "Wex reads Wi-Fi network names to find and join your iPhone hotspot when Wi-Fi drops. Programs running in Wex may ask for your location too.";
 				INFOPLIST_KEY_NSMainNibFile = MainMenu;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within Lostty would like to use your microphone.";
-				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within Lostty would like to access motion data.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within Lostty would like to access your Photo Library.";
-				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within Lostty would like to access your reminders.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within Lostty would like to use speech recognition.";
-				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within Lostty requires elevated privileges.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within Wex would like to use your microphone.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within Wex would like to access motion data.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within Wex would like to access your Photo Library.";
+				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within Wex would like to access your reminders.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within Wex would like to use speech recognition.";
+				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within Wex requires elevated privileges.";
 				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1200,7 +1202,8 @@
 				MARKETING_VERSION = 0.1;
 				"OTHER_LDFLAGS[arch=*]" = "-lstdc++";
 				PRODUCT_BUNDLE_IDENTIFIER = com.lawliang.lostty.debug;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = Lostty;
+				PRODUCT_NAME = Wex;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/App/macOS/ghostty-bridging-header.h";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
@@ -1224,28 +1227,28 @@
 				DEVELOPMENT_TEAM = "";
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_PREVIEWS = YES;
-				EXECUTABLE_NAME = lostty;
+				EXECUTABLE_NAME = wex;
 				GCC_OPTIMIZATION_LEVEL = fast;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Lostty-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Lostty;
+				INFOPLIST_KEY_CFBundleDisplayName = Wex;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within Lostty would like to use AppleScript.";
-				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within Lostty would like to use Bluetooth.";
-				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within Lostty would like to access your Calendar.";
-				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within Lostty would like to use the camera.";
-				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within Lostty would like to access your Contacts.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "A program running within Wex would like to use AppleScript.";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "A program running within Wex would like to use Bluetooth.";
+				INFOPLIST_KEY_NSCalendarsUsageDescription = "A program running within Wex would like to access your Calendar.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "A program running within Wex would like to use the camera.";
+				INFOPLIST_KEY_NSContactsUsageDescription = "A program running within Wex would like to access your Contacts.";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Lostty uses the local network to pair your iPhone. Programs running in Lostty may use it too.";
-				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within Lostty would like to use your location temporarily.";
-				INFOPLIST_KEY_NSLocationUsageDescription = "Lostty reads Wi-Fi network names to find and join your iPhone hotspot when Wi-Fi drops. Programs running in Lostty may ask for your location too.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Wex uses the local network to pair your iPhone. Programs running in Wex may use it too.";
+				INFOPLIST_KEY_NSLocationTemporaryUsageDescriptionDictionary = "A program running within Wex would like to use your location temporarily.";
+				INFOPLIST_KEY_NSLocationUsageDescription = "Wex reads Wi-Fi network names to find and join your iPhone hotspot when Wi-Fi drops. Programs running in Wex may ask for your location too.";
 				INFOPLIST_KEY_NSMainNibFile = MainMenu;
-				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within Lostty would like to use your microphone.";
-				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within Lostty would like to access motion data.";
-				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within Lostty would like to access your Photo Library.";
-				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within Lostty would like to access your reminders.";
-				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within Lostty would like to use speech recognition.";
-				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within Lostty requires elevated privileges.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "A program running within Wex would like to use your microphone.";
+				INFOPLIST_KEY_NSMotionUsageDescription = "A program running within Wex would like to access motion data.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "A program running within Wex would like to access your Photo Library.";
+				INFOPLIST_KEY_NSRemindersUsageDescription = "A program running within Wex would like to access your reminders.";
+				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "A program running within Wex would like to use speech recognition.";
+				INFOPLIST_KEY_NSSystemAdministrationUsageDescription = "A program running within Wex requires elevated privileges.";
 				INFOPLIST_PREPROCESS = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -1255,7 +1258,8 @@
 				MARKETING_VERSION = 0.1;
 				"OTHER_LDFLAGS[arch=*]" = "-lstdc++";
 				PRODUCT_BUNDLE_IDENTIFIER = com.lawliang.lostty;
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = Lostty;
+				PRODUCT_NAME = Wex;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/App/macOS/ghostty-bridging-header.h";
 				SWIFT_VERSION = 5.0;
@@ -1276,11 +1280,11 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Lostty;
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Lostty uses Face ID to unlock the key it signs in to your Mac with.";
+				INFOPLIST_KEY_CFBundleDisplayName = Wex;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Wex uses Face ID to unlock the key it signs in to your Mac with.";
 				INFOPLIST_FILE = "Lostty-iOS-Info.plist";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Lostty uses the camera to scan the pairing code on your Mac.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Lostty finds your Mac nearby while you pair them.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Wex uses the camera to scan the pairing code on your Mac.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Wex finds your Mac nearby while you pair them.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1295,7 +1299,8 @@
 				MARKETING_VERSION = 0.1;
 				"OTHER_LDFLAGS[arch=*]" = "-lstdc++";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.lawliang.lostty-mobile";
-				PRODUCT_NAME = Lostty;
+				PRODUCT_MODULE_NAME = Lostty;
+				PRODUCT_NAME = Wex;
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -1318,11 +1323,11 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Lostty;
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Lostty uses Face ID to unlock the key it signs in to your Mac with.";
+				INFOPLIST_KEY_CFBundleDisplayName = Wex;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Wex uses Face ID to unlock the key it signs in to your Mac with.";
 				INFOPLIST_FILE = "Lostty-iOS-Info.plist";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Lostty uses the camera to scan the pairing code on your Mac.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Lostty finds your Mac nearby while you pair them.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Wex uses the camera to scan the pairing code on your Mac.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Wex finds your Mac nearby while you pair them.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1337,7 +1342,8 @@
 				MARKETING_VERSION = 0.1;
 				"OTHER_LDFLAGS[arch=*]" = "-lstdc++";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.lawliang.lostty-mobile";
-				PRODUCT_NAME = Lostty;
+				PRODUCT_MODULE_NAME = Lostty;
+				PRODUCT_NAME = Wex;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
@@ -1360,11 +1366,11 @@
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = Lostty;
-				INFOPLIST_KEY_NSFaceIDUsageDescription = "Lostty uses Face ID to unlock the key it signs in to your Mac with.";
+				INFOPLIST_KEY_CFBundleDisplayName = Wex;
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "Wex uses Face ID to unlock the key it signs in to your Mac with.";
 				INFOPLIST_FILE = "Lostty-iOS-Info.plist";
-				INFOPLIST_KEY_NSCameraUsageDescription = "Lostty uses the camera to scan the pairing code on your Mac.";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Lostty finds your Mac nearby while you pair them.";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Wex uses the camera to scan the pairing code on your Mac.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Wex finds your Mac nearby while you pair them.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
@@ -1379,7 +1385,8 @@
 				MARKETING_VERSION = 0.1;
 				"OTHER_LDFLAGS[arch=*]" = "-lstdc++";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.lawliang.lostty-mobile";
-				PRODUCT_NAME = Lostty;
+				PRODUCT_MODULE_NAME = Lostty;
+				PRODUCT_NAME = Wex;
 				SDKROOT = iphoneos;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
