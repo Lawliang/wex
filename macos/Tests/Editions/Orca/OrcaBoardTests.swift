@@ -70,7 +70,7 @@ struct OrcaBoardTests {
 
     @Test func theManagersLineIsShortAndPointsAtTheBoard() {
         let line = OrcaSilentStops.line("TB-7", feature: "Login")
-        #expect(line == "Lostty: TB-7 · Login stopped without reporting. Run `lostty +ticket show TB-7`.")
+        #expect(line == "Wex: TB-7 · Login stopped without reporting. Run `wex +ticket show TB-7`.")
     }
 
     // MARK: After

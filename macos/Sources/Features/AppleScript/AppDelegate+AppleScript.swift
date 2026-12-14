@@ -174,7 +174,7 @@ extension NSApplication {
 
         guard let appDelegate = delegate as? AppDelegate else {
             command.scriptErrorNumber = errAEEventFailed
-            command.scriptErrorString = "Lostty app delegate is unavailable."
+            command.scriptErrorString = "Wex app delegate is unavailable."
             return nil
         }
 
@@ -230,7 +230,7 @@ extension NSApplication {
 
         guard let appDelegate = delegate as? AppDelegate else {
             command.scriptErrorNumber = errAEEventFailed
-            command.scriptErrorString = "Lostty app delegate is unavailable."
+            command.scriptErrorString = "Wex app delegate is unavailable."
             return nil
         }
 

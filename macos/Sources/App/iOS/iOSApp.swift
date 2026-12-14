@@ -71,7 +71,7 @@ struct iOS_GhosttyInitView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(maxHeight: 96)
-            Text("Lostty")
+            Text("Wex")
             Text("State: \(ghostty_app.readiness.rawValue)")
         }
         .padding()

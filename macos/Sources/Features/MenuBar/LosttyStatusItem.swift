@@ -29,7 +29,7 @@ final class LosttyStatusItem: NSObject, NSMenuDelegate {
     func install() {
         guard item == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        item.button?.toolTip = "Lostty"
+        item.button?.toolTip = "Wex"
         let menu = NSMenu()
         menu.delegate = self
         item.menu = menu
@@ -145,7 +145,7 @@ final class LosttyStatusItem: NSObject, NSMenuDelegate {
 
         // As ⌘Q: ends this Lostty's terminals, and asks first when it should.
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quit Lostty", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        let quit = NSMenuItem(title: "Quit Wex", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         quit.target = NSApp
         menu.addItem(quit)
     }
@@ -313,7 +313,7 @@ enum StatusIcon {
         renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
         guard let image = renderer.nsImage else { return nil }
         image.isTemplate = true
-        image.accessibilityDescription = "Lostty"
+        image.accessibilityDescription = "Wex"
         return image
     }
 }

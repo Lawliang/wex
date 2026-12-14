@@ -16,7 +16,7 @@ enum OrcaHarness {
 
     static let workerRules = """
         Use blocked, not review, if it isn't done. Never hide a failure in the note. \
-        Don't start other work; Lostty types your next ticket. \
+        Don't start other work; Wex types your next ticket. \
         Ask the owner in this terminal, never with a question-prompt tool. \
         A direct request from the owner still comes first.
         """
@@ -24,16 +24,16 @@ enum OrcaHarness {
     /// One paragraph in every zone agent's brief: which way work goes.
     static let tierMap = """
         To tell another agent something, use SendMessage. To hand off work with nothing coming back, \
-        use the lostty-open-terminal skill. For work that must come back, ask the owner or the \
+        use the wex-open-terminal skill. For work that must come back, ask the owner or the \
         project's manager to put it on the board as a ticket. To show the owner a chart, table or diagram, \
-        write it as an HTML file and run `lostty +visual <file>`: it opens in a card beside you. \
+        write it as an HTML file and run `wex +visual <file>`: it opens in a card beside you. \
         Iterating on the same thing, rewrite that file and run it again: its tab reloads. A new topic \
         gets a new file, which opens as a new tab in the same card. \
-        When you start work, name its kind with `lostty +job "<Feature|Refactor|Bug fix|Performance|Explore>"`: \
+        When you start work, name its kind with `wex +job "<Feature|Refactor|Bug fix|Performance|Explore>"`: \
         it shows on your terminal's row.
         """
 
-    static let managerNews = "Lostty types news here when tickets move. Don't poll; end your turn."
+    static let managerNews = "Wex types news here when tickets move. Don't poll; end your turn."
 
     /// What a feature's agent is typed: Core's ticket, then the rules.
     static func prompt(for ticket: CanvasTicket, feature: String) -> String {
@@ -53,7 +53,7 @@ enum OrcaHarness {
         case .blocked: "is blocked"
         default: "is \(state.title.lowercased())"
         }
-        return "Lostty: \(key) · \(feature) \(moved). Run `lostty +ticket show \(key)`."
+        return "Wex: \(key) · \(feature) \(moved). Run `wex +ticket show \(key)`."
     }
 }
 
@@ -142,21 +142,21 @@ enum OrcaTicketRefusal: Equatable {
             "this terminal isn't a feature's agent or its project's manager. "
                 + "Ask the owner to move its card into the feature's zone."
         case .noTicket(let key):
-            "there's no ticket \(key) in this project. Run `lostty +ticket list`."
+            "there's no ticket \(key) in this project. Run `wex +ticket list`."
         case .otherFeature(let key, let feature):
-            "\(key) belongs to \(feature), not this terminal's feature. Report only the ticket Lostty typed here."
+            "\(key) belongs to \(feature), not this terminal's feature. Report only the ticket Wex typed here."
         case .notWorking(let key, let state):
-            "\(key) is \(state.title.lowercased()), not working, so it can't move. Run `lostty +ticket show \(key)`."
+            "\(key) is \(state.title.lowercased()), not working, so it can't move. Run `wex +ticket show \(key)`."
         case .managerReports(let key):
             "the manager doesn't move tickets; \(key)'s feature agent reports review or blocked."
         case .managerOnly:
             "only the project's manager adds or assigns tickets. Ask the owner or the manager."
         case .noFeature(let name, let project):
-            "there's no feature named \(name) in \(project). Run `lostty +ticket list` for the features."
+            "there's no feature named \(name) in \(project). Run `wex +ticket list` for the features."
         case .notQueued(let key, let state):
             "\(key) is \(state.title.lowercased()); only a queued ticket moves to another feature."
         }
-        return "Lostty: your last `lostty +ticket` report didn't count: " + why
+        return "Wex: your last `wex +ticket` report didn't count: " + why
     }
 }
 

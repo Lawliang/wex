@@ -48,7 +48,7 @@ struct AboutView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(height: 128)
-                .accessibilityLabel("Lostty Application Icon")
+                .accessibilityLabel("Wex Application Icon")
 
             VStack(alignment: .center, spacing: 32) {
                 VStack(alignment: .center, spacing: 8) {

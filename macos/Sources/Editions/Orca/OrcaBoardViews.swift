@@ -22,7 +22,7 @@ struct OrcaTicketBadges: View {
                     .padding(.horizontal, 6)
                     .frame(height: 18)
                     .background(Color(nsColor: Self.stoppedColor).opacity(0.14), in: Capsule())
-                    .help("Its agent ended its turn without lostty +ticket review or blocked. Its manager was told.")
+                    .help("Its agent ended its turn without wex +ticket review or blocked. Its manager was told.")
             }
             if let dependency = waitingFor {
                 Text("after \(dependency.key ?? "")")
