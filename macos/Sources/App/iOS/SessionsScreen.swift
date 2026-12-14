@@ -43,7 +43,7 @@ struct SessionsScreen: View {
             // from behind its L; + at the left, the wave at the right. The
             // plain title stays for VoiceOver. Only over the list: the
             // welcome has its own.
-            .navigationTitle(store.settings.remoteHost != nil ? "Lostty" : "")
+            .navigationTitle(store.settings.remoteHost != nil ? "Wex" : "")
             .toolbarTitleDisplayMode(.inline)
             .losttyScreen()
             .toolbar {
@@ -51,7 +51,7 @@ struct SessionsScreen: View {
                     ToolbarItem(placement: .principal) {
                         HStack(spacing: 0) {
                             PeekingAxolotl()
-                            Text("Lostty")
+                            Text("Wex")
                                 .font(LosttyFont.largeTitle)
                                 .foregroundStyle(LosttyTheme.textPrimary)
                                 .accessibilityAddTraits(.isHeader)
@@ -1108,7 +1108,7 @@ private struct EmptySessions: View {
             Text("Nothing running yet")
                 .font(LosttyFont.bodyEmphasis)
                 .foregroundStyle(LosttyTheme.textPrimary)
-            Text("Open Lostty on your Mac.")
+            Text("Open Wex on your Mac.")
                 .font(LosttyFont.detail)
                 .foregroundStyle(LosttyTheme.textSecondary)
         }

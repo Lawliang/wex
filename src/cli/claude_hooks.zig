@@ -4,6 +4,7 @@ const Action = @import("ghostty.zig").Action;
 const hooks = @import("claude/hooks.zig");
 const guard_config = @import("guard/config.zig");
 const skills = @import("editions/orca/skills.zig");
+const wex = @import("wex.zig");
 const global_state = &@import("../global.zig").state;
 
 pub const Options = struct {
@@ -28,28 +29,28 @@ pub const Outcome = union(enum) {
 };
 
 const usage =
-    \\usage: +claude-hooks install   add Lostty's hooks to ~/.claude/settings.json
+    \\usage: +claude-hooks install   add Wex's hooks to ~/.claude/settings.json
     \\                               (~/.codex/hooks.json when Codex is installed,
     \\                               ~/.gemini/config/hooks.json when Antigravity is),
-    \\                               and its lostty-* skills to the skills folder
+    \\                               and its wex-* skills to the skills folder
     \\       +claude-hooks remove    take them out again
     \\       +claude-hooks status    installed | partial | not-installed | unreadable
     \\       +claude-hooks preview   print the JSON that install adds
-    \\       +claude-hooks skills    update the lostty-* skills you haven't changed, where
+    \\       +claude-hooks skills    update the wex-* skills you haven't changed, where
     \\                               they're installed, and print each one's state
     \\
     \\Add --agent=claude, --agent=codex or --agent=agy to act on just one of them.
     \\
 ;
 
-/// The `claude-hooks` command installs, removes or reports Lostty's hooks
+/// The `claude-hooks` command installs, removes or reports Wex's hooks
 /// for Claude Code (`~/.claude/settings.json`) and, when `~/.codex` exists,
 /// for Codex (`~/.codex/hooks.json`), and when `~/.gemini` exists, for the
 /// Antigravity CLI (`~/.gemini/config/hooks.json`): `+claude-hooks install`,
 /// `+claude-hooks remove`, `+claude-hooks status` or `+claude-hooks preview`.
 /// It backs each file up (`<file>.lostty-backup`) before changing it, never
-/// touches a file it cannot parse, and only edits Lostty's own entries.
-/// Lostty's skills go in and out with the hooks (`~/.claude/skills`,
+/// touches a file it cannot parse, and only edits Wex's own entries.
+/// Wex's skills go in and out with the hooks (`~/.claude/skills`,
 /// `~/.codex/skills`, `~/.gemini/config/skills`), and count toward the status.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);
@@ -207,7 +208,7 @@ fn applySkills(alloc: Allocator, src: std.fs.Dir, path: []const u8, op: Op, back
 
 /// Where the Orca edition keeps skill folders it had to move aside.
 fn skillBackups(alloc: Allocator, home: []const u8, agent: hooks.Agent) ![]const u8 {
-    return std.fs.path.join(alloc, &.{ home, "Library", "Application Support", "Lostty", "editions", "orca", "skill-backups", @tagName(agent) });
+    return std.fs.path.join(alloc, &.{ home, wex.support(home), "editions", "orca", "skill-backups", @tagName(agent) });
 }
 
 pub const Args = struct { op: Op, agent: ?hooks.Agent };

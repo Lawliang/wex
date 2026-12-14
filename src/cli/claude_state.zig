@@ -5,6 +5,7 @@ const Action = @import("ghostty.zig").Action;
 const agent_out = @import("claude/agent_out.zig");
 const asks = @import("claude/asks.zig");
 const protocol = @import("claude/protocol.zig");
+const wex = @import("wex.zig");
 const sleep = @import("claude/sleep.zig");
 const speak = @import("claude/speak.zig");
 const zone = @import("claude/zone.zig");
@@ -26,7 +27,7 @@ pub const Options = struct {
     }
 };
 
-/// The `claude-state` command is run by Lostty's Claude Code hooks to tell
+/// The `claude-state` command is run by Wex's Claude Code hooks to tell
 /// the pane it runs in whether Claude is working: `+claude-state busy`,
 /// `idle`, `exit`, `agents` or `resumed`. For `idle` and `resumed` it reads
 /// the hook input on stdin, which can turn a Stop into `agents` (subagents
@@ -34,9 +35,9 @@ pub const Options = struct {
 /// (protocol.refine). An `idle` says why the agent waits (permission,
 /// question, failed, finished; editions/orca/state.zig) and names the
 /// conversation file, for the Mac's turn observer. `tool` (PreToolUse) sends what the tool
-/// call is about to do, for Lostty Mobile's session list, and denies a
+/// call is about to do, for the Wex phone app's session list, and denies a
 /// SendMessage to an agent outside the pane's zone, or to one asleep,
-/// which Lostty wakes to pass the message on. `batch` (PostToolBatch)
+/// which Wex wakes to pass the message on. `batch` (PostToolBatch)
 /// says every call Claude made at once is over. `subagent`
 /// (SubagentStart) names the subagent and its transcript, and a SubagentStop
 /// says `subagent_done` for it before anything else; `done` after a call
@@ -48,7 +49,7 @@ pub const Options = struct {
 /// queued texts on `busy`, the handoff's directive on `done` (a zone
 /// move's note waits for the next prompt) and, after ListAgents, which
 /// agents are in the pane's zone, and on `start` the zone's brief,
-/// after the handoff when it follows /clear. Outside Lostty, without a
+/// after the handoff when it follows /clear. Outside Wex, without a
 /// terminal, or with a bad argument it does nothing and exits 0, so a hook
 /// can never break Claude.
 pub fn run(gpa: Allocator) !u8 {
@@ -60,7 +61,7 @@ pub fn run(gpa: Allocator) !u8 {
     var args: std.ArrayList([]const u8) = .empty;
     for (argv) |arg| args.append(alloc, arg) catch return 0;
     var state = protocol.stateFromArgs(args.items) orelse return 0;
-    const pane = std.posix.getenv(protocol.surface_env) orelse return 0;
+    const pane = wex.env("SURFACE") orelse return 0;
     if (orca.isForeignRun(std.posix.getenv)) return 0;
     const kind = protocol.kindFromArgs(args.items);
     if (kind == .claude and isInsideAnother(alloc)) return 0;
@@ -339,7 +340,7 @@ pub fn send(alloc: Allocator, seq: []const u8) bool {
         defer tty.close();
         if (writeWhole(tty, seq)) |_| return true else |_| {}
     };
-    const pane = std.posix.getenv(protocol.surface_env) orelse return false;
+    const pane = wex.env("SURFACE") orelse return false;
     return outbox.put(alloc, pane, seq);
 }
 
@@ -495,7 +496,7 @@ fn deny(alloc: Allocator, reason: []const u8) void {
 /// The agents Lostty put to sleep; none outside Lostty or with no list.
 fn sleeping(alloc: Allocator) []const sleep.Sleeper {
     const home = std.posix.getenv("HOME") orelse return &.{};
-    const path = std.fs.path.join(alloc, &.{ home, sleep.path }) catch return &.{};
+    const path = std.fs.path.join(alloc, &.{ home, wex.support(home), sleep.path }) catch return &.{};
     const json = std.fs.cwd().readFileAlloc(alloc, path, speak.text_max) catch return &.{};
     return sleep.parse(alloc, json);
 }
@@ -582,9 +583,9 @@ fn isInsideAnother(alloc: Allocator) bool {
 
 /// Whether the pane runs in tmux, so what's written needs tmux's
 /// passthrough. Gemini drops TMUX from its commands; Lostty's tmux panes
-/// also carry LOSTTY_TMUX.
+/// also carry WEX_TMUX (or LOSTTY_TMUX).
 pub fn inTmux() bool {
-    return std.posix.getenv("TMUX") != null or std.posix.getenv("LOSTTY_TMUX") != null;
+    return std.posix.getenv("TMUX") != null or wex.env("TMUX") != null;
 }
 
 /// What `ps -o ppid=,tty=` prints for a pid, read from the kernel the way

@@ -1,7 +1,7 @@
 #!/bin/sh
-# Publishes Lostty for Mac: builds it, signs it as Developer ID, makes the
+# Publishes Wex for Mac: builds it, signs it as Developer ID, makes the
 # DMG, has Apple notarize it, writes Sparkle's feed, then tags it and creates
-# the GitHub release. A stable release also publishes its matching Lostty
+# the GitHub release. A stable release also publishes its matching Wex
 # Beta (CONTRIBUTING.md → Stable and beta). Run it only when the owner says
 # "release". One-time setup: CONTRIBUTING.md → Release.
 #   macos/release.sh [--version X.Y] [--dry-run]   stable X.Y, then X.Y beta 1
@@ -13,7 +13,7 @@ cd "$(dirname "$0")/.."
 export PATH="$(brew --prefix zig@0.15)/bin:$PATH"
 
 TEAM=K85Z63QH48
-REPO=Lawliang/lostty
+REPO=Lawliang/wex
 FEED="https://github.com/$REPO/releases/latest/download/appcast.xml"
 BETA_FEED="https://github.com/$REPO/releases/download/beta/appcast-beta.xml"
 PROFILE=lostty-notary
@@ -95,12 +95,12 @@ if [ "$BETA_ONLY" = 1 ]; then
   BETA=$(echo "$TAGS" | $HELPER next-beta --stable "$STABLE_LATEST") || exit 1
   # Notes since the last release of either kind.
   SINCE=$(echo "$TAGS" | $HELPER newest-tag)
-  NAME="Lostty $VERSION beta $BETA"
+  NAME="Wex $VERSION beta $BETA"
 else
   VERSION=$($HELPER next-version --latest "$STABLE_LATEST" --override "$OVERRIDE") || exit 1
   BETA=1
   SINCE=$STABLE_LATEST
-  NAME="Lostty $VERSION"
+  NAME="Wex $VERSION"
 fi
 TAG="v$VERSION"
 BETA_TAG="v$VERSION-beta.$BETA"
@@ -140,36 +140,36 @@ cat > "$OUT/ExportOptions.plist" << EOF
 EOF
 
 # build_dmg stable|beta: archives, signs, notarizes and staples one build in
-# $OUT/<channel>, then writes its feed there. Stable: Lostty.dmg and
-# appcast.xml. Beta: Lostty-Beta.dmg and appcast-beta.xml, its enclosure on
+# $OUT/<channel>, then writes its feed there. Stable: Wex.dmg and
+# appcast.xml. Beta: Wex-Beta.dmg and appcast-beta.xml, its enclosure on
 # the versioned pre-release so an offered update outlives the next beta.
 build_dmg() {
   CH=$1
   DIR="$OUT/$CH"
   if [ "$CH" = beta ]; then
-    DMG=Lostty-Beta.dmg; FEED_FILE=appcast-beta.xml; VOLUME="Lostty Beta"
-    CH_FEED=$BETA_FEED; CH_TAG=$BETA_TAG; CH_NAME="Lostty $VERSION beta $BETA"; WANT=beta
-    set -- LOSTTY_CHANNEL=beta LOSTTY_BETA_NUMBER="$BETA" "INFOPLIST_KEY_CFBundleDisplayName=Lostty Beta" \
+    DMG=Wex-Beta.dmg; FEED_FILE=appcast-beta.xml; VOLUME="Wex Beta"
+    CH_FEED=$BETA_FEED; CH_TAG=$BETA_TAG; CH_NAME="Wex $VERSION beta $BETA"; WANT=beta
+    set -- LOSTTY_CHANNEL=beta LOSTTY_BETA_NUMBER="$BETA" "INFOPLIST_KEY_CFBundleDisplayName=Wex Beta" \
       ASSETCATALOG_COMPILER_APPICON_NAME=LosttyMacBetaIcon
   else
-    DMG=Lostty.dmg; FEED_FILE=appcast.xml; VOLUME=Lostty
-    CH_FEED=$FEED; CH_TAG=$TAG; CH_NAME="Lostty $VERSION"; WANT=""
+    DMG=Wex.dmg; FEED_FILE=appcast.xml; VOLUME=Wex
+    CH_FEED=$FEED; CH_TAG=$TAG; CH_NAME="Wex $VERSION"; WANT=""
     set --
   fi
   step "Building $CH_NAME ($BUILD)"
   rm -rf "$DIR"
   mkdir -p "$DIR"
   xcodebuild archive -project macos/Lostty.xcodeproj -scheme Lostty -configuration Release \
-    -destination generic/platform=macOS -archivePath "$DIR/Lostty.xcarchive" -derivedDataPath "$DERIVED" \
+    -destination generic/platform=macOS -archivePath "$DIR/Wex.xcarchive" -derivedDataPath "$DERIVED" \
     -allowProvisioningUpdates DEVELOPMENT_TEAM=$TEAM CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
     MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" LOSTTY_UPDATE_FEED="$CH_FEED" \
     LOSTTY_BUILD_COMMIT="$(git rev-parse --short "$COMMIT")" \
     ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO "$@" \
     > "$DIR/archive.log" 2>&1 || failed "$DIR/archive.log" "the $CH archive failed"
-  xcodebuild -exportArchive -archivePath "$DIR/Lostty.xcarchive" -exportPath "$DIR/export" \
+  xcodebuild -exportArchive -archivePath "$DIR/Wex.xcarchive" -exportPath "$DIR/export" \
     -exportOptionsPlist "$OUT/ExportOptions.plist" -allowProvisioningUpdates \
     > "$DIR/export.log" 2>&1 || failed "$DIR/export.log" "signing the $CH build as Developer ID failed"
-  APP="$DIR/export/Lostty.app"
+  APP="$DIR/export/Wex.app"
   codesign --verify --deep --strict "$APP" 2> "$DIR/codesign.log" || failed "$DIR/codesign.log" "the signature doesn't verify"
   # Notarization needs every helper (Sparkle's Autoupdate, Updater.app, its
   # XPC services) signed as Developer ID with a timestamp, not just the app.
@@ -214,7 +214,7 @@ build_dmg() {
     || failed "$DIR/spctl.log" "Gatekeeper rejects the DMG"
   MOUNT=$(mktemp -d)
   hdiutil attach -nobrowse -readonly -mountpoint "$MOUNT" "$DIR/$DMG" > /dev/null
-  if spctl -a -vv "$MOUNT/Lostty.app" > "$DIR/spctl-app.log" 2>&1 \
+  if spctl -a -vv "$MOUNT/Wex.app" > "$DIR/spctl-app.log" 2>&1 \
       && grep -q "Notarized Developer ID" "$DIR/spctl-app.log"; then OK=1; else OK=0; fi
   hdiutil detach "$MOUNT" -quiet || true
   [ "$OK" = 1 ] || failed "$DIR/spctl-app.log" "Gatekeeper rejects the app in $DMG"
@@ -234,8 +234,8 @@ field() { python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1])).get
 build_dmg beta
 
 if [ "$DRY_RUN" = 1 ]; then
-  [ "$BETA_ONLY" = 1 ] || echo "Dry run: $OUT/stable/Lostty.dmg and $OUT/stable/appcast.xml ($TAG)."
-  echo "Dry run: $OUT/beta/Lostty-Beta.dmg and $OUT/beta/appcast-beta.xml ($BETA_TAG, then the beta release)."
+  [ "$BETA_ONLY" = 1 ] || echo "Dry run: $OUT/stable/Wex.dmg and $OUT/stable/appcast.xml ($TAG)."
+  echo "Dry run: $OUT/beta/Wex-Beta.dmg and $OUT/beta/appcast-beta.xml ($BETA_TAG, then the beta release)."
   echo "Nothing was published."
   exit 0
 fi
@@ -251,23 +251,23 @@ push_tag() {
 }
 
 if [ "$BETA_ONLY" = 0 ]; then
-  step "Publishing Lostty $VERSION"
-  push_tag "$TAG" "Lostty $VERSION"
-  gh release create "$TAG" "$OUT/stable/Lostty.dmg" "$OUT/stable/appcast.xml" --repo "$REPO" --verify-tag \
-    --title "Lostty $VERSION" --notes-file "$NOTES" > "$OUT/gh.log" 2>&1 || {
+  step "Publishing Wex $VERSION"
+  push_tag "$TAG" "Wex $VERSION"
+  gh release create "$TAG" "$OUT/stable/Wex.dmg" "$OUT/stable/appcast.xml" --repo "$REPO" --verify-tag \
+    --title "Wex $VERSION" --notes-file "$NOTES" > "$OUT/gh.log" 2>&1 || {
     cat "$OUT/gh.log" >&2
-    fail "the tag $TAG is on GitHub, but the release wasn't created. Retry with: gh release create $TAG '$OUT/stable/Lostty.dmg' '$OUT/stable/appcast.xml' --repo $REPO --verify-tag --title 'Lostty $VERSION' --notes-file '$NOTES'. Then publish its beta with: macos/release.sh --beta"
+    fail "the tag $TAG is on GitHub, but the release wasn't created. Retry with: gh release create $TAG '$OUT/stable/Wex.dmg' '$OUT/stable/appcast.xml' --repo $REPO --verify-tag --title 'Wex $VERSION' --notes-file '$NOTES'. Then publish its beta with: macos/release.sh --beta"
   }
   # From here on stable is out, and a later failure leaves only its beta to do.
-  HINT="Lostty $VERSION is out; publish its beta with: macos/release.sh --beta"
+  HINT="Wex $VERSION is out; publish its beta with: macos/release.sh --beta"
   curl -fsSL "$FEED" | grep -q "<sparkle:shortVersionString>$VERSION<" \
     || fail "released, but $FEED doesn't show $VERSION yet; check https://github.com/$REPO/releases"
-  echo "Released Lostty $VERSION: https://github.com/$REPO/releases/tag/$TAG"
+  echo "Released Wex $VERSION: https://github.com/$REPO/releases/tag/$TAG"
 fi
 
-BETA_NAME="Lostty $VERSION beta $BETA"
-BETA_TITLE="Lostty Beta ($VERSION beta $BETA)"
-BETA_FILES="'$OUT/beta/Lostty-Beta.dmg' '$OUT/beta/appcast-beta.xml'"
+BETA_NAME="Wex $VERSION beta $BETA"
+BETA_TITLE="Wex Beta ($VERSION beta $BETA)"
+BETA_FILES="'$OUT/beta/Wex-Beta.dmg' '$OUT/beta/appcast-beta.xml'"
 # The commands that put this beta in the fixed `beta` release, for a hint.
 if gh release view beta --repo "$REPO" > /dev/null 2>&1; then
   FEED_EXISTS=1
@@ -280,18 +280,18 @@ step "Publishing $BETA_NAME"
 # A tag that fails to push is deleted, so the hint above still holds.
 push_tag "$BETA_TAG" "$BETA_NAME"
 HINT="the tag $BETA_TAG is on GitHub, so don't run --beta (it would stop on that tag). Finish by hand: gh release create $BETA_TAG $BETA_FILES --repo $REPO --verify-tag --prerelease --title '$BETA_NAME' --notes-file '$NOTES', then: $FEED_COMMANDS"
-gh release create "$BETA_TAG" "$OUT/beta/Lostty-Beta.dmg" "$OUT/beta/appcast-beta.xml" --repo "$REPO" \
+gh release create "$BETA_TAG" "$OUT/beta/Wex-Beta.dmg" "$OUT/beta/appcast-beta.xml" --repo "$REPO" \
   --verify-tag --prerelease --title "$BETA_NAME" --notes-file "$NOTES" > "$OUT/gh-beta.log" 2>&1 \
   || failed "$OUT/gh-beta.log" "the beta's release $BETA_TAG wasn't created"
 # The beta is out; only its feed's fixed home may be left.
 HINT="$BETA_NAME is out (release $BETA_TAG); don't run --beta again. Finish its feed with: $FEED_COMMANDS"
 # The beta feed's fixed home: the newest beta's DMG and feed, replaced each time.
 if [ "$FEED_EXISTS" = 1 ]; then
-  { gh release upload beta "$OUT/beta/Lostty-Beta.dmg" "$OUT/beta/appcast-beta.xml" --repo "$REPO" --clobber \
+  { gh release upload beta "$OUT/beta/Wex-Beta.dmg" "$OUT/beta/appcast-beta.xml" --repo "$REPO" --clobber \
     && gh release edit beta --repo "$REPO" --title "$BETA_TITLE" --notes-file "$NOTES"; } \
     > "$OUT/gh-beta-feed.log" 2>&1 || failed "$OUT/gh-beta-feed.log" "the beta release wasn't refreshed"
 else
-  gh release create beta "$OUT/beta/Lostty-Beta.dmg" "$OUT/beta/appcast-beta.xml" --repo "$REPO" \
+  gh release create beta "$OUT/beta/Wex-Beta.dmg" "$OUT/beta/appcast-beta.xml" --repo "$REPO" \
     --prerelease --latest=false --target "$COMMIT" --title "$BETA_TITLE" \
     --notes-file "$NOTES" > "$OUT/gh-beta-feed.log" 2>&1 \
     || failed "$OUT/gh-beta-feed.log" "the beta release wasn't created"

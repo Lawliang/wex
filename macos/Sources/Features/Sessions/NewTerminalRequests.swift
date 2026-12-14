@@ -88,7 +88,7 @@ final class NewTerminalRequests {
             case .failure(let failure): return .failed(failure.message)
             }
         }
-        guard let ghostty else { return .failed("Lostty on your Mac isn't ready yet.") }
+        guard let ghostty else { return .failed("Wex on your Mac isn't ready yet.") }
         var config = Ghostty.SurfaceConfiguration()
         config.workingDirectory = folder
         // Orca: an agent starts ahead of the shell's startup files, behind the splash.

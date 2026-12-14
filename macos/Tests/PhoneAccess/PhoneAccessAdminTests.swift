@@ -11,9 +11,9 @@ struct PhoneAccessAdminTests {
     }
 
     @Test func thePromptSaysWhatTheScriptDoes() {
-        #expect(PhoneAccessAdmin.prompt(enableRemoteLogin: true, lockPasswords: false) == "Lostty wants to turn on Remote Login for your phone.")
-        #expect(PhoneAccessAdmin.prompt(enableRemoteLogin: false, lockPasswords: true) == "Lostty wants to turn off SSH password logins for every account on this Mac.")
-        #expect(PhoneAccessAdmin.prompt(enableRemoteLogin: true, lockPasswords: true) == "Lostty wants to turn on Remote Login and turn off SSH password logins for every account on this Mac.")
+        #expect(PhoneAccessAdmin.prompt(enableRemoteLogin: true, lockPasswords: false) == "Wex wants to turn on Remote Login for your phone.")
+        #expect(PhoneAccessAdmin.prompt(enableRemoteLogin: false, lockPasswords: true) == "Wex wants to turn off SSH password logins for every account on this Mac.")
+        #expect(PhoneAccessAdmin.prompt(enableRemoteLogin: true, lockPasswords: true) == "Wex wants to turn on Remote Login and turn off SSH password logins for every account on this Mac.")
     }
 
     @Test func turnsOnRemoteLoginWithLaunchctlNeverSystemsetup() throws {
@@ -53,9 +53,9 @@ struct PhoneAccessAdminTests {
 
     @Test func thePromptMentionsDroppedConnections() {
         #expect(PhoneAccessAdmin.prompt(enableRemoteLogin: false, lockPasswords: false, dropLostConnections: true)
-            == "Lostty wants this Mac to notice within a minute when your phone's connection drops.")
+            == "Wex wants this Mac to notice within a minute when your phone's connection drops.")
         #expect(PhoneAccessAdmin.prompt(enableRemoteLogin: true, lockPasswords: false, dropLostConnections: true)
-            == "Lostty wants to turn on Remote Login for your phone. It also lets this Mac notice when your phone's connection drops.")
+            == "Wex wants to turn on Remote Login for your phone. It also lets this Mac notice when your phone's connection drops.")
     }
 
     @Test func onlyWhatLosttyWritesCounts() {

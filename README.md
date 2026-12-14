@@ -1,24 +1,24 @@
 <p>
-  <img src="images/lostty/mascot-sleeping.png" alt="Lostty's mascot, a pink axolotl, fast asleep" width="200">
+  <img src="images/lostty/mascot-sleeping.png" alt="Wex's mascot, a pink axolotl, fast asleep" width="200">
 </p>
 
-# Lostty — Leave Your Desk, Not Your Terminal
+# Wex — Leave Your Desk, Not Your Terminal
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![Platforms: macOS and iOS](https://img.shields.io/badge/platforms-macOS%20%7C%20iOS-lightgrey)](#getting-started)
 
-The terminal I use every day to run Claude Code and Codex — on my Mac, and on my iPhone when I walk away from it.
+The terminal I use every day to run Claude Code and Codex — on my Mac, and on my iPhone when I walk away from it. Formerly Lostty.
 
 Coding agents work best when you let them run. The trouble is, they don't run for long before they need you. They stop to ask for permission, or to ask a question, and then they wait. If you've stepped away, they wait for a long time.
 
 Screen sharing puts a tiny Mac on your phone that you have to pinch and squint at. A plain SSH app gets you a shell, but no idea which of your ten terminals actually needs you.
 
-Lostty is a fast, native Mac terminal with an iPhone app built for exactly this. Every terminal keeps running on your Mac. Your phone shows you which one needs you, and you answer it right there. Then the phone goes back in your pocket.
+Wex is a fast, native Mac terminal with an iPhone app built for exactly this. Every terminal keeps running on your Mac. Your phone shows you which one needs you, and you answer it right there. Then the phone goes back in your pocket.
 
 <p>
-  <img src="images/lostty/phone-terminals.png" alt="The Lostty iPhone app listing four terminals: one waiting on you, one with Claude working, one ready and one idle" width="280">
+  <img src="images/lostty/phone-terminals.png" alt="The Wex iPhone app listing four terminals: one waiting on you, one with Claude working, one ready and one idle" width="280">
   &nbsp;&nbsp;
-  <img src="images/lostty/phone-welcome.png" alt="The Lostty iPhone app's welcome screen: three steps to pair with your Mac" width="280">
+  <img src="images/lostty/phone-welcome.png" alt="The Wex iPhone app's welcome screen: three steps to pair with your Mac" width="280">
 </p>
 
 ## Getting Started
@@ -28,11 +28,11 @@ Lostty is a fast, native Mac terminal with an iPhone app built for exactly this.
 ### On your Mac
 
 <details>
-<summary><strong>1. Download Lostty</strong></summary>
+<summary><strong>1. Download Wex</strong></summary>
 
-[Download Lostty](https://github.com/Lawliang/lostty/releases/latest/download/Lostty.dmg), open it, and drag **Lostty** to **Applications**. Then open Lostty from Applications.
+[Download Wex](https://github.com/Lawliang/wex/releases/latest/download/Wex.dmg), open it, and drag **Wex** to **Applications**. Then open Wex from Applications.
 
-Lostty checks for updates once a day and asks before installing one. Installing an update keeps your terminals.
+Wex checks for updates once a day and asks before installing one. Installing an update keeps your terminals.
 
 </details>
 
@@ -51,8 +51,8 @@ Get Xcode from the [App Store](https://apps.apple.com/app/xcode/id497799835) and
 Plug your iPhone into the Mac, unlock it, and tap **Trust**. Then, in Terminal:
 
 ```sh
-git clone https://github.com/Lawliang/lostty.git
-cd lostty
+git clone https://github.com/Lawliang/wex.git
+cd wex
 macos/setup.sh --tools-only
 macos/install-phone.sh
 ```
@@ -75,14 +75,14 @@ Then run `macos/install-phone.sh` again.
 
 Install [Tailscale](https://tailscale.com/download) on the Mac and the iPhone, and sign in to both with the same account.
 
-**Why Tailscale?** Your phone talks to your Mac directly, over SSH, inside your own private Tailscale network. There's no Lostty server in the middle. There isn't one. And the phone's SSH key never leaves the phone.
+**Why Tailscale?** Your phone talks to your Mac directly, over SSH, inside your own private Tailscale network. There's no Wex server in the middle. There isn't one. And the phone's SSH key never leaves the phone.
 
 </details>
 
 <details>
 <summary><strong>5. Pair</strong></summary>
 
-On the Mac, open **Lostty → Phone Access…** and fix any row without a ✓. Each row says what to click. Then click **Pair a Phone…**, and on the iPhone open Lostty, tap **Pair with Mac** and scan the code. Click **Allow** on the Mac.
+On the Mac, open **Wex → Phone Access…** and fix any row without a ✓. Each row says what to click. Then click **Pair a Phone…**, and on the iPhone open Wex, tap **Pair with Mac** and scan the code. Click **Allow** on the Mac.
 
 If you'd rather set up the Mac by hand, the steps Phone Access automates are in [docs/lostty-mobile-host-setup.md](docs/lostty-mobile-host-setup.md).
 
@@ -90,17 +90,17 @@ If you'd rather set up the Mac by hand, the steps Phone Access automates are in 
 
 ### That's it. Go take a walk.
 
-Your phone reaches the Mac while it's awake and Lostty is open. To keep it reachable with the lid closed, see [Lostty on your iPhone](docs/lostty-mobile-phone-access.md).
+Your phone reaches the Mac while it's awake and Wex is open. To keep it reachable with the lid closed, see [Wex on your iPhone](docs/lostty-mobile-phone-access.md).
 
-## Why Lostty Exists
+## Why Wex Exists
 
-I built Lostty to fix the things that kept going wrong whenever I left an agent running and walked away.
+I built Wex to fix the things that kept going wrong whenever I left an agent running and walked away.
 
 ### #1: The Agent Stopped, And I Didn't Know
 
 **The Problem**: You start Claude on something big. You go make a coffee. Twenty minutes later you come back, and it's been sitting on a permission prompt for nineteen of them.
 
-**The Fix**: Lostty knows what every terminal is doing. Your phone sorts them into **Waiting on you**, **Working**, **Ready** and **Idle**, so the one that needs you is always first. Tap in, answer, and Claude carries on. Anything that waited on you while you were busy lands in the inbox under the bell.
+**The Fix**: Wex knows what every terminal is doing. Your phone sorts them into **Waiting on you**, **Working**, **Ready** and **Idle**, so the one that needs you is always first. Tap in, answer, and Claude carries on. Anything that waited on you while you were busy lands in the inbox under the bell.
 
 The axolotl tells you at a glance, too. It has a prompt for eyes (`>` and a blinking `—` cursor):
 
@@ -116,12 +116,12 @@ The axolotl tells you at a glance, too. It has a prompt for eyes (`>` and a blin
 
 **The Problem**: Screen sharing works, technically. But you're pinching around a 27-inch screen on a 6-inch phone, and typing into it is miserable.
 
-**The Fix**: Lostty's phone app is a real terminal. It opens the same session that's running on your Mac: same output, same prompt, same half-typed command. Come back to your Mac and carry on. Nothing restarts.
+**The Fix**: Wex's phone app is a real terminal. It opens the same session that's running on your Mac: same output, same prompt, same half-typed command. Come back to your Mac and carry on. Nothing restarts.
 
 The keyboard is made for it, too. A tap that lands in the gap between two keys types the nearest one, instead of nothing.
 
 > [!TIP]
-> Turn on **Stay Awake** in Lostty's menu bar before you leave:
+> Turn on **Stay Awake** in Wex's menu bar before you leave:
 >
 > - Your Mac **keeps working with the lid closed**, even on battery
 > - If its Wi-Fi drops, it **hops onto your iPhone's hotspot**, so you can still reach it
@@ -142,21 +142,21 @@ Each terminal also says what Claude is doing right now, in plain words, like _Ed
 
 ### Summary
 
-Agents are good enough now to keep working while you're gone. Lostty is my attempt at making "gone" actually work: you leave, and your terminals come with you. Enjoy.
+Agents are good enough now to keep working while you're gone. Wex is my attempt at making "gone" actually work: you leave, and your terminals come with you. Enjoy.
 
 ## Built On Ghostty
 
-Lostty started from [Ghostty](https://ghostty.org), the fast, native terminal by Mitchell Hashimoto and the Ghostty contributors. Every character you see is drawn by Ghostty's engine, which does the hard part quickly and correctly. Lostty adds the Mac and iPhone side on top.
+Wex started from [Ghostty](https://ghostty.org), the fast, native terminal by Mitchell Hashimoto and the Ghostty contributors. Every character you see is drawn by Ghostty's engine, which does the hard part quickly and correctly. Wex adds the Mac and iPhone side on top.
 
-If you love how fast Lostty feels, that's Ghostty. Go give it a star.
+If you love how fast Wex feels, that's Ghostty. Go give it a star.
 
 ## Reference
 
 - **[SKINS.md](SKINS.md)**: The twelve built-in skins, project skins, and how to make your own.
-- **[Lostty on your iPhone](docs/lostty-mobile-phone-access.md)**: How pairing works, and what Phone Access sets up on your Mac.
+- **[Wex on your iPhone](docs/lostty-mobile-phone-access.md)**: How pairing works, and what Phone Access sets up on your Mac.
 - **[Manual Mac setup](docs/lostty-mobile-host-setup.md)**: The steps Phone Access automates, for setting up by hand.
-- **[UPGRADING.md](UPGRADING.md)**: Merging a new Ghostty release into Lostty.
-- **[CONTRIBUTING.md](CONTRIBUTING.md)**: Build, test and debug Lostty, report bugs and send changes. Start here if you want to change something.
+- **[UPGRADING.md](UPGRADING.md)**: Merging a new Ghostty release into Wex.
+- **[CONTRIBUTING.md](CONTRIBUTING.md)**: Build, test and debug Wex, report bugs and send changes. Start here if you want to change something.
 
 ## License
 

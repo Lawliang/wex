@@ -12,7 +12,7 @@ struct NotesFolder {
 
     static var standard: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/notifications", isDirectory: true)
+            .appendingPathComponent("Wex/notifications", isDirectory: true)
     }
 
     var notesURL: URL { root.appendingPathComponent("notes.json") }

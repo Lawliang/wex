@@ -21,7 +21,9 @@ enum TerminalFontConfig {
     static let familyKey = "font-family"
     static let sizeKey = "font-size"
     static let cellHeightKey = "adjust-cell-height"
-    static let header = "# Terminal font (Lostty Settings)"
+    static let header = "# Terminal font (Wex Settings)"
+    /// The header before the Wex rename: a config that has it keeps one block.
+    static let legacyHeader = "# Terminal font (Lostty Settings)"
 
     static func read(_ text: String) -> TerminalFontSettings {
         var settings = TerminalFontSettings()
@@ -71,6 +73,7 @@ enum TerminalFontConfig {
         let missing = values.compactMap { key, value in
             value.flatMap { placed.contains(key) ? nil : "\(key) = \($0)" }
         }
+        lines = lines.map { $0 == legacyHeader ? header : $0 }
         if !missing.isEmpty {
             if !lines.contains(header) {
                 if let last = lines.last, !last.trimmingCharacters(in: .whitespaces).isEmpty {

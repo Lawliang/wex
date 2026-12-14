@@ -70,15 +70,16 @@ def newest_tag(tags):
 
 
 def notes(subjects):
-    """Bullets for the notes: `docs:` commits left out, the `lostty: `
-    prefix dropped, the first letter capitalized."""
+    """Bullets for the notes: `docs:` commits left out, the `lostty: ` or
+    `wex: ` prefix dropped, the first letter capitalized."""
     bullets = []
     for subject in subjects:
         subject = subject.strip()
         if not subject or subject.startswith("docs:"):
             continue
-        if subject.startswith("lostty: "):
-            subject = subject[len("lostty: "):]
+        for prefix in ("lostty: ", "wex: "):
+            if subject.startswith(prefix):
+                subject = subject[len(prefix):]
         bullets.append("- " + subject[0].upper() + subject[1:])
     return bullets
 
@@ -96,7 +97,7 @@ def parse_sign_output(text):
 def appcast(version, build, min_system, bullets, url, signature, length, now, beta=None):
     """Sparkle's feed: one item. With `beta`, the beta's ("0.4 beta 2")."""
     short = f"{version} beta {beta}" if beta else version
-    channel = "Lostty Beta" if beta else "Lostty"
+    channel = "Wex Beta" if beta else "Wex"
     # Escaping turns any "]]>" into "]]&gt;", so the CDATA can't end early.
     items = "".join(
         "<li>%s</li>" % html.escape(b[2:] if b.startswith("- ") else b, quote=False)
@@ -106,7 +107,7 @@ def appcast(version, build, min_system, bullets, url, signature, length, now, be
   <channel>
     <title>{channel}</title>
     <item>
-      <title>Lostty {short}</title>
+      <title>Wex {short}</title>
       <pubDate>{email.utils.format_datetime(now)}</pubDate>
       <sparkle:version>{build}</sparkle:version>
       <sparkle:shortVersionString>{short}</sparkle:shortVersionString>

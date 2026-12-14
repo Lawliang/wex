@@ -29,7 +29,7 @@ enum HookNotifications {
         case .agy: "when it's working, its steps and when it's done"
         }
         let detail = coordination
-            ? "Connect it so Lostty can check its risky actions and show \(shows)."
+            ? "Connect it so Wex can check its risky actions and show \(shows)."
             : "Connect it to see \(shows)."
         return LosttyNotification(
             kind: .hooksMissing(agent),
@@ -40,7 +40,7 @@ enum HookNotifications {
             open: integration(agent))
     }
 
-    static let codexTrustMessage = "then approve Lostty's hooks in Codex once"
+    static let codexTrustMessage = "then approve Wex's hooks in Codex once"
 
     /// `codexTrusted`: for Codex, whether its config.toml already trusts a
     /// Lostty guard hook (nil when unknown or not Codex). `coordination`:
@@ -57,7 +57,7 @@ enum HookNotifications {
             return LosttyNotification(
                 kind: .hooks(agent), style: .failure,
                 title: "Couldn't connect \(agent.title)",
-                detail: reason.isEmpty ? "Lostty's command-line tool didn't run." : reason,
+                detail: reason.isEmpty ? "Wex's command-line tool didn't run." : reason,
                 open: integration(agent))
         }
         let approve = agent == .codex && (!coordination || codexTrusted != true)

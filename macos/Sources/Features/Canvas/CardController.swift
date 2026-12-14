@@ -122,7 +122,7 @@ final class CardController: BaseTerminalController {
 
     /// The card's own title bar shows its title; only the focused card
     /// titles the canvas window.
-    @Published private(set) var title = "Lostty"
+    @Published private(set) var title = "Wex"
     /// The focused pane's Claude's name, as its agents call it, shown
     /// before the title: Claude's own titles, after a handoff all alike,
     /// don't say which terminal it is.

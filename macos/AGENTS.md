@@ -1,4 +1,4 @@
-# Lostty Mac and iPhone apps
+# Wex Mac and iPhone apps
 
 - Use `swiftlint` for formatting and linting Swift code.
 - If code outside of `macos/` directory is modified, use
@@ -8,11 +8,11 @@
   (except to build the underlying library as mentioned above).
   - Build: `macos/build.nu [--scheme Lostty] [--configuration Debug] [--action build]`
   - Schemes: `Lostty` (Mac), `Lostty-iOS` (iPhone), `DockTilePlugin`
-  - Output: `macos/build/<configuration>/Lostty.app` (e.g. `macos/build/Debug/Lostty.app`)
+  - Output: `macos/build/<configuration>/Wex.app` (e.g. `macos/build/Debug/Wex.app`)
 - Install a new build for the user with `macos/install.sh`, then
-  switch to it with Lostty's menu bar → **Restart to Update** (or
+  switch to it with Wex's menu bar → **Restart to Update** (or
   `osascript -e 'tell application id "com.lawliang.lostty" to «event GhstRsUp»'`,
-  the raw `restart to update` event). Never Quit Lostty to update:
+  the raw `restart to update` event). Never Quit Wex to update:
   Quit ends every terminal session it owns. Back out with
   `macos/install.sh --previous`.
 - Run unit tests (`LosttyTests`) directly with `macos/build.nu --action test`,
@@ -34,10 +34,10 @@
   (1) Build with `macos/build.nu`
   (2) Launch and activate the app via osascript using the absolute path
       to the built app bundle:
-      `osascript -e 'tell application "<absolute path to build/Debug/Lostty.app>" to activate'`
+      `osascript -e 'tell application "<absolute path to build/Debug/Wex.app>" to activate'`
   (3) Wait a few seconds for the app to fully launch and open a terminal.
   (4) Run test scripts with `osascript`, always targeting the app by
       its absolute path (not by name) to avoid calling the wrong
       application.
   (5) When done, quit via:
-      `osascript -e 'tell application "<absolute path to build/Debug/Lostty.app>" to quit'`
+      `osascript -e 'tell application "<absolute path to build/Debug/Wex.app>" to quit'`

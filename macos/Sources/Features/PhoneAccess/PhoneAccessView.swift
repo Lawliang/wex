@@ -33,7 +33,7 @@ struct PhoneAccessView: View {
                     .font(LosttyFont.detail).foregroundStyle(LosttyTheme.textSecondary)
                 HotswitchSettingsView()
                 OrcaPushSetupSection()
-                Toggle("Show Lostty in the menu bar", isOn: $showInMenuBar)
+                Toggle("Show Wex in the menu bar", isOn: $showInMenuBar)
                     .font(LosttyFont.body).foregroundStyle(LosttyTheme.textPrimary)
                     .onChange(of: showInMenuBar) { _, on in LosttyStatusItem.isEnabled = on }
 
@@ -153,7 +153,7 @@ private struct PairingSheet: View {
                 switch pairing {
                 case .showing(let payload, let expires):
                     Axolotl(pose: .waiting).frame(width: 64, height: 64).losttyGlow(diameter: 220)
-                    Text("Scan this with Lostty on your iPhone.")
+                    Text("Scan this with Wex on your iPhone.")
                         .font(LosttyFont.title).foregroundStyle(LosttyTheme.textPrimary)
                         .multilineTextAlignment(.center)
                     TimelineView(.periodic(from: .now, by: 1)) { context in

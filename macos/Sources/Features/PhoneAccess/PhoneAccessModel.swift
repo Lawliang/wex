@@ -77,12 +77,12 @@ struct PhoneAccessRow: Identifiable, Equatable {
 
         rows.append(s.terminfoInstalled
             ? .init(id: .terminfo, title: "Terminal definition", detail: "In ~/.terminfo.", state: .ok, fixes: [])
-            : .init(id: .terminfo, title: "Terminal definition", detail: "Lets tmux draw Lostty's terminal correctly for your phone.", state: .missing, fixes: [.installTerminfo]))
+            : .init(id: .terminfo, title: "Terminal definition", detail: "Lets tmux draw Wex's terminal correctly for your phone.", state: .missing, fixes: [.installTerminfo]))
 
         rows.append(s.stayAwakePermission
-            ? .init(id: .stayAwake, title: "Stay-awake permission", detail: "Lostty can keep this Mac awake for your phone.", state: .ok, fixes: [])
+            ? .init(id: .stayAwake, title: "Stay-awake permission", detail: "Wex can keep this Mac awake for your phone.", state: .ok, fixes: [])
             : .init(id: .stayAwake, title: "Stay-awake permission",
-                    detail: "Lets Stay Awake for Phone keep this Mac awake with the lid closed. Lostty may then run only pmset's sleep and Low Power Mode settings as root.",
+                    detail: "Lets Stay Awake for Phone keep this Mac awake with the lid closed. Wex may then run only pmset's sleep and Low Power Mode settings as root.",
                     state: .missing, fixes: [.installStayAwake]))
 
         // Optional: never blocks pairing.
@@ -96,7 +96,7 @@ struct PhoneAccessRow: Identifiable, Equatable {
         case let folders?:
             let blocked = PhoneAccessFolders.names.filter { folders[$0] == false }.joined(separator: ", ")
             rows.append(.init(id: .folders, title: "Folder access",
-                              detail: "No access to \(blocked). Allow Lostty in System Settings → Privacy & Security → Files and Folders.",
+                              detail: "No access to \(blocked). Allow Wex in System Settings → Privacy & Security → Files and Folders.",
                               state: .warning, fixes: [.openFilesAndFolders]))
         }
         return rows

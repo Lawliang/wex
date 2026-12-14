@@ -1,6 +1,6 @@
 //! What the owner asked a pane's agent, and how it answered, for the pin
 //! above the terminal: one JSON line each in
-//! `~/Library/Application Support/Lostty/turn-view/asks/<pane>.jsonl`. The
+//! `~/Library/Application Support/Wex/turn-view/asks/<pane>.jsonl`. The
 //! app reads it when a hook's message says `ask`, as a prompt can outgrow
 //! what a message holds, and when it first shows the pane after a launch.
 //! Only the owner can read it. Once the agent leaves, it waits as `.gone`,
@@ -14,11 +14,12 @@ const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
 const Kind = @import("protocol.zig").Kind;
 const speak = @import("speak.zig");
+const wex = @import("../wex.zig");
 
 pub const By = enum { you, agent };
 
-/// Under $HOME.
-pub const folder = "Library/Application Support/Lostty/turn-view/asks";
+/// Under the app's data folder (wex.support).
+pub const folder = "turn-view/asks";
 
 /// A longer text keeps its start and its end.
 const text_max = 8000;
@@ -67,7 +68,7 @@ fn field(raw: Value, name: []const u8) ?[]const u8 {
 
 pub fn path(alloc: Allocator, home: []const u8, pane: []const u8) ?[]const u8 {
     if (!speak.isPaneId(pane)) return null;
-    return std.fmt.allocPrint(alloc, "{s}/{s}/{s}.jsonl", .{ home, folder, pane }) catch null;
+    return std.fmt.allocPrint(alloc, "{s}/{s}/{s}/{s}.jsonl", .{ home, wex.support(home), folder, pane }) catch null;
 }
 
 /// Adds `text` to `file`; false when it couldn't.

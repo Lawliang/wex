@@ -105,7 +105,7 @@ class BaseTerminalController: NSWindowController,
     private var titleOverrideFromLabel = false
 
     /// The last computed title from the focused surface (without the override).
-    private var lastComputedTitle: String = "Lostty"
+    private var lastComputedTitle: String = "Wex"
 
     /// The time that undo/redo operations that contain running ptys are valid for.
     var undoExpiration: Duration {
@@ -860,7 +860,7 @@ class BaseTerminalController: NSWindowController,
                 .store(in: &focusedSurfaceCancellables)
         } else {
             // There is no surface to listen to titles for.
-            titleDidChange(to: "Lostty")
+            titleDidChange(to: "Wex")
         }
 
         // Lostty Mobile: the newly focused pane's session label, if any.

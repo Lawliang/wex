@@ -128,7 +128,7 @@
 			<key>UTTypeIdentifier</key>
 			<string>com.lawliang.lostty.surface-id</string>
 			<key>UTTypeDescription</key>
-			<string>Lostty Surface Identifier</string>
+			<string>Wex Surface Identifier</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>

@@ -6,25 +6,42 @@ const internal_os = @import("../os/main.zig");
 
 const log = std.log.scoped(.config);
 
-// Lostty: the user's config lives in Lostty's own place:
+// Lostty: the user's config lives in Wex's own place:
 //
-//   1. `$XDG_CONFIG_HOME/lostty/config` (default `~/.config/lostty/config`)
+//   1. `$XDG_CONFIG_HOME/wex/config` (default `~/.config/wex/config`), or
+//      until that exists, Lostty's `$XDG_CONFIG_HOME/lostty/config`
 //   2. macOS only: `~/Library/Application Support/com.lawliang.lostty/config`
 //
-// If any of those exists, only Lostty's files load. Otherwise Ghostty's
+// If any of those exists, only Wex's files load. Otherwise Ghostty's
 // locations load exactly as upstream does (`$XDG_CONFIG_HOME/ghostty/config`
 // and `config.ghostty`, and on macOS the same two names under
 // `~/Library/Application Support/com.mitchellh.ghostty/`), so an existing
-// Ghostty config keeps working until the user makes a Lostty one. A new
-// config (template or "open config") is created at (1).
+// Ghostty config keeps working until the user makes a Wex one. A new
+// config (template or "open config") is created at (1), under `wex`.
 
 /// Ghostty's bundle ID. On macOS `build_config.bundle_id` is Lostty's, but
 /// Ghostty's Application Support folder is still read as the fallback.
 pub const ghostty_bundle_id = "com.mitchellh.ghostty";
 
-/// Lostty's XDG config file. Returned value must be freed by the caller.
+/// Wex's XDG config file: `wex/config` if it exists, else Lostty's
+/// `lostty/config` if that exists, else `wex/config` (where a new one
+/// goes). Only one of them: once the app moves the folder, the old path is
+/// a link to the new one. Returned value must be freed by the caller.
 pub fn losttyXdgPath(alloc: Allocator) ![]const u8 {
-    return try internal_os.xdg.config(alloc, .{ .subdir = "lostty/config" });
+    const wex = try internal_os.xdg.config(alloc, .{ .subdir = "wex/config" });
+    errdefer alloc.free(wex);
+    const lostty = try internal_os.xdg.config(alloc, .{ .subdir = "lostty/config" });
+    const pick = pickXdgPath(wex, lostty);
+    alloc.free(if (pick.ptr == wex.ptr) lostty else wex);
+    return pick;
+}
+
+/// `wex` if a file exists there, else `lostty` if one exists there, else
+/// `wex`.
+fn pickXdgPath(wex: []const u8, lostty: []const u8) []const u8 {
+    if (anyExists(&.{wex})) return wex;
+    if (anyExists(&.{lostty})) return lostty;
+    return wex;
 }
 
 /// Lostty's macOS Application Support config file (in the folder named
@@ -270,13 +287,35 @@ test "lostty: anyExists counts empty files but not missing ones or folders" {
     try testing.expect(anyExists(&.{ missing, folder, empty }));
 }
 
+test "lostty: the XDG config is Wex's, Lostty's until Wex's exists, else a new Wex one" {
+    const testing = std.testing;
+    var td = testing.tmpDir(.{});
+    defer td.cleanup();
+    var buf: [std.fs.max_path_bytes]u8 = undefined;
+    const root = try td.dir.realpath(".", &buf);
+    const alloc = testing.allocator;
+
+    const wex = try std.fs.path.join(alloc, &.{ root, "wex", "config" });
+    defer alloc.free(wex);
+    const lostty = try std.fs.path.join(alloc, &.{ root, "lostty", "config" });
+    defer alloc.free(lostty);
+
+    try testing.expectEqualStrings(wex, pickXdgPath(wex, lostty));
+    try td.dir.makeDir("lostty");
+    try td.dir.writeFile(.{ .sub_path = "lostty/config", .data = "" });
+    try testing.expectEqualStrings(lostty, pickXdgPath(wex, lostty));
+    try td.dir.makeDir("wex");
+    try td.dir.writeFile(.{ .sub_path = "wex/config", .data = "" });
+    try testing.expectEqualStrings(wex, pickXdgPath(wex, lostty));
+}
+
 test "lostty: config file locations" {
     const testing = std.testing;
     const alloc = testing.allocator;
 
     const xdg = try losttyXdgPath(alloc);
     defer alloc.free(xdg);
-    try testing.expect(std.mem.endsWith(u8, xdg, "/lostty/config"));
+    try testing.expect(std.mem.endsWith(u8, xdg, "/wex/config") or std.mem.endsWith(u8, xdg, "/lostty/config"));
 
     if (comptime builtin.os.tag != .macos) return;
 

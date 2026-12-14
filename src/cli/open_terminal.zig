@@ -15,16 +15,16 @@ pub const Options = struct {
     }
 };
 
-/// The `open-terminal` command (Orca edition) asks the running Lostty for
+/// The `open-terminal` command (Orca edition) asks the running Wex for
 /// a new terminal in a folder, the way the phone does, and starts an agent
-/// in it: `lostty +open-terminal <folder> [--branch <name>] [--agent
+/// in it: `wex +open-terminal <folder> [--branch <name>] [--agent
 /// claude|codex|agy|none] [--model <model>] [--permission ask|edits|auto|full]
 /// [--prompt-file <file>] [--title <text>]`. `--branch` makes the branch in a worktree of
-/// its own that Lostty cleans up once its work is in main. The prompt
+/// its own that Wex cleans up once its work is in main. The prompt
 /// file's text is the agent's first message. Run from a canvas card, the
 /// new terminal opens as a card beside it, in its zone; a terminal opened
 /// this way can't open more. Prints the new session's id, name and pane,
-/// then a `Next:` line. Exits 1 when Lostty refuses or doesn't answer, 2
+/// then a `Next:` line. Exits 1 when Wex refuses or doesn't answer, 2
 /// on a bad call.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);

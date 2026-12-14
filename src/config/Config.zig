@@ -4000,9 +4000,9 @@ fn writeConfigTemplate(path: []const u8) !void {
 /// The legacy `config` file (without extension) is first loaded,
 /// then `config.ghostty`.
 ///
-/// Lostty: if any Lostty config file exists (see `file_load.zig`), only
+/// Lostty: if any Wex config file exists (see `file_load.zig`), only
 /// those load. The Ghostty files above are the fallback, and a new
-/// template goes to Lostty's XDG path.
+/// template goes to Wex's XDG path.
 pub fn loadDefaultFiles(self: *Config, alloc: Allocator) !void {
     {
         var arena: ArenaAllocator = .init(alloc);
@@ -4067,16 +4067,16 @@ pub fn loadDefaultFiles(self: *Config, alloc: Allocator) !void {
         };
 
         // If both files are not found, then we create a template file.
-        // Lostty: at Lostty's XDG path (upstream: Ghostty's app support).
+        // Lostty: at Wex's XDG path (upstream: Ghostty's app support).
         if (!app_support_loaded and !xdg_loaded) {
             writeLosttyConfigTemplate(alloc);
         }
     } else {
-        if (!xdg_loaded) writeLosttyConfigTemplate(alloc); // Lostty: Lostty's XDG path
+        if (!xdg_loaded) writeLosttyConfigTemplate(alloc); // Lostty: Wex's XDG path
     }
 }
 
-/// Lostty: loads Lostty's config files in order. Returns false, loading
+/// Lostty: loads Wex's config files in order. Returns false, loading
 /// nothing, if none of them exists (the caller then falls back to Ghostty's).
 fn loadLosttyFiles(self: *Config, alloc: Allocator, paths: []const []const u8) bool {
     if (!file_load.anyExists(paths)) return false;
@@ -4084,7 +4084,7 @@ fn loadLosttyFiles(self: *Config, alloc: Allocator, paths: []const []const u8) b
     return true;
 }
 
-/// Lostty: a new user's template config goes to Lostty's XDG path.
+/// Lostty: a new user's template config goes to Wex's XDG path.
 fn writeLosttyConfigTemplate(alloc: Allocator) void {
     const path = file_load.losttyXdgPath(alloc) catch |err| {
         log.warn("error creating template config file err={}", .{err});

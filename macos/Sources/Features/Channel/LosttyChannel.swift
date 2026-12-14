@@ -27,7 +27,7 @@ enum LosttyChannel: String, Equatable {
     /// An edition other than Core names itself after the beta: "Lostty
     /// Beta · Orca". Editions are beta-only.
     func name(edition: LosttyEdition) -> String {
-        isBeta ? "Lostty Beta" + edition.suffix : "Lostty"
+        isBeta ? "Wex Beta" + edition.suffix : "Wex"
     }
     /// The turn observer, which summarizes each agent turn. Off in every
     /// build since its one view, the axolotl's bubble, went; on again once
