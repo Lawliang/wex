@@ -34,4 +34,8 @@ ghostty_cli_try_action()
 // preferences over before AppKit or anything else reads UserDefaults.
 LegacySettingsMigration.runIfNeeded()
 
+// The data folders moved to Wex names with the Wex rename. Move them before
+// anything reads them, such as the restart handoff window restoration peeks.
+DataFolderMigration.runIfNeeded()
+
 _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)
