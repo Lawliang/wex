@@ -6,12 +6,15 @@
 #
 # Sourced with aliases possibly enabled, so builtins are quoted.
 
-if [[ -n "${LOSTTY_ZDOTDIR+X}" ]]; then
+# Panes carry WEX_ZDOTDIR; ones from before the rename only LOSTTY_ZDOTDIR.
+if [[ -n "${WEX_ZDOTDIR+X}" ]]; then
+    'builtin' 'export' ZDOTDIR="$WEX_ZDOTDIR"
+elif [[ -n "${LOSTTY_ZDOTDIR+X}" ]]; then
     'builtin' 'export' ZDOTDIR="$LOSTTY_ZDOTDIR"
-    'builtin' 'unset' 'LOSTTY_ZDOTDIR'
 else
     'builtin' 'unset' 'ZDOTDIR'
 fi
+'builtin' 'unset' 'WEX_ZDOTDIR' 'LOSTTY_ZDOTDIR'
 
 {
     'builtin' 'typeset' _lostty_file=${ZDOTDIR-$HOME}"/.zshenv"

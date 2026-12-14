@@ -12,7 +12,9 @@ fn wrapped(comptime body: []const u8) []const u8 {
 }
 
 /// Runs `script` in zsh right after the snippet and returns stdout.
-fn runZsh(alloc: std.mem.Allocator, script: []const u8, cwd: ?[]const u8, in_lostty_tmux: bool, git_ceiling: ?[]const u8) ![]u8 {
+/// `pane_var` marks a pane on Wex's tmux (`WEX_TMUX`, or `LOSTTY_TMUX`
+/// from before the rename); null for a shell outside it.
+fn runZsh(alloc: std.mem.Allocator, script: []const u8, cwd: ?[]const u8, pane_var: ?[]const u8, git_ceiling: ?[]const u8) ![]u8 {
     std.fs.accessAbsolute("/bin/zsh", .{}) catch return error.SkipZigTest;
     var env = std.process.EnvMap.init(alloc);
     defer env.deinit();
@@ -21,8 +23,8 @@ fn runZsh(alloc: std.mem.Allocator, script: []const u8, cwd: ?[]const u8, in_los
     // Test temp dirs live inside this repo's .zig-cache; keep git from
     // finding the repo above them.
     if (git_ceiling) |c| try env.put("GIT_CEILING_DIRECTORIES", c);
-    if (in_lostty_tmux) {
-        try env.put("LOSTTY_TMUX", "1");
+    if (pane_var) |name| {
+        try env.put(name, "1");
         try env.put("TMUX", "/private/tmp/tmux-test/lostty,1,0");
     }
     const full = try std.mem.concat(alloc, u8, &.{ snippet, "\n", script });
@@ -50,21 +52,28 @@ fn base64Alloc(alloc: std.mem.Allocator, s: []const u8) ![]u8 {
 
 test "lostty tmux snippet: wraps an OSC in tmux passthrough with ESC doubled" {
     const alloc = std.testing.allocator;
-    const out = try runZsh(alloc, "_lostty_osc '133;C'", null, true, null);
+    const out = try runZsh(alloc, "_lostty_osc '133;C'", null, "WEX_TMUX", null);
     defer alloc.free(out);
     try std.testing.expectEqualStrings(wrapped("133;C"), out);
 }
 
-test "lostty tmux snippet: does nothing outside Lostty's tmux" {
+test "lostty tmux snippet: runs in a pane from before the rename" {
     const alloc = std.testing.allocator;
-    const out = try runZsh(alloc, "print -n after", null, false, null);
+    const out = try runZsh(alloc, "_lostty_osc '133;C'", null, "LOSTTY_TMUX", null);
+    defer alloc.free(out);
+    try std.testing.expectEqualStrings(wrapped("133;C"), out);
+}
+
+test "lostty tmux snippet: does nothing outside Wex's tmux" {
+    const alloc = std.testing.allocator;
+    const out = try runZsh(alloc, "print -n after", null, null, null);
     defer alloc.free(out);
     try std.testing.expectEqualStrings("", out);
 }
 
 test "lostty tmux snippet: reports the exit status only after a command ran" {
     const alloc = std.testing.allocator;
-    const out = try runZsh(alloc, "_lostty_precmd; print -n '|'; _lostty_preexec; (exit 3); _lostty_precmd", null, true, null);
+    const out = try runZsh(alloc, "_lostty_precmd; print -n '|'; _lostty_preexec; (exit 3); _lostty_precmd", null, "WEX_TMUX", null);
     defer alloc.free(out);
     const bar = std.mem.indexOfScalar(u8, out, '|').?;
     try std.testing.expect(!contains(out[0..bar], "133;D"));
@@ -85,7 +94,7 @@ test "lostty tmux snippet: reports cwd and project for a path with spaces" {
     const dir = try tmp.dir.realpathAlloc(alloc, "my proj");
     defer alloc.free(dir);
 
-    const out = try runZsh(alloc, "_lostty_precmd", dir, true, std.fs.path.dirname(std.fs.path.dirname(dir).?));
+    const out = try runZsh(alloc, "_lostty_precmd", dir, "WEX_TMUX", std.fs.path.dirname(std.fs.path.dirname(dir).?));
     defer alloc.free(out);
     try std.testing.expect(contains(out, "]7;kitty-shell-cwd://"));
     try std.testing.expect(contains(out, "/my proj\x07"));
@@ -111,7 +120,7 @@ test "lostty tmux snippet: the project is the git root" {
     alloc.free(init.stdout);
     alloc.free(init.stderr);
 
-    const out = try runZsh(alloc, "_lostty_precmd", sub, true, null);
+    const out = try runZsh(alloc, "_lostty_precmd", sub, "WEX_TMUX", null);
     defer alloc.free(out);
     const b64 = try base64Alloc(alloc, root);
     defer alloc.free(b64);
