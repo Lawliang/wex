@@ -1,7 +1,7 @@
 import { expect, test } from 'claude-code/testing'
 
 const SLOPPY = 'the scroll thing is broken again can you look, i think its the gesture code'
-const REWRITE = "The scroll thing is broken again. Can you look? I think it's the gesture code."
+const REWRITE = "The scroll thing is broken again. Can you look? I think it's the gesture code. Repro first, then fix it and show me a recording of it working."
 
 type Seen = { models: string[]; limits: { maxTokens: number; timeoutMs: number }[]; prompts: string[]; logged: Record<string, unknown>[]; sent: string[]; told: string[] }
 
@@ -52,12 +52,11 @@ function engine(on: any, opts: { replies?: unknown[]; env?: Record<string, strin
 const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' as const } })
 
 test('a sloppy prompt reaches Claude rewritten, and the rewrite is logged', async ($, on) => {
-  const seen = engine(on, { replies: [{ slop: true, tells: ['filler', 'cause as fact'] }, { prompt: REWRITE, cut: ['the scroll thing', 'never typed'] }] })
+  const seen = engine(on, { replies: [{ slop: true, tells: ['filler', 'cause as fact'] }, { prompt: REWRITE, cut: ['the scroll thing', 'never typed'], added: [{ text: 'show me a recording of it working', label: 'a recording' }] }] })
   await $.prompt.submit(typed(SLOPPY))
   expect(seen.sent).toEqual([REWRITE])
   expect(seen.models).toEqual(['haiku', 'sonnet'])
-  expect(seen.logged[0]).toMatchObject({ verdict: 'rewritten', original: SLOPPY, sent: REWRITE, pane: 'pane-1', session: 'sess-1', cwd: '/work', tells: ['filler'], cut: ['the scroll thing'] })
-  expect(seen.logged[0]).not.toHaveProperty('added')
+  expect(seen.logged[0]).toMatchObject({ verdict: 'rewritten', original: SLOPPY, sent: REWRITE, pane: 'pane-1', session: 'sess-1', cwd: '/work', tells: ['filler'], cut: ['the scroll thing'], added: [{ text: 'show me a recording of it working', label: 'a recording' }] })
 })
 
 test('a clean prompt goes out as typed after one check', async ($, on) => {
@@ -242,4 +241,32 @@ test('a long prompt gets room for its rewrite to come back whole', async ($, on)
   expect(seen.models).toEqual(['haiku', 'sonnet'])
   expect(seen.limits[1].maxTokens).toBeGreaterThan(1000)
   expect(seen.limits[1].timeoutMs).toBeGreaterThan(10000)
+})
+
+test('only an added ask that is in the rewrite and not in the prompt is named', async ($, on) => {
+  const added = [
+    { text: 'show me a recording of it working', label: 'a recording' },
+    { text: 'show me the logs', label: 'the logs' },
+    { text: 'scroll', label: 'scrolling' },
+    { text: 'repro first', label: 'a label far too long to sit on one line of the bar' },
+    { text: 'fix it' },
+    'repro first',
+  ]
+  const seen = engine(on, { replies: [{ slop: true, tells: ['filler'] }, { prompt: REWRITE, cut: 'not a list', added }] })
+  await $.prompt.submit(typed(SLOPPY))
+  expect(seen.logged[0]).toMatchObject({ cut: [], added: [{ text: 'show me a recording of it working', label: 'a recording' }] })
+})
+
+test('added asks do not hide a rewrite that cut too much', async ($, on) => {
+  const typedText = 'I noticed the inbox list scrolls slowly when there are a lot of threads, and the avatars flicker while it loads, and the unread dots sometimes vanish after a refresh. Can you look at all three?'
+  const sent = 'the inbox scrolls slowly. fix it. show me a recording of it working, show me before and after, and show me the passing run.'
+  const added = [
+    { text: 'show me a recording of it working', label: 'a recording' },
+    { text: 'show me before and after', label: 'before and after' },
+    { text: 'show me the passing run', label: 'the passing run' },
+  ]
+  const seen = engine(on, { replies: [{ slop: true, tells: ['tangled asks'] }, { prompt: sent, added }] })
+  await $.prompt.submit(typed(typedText))
+  expect(seen.sent).toEqual([typedText])
+  expect(seen.logged[0]).toMatchObject({ verdict: 'failed', error: 'rewrite: too short' })
 })
