@@ -2,7 +2,9 @@ import type { Register } from 'claude-code'
 
 // Wex's prompt sharpener. In a Wex pane with its switch on, each prompt you type is
 // checked by a quick model; a messy one is tidied before Claude reads it:
-// reordered and reworded, never shortened past its tics and never added to. Every prompt is logged through `wex +sharpen-log`,
+// reordered and reworded, never shortened past its tics. It may add an ask
+// that makes the work checkable (proof, "don't change any code yet"), named
+// beside the prompt so you see what it added. Every prompt is logged through `wex +sharpen-log`,
 // which also tells the pane: that a prompt is being read, then what became of
 // it, so it can show yours next to the rewrite. Any failure sends the prompt
 // as typed.
@@ -19,6 +21,7 @@ const REWRITE_TOKENS = 600
 const REWRITE_CHARS_PER_TOKEN = 3
 // A tidy keeps at least this share of the prompt's words, its tics left out.
 const KEEP_SHARE = 0.75
+const LABEL_CHARS = 28
 // Spoken padding that a tidy may drop, so it doesn't count against KEEP_SHARE.
 const TICS = /\b(um+|uh+|uhm|erm|hmm|like|basically|essentially|actually|okay|ok|yeah|so|you know|kind of|sort of|i mean|go ahead and|blah)\b/gi
 const SHORT_WORDS = 4
@@ -59,26 +62,37 @@ You must keep, with the same meaning:
 - choices that are theirs, still open
 A part they take back ("never mind", "actually no") can go; keep what they settled on.
 
-Never add anything: no ask, limit, proof, done check, fact or detail they did not say. No "show me a screenshot", "repro first" or "don't change any code yet" unless they said it.
-Never summarize. Apart from the tics, repeats and take-backs, the result is as long as their prompt.
+Never add a fact, file, number or detail they did not say.
+You may add, at the end, short asks that make the work checkable, when they fit what they asked:
+- proof when work is asked: "show me a recording", "show me before and after", "show me a screenshot", "show me the passing run"
+- one done check that can fail, when they asked for work with no way to tell it's done
+- limits as plain phrases: "repro first", "don't change any code yet", "let me review before you build"
+Never summarize. Apart from the tics, repeats and take-backs, everything they said is in the result.
 Keep their voice: first person, a normal chat message, no headings or labels. If you cannot tell what they mean, return their prompt unchanged.
 
 Examples:
 typed: the scroll thing is broken again can you look, i think its the gesture code
-sent: The scroll thing is broken again. Can you look? I think it's the gesture code.
+sent: The scroll thing is broken again. Can you look? I think it's the gesture code. Repro first, then fix it and show me a recording of it working.
 
 typed: ok so basically i want you to go through all the tests and like make sure they're good and fix whatever's broken and also maybe clean up the old ones we don't need anymore
 sent: Go through all the tests and:
 1. make sure they're good
 2. fix whatever's broken
 3. maybe clean up the old ones we don't need anymore
+Show me the passing run and list what you removed.
 
 typed: I'm testing, seeing if this works. Okay, I think it works pretty well now. Okay, excellent. So what we should do is we should check if this is going to continue to work. Looks like it is. That's good. Um, okay, I think we should also add a scrap feature where, like, if I want to scrap this message, how do I currently do that? What do you suggest?
-sent: I'm testing whether this works, and I think it works pretty well now. We should check that it keeps working; it looks like it does. I think we should also add a scrap feature, for when I want to scrap a message. How do I do that currently? What do you suggest?
+sent: I'm testing whether this works, and I think it works pretty well now. We should check that it keeps working; it looks like it does. I think we should also add a scrap feature, for when I want to scrap a message. How do I do that currently? What do you suggest? Don't change any code yet; let me review before you build.
 
-Then list "cut": the tics, repeats and take-backs you left out, each copied exactly from their prompt, at most 6. A phrase you reworded is not cut.
+Then say what you did, for the developer to see beside their prompt:
+- "cut": the tics, repeats and take-backs you left out, each copied exactly from their prompt, at most 6. A phrase you reworded is not cut.
+- "added": each ask or limit your prompt makes that theirs didn't, at most 4. "text" is copied exactly from your prompt, and "label" names it in 1-3 plain words: "a screenshot", "review first", "before and after", "no code yet". Something they asked for in other words is not added.
 
-Answer with JSON only, no prose: {"prompt": "the tidied prompt", "cut": ["so basically"]}`
+Answer with JSON only, no prose: {"prompt": "the tidied prompt", "cut": ["so basically"], "added": [{"text": "show me a recording of it working", "label": "a recording"}]}`
+
+// An ask the rewrite makes that the prompt didn't: its words in the rewrite,
+// and a short name for it.
+type Added = { text: string; label: string }
 
 type Entry = {
   // 'checking' is only told to the pane, never logged.
@@ -88,6 +102,7 @@ type Entry = {
   rule?: string
   tells?: string[]
   cut?: string[]
+  added?: Added[]
   error?: string
   checkMs?: number
   rewriteMs?: number
@@ -165,6 +180,19 @@ function found(value: unknown, text: string): string[] {
   return strings(value).map(v => v.trim()).filter(v => v && text.includes(v))
 }
 
+function addedAsks(value: unknown, sent: string, original: string): Added[] {
+  if (!Array.isArray(value)) return []
+  const asks: Added[] = []
+  for (const item of value) {
+    const text = typeof item?.text === 'string' ? item.text.trim() : ''
+    const label = typeof item?.label === 'string' ? item.label.trim() : ''
+    if (!text || !label || label.length > LABEL_CHARS || !sent.includes(text)) continue
+    if (original.toLowerCase().includes(text.toLowerCase())) continue
+    asks.push({ text, label })
+  }
+  return asks.slice(0, 4)
+}
+
 export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     // Panes carry WEX_*, and ones from before the rename only LOSTTY_*.
@@ -234,13 +262,16 @@ export const register: Register = on => {
     if (!sent) return fail('rewrite: no prompt', { tells, checkMs, rewriteMs })
     const changed = changedAnchor(original, sent)
     if (changed) return fail(`rewrite: changed ${changed}`, { tells, checkMs, rewriteMs })
-    if (tooShort(original, sent)) return fail('rewrite: too short', { tells, checkMs, rewriteMs })
+    const added = addedAsks(result?.added, sent, original)
+    // What it added doesn't count toward what it kept.
+    const kept = added.reduce((text, ask) => text.replace(ask.text, ' '), sent)
+    if (tooShort(original, kept)) return fail('rewrite: too short', { tells, checkMs, rewriteMs })
     if (sent === original.trim()) {
       await log({ verdict: 'clean', original, sent: original, tells, checkMs, rewriteMs })
       return next(input)
     }
 
-    await log({ verdict: 'rewritten', original, sent, tells, cut: found(result?.cut, original), checkMs, rewriteMs })
+    await log({ verdict: 'rewritten', original, sent, tells, cut: found(result?.cut, original), added, checkMs, rewriteMs })
     return next({ ...e, text: sent })
   })
 }
