@@ -91,7 +91,8 @@ final class RecapTitles {
     }
 
     /// The topic of the turn that answered your latest message, unless it
-    /// was named already or is a short go-ahead ("yes, continue") under a title.
+    /// was named already. A go-ahead ("yes, continue") is named too: the
+    /// reply says what it started.
     private func name(_ pane: UUID) {
         guard let watch = watches[pane], !watch.naming else { return }
         let (path, asked, current) = (watch.path, watch.asked, titles[pane])
@@ -100,7 +101,6 @@ final class RecapTitles {
             let kind = await summarizerKind()
             let (turn, title) = await Task.detached(priority: .utility) { () -> (LastTurn?, String?) in
                 guard let turn = Self.lastTurn(atPath: path), turn.asked != asked else { return (nil, nil) }
-                guard current == nil || !Self.goAhead(turn.asked) else { return (turn, nil) }
                 return (turn, await Self.title(turn: turn, now: current, kind: kind))
             }.value
             guard watches[pane]?.path == path else { return }
@@ -216,25 +216,24 @@ final class RecapTitles {
         """
     }
 
-    /// "yes", "ok go", "yes, continue, with recommend": a go-ahead, not a new topic.
-    nonisolated static func goAhead(_ text: String) -> Bool {
-        text.split(whereSeparator: { $0.isWhitespace }).count <= 6 && text.count <= 48
-    }
-
-    /// Your latest message in the conversation file's last `tailBytes`, and
-    /// the agent's words after it. Messages from other sessions, commands and
-    /// hook notes aren't yours.
+    /// Your latest message in the conversation file, and the agent's words
+    /// after it. Messages from other sessions, commands and hook notes aren't
+    /// yours. A long turn's tool output can bury your message: the file's
+    /// end is read in longer stretches, up to 8 MB, until it's found.
     nonisolated static func lastTurn(atPath path: String) -> LastTurn? {
         guard let file = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? file.close() }
         guard let end = try? file.seekToEnd() else { return nil }
-        let start = end > UInt64(tailBytes) ? end - UInt64(tailBytes) : 0
-        try? file.seek(toOffset: start)
-        guard var data = try? file.readToEnd() else { return nil }
-        // Cut mid-file, the first line (maybe mid-character) is partial: from the next.
-        if start > 0 { data = data.drop { $0 != UInt8(ascii: "\n") } }
-        guard let text = String(bytes: data, encoding: .utf8) else { return nil }
-        return lastTurn(in: text)
+        for stretch in [tailBytes, 4 * tailBytes, 16 * tailBytes] {
+            let start = end > UInt64(stretch) ? end - UInt64(stretch) : 0
+            try? file.seek(toOffset: start)
+            guard var data = try? file.readToEnd() else { return nil }
+            // Cut mid-file, the first line (maybe mid-character) is partial: from the next.
+            if start > 0 { data = data.drop { $0 != UInt8(ascii: "\n") } }
+            if let text = String(bytes: data, encoding: .utf8), let turn = lastTurn(in: text) { return turn }
+            if start == 0 { return nil }
+        }
+        return nil
     }
 
     nonisolated static func lastTurn(in text: String) -> LastTurn? {

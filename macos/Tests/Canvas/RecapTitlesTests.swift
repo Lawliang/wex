@@ -46,9 +46,15 @@ struct RecapTitlesTests {
         #expect(!RecapTitles.isYours(["type": "user", "origin": ["kind": "peer"], "message": ["content": "hi"]]))
     }
 
-    @Test func aShortGoAheadIsNotANewTopic() {
-        #expect(RecapTitles.goAhead("yes, continue, with recommend"))
-        #expect(!RecapTitles.goAhead("Can we look closely at how the terminal title works in Wex?"))
+    @Test func yourMessageBuriedUnderALongTurnsOutputIsStillFound() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).jsonl")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let filler = "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"content\":\"\(String(repeating: "x", count: 1000))\"}]}}\n"
+        let text = "{\"type\":\"user\",\"origin\":{\"kind\":\"human\"},\"message\":{\"content\":\"Rename the zones\"}}\n"
+            + String(repeating: filler, count: 1200)
+            + "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Renamed.\"}]}}\n"
+        try Data(text.utf8).write(to: file)
+        #expect(RecapTitles.lastTurn(atPath: file.path) == LastTurn(asked: "Rename the zones", reply: "Renamed."))
     }
 
     @Test func aTurnsPromptKeepsTheCurrentTitleInView() {
