@@ -1,6 +1,6 @@
 #!/bin/zsh
 # A wex-port test copy, isolated: its own bundle id and process name (wex<name>), home, tmux socket.
-#   app.sh <name> start <worktree>   build must exist: <worktree>/macos/build/Debug/Lostty.app
+#   app.sh <name> start <worktree>   build must exist: <worktree>/macos/build/Debug/Wex.app (or Lostty.app)
 #   app.sh <name> pid | shot <out.png> | ax <args...> | quit | clean
 # Never touches /Applications/Lostty.app or the shared `tmux -L lostty` server.
 # Never deletes anything: each start reuses one run folder and overwrites the app copy in place (ditto); `clean` queues the old ones in
@@ -22,9 +22,10 @@ start)
   [ -s $S/pid ] && kill -0 $(cat $S/pid) 2>/dev/null && { echo "already running $(cat $S/pid)"; exit 1; }
   [ -n "$R" ] || { R=$S/run-1; echo $R > $S/run; }
   A=$R/Wex$NAME.app; SOCK=$R/tmux/tmux-501/lostty
-  mkdir -p $R && ditto $WT/macos/build/Debug/Lostty.app $A || exit 1
+  B=$WT/macos/build/Debug/Wex.app; [ -d $B ] || B=$WT/macos/build/Debug/Lostty.app
+  mkdir -p $R && ditto $B $A || exit 1
   P=$A/Contents/Info.plist
-  cp $A/Contents/MacOS/lostty $A/Contents/MacOS/wex$NAME
+  cp $A/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" $P) $A/Contents/MacOS/wex$NAME
   /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BID" -c "Set :CFBundleName Wex$NAME" -c "Set :LosttyEdition orca" -c "Set :CFBundleExecutable wex$NAME" $P
   codesign --force --deep -s - $A >/dev/null 2>&1 || { echo sign failed; exit 1; }
   mkdir -p $R/home $R/tmux
@@ -47,7 +48,7 @@ quit)
   pid=$(cat $S/pid 2>/dev/null)
   [ -n "$pid" ] && { osascript -e "tell application \"$A\" to quit" >/dev/null 2>&1 & }
   # Running agents (the fakes) make it ask "Quit Lostty?": answer by AX, by pid.
-  for i in {1..20}; do kill -0 $pid 2>/dev/null || break; $S/../ax $pid press 'Close Lostty' >/dev/null 2>&1; sleep 0.5; done
+  for i in {1..20}; do kill -0 $pid 2>/dev/null || break; $S/../ax $pid press 'Close Wex' >/dev/null 2>&1 || $S/../ax $pid press 'Close Lostty' >/dev/null 2>&1; sleep 0.5; done
   kill -0 $pid 2>/dev/null && echo "STILL RUNNING $pid" || echo "quit $pid"
   [ -S $SOCK ] && env -u TMUX tmux -S $SOCK kill-server 2>/dev/null
   : > $S/pid;;
