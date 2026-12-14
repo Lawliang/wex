@@ -208,6 +208,8 @@ struct MessageTrailCanvas: View {
                 }
             }
         }
+        // Tags are placed in the view's own points, which `isOnTag` checks.
+        .ignoresSafeArea()
     }
 
     private func tags(at date: Date, size: CGSize) -> [MessageTrail.Tag] {
