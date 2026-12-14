@@ -825,9 +825,12 @@ struct OrcaStackRowsContent: View {
         return zone.name.isEmpty ? nil : zone.name
     }
 
-    /// The card's zone's color, for its smoke; read each second with the rows.
+    /// The card's zone's color, for its smoke, as the side menu shows it: a
+    /// sub-zone's is its parent's. Read each second with the rows.
     private var zoneTint: NSColor? {
-        canvas.flatMap { canvas in canvas.model.card(card.id).flatMap { canvas.zoneTint(of: $0.frame) } }
+        guard let canvas, let frame = canvas.model.card(card.id)?.frame,
+              let zone = canvas.model.zone(for: frame).flatMap({ canvas.model.zone($0) }) else { return nil }
+        return WexTheme.nsZone(zone.parent.flatMap { canvas.model.zone($0)?.color } ?? zone.color)
     }
 
     private func working(_ pane: Ghostty.SurfaceView) -> Bool {
