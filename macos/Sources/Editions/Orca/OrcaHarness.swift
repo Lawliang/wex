@@ -7,7 +7,7 @@ import Foundation
 enum OrcaHarness {
     /// Where the edition keeps its own data; Core's files stay untouched.
     static let dataFolder = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/Lostty/editions/orca")
+        .appendingPathComponent("Library/Application Support/Wex/editions/orca")
 
     /// Off, Lostty types no news; the lines wait. The edition's switch for
     /// typing news into agents, on unless set.

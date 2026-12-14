@@ -71,14 +71,14 @@ final class GhosttySkinApplier {
     }
 }
 
-/// Where skins.toml and skins' state live: `~/.config/lostty/skins`.
+/// Where skins.toml and skins' state live: `~/.config/wex/skins`.
 /// Older builds used `~/.config/ghostty-skins`; the first time the new
 /// folder is missing, the old one is copied there (copied, not moved, so an
 /// older build still finds its files). If the copy fails, the old folder is
 /// used as is. The `skins` CLI (src/cli/skins) follows the same rule: the new
 /// folder if it exists, else the old one.
 enum SkinsLocation {
-    static let path = ".config/lostty/skins"
+    static let path = ".config/wex/skins"
     static let legacyPath = ".config/ghostty-skins"
 
     static func configDir(home: URL, fileManager: FileManager = .default) -> URL {
@@ -109,14 +109,14 @@ final class SkinsRuntime {
     /// pane has the default look and the Skins app is hidden.
     static let paused = true
 
-    /// `~/.config/lostty/skins` (see `SkinsLocation`), resolved once.
+    /// `~/.config/wex/skins` (see `SkinsLocation`), resolved once.
     static let configDir: URL = SkinsLocation.configDir(home: URL(fileURLWithPath: NSHomeDirectory()))
 
-    /// `~/Library/Caches/Lostty/skins`: textures and overlays, all
+    /// `~/Library/Caches/Wex/skins`: textures and overlays, all
     /// regenerated on demand (older builds used `Caches/ghostty-skins`).
     static var cacheDir: URL {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/skins")
+            .appendingPathComponent("Wex/skins")
     }
 
     let manager: SkinManager

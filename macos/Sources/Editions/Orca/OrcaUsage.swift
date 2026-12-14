@@ -9,7 +9,7 @@ enum OrcaUsage {
 
     static var ledgerURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/editions/orca/usage-ledger.json")
+            .appendingPathComponent("Wex/editions/orca/usage-ledger.json")
     }
 
     static func name(_ source: LosttyRunSource) -> String {
