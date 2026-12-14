@@ -6,13 +6,14 @@ import SwiftUI
 /// Over a pane while it sleeps (`PaneSleep`): the terminal as it was just
 /// before, darkened, saying "Sleeping". Claude's `/exit` and its resume run
 /// underneath, out of sight; while it wakes the cover says "Waking up" and
-/// stays a moment after Claude starts, so its first frame is drawn when it
-/// lifts. Clicks pass through to the pane, and a click there wakes it.
+/// stays until Claude has drawn its input box, so it lifts onto Claude, not
+/// the resume command. Clicks pass through to the pane, and a click there
+/// wakes it.
 struct SleepVeil: View {
     static let sleeping = "Sleeping · click to wake"
     static let waking = "Waking up…"
-    /// How long the cover stays once Claude is back.
-    static let linger: Duration = .milliseconds(1200)
+    /// The longest the cover waits for Claude's input box once Claude is back.
+    static let linger: Duration = .seconds(8)
 
     let surfaceID: UUID
     let background: Color
@@ -29,14 +30,32 @@ struct SleepVeil: View {
         }
         .animation(.easeOut(duration: 0.25), value: phase != nil || lingering)
         .onChange(of: phase) { old, new in
-            guard case .waking = old, new == nil else { return }
+            guard case .waking(let agent) = old, new == nil else { return }
             lingering = true
             Task {
-                try? await Task.sleep(for: Self.linger)
+                let clock = ContinuousClock(), end = clock.now + Self.linger
+                while clock.now < end, !Self.drawn(surfaceID, after: agent.resumeCommand) { try? await Task.sleep(for: .milliseconds(150)) }
+                try? await Task.sleep(for: .milliseconds(250))
                 lingering = false
                 if sleep.phase(surfaceID) == nil { SleepSnapshots.shots[surfaceID] = nil }
             }
         }
+    }
+
+    /// Whether the new Claude has drawn its input box: a long rule of "─"
+    /// below the resume command, as the old Claude's box can still be on
+    /// screen above it.
+    static func drawn(_ pane: UUID, after command: String) -> Bool {
+        guard let view = PaneTyping.surface(pane) else { return true }
+        return hasInputBox(TicketDelivery.screen(of: view), after: command)
+    }
+
+    static func hasInputBox(_ screen: String, after command: String) -> Bool {
+        let lines = screen.split(separator: "\n", omittingEmptySubsequences: false)
+        let key = command.prefix(24)
+        let typed = lines.lastIndex { $0.contains(key) } ?? -1
+        let rule = lines.lastIndex { $0.contains(String(repeating: "─", count: 20)) } ?? -1
+        return rule > typed
     }
 
     private func text(_ phase: SleepPhase?) -> String {
