@@ -107,6 +107,18 @@ function skipRule(text: string, origin: string, isCommand: boolean, isMeta: bool
   return undefined
 }
 
+// Claude Code takes long dictation as a paste and wraps it in
+// <pasted_content> tags. A block that is exactly what Wex's voice typed last
+// into this pane is the owner's words, and reads as typed; a real paste stays
+// wrapped, so the paste rule still skips it.
+export function spoken(text: string, dictated: string | undefined): string {
+  const said = dictated?.trim()
+  if (!said) return text
+  const unwrapped = text.replace(/<pasted_content id="([^"]*)">\n?([\s\S]*?)\n?<\/pasted_content(?: id="\1")?>/g,
+    (block, _id, body: string) => (body.trim() === said ? body.trim() : block))
+  return unwrapped === text ? text : unwrapped.trim()
+}
+
 // What a rewrite must keep exactly and may not invent: links, paths and
 // file names, mentions, backticked code and numbers.
 function anchors(text: string): Set<string> {
@@ -164,7 +176,14 @@ export const register: Register = on => {
     const bin = (await $.env.get('WEX_BIN')) || (await $.env.get('LOSTTY_BIN'))
     if (!pane || !bin) return next(e)
 
-    const original = e.text
+    const home = await $.env.get('HOME')
+    const wex = `${home}/Library/Application Support/Wex`
+    const support = (await $.fs.exists(wex)) ? wex : `${home}/Library/Application Support/Lostty`
+    const dictatedFile = `${support}/sharpener/dictated/${pane}`
+    const dictated = home && (await $.fs.exists(dictatedFile)) ? await $.fs.read(dictatedFile).catch(() => undefined) : undefined
+    const original = spoken(e.text, typeof dictated === 'string' ? dictated : undefined)
+    // What goes on to Claude when nothing is rewritten: the dictation unwrapped.
+    const input = original === e.text ? e : { ...e, text: original }
     const log = async (entry: Entry) => {
       const record = { ...entry, pane, session: await $.session.id(), cwd: await $.session.cwd(), origin: e.origin.kind }
       await $.process.run([bin, '+sharpen-log'], { stdin: JSON.stringify(record), timeoutMs: 3000 }).catch(() => undefined)
@@ -172,14 +191,11 @@ export const register: Register = on => {
 
     // Each terminal has its own switch on Wex's bottom bar, off until
     // turned on: the app keeps a file per pane that has it on.
-    const home = await $.env.get('HOME')
-    const wex = `${home}/Library/Application Support/Wex`
-    const support = (await $.fs.exists(wex)) ? wex : `${home}/Library/Application Support/Lostty`
     const off = !(home && (await $.fs.exists(`${support}/sharpener/on/${pane}`)))
     const skip = off ? { rule: 'off', send: original } : skipRule(original, e.origin.kind, e.command !== undefined, e.isMeta === true)
     if (skip) {
       await log({ verdict: 'skipped', original, sent: skip.send, rule: skip.rule })
-      return skip.send === original ? next(e) : next({ ...e, text: skip.send })
+      return skip.send === original ? next(input) : next({ ...e, text: skip.send })
     }
 
     // Only the owner's own earlier prompts: Claude's replies can quote
@@ -192,7 +208,7 @@ export const register: Register = on => {
 
     const fail = async (error: string, extra: Partial<Entry> = {}) => {
       await log({ verdict: 'failed', original, sent: original, error, ...extra })
-      return next(e)
+      return next(input)
     }
 
     // Sent off at once, so the pane says so while the model reads.
@@ -208,7 +224,7 @@ export const register: Register = on => {
     const tells = strings(verdict.tells).filter(t => TELLS.includes(t))
     if (!verdict.slop) {
       await log({ verdict: 'clean', original, sent: original, tells, checkMs })
-      return next(e)
+      return next(input)
     }
 
     const rewriteStart = await $.clock.now()
@@ -222,7 +238,7 @@ export const register: Register = on => {
     if (changed) return fail(`rewrite: changed ${changed}`, { tells, checkMs, rewriteMs })
     if (sent === original.trim()) {
       await log({ verdict: 'clean', original, sent: original, tells, checkMs, rewriteMs })
-      return next(e)
+      return next(input)
     }
 
     await log({ verdict: 'rewritten', original, sent, tells, cut: found(result?.cut, original), added: addedAsks(result?.added, sent, original), checkMs, rewriteMs })
