@@ -114,16 +114,17 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   royal's card. That's when the helper's folder is in the same worktree as
   the folder the agent works in, its terminal's folder, or another tab's.
   The command says whether it made a tab or a card. The card keeps the
-  royal's header, and under it one row of helpers side by side, in the
-  order they opened. Each helper is one line: the agent's logo, its job
-  (Feature, Build, Verify…) and its title. When they don't fit, the row
-  scrolls sideways. An agent names its job with `wex +job "Build"`: the
+  royal's header, and under it a row per helper, in the order they
+  opened: the agent's logo, its job (Feature, Build, Verify…) over its
+  title. An agent names its job with `wex +job "Build"`: the
   royal when it starts, each helper as its first step, as the
   open-terminal skill tells it. The job only labels the row; it changes
   nothing the agent may do. Click a helper to show its terminal in the
   card (it lights up); click it again to go back to the royal. The round
-  button at the header's right hides the helpers' row and shows it
-  again. Right-click the header for Show Helpers as Tabs: one row of
+  button at the header's right folds the rows into one row of helpers
+  side by side, each on one line (logo, job, title), which scrolls
+  sideways when they don't fit; its arrow points up while they're
+  stacked and down once folded, and it unfolds them again. Right-click the header for Show Helpers as Tabs: one row of
   tabs (Tab Mode), with a chevron back to the rows; the card remembers
   its mode across restarts. A card too short for its rows shows tabs.
   Tabs that don't fit scroll sideways.

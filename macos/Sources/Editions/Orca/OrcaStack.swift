@@ -13,7 +13,9 @@ import SwiftUI
 enum OrcaStack {
     /// The header's row, and Tab Mode's tabs: a lone card's title bar.
     static var rowHeight: CGFloat { CardView.headerHeight }
-    /// The row of helpers under the header, side by side, one line each.
+    /// A helper's row under the header (wex's `.tab`): as tall as the header.
+    static var helperHeight: CGFloat { rowHeight }
+    /// Folded, the helpers sit side by side in one row, one line each.
     static let carouselHeight: CGFloat = 36
     /// Thread Mode's rows leave the terminal at least this tall, else the
     /// card shows Tab Mode.
@@ -66,11 +68,14 @@ enum OrcaStack {
         return headerHeight(of: card, tabbed: isTabbed(card))
     }
 
-    /// Thread Mode's header with `count` rows: the header, then the
-    /// helpers' row and a line under it.
+    /// Thread Mode's header with `count` rows: the header, then each
+    /// helper's row and a line under them.
     static func threadHeight(rows count: Int) -> CGFloat {
-        count > 1 ? rowHeight + carouselHeight + 1 : rowHeight
+        count > 1 ? rowHeight + CGFloat(count - 1) * helperHeight + 1 : rowHeight
     }
+
+    /// Thread Mode folded: the header, the helpers' one row, and a line.
+    static var foldedHeight: CGFloat { rowHeight + carouselHeight + 1 }
 
     /// Whether Thread Mode's rows leave the terminal room on the card.
     static func fitsThread(_ card: CardController) -> Bool {
@@ -88,8 +93,8 @@ enum OrcaStack {
     /// The header's height in Tab Mode (`tabbed`) or Thread Mode, settled.
     static func headerHeight(of card: CardController, tabbed: Bool) -> CGFloat {
         let count = headerRows(of: card).count
-        guard count > 1, !tabbed, !OrcaStackModes.shared.isFolded(card) else { return rowHeight }
-        return threadHeight(rows: count)
+        guard count > 1, !tabbed else { return rowHeight }
+        return OrcaStackModes.shared.isFolded(card) ? foldedHeight : threadHeight(rows: count)
     }
 
     /// Shows `pane` in its card and gives it the keyboard.
@@ -425,9 +430,9 @@ final class OrcaStackRows: NSView {
 
     private var isTabbed: Bool { OrcaStack.isTabbed(card) }
 
-    /// The helpers' row under the header is showing (Thread Mode, unfolded).
+    /// The helpers' one row under the header is showing (Thread Mode, folded).
     private var hasCarousel: Bool {
-        !isTabbed && !OrcaStackModes.shared.isFolded(card) && OrcaStack.rows(of: card).count > 1
+        !isTabbed && OrcaStackModes.shared.isFolded(card) && OrcaStack.rows(of: card).count > 1
     }
 
     /// `point`, in this view, in the rows' space: Tab Mode's row and the
@@ -583,7 +588,7 @@ final class OrcaStackRows: NSView {
 extension OrcaStackRows: NSViewToolTipOwner {
     func view(_ view: NSView, stringForToolTip tag: NSView.ToolTipTag, point: NSPoint, userData data: UnsafeMutableRawPointer?) -> String {
         let point = convert(point, from: view)
-        if onChevron(point) { return OrcaStackModes.shared.isFolded(card) ? "Show helpers" : "Hide helpers" }
+        if onChevron(point) { return OrcaStackModes.shared.isFolded(card) ? "Stack the helpers" : "Line up the helpers" }
         let rows = OrcaStack.rows(of: card)
         guard let id = pane(at: point), let pane = rows.dropFirst().first(where: { $0.id == id }) else { return "" }
         return OrcaStack.shown(in: card) === pane ? "Back to the main terminal" : "Show this helper"
@@ -655,8 +660,14 @@ struct OrcaStackRowsContent: View {
                     VStack(spacing: 0) {
                         head(main, stack: stack, folded: folded)
                             .frame(height: OrcaStack.rowHeight)
-                        if stack, !folded {
+                        if stack, folded {
                             carousel(Array(rows.dropFirst()), shown: shown)
+                            Rectangle().fill(WexTheme.barHairline).frame(height: 1)
+                        } else if stack {
+                            ForEach(Array(rows.dropFirst()), id: \.id) { pane in
+                                helper(pane, shown: pane === shown)
+                                    .frame(height: OrcaStack.helperHeight)
+                            }
                             Rectangle().fill(WexTheme.barHairline).frame(height: 1)
                         }
                     }
@@ -732,8 +743,41 @@ struct OrcaStackRowsContent: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// The helpers under the header, side by side in one row that scrolls
-    /// sideways when they don't fit.
+    /// A helper's row under the header (wex's `.tab`), indented under the
+    /// header's words; otherwise drawn as the header: its icon, spacing and smoke.
+    private func helper(_ pane: Ghostty.SurfaceView, shown: Bool) -> some View {
+        let agent = OrcaStack.agent(in: pane)
+        let hovered = state.hover == pane.id
+        return HStack(spacing: 10) {
+            WexAgentIcon(agent: agent, size: 20)
+            VStack(alignment: .leading, spacing: 2) {
+                let meta = WexMetaLine(job: job(of: pane))
+                if !meta.isEmpty { meta }
+                WexTitleLine(title: title(of: pane, royal: false, agent: agent))
+            }
+            .orcaSmokeText()
+            Spacer(minLength: 6)
+        }
+        .padding(.leading, 38)
+        .padding(.trailing, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        // Its agent is working: smoke drifts across the row, as across the header.
+        .orcaSmoke(working: working(pane), tint: zoneTint, full: true)
+        .background(shown ? Self.shownWash : hovered ? Self.hoverWash : .clear)
+        .animation(OrcaLook.quick, value: shown)
+        .animation(OrcaLook.quick, value: hovered)
+        .clipped()
+        .background(GeometryReader { geometry in
+            Color.clear.preference(key: OrcaRowFrames.self, value: [pane.id: geometry.frame(in: .named(Self.space))])
+        })
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint(shown ? "Back to the main terminal" : "Show this helper")
+    }
+
+    /// Folded: the helpers side by side in one row under the header, which
+    /// scrolls sideways when they don't fit.
     private func carousel(_ helpers: [Ghostty.SurfaceView], shown: Ghostty.SurfaceView?) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(helpers.enumerated()), id: \.element.id) { index, pane in
@@ -828,7 +872,7 @@ struct OrcaStackRowsContent: View {
 
     /// Tab Mode's way back to Thread Mode: the fold button's chevron.
     private func chevron() -> some View {
-        WexFoldButton(folded: true, lit: state.overChevron, down: true)
+        WexFoldButton(folded: true, lit: state.overChevron)
             .background(GeometryReader { geometry in
                 Color.clear.preference(key: OrcaChevronFrame.self, value: geometry.frame(in: .named(Self.header)))
             })

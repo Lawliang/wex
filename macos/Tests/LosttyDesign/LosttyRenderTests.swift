@@ -90,6 +90,25 @@ struct LosttyRenderTests {
         try write(card, scale: 2, to: "\(dir)/task-rows.png")
     }
 
+    /// The card header's fold button in each state, on the header's surface:
+    /// helpers stacked (up), folded into one row (down), each under the pointer.
+    @Test func renderFoldButton() throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        let states: [(String, Bool, Bool)] = [("Stacked", false, false), ("Stacked, hover", false, true),
+                                              ("Folded", true, false), ("Folded, hover", true, true)]
+        let row = HStack(spacing: 28) {
+            ForEach(states, id: \.0) { name, folded, lit in
+                VStack(spacing: 8) {
+                    WexFoldButton(folded: folded, lit: lit)
+                    Text(name).font(.system(size: 10)).foregroundStyle(WexTheme.textSecondary)
+                }
+            }
+        }
+        .padding(18)
+        .background(WexTheme.surface)
+        try write(row, scale: 4, to: "\(dir)/fold-button.png")
+    }
+
     private func snapshot(_ view: NSView, to path: String) throws {
         let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: rep)
