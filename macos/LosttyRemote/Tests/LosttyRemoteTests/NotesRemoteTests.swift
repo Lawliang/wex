@@ -4,10 +4,13 @@ import Testing
 
 struct NotesRemoteTests {
     /// Runs `command` with /bin/sh as the phone's SSH session would, with
-    /// HOME in a fresh temporary folder; returns that folder.
-    func run(_ command: String) throws -> URL {
+    /// HOME in a fresh temporary folder (holding `folders`); returns that folder.
+    func run(_ command: String, folders: [String] = []) throws -> URL {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        for folder in folders {
+            try FileManager.default.createDirectory(at: home.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", command]
@@ -18,8 +21,20 @@ struct NotesRemoteTests {
         return home
     }
 
-    func inbox(_ home: URL) -> URL {
-        home.appendingPathComponent("Library/Application Support/Lostty/notifications/inbox")
+    func inbox(_ home: URL, app: String = "Wex") -> URL {
+        home.appendingPathComponent("Library/Application Support/\(app)/notifications/inbox")
+    }
+
+    @Test func aMacFromBeforeTheWexRenameGetsItsDropsInLostty() throws {
+        let drop = NoteDrop.build(
+            NoteBuild(app: "Wex", bundleID: "b", build: "1", commit: "c", branch: "main", project: "p", installURL: "u"),
+            sessionID: nil, terminal: nil, skin: nil)
+        let id = UUID()
+        let old = try run(try NotesRemote.dropCommand(drop, id: id), folders: ["Library/Application Support/Lostty"])
+        #expect(FileManager.default.fileExists(atPath: inbox(old, app: "Lostty").appendingPathComponent(drop.fileName(id: id)).path))
+        let both = try run(try NotesRemote.dropCommand(drop, id: id),
+                           folders: ["Library/Application Support/Lostty", "Library/Application Support/Wex"])
+        #expect(FileManager.default.fileExists(atPath: inbox(both).appendingPathComponent(drop.fileName(id: id)).path))
     }
 
     @Test func aDropSurvivesTheShellByteForByte() throws {
