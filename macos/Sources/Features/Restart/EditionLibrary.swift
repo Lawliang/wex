@@ -3,8 +3,8 @@ import Foundation
 
 /// The built editions this Mac can switch between (AGENTS.md → Editions).
 /// install.sh keeps a copy of every edition it installs, Core included, in
-/// `Application Support/Lostty/Editions/<name>.app`. Switching swaps one
-/// into /Applications/Lostty.app the way install.sh does, then restarts
+/// `Application Support/Wex/Editions/<name>.app`. Switching swaps one
+/// into /Applications/Wex.app the way install.sh does, then restarts
 /// into it keeping every terminal, so going back to Core never needs a build.
 enum EditionLibrary {
     struct Entry: Equatable {
@@ -17,7 +17,7 @@ enum EditionLibrary {
 
     static var folder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/Editions", isDirectory: true)
+            .appendingPathComponent("Wex/Editions", isDirectory: true)
     }
 
     /// Every built edition in `folder`, Core first, then by name. A copy
@@ -63,15 +63,15 @@ enum EditionLibrary {
         return build.isEmpty ? entry.edition.title : "\(entry.edition.title)  \(build)"
     }
 
-    /// Puts `entry` in /Applications/Lostty.app and keeps the build it
-    /// replaces as "Lostty (previous).app", as install.sh does, so Go Back to
+    /// Puts `entry` in /Applications/Wex.app and keeps the build it
+    /// replaces as "Wex (previous).app", as install.sh does, so Go Back to
     /// Previous Build still works. The copy goes in under a temporary name
     /// and is renamed into place, so nothing ever sees half a build.
     static func install(_ entry: Entry,
                         installed: URL = PreviousBuild.installedURL,
                         previous: URL = PreviousBuild.previousURL) throws {
         let fm = FileManager.default
-        let installing = installed.deletingLastPathComponent().appendingPathComponent("Lostty (installing).app")
+        let installing = installed.deletingLastPathComponent().appendingPathComponent("Wex (installing).app")
         try? fm.removeItem(at: installing)
         try fm.copyItem(at: entry.url, to: installing)
         if fm.fileExists(atPath: installed.path) {
