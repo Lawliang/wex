@@ -157,6 +157,14 @@ extension CanvasController {
 
     // MARK: Visual cards
 
+    /// A pinch over a page (a visual card's, or the side menu's popup)
+    /// zooms the page, not the canvas.
+    func orcaPageZooms(_ event: NSEvent) -> Bool {
+        var view = window?.contentView?.hitTest(event.locationInWindow)
+        while let next = view, !(next is OrcaVisualView) { view = next.superview }
+        return view != nil
+    }
+
     private func orcaAddVisual(_ item: OrcaCanvasItem) {
         guard case .visual(let file, let saved, let pane) = item.kind else { return }
         let pages = (saved ?? [file]).compactMap { OrcaVisual.page($0) }

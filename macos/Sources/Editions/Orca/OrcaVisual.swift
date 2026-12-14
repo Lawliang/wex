@@ -58,7 +58,8 @@ enum OrcaVisual {
 
 /// A visual card's page view: loads `page` once the network is blocked,
 /// and refuses every navigation away from it. Until the page first
-/// finishes loading, or `longest` passes, a splash covers it.
+/// finishes loading, or `longest` passes, a splash covers it. A pinch
+/// zooms the page, and ⌘+, ⌘− and ⌘0 size it as a browser does.
 @MainActor
 final class OrcaVisualView: NSView, WKNavigationDelegate {
     let page: URL
@@ -75,6 +76,7 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
         super.init(frame: .zero)
         web.navigationDelegate = self
         web.autoresizingMask = [.width, .height]
+        web.allowsMagnification = true
         addSubview(web)
         let background = (NSApp.delegate as? AppDelegate)?.ghostty.config.backgroundColor ?? .black
         let splash = NSHostingView(rootView: PageSplash(
@@ -115,6 +117,20 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
     func webView(
         _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
     ) { liftSplash() }
+
+    /// ⌘+, ⌘− and ⌘0 while the page has focus.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard let responder = window?.firstResponder as? NSView, responder.isDescendant(of: web),
+              event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.shift) == .command,
+              let key = event.charactersIgnoringModifiers else { return super.performKeyEquivalent(with: event) }
+        switch key {
+        case "=", "+": web.pageZoom = min(web.pageZoom * 1.1, 5)
+        case "-", "_": web.pageZoom = max(web.pageZoom / 1.1, 0.3)
+        case "0": web.pageZoom = 1; web.magnification = 1
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
 
     private func liftSplash() {
         guard let splash else { return }
