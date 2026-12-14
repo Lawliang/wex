@@ -25,8 +25,10 @@ pub const Helper = struct {
     /// Seconds since its screen last changed.
     still_s: i64,
 
+    /// Not working and still a while: done, or waiting on whoever reads
+    /// it, which a helper whose answer was read has no more need of.
     pub fn isFinished(self: Helper) bool {
-        return self.state.len == 0 and self.still_s >= settle_s;
+        return !std.mem.eql(u8, self.state, "working") and self.still_s >= settle_s;
     }
 };
 
@@ -76,11 +78,12 @@ pub fn finishedNote(alloc: Allocator, helpers: []const Helper, skip: ?[]const u8
     for (helpers) |helper| {
         if (!helper.isFinished()) continue;
         if (skip) |id| if (std.mem.eql(u8, id, helper.id)) continue;
-        if (count == 0) try out.writer.writeAll("Finished helpers you opened (their agent is idle). Once you've read each one's answer, close it with `wex +close-terminal '<id>'`:\n");
+        if (count == 0) try out.writer.writeAll("Finished helpers you opened (their agent stopped). Once you've read each one's answer, close it with `wex +close-terminal '<id>'`:\n");
         count += 1;
         try out.writer.print("- {s} {s}", .{ helper.id, helper.name });
         if (helper.title.len > 0) try out.writer.print(" · {s}", .{helper.title});
-        try out.writer.print(" · idle {d}m\n", .{@divFloor(helper.still_s, 60)});
+        const how = if (helper.state.len == 0) "idle" else helper.state;
+        try out.writer.print(" · {s} {d}m\n", .{ how, @divFloor(helper.still_s, 60) });
     }
     if (count == 0) return null;
     return try out.toOwnedSlice();
@@ -151,24 +154,27 @@ test "helpers: the ones a pane opened, and which are finished" {
     defer arena.deinit();
     const a = arena.allocator();
     const spawned =
-        \\{"H1":"ME","H2":"ME","H3":"ME","X1":"OTHER"}
+        \\{"H1":"ME","H2":"ME","H3":"ME","H4":"ME","X1":"OTHER"}
     ;
     const titles =
         \\{"H1":{"title":"Gemini: probe","job":"Research"}}
     ;
-    const listed = "$1\thelp-1\tH1\t\t1000\n$2\thelp-2\tH2\tworking\t1000\n$3\thelp-3\tH3\t\t1990\n$4\tx\tX1\t\t1000\n$5\tme\tME\tworking\t1990\n";
+    const listed = "$1\thelp-1\tH1\t\t1000\n$2\thelp-2\tH2\tworking\t1000\n$3\thelp-3\tH3\twaiting\t1990\n$4\tx\tX1\t\t1000\n$5\tme\tME\tworking\t1990\n$6\thelp-4\tH4\twaiting\t1000\n";
     const helpers = try of(a, "ME", spawned, titles, listed, 2000);
-    try testing.expectEqual(@as(usize, 3), helpers.len);
+    try testing.expectEqual(@as(usize, 4), helpers.len);
     try testing.expect(helpers[0].isFinished());
     try testing.expectEqualStrings("Gemini: probe", helpers[0].title);
     // Working, or idle only a moment: not finished.
     try testing.expect(!helpers[1].isFinished());
     try testing.expect(!helpers[2].isFinished());
+    // Waiting a while: its turn is over.
+    try testing.expect(helpers[3].isFinished());
 
     const text = (try finishedNote(a, helpers, null)).?;
     try testing.expect(std.mem.indexOf(u8, text, "- $1 help-1 · Gemini: probe · idle 16m\n") != null);
+    try testing.expect(std.mem.indexOf(u8, text, "- $6 help-4 · waiting 16m\n") != null);
     try testing.expect(std.mem.indexOf(u8, text, "$2") == null);
-    try testing.expect(try finishedNote(a, helpers, "$1") == null);
+    try testing.expect(std.mem.indexOf(u8, (try finishedNote(a, helpers, "$1")).?, "$1") == null);
 }
 
 test "helpers: no map, no helpers" {
