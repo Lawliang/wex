@@ -79,10 +79,30 @@ struct AgentSplashOverlay: View {
     }
 }
 
+/// The splash over a visual card's page while it loads, the same as a
+/// starting terminal's.
+struct PageSplash: View {
+    let name: String
+    let background: Color
+
+    var body: some View {
+        ZStack {
+            background
+            VStack(spacing: 10) {
+                ShiningWord(text: "Wex")
+                Text("Opening \(name)")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.4))
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 /// A word with a band of light running through it, as Claude Code draws
 /// its working word (the phone's `WorkingLine`): one pass every `sweep`.
 /// Still under Reduce Motion.
-private struct ShiningWord: View {
+struct ShiningWord: View {
     static let sweep: TimeInterval = 2.2
 
     let text: String
