@@ -21,11 +21,11 @@ pub const Options = struct {
 
 const usage = "usage: wex +visual <page.html>\n";
 
-/// The `visual` command opens an HTML page an agent wrote in a card beside
-/// its terminal on Wex's canvas (the Orca edition's take on Orca's
-/// `::orca-visual`): `wex +visual chart.html`. The page runs offline,
-/// reads only its own folder, and can't talk to Wex. Running it again
-/// on the same page reloads its card. The path reaches the app as the
+/// The `visual` command lists an HTML page an agent wrote under its
+/// terminal in Wex's side menu, which opens it over the window (the Orca
+/// edition's take on Orca's `::orca-visual`): `wex +visual chart.html`.
+/// The page runs offline, reads only its own folder, and can't talk to
+/// Wex. Running it again on the same page marks it new and reloads it. The path reaches the app as the
 /// LOSTTY_VISUAL user var, made absolute. A path that isn't an existing
 /// .html or .htm file prints usage and exits 2; outside a Wex terminal
 /// it says so and exits 1.
@@ -51,7 +51,7 @@ pub fn run(gpa: Allocator) !u8 {
     }
     var out_buf: [1024]u8 = undefined;
     var out = std.fs.File.stdout().writer(&out_buf);
-    try out.interface.print("opened {s} in a card beside this terminal\n", .{absolute});
+    try out.interface.print("listed {s} under this terminal in Wex's side menu\n", .{absolute});
     try out.interface.flush();
     return 0;
 }

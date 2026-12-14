@@ -19,6 +19,8 @@ final class WexListModel: ObservableObject {
     @Published private(set) var page: UUID?
     @Published var selection: Selection?
     @Published private(set) var folded: Set<String>
+    /// The terminals whose pages show under their rows.
+    @Published private(set) var expanded: Set<UUID>
     /// The row under the pointer: its fill, and the hairlines beside it hidden.
     @Published var hovered: String?
     /// The row the keyboard is on: the hairlines beside it hidden, as beside a hovered row.
@@ -42,10 +44,14 @@ final class WexListModel: ObservableObject {
     private var watch: AnyCancellable?
     private var clicks: Any?
     private static let foldedKey = "WexListFolded"
+    private static let expandedKey = "WexListExpanded"
+    /// A page row clicked: it opens over the window.
+    var openPage: (WexPages.Page) -> Void = { _ in }
 
     init(model: WexMenuModel) {
         self.model = model
         folded = Set(UserDefaults.standard.stringArray(forKey: Self.foldedKey) ?? [])
+        expanded = Set((UserDefaults.standard.stringArray(forKey: Self.expandedKey) ?? []).compactMap(UUID.init(uuidString:)))
     }
 
     deinit { if let clicks { NSEvent.removeMonitor(clicks) } }
@@ -91,6 +97,21 @@ final class WexListModel: ObservableObject {
     func toggleFold(_ key: String) {
         if folded.contains(key) { folded.remove(key) } else { folded.insert(key) }
         UserDefaults.standard.set(Array(folded), forKey: Self.foldedKey)
+    }
+
+    func toggleExpand(_ pane: UUID) {
+        if expanded.contains(pane) { expanded.remove(pane) } else { expanded.insert(pane) }
+        UserDefaults.standard.set(expanded.map(\.uuidString), forKey: Self.expandedKey)
+    }
+
+    /// A terminal showed a page: its pages show, with the zone that holds it unfolded.
+    func expand(_ pane: UUID) {
+        if !expanded.contains(pane) { toggleExpand(pane) }
+        let snapshot = model.snapshot
+        let zone = snapshot.panes.first { $0.id == pane }?.zone
+        for id in [zone, snapshot.zone(zone)?.parent].compactMap({ $0 }) where folded.contains(id.uuidString) {
+            toggleFold(id.uuidString)
+        }
     }
 
     /// A terminal's row: selects it, pans to its card, and flashes the pane.

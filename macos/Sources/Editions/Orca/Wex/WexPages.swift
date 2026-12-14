@@ -1,0 +1,279 @@
+import AppKit
+import SwiftUI
+
+/// The pages each terminal showed with `wex +visual`, listed under its row in the side menu, in
+/// the order they came. Kept in `editions/orca/wex-pages.json`; a page whose file is gone drops off.
+@MainActor
+final class WexPages: ObservableObject {
+    struct Page: Codable, Equatable, Identifiable {
+        let path: String
+        var title: String
+        /// Not opened since it came or last changed: a dot on its row.
+        var fresh: Bool
+        var id: String { path }
+        var url: URL { URL(fileURLWithPath: path) }
+    }
+
+    static let shared = WexPages(url: OrcaData.folder.appendingPathComponent("wex-pages.json"))
+
+    @Published private(set) var byPane: [UUID: [Page]] = [:]
+    private let url: URL
+
+    init(url: URL) {
+        self.url = url
+        guard let data = try? Data(contentsOf: url),
+              let saved = try? JSONDecoder().decode([String: [Page]].self, from: data) else { return }
+        for (key, pages) in saved {
+            guard let pane = UUID(uuidString: key) else { continue }
+            let kept = pages.filter { FileManager.default.fileExists(atPath: $0.path) }
+            if !kept.isEmpty { byPane[pane] = kept }
+        }
+    }
+
+    func pages(of pane: UUID) -> [Page] { byPane[pane] ?? [] }
+
+    /// `wex +visual` from `pane`: the page listed under it (only there), fresh, its title read again.
+    func add(_ page: URL, pane: UUID) {
+        let title = Self.title(of: page)
+        for key in Array(byPane.keys) where key != pane { drop(page.path, from: key) }
+        var pages = byPane[pane] ?? []
+        if let index = pages.firstIndex(where: { $0.path == page.path }) {
+            pages[index].title = title
+            pages[index].fresh = true
+        } else {
+            pages.append(Page(path: page.path, title: title, fresh: true))
+        }
+        byPane[pane] = pages
+        save()
+    }
+
+    func opened(_ path: String) {
+        for (pane, pages) in byPane {
+            guard let index = pages.firstIndex(where: { $0.path == path }), pages[index].fresh else { continue }
+            byPane[pane]?[index].fresh = false
+        }
+        save()
+    }
+
+    func remove(_ path: String) {
+        for pane in Array(byPane.keys) { drop(path, from: pane) }
+        save()
+    }
+
+    private func drop(_ path: String, from pane: UUID) {
+        byPane[pane]?.removeAll { $0.path == path }
+        if byPane[pane]?.isEmpty == true { byPane[pane] = nil }
+    }
+
+    private func save() {
+        let saved = Dictionary(uniqueKeysWithValues: byPane.map { ($0.key.uuidString, $0.value) })
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    /// The page's `<title>`, else its file name.
+    nonisolated static func title(of page: URL) -> String {
+        let fallback = page.deletingPathExtension().lastPathComponent
+        guard let handle = try? FileHandle(forReadingFrom: page) else { return fallback }
+        defer { try? handle.close() }
+        // The first 64 KB, a cut character at its end dropped.
+        var data = (try? handle.read(upToCount: 64 * 1024)) ?? Data()
+        var head = String(bytes: data, encoding: .utf8)
+        for _ in 0..<3 where head == nil && !data.isEmpty {
+            data.removeLast()
+            head = String(bytes: data, encoding: .utf8)
+        }
+        guard let head, let match = head.range(of: "(?is)<title[^>]*>(.*?)</title>", options: .regularExpression) else { return fallback }
+        let title = head[match]
+            .replacingOccurrences(of: "(?is)</?title[^>]*>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        return title.isEmpty ? fallback : title
+    }
+}
+
+/// A page's row under its terminal: the page icon, its title, and a dot while it's fresh. A click
+/// opens it in the popup over the window.
+struct WexPageRow: View {
+    @ObservedObject var list: WexListModel
+    let page: WexPages.Page
+
+    static func key(_ page: WexPages.Page) -> String { "f" + page.path }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "doc.richtext")
+                .font(.system(size: 10.5))
+                .foregroundStyle(WexTheme.textSecondary)
+                .frame(width: 13)
+            Text(page.title)
+                .font(.system(size: 12))
+                .foregroundStyle(page.fresh ? WexTheme.textPrimary : WexTheme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if page.fresh {
+                Circle().fill(WexTheme.accent).frame(width: 6, height: 6).help("New")
+            }
+        }
+        .modifier(WexRowChrome(list: list, key: Self.key(page), leading: 29, height: 24, label: "Page: \(page.title)") {
+            list.openPage(page)
+        })
+        .help(page.path)
+        .contextMenu {
+            Button("Remove from List") { WexPages.shared.remove(page.path) }
+        }
+    }
+}
+
+/// The button at a terminal row's right while it has pages: their count and the chevron that
+/// shows or hides them; a dot while one is fresh and they're hidden.
+struct WexPagesToggle: View {
+    let count: Int
+    let expanded: Bool
+    let fresh: Bool
+    let toggle: () -> Void
+
+    /// Its width, for the room the row leaves it.
+    static func width(_ count: Int) -> CGFloat { 36 + CGFloat(String(count).count - 1) * 7 }
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 4) {
+                if fresh && !expanded { Circle().fill(WexTheme.accent).frame(width: 6, height: 6) }
+                Text("\(count)").font(.system(size: 11)).foregroundStyle(WexTheme.textSecondary)
+                WexChevron()
+                    .rotationEffect(.degrees(expanded ? 0 : -90))
+                    .animation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.15), value: expanded)
+            }
+            .frame(height: 20)
+            .padding(.horizontal, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
+        .modifier(WexKeyFocus(radius: 4, action: toggle))
+        .help(expanded ? "Hide this terminal's pages" : "Show this terminal's pages")
+        .accessibilityLabel(expanded ? "Hide pages" : "Show \(count) pages")
+    }
+}
+
+/// A page opened from the side menu: over the whole window, the canvas dimmed behind it. Esc, ×
+/// or a click outside it closes it. The page runs as a visual card's does (OrcaVisualView).
+@MainActor
+final class WexPagePopup: NSView {
+    private(set) var page: URL?
+    private var view: OrcaVisualView?
+    private let panel = Flipped()
+    private let header = Flipped()
+    private let title = NSTextField(labelWithString: "")
+    private lazy var reloadButton = button("arrow.clockwise", "Load the page again", #selector(reloadPage))
+    private lazy var closeButton = button("xmark", "Close", #selector(closePage))
+    private static let headerHeight: CGFloat = 40
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.5).cgColor
+        panel.wantsLayer = true
+        panel.layer?.backgroundColor = NSColor(losttyHex: 0x17151B).cgColor
+        panel.layer?.cornerRadius = WexTheme.cardRadius
+        panel.layer?.masksToBounds = true
+        panel.layer?.borderWidth = 1
+        panel.layer?.borderColor = NSColor(losttyHex: 0x2C2833).cgColor
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        title.textColor = NSColor(losttyHex: 0xEFEAF3)
+        title.lineBreakMode = .byTruncatingMiddle
+        header.addSubview(title)
+        header.addSubview(reloadButton)
+        header.addSubview(closeButton)
+        panel.addSubview(header)
+        addSubview(panel)
+        isHidden = true
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("Page")
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var isFlipped: Bool { true }
+    var isOpen: Bool { page != nil }
+
+    func show(_ page: URL, title text: String) {
+        if self.page?.path == page.path {
+            view?.reload()
+        } else {
+            view?.removeFromSuperview()
+            let fresh = OrcaVisualView(page: page)
+            panel.addSubview(fresh)
+            view = fresh
+            self.page = page
+        }
+        title.stringValue = text
+        needsLayout = true
+        guard isHidden else { return }
+        alphaValue = 0
+        isHidden = false
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            animator().alphaValue = 1
+        }
+        window?.makeFirstResponder(view?.web)
+    }
+
+    func reload() { view?.reload() }
+
+    @objc func closePage() {
+        guard isOpen else { return }
+        page = nil
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.12
+            animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.page == nil else { return }
+                self.isHidden = true
+                self.view?.removeFromSuperview()
+                self.view = nil
+            }
+        })
+    }
+
+    @objc private func reloadPage() { view?.reload() }
+
+    override func layout() {
+        super.layout()
+        let width = min(max(bounds.width - 120, 320), 1180)
+        let height = max(bounds.height - 100, 240)
+        panel.frame = NSRect(x: (bounds.width - width) / 2, y: 60, width: width, height: height)
+        header.frame = NSRect(x: 0, y: 0, width: width, height: Self.headerHeight)
+        closeButton.frame = NSRect(x: width - 36, y: 8, width: 24, height: 24)
+        reloadButton.frame = NSRect(x: width - 64, y: 8, width: 24, height: 24)
+        title.frame = NSRect(x: 16, y: 11, width: max(width - 96, 0), height: 18)
+        view?.frame = NSRect(x: 0, y: Self.headerHeight, width: width, height: height - Self.headerHeight)
+    }
+
+    /// A click on the dimmed canvas closes the page; one on the page goes to it.
+    override func mouseDown(with event: NSEvent) {
+        if !panel.frame.contains(convert(event.locationInWindow, from: nil)) { closePage() }
+    }
+
+    /// Laid out top-down, as the popup is.
+    private final class Flipped: NSView {
+        override var isFlipped: Bool { true }
+    }
+
+    private func button(_ symbol: String, _ help: String, _ action: Selector) -> NSButton {
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: help)?
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+        let button = NSButton(image: image ?? NSImage(), target: self, action: action)
+        button.isBordered = false
+        button.contentTintColor = NSColor(losttyHex: 0xA39DAB)
+        button.toolTip = help
+        button.setAccessibilityLabel(help)
+        return button
+    }
+}

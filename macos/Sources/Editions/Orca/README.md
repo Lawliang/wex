@@ -109,21 +109,29 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
   it never snowballs.
+- **Finished helpers get closed.** An agent is told which helpers it
+  opened are finished (their agent idle a minute or more) at three points:
+  when it opens another helper, with your next message, and in
+  `wex +peers` before an install or merge. It closes each one, once it has
+  read the answer, with `wex +close-terminal '<id>'`; the tab goes with
+  it. The command only closes the caller's own helpers, and not while one
+  is still working.
 - **Helpers share their royal's card.** When an agent opens a helper for
   its own work, the helper doesn't get a card of its own: it joins the
   royal's card. That's when the helper's folder is in the same worktree as
   the folder the agent works in, its terminal's folder, or another tab's.
   The command says whether it made a tab or a card. The card keeps the
-  royal's header (crown), and under it lists a row per helper (wool cap)
-  in the order it opened, as wex draws its helper tabs. Each row shows the
-  agent's logo, its job (Feature, Build, Verify…), its title and its
-  session name. An agent names its job with `wex +job "Build"`: the
+  royal's header, and under it a row per helper, in the order they
+  opened: the agent's logo, its job (Feature, Build, Verify…) over its
+  title. An agent names its job with `wex +job "Build"`: the
   royal when it starts, each helper as its first step, as the
   open-terminal skill tells it. The job only labels the row; it changes
-  nothing the agent may do. Click a helper's row to show its terminal in
-  the card (the row lights up); click it again to go back to the royal.
-  The round button at the header's right hides the helper rows and shows
-  them again. Right-click the header for Show Helpers as Tabs: one row of
+  nothing the agent may do. Click a helper to show its terminal in the
+  card (it lights up); click it again to go back to the royal. The round
+  button at the header's right folds the rows into one row of helpers
+  side by side, each on one line (logo, job, title), which scrolls
+  sideways when they don't fit; its arrow points up while they're
+  stacked and down once folded, and it unfolds them again. Right-click the header for Show Helpers as Tabs: one row of
   tabs (Tab Mode), with a chevron back to the rows; the card remembers
   its mode across restarts. A card too short for its rows shows tabs.
   Tabs that don't fit scroll sideways.
@@ -204,10 +212,10 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   more. Hover the badge to read which.
   In the wex look the corner badge goes: every card has wex's 54pt
   header (Claude's orange spark, Gemini's blue spark or a shell's prompt;
-  the job, crown or cap and session name; the title under them; "Waiting
+  the job and any ticket; the title under them; "Waiting
   12m" or "Asleep" at the right), so a lone card looks the same as one
-  with helpers. A plain shell's header reads "Shell", its crown and its
-  zone. A plain shell (no Claude, Codex or Gemini running) keeps its
+  with helpers. A plain shell's header reads "Shell". Headers show no
+  crown or cap and no session name: the owner found them no help. A plain shell (no Claude, Codex or Gemini running) keeps its
   bottom bar too: every card has both bars, always.
 - **wex cards.** A card is a terminal (#121015, JetBrains Mono 13 on a
   20pt line, wex's colors) framed by a hairline, with its header and
@@ -215,8 +223,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   with a faint ring round it, fading in and out as focus moves. The
   bottom bar has Prompt on the left, and the usage ring and model on the
   right. The zone's faint wash over a card is off in this look, so the
-  colors stay exact. So are the corner crown or cap (the header's first
-  line shows the tier) and the dark "Ready for response" veil (the
+  colors stay exact. So are the corner crown or cap and the dark "Ready for response" veil (the
   header's Waiting chip says it). A sleeping terminal fades its text and
   shows wex's pill, "Asleep · click to wake".
 - **Only the canvas.** Wex has no terminal windows of their own: New
@@ -252,11 +259,13 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   + on any line to leave a note, then drag the notes chip onto any agent's
   card to send them, or onto empty canvas to start a new Claude with them.
   Notes stay until an agent has them.
-- **See what agents make.** An agent can show you a chart or page in a card
-  beside it (`wex +visual <file>`). The page can't reach the internet.
-  Each terminal keeps one such card: its next page opens there as a tab,
-  and showing a page again reloads its tab, so nothing goes stale.
-  Right-click a tab to close it.
+- **See what agents make.** An agent can show you a chart or page
+  (`wex +visual <file>`). It's listed under that terminal in the side
+  menu, with a dot until you open it; the count and arrow at the row's
+  right show or hide the terminal's pages. Click a page to open it over
+  the window; Esc, × or a click outside closes it. Showing a page again
+  marks it new and reloads it if it's open. Right-click a page to remove
+  it from the list. The page can't reach the internet.
 - **Past sessions.** Right-click a zone to see its folder's earlier Claude
   conversations and resume one.
 - **Resolve conflicts.** When a merge or rebase stops on conflicts, the
