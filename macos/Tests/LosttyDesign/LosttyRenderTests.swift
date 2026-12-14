@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import GhosttyKit
 import SwiftUI
 import Testing
 @testable import Lostty
@@ -88,6 +89,37 @@ struct LosttyRenderTests {
         .frame(width: width, height: 330)
         .background(WexTheme.terminalBackground)
         try write(card, scale: 2, to: "\(dir)/task-rows.png")
+    }
+
+    /// A real terminal's frame as sleep copies it, and the cover over it,
+    /// asleep and waking. The window sits off screen.
+    @Test func renderSleepCover() async throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        let app = try #require((NSApp.delegate as? AppDelegate)?.ghostty.app)
+        let size = NSSize(width: 640, height: 360)
+        let window = NSWindow(contentRect: NSRect(origin: NSPoint(x: -4000, y: -4000), size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        let view = Ghostty.SurfaceView(app)
+        view.frame = NSRect(origin: .zero, size: size)
+        window.contentView?.addSubview(view)
+        window.orderFrontRegardless()
+        defer { window.close() }
+        view.sizeDidChange(size)
+        try await Task.sleep(for: .seconds(2))
+        view.surfaceModel?.sendText("printf '\\n  wex: the terminal before it sleeps\\n  line two, in color: \\033[32mgreen\\033[0m\\n'\n")
+        for _ in 0..<10 {
+            if let surface = view.surface { ghostty_surface_refresh(surface) }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+        let shot = try #require(SleepSnapshots.take(view))
+        let rep = NSBitmapImageRep(cgImage: shot)
+        try #require(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "\(dir)/sleep-snapshot.png"))
+        let covers = HStack(spacing: 16) {
+            SleepCover(picture: shot, background: WexTheme.terminalBackground, text: SleepVeil.sleeping).frame(width: size.width, height: size.height)
+            SleepCover(picture: shot, background: WexTheme.terminalBackground, text: SleepVeil.waking).frame(width: size.width, height: size.height)
+        }
+        .padding(16)
+        .background(Color.black)
+        try write(covers, scale: 2, to: "\(dir)/sleep-cover.png")
     }
 
     private func snapshot(_ view: NSView, to path: String) throws {
