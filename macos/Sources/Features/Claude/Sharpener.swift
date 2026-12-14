@@ -227,14 +227,24 @@ final class PaneSharpens: ObservableObject {
     /// `on/`, so a switch holds across Restart to Update.
     @Published private(set) var on: Set<UUID>
     private let onFolder: URL
+    private let dictatedFolder: URL
 
     init(folder: URL) {
         onFolder = folder.appendingPathComponent("on")
+        dictatedFolder = folder.appendingPathComponent("dictated")
         let names = (try? FileManager.default.contentsOfDirectory(atPath: onFolder.path)) ?? []
         on = Set(names.compactMap(UUID.init(uuidString:)))
     }
 
     func isOn(_ pane: UUID) -> Bool { on.contains(pane) }
+
+    /// What voice types into `pane`, for the mod: Claude Code takes long
+    /// dictation as a paste, and the mod sharpens a paste that is exactly this.
+    func noteDictated(_ text: String, in pane: UUID) {
+        guard isOn(pane) else { return }
+        try? FileManager.default.createDirectory(at: dictatedFolder, withIntermediateDirectories: true)
+        try? Data(text.utf8).write(to: dictatedFolder.appendingPathComponent(pane.uuidString), options: .atomic)
+    }
 
     func setOn(_ isOn: Bool, for pane: UUID) {
         let file = onFolder.appendingPathComponent(pane.uuidString)
