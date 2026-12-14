@@ -214,6 +214,7 @@ final class VoiceDictation {
             take.captions.remove(after: 0.6)
             let message = model.words.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !message.isEmpty, let pane = take.pane else { return }
+            PaneSharpens.shared.noteDictated(message, in: pane)
             PaneTyping.type(pane, [.text(message)])
             try? await Task.sleep(for: .seconds(TicketDelivery.enterDelay))
             PaneTyping.type(pane, [.enter])
