@@ -7,7 +7,9 @@ import Foundation
 /// was. A key's message is typed into the focused terminal, then Return.
 enum QuickMessagesConfig {
     static let keys = (1...9).map { "f\($0)" }
-    static let header = "# Quick messages, F1 to F9 (Lostty Settings)"
+    static let header = "# Quick messages, F1 to F9 (Wex Settings)"
+    /// The header before the Wex rename: a config that has it keeps one block.
+    static let legacyHeader = "# Quick messages, F1 to F9 (Lostty Settings)"
 
     /// Each key's message, or none when the key sends no text.
     static func read(_ text: String) -> [String: String] {
@@ -35,6 +37,7 @@ enum QuickMessagesConfig {
             return line(key)
         }
         let missing = keys.filter { !placed.contains($0) }.compactMap(line)
+        lines = lines.map { $0 == legacyHeader ? header : $0 }
         if !missing.isEmpty {
             if let at = lines.firstIndex(of: header) {
                 lines.insert(contentsOf: missing, at: at + 1)

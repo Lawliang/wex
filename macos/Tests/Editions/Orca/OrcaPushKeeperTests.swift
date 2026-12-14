@@ -70,7 +70,7 @@ struct OrcaPushKeeperTests {
         keeper.settings.onlyNeedsYou = true
         let saved = try JSONDecoder().decode(PushSettings.self, from: Data(contentsOf: root.appendingPathComponent("push.json")))
         #expect(saved == PushSettings(macIdleMinutes: 5, onlyNeedsYou: true, cooldownSeconds: 60))
-        #expect(OrcaPushKeeper.standardRoot.path.hasSuffix("Application Support/Lostty/editions/orca"))
+        #expect(OrcaPushKeeper.standardRoot.path.hasSuffix("Application Support/Wex/editions/orca"))
     }
 }
 #endif

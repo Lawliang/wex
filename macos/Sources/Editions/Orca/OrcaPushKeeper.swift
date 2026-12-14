@@ -20,7 +20,7 @@ final class OrcaPushKeeper: ObservableObject {
 
     static var standardRoot: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/editions/orca", isDirectory: true)
+            .appendingPathComponent("Wex/editions/orca", isDirectory: true)
     }
 
     struct Entry: Identifiable, Equatable {

@@ -1,11 +1,11 @@
-# Lostty Beta · Orca
+# Wex Beta · Orca
 
-This edition is Core Lostty plus the best parts of Orca, an open-source app
-that runs coding agents side by side, adapted to Lostty's canvas.
+This edition is Core Wex plus the best parts of Orca, an open-source app
+that runs coding agents side by side, adapted to Wex's canvas.
 
 Go back to Core any time: menu bar → Edition → Core. Your terminals keep
 running, and Core's canvas, zones and tickets are untouched; this edition
-keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
+keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 
 ## What it adds
 
@@ -27,11 +27,11 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 - **Fewer, clearer pings.** Notices say "needs permission", "finished" or
   "failed". You get none for a stop you caused, and ticket agents ping only
   for review or blocked.
-- **Banners when you're away.** When Lostty isn't the front app, a macOS
+- **Banners when you're away.** When Wex isn't the front app, a macOS
   banner tells you, and clicking it opens the card. Choose Off, Needs You
   Only (the default) or All in the menu bar menu.
-- **Nothing is lost while Lostty is closed.** What Claude does while Lostty
-  is quit or restarting is kept with the terminal, and Lostty picks it up
+- **Nothing is lost while Wex is closed.** What Claude does while Wex
+  is quit or restarting is kept with the terminal, and Wex picks it up
   when it opens again.
 - **Only real Claude sessions light a terminal.** Claude background jobs, and
   Cursor, Grok or Devin borrowing Claude's settings, no longer do. Codex
@@ -41,19 +41,19 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 ### Tickets and managers
 
 - **Agents hear what happened.** When a ticket goes to review or gets
-  blocked, Lostty types a one-line note into the manager's terminal once
-  it's free, and the manager reads the details with `lostty +ticket show`.
-  If an agent reports a ticket wrong, Lostty tells it why.
-- **Tickets go in carefully.** Lostty checks the text before pressing
+  blocked, Wex types a one-line note into the manager's terminal once
+  it's free, and the manager reads the details with `wex +ticket show`.
+  If an agent reports a ticket wrong, Wex tells it why.
+- **Tickets go in carefully.** Wex checks the text before pressing
   Return, makes sure the agent started, and puts the ticket back in line if
   not. Every ticket reminds agents to report honestly, not start other work,
   and ask you in the terminal.
 - **Stopped without a word.** If a ticket's agent finishes without saying
   the ticket is ready or blocked, the ticket gets an orange "Stopped" chip
   and the card counts as needing you. Its manager is told and you get a
-  notice. Lostty never types into the agent for you.
+  notice. Wex never types into the agent for you.
 - **One ticket after another.** A manager can add a ticket that waits for
-  another one: `lostty +ticket add Login "Logout button" --after TB-6`. The
+  another one: `wex +ticket add Login "Logout button" --after TB-6`. The
   ticket shows "after TB-6" and starts only once TB-6 is done.
 - **Repeating tickets.** Give a ticket a Repeat (hourly, daily, weekdays or
   weekly) in its inspector and a fresh copy joins its feature's board on
@@ -68,11 +68,11 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 - **Race agents.** + → Race… sends one prompt to 2 to 5 agents. Each works
   on its own copy of the latest code, side by side in a new zone. Each card
   shows how many lines it added and removed. Right-click the best one and
-  choose Keep This One; Lostty asks before throwing the others away.
+  choose Keep This One; Wex asks before throwing the others away.
 - **New worktrees are ready at once.** A new worktree gets the build files
   it needs right away and starts from the latest main. A repo can add a
-  `.lostty/setup` script; each new card runs it before the agent starts,
-  where you can see it.
+  `.wex/setup` script (`.lostty/setup` still works); each new card runs
+  it before the agent starts, where you can see it.
 - **Pick the folder, agent and job in one popup.** A new card (⌘T, ⌘N, +
   New Terminal) shows a search field over three columns, read left to
   right: Recent folders (Search results while you type, Browse… and New +
@@ -92,19 +92,19 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 - **Agents start fast, behind a splash.** The agent you pick starts before
   your shell's startup files (`.zprofile`, `.zshrc`), which often take over
   a second, using the PATH your last terminal had. Until it's ready, the
-  terminal shows the Lostty wordmark with a band of light running through
+  terminal shows the Wex wordmark with a band of light running through
   it. The splash lifts when the agent says it started, when you press a
   key, or after 5 seconds. Your shell starts as usual once the agent quits.
-  Agents that open agents (`lostty +open-terminal`) start the same way.
+  Agents that open agents (`wex +open-terminal`) start the same way.
   The first terminal after an install starts the agent at the prompt, as
-  before, while Lostty learns your PATH.
+  before, while Wex learns your PATH.
 - **Talk to any agent.** In a Claude, Codex or Gemini terminal, press the
   backtick key (no Shift) and talk. Your words show across the bottom of the
-  terminal, in its zone's colour: faint while Lostty is still guessing, solid
+  terminal, in its zone's colour: faint while Wex is still guessing, solid
   once it's sure. When you pause, a bar fills, and when it's full they're sent.
   Backtick again sends at once, Esc throws it away. It all runs on this Mac.
   After an update, voice takes about a minute to get ready; it starts when
-  Lostty does, and says so if you talk before then.
+  Wex does, and says so if you talk before then.
 - **Agents can open agents.** An agent can open another agent's card beside
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
@@ -117,7 +117,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   royal's header (crown), and under it lists a row per helper (wool cap)
   in the order it opened, as wex draws its helper tabs. Each row shows the
   agent's logo, its job (Feature, Build, Verify…), its title and its
-  session name. An agent names its job with `lostty +job "Build"`: the
+  session name. An agent names its job with `wex +job "Build"`: the
   royal when it starts, each helper as its first step, as the
   open-terminal skill tells it. The job only labels the row; it changes
   nothing the agent may do. Click a helper's row to show its terminal in
@@ -184,7 +184,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   messages; it says "Reading…" while it reads one and "Sent as is" when
   it was fine. A message it rewrote gets a line above the bar, "Sharpened
   your message", with what it added; click the line to see what you typed
-  beside what Claude got. In the Lostty window style (wex) that line is
+  beside what Claude got. In the wex window style that line is
   hidden for now, as in the wex artifact, until its look is redone; its
   code and data stay. Click the empty middle of
   the bar to edit it: every module shows a red X to remove it, and the
@@ -219,9 +219,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   line shows the tier) and the dark "Ready for response" veil (the
   header's Waiting chip says it). A sleeping terminal fades its text and
   shows wex's pill, "Asleep · click to wake".
-- **Only the canvas.** Lostty has no terminal windows of their own: New
+- **Only the canvas.** Wex has no terminal windows of their own: New
   Window, the dock, a dropped folder, Services, Shortcuts, AppleScript and
-  the first launch all open the canvas. Lostty opens on an empty canvas;
+  the first launch all open the canvas. Wex opens on an empty canvas;
   ⌘N, ⌘T and + New Terminal each make a card that asks where, which agent
   (Claude, Codex, Gemini, or Shell for a plain one) and which job. A pane dragged out
   of a card becomes a card, and Move to Window is gone.
@@ -239,9 +239,9 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   just outside it. It and the zones' edges stay one fine line wide at
   every zoom, while you pinch too.
 - **Continue keeps settings.** Continue brings agents back with the same
-  model and permissions they started with. Codex started by Lostty doesn't
+  model and permissions they started with. Codex started by Wex doesn't
   stall on update or paste prompts.
-- **Quit and Keep Terminals.** Quits Lostty but leaves your agents running;
+- **Quit and Keep Terminals.** Quits Wex but leaves your agents running;
   the next launch puts every card back. A menu setting makes ⌘Q do this too.
 - **Discard.** Deletes a worktree you don't want, after asking first.
 
@@ -253,7 +253,7 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   card to send them, or onto empty canvas to start a new Claude with them.
   Notes stay until an agent has them.
 - **See what agents make.** An agent can show you a chart or page in a card
-  beside it (`lostty +visual <file>`). The page can't reach the internet.
+  beside it (`wex +visual <file>`). The page can't reach the internet.
   Each terminal keeps one such card: its next page opens there as a tab,
   and showing a page again reloads its tab, so nothing goes stale.
   Right-click a tab to close it.
@@ -265,13 +265,13 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
 
 ### Behind the scenes
 
-- **Safer background helpers.** Lostty's own little Claude jobs (branch
+- **Safer background helpers.** Wex's own little Claude jobs (branch
   summaries, notes, tab titles) ignore every hook, treat what they read as
   data, and a huge file can no longer crowd the rest out of a branch summary.
-- **Honest usage split.** The usage line shows what Lostty's own share went
+- **Honest usage split.** The usage line shows what Wex's own share went
   to: notes, tab titles, branch summaries.
-- **Skills update themselves, gently.** If you never changed a Lostty skill,
-  it updates quietly. If you did, Lostty leaves it and tells you in Claude
+- **Skills update themselves, gently.** If you never changed a Wex skill,
+  it updates quietly. If you did, Wex leaves it and tells you in Claude
   Integration. Anything it must remove is saved first.
 - **Stay awake while agents work.** One menu item keeps the Mac from
   sleeping only while an agent is busy.
@@ -386,11 +386,11 @@ Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-we
   answers for you), StopFailure and PostCompact; Codex's SessionStart,
   PreToolUse and Interrupt. Connect again once from the "isn't connected"
   bubble, and Codex asks you to trust its new hooks once.
-- **Skills.** The two Lostty skills (open-terminal and close-check) with
-  clearer descriptions; open-terminal now uses `lostty +open-terminal`.
-- **Commands for agents.** `lostty +ticket show <key>`,
-  `lostty +ticket add … --after <key>`, `lostty +open-terminal`,
-  `lostty +visual <file>`.
+- **Skills.** The two Wex skills (open-terminal and close-check) with
+  clearer descriptions; open-terminal now uses `wex +open-terminal`.
+- **Commands for agents.** `wex +ticket show <key>`,
+  `wex +ticket add … --after <key>`, `wex +open-terminal`,
+  `wex +visual <file>`.
 
 ## Not checked on screen yet
 

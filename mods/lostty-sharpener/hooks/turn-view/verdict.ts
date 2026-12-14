@@ -76,7 +76,7 @@ const FAIL = {
 // Wrong whatever the command was: the shell or a tool could not read what it was given.
 const BROKEN = /^(?:sed|awk|perl|jq|rg|grep|ugrep): .*(?:unterminated|unmatched|invalid|error\b|illegal)|^(?:\(eval\)|zsh|bash|\S+\.sh): ?(?:line )?\d*:? ?(?:command not found: \S+|parse error|syntax error|bad substitution)|^usage: git /
 const PASS = /\*\* (?:TEST |BUILD |ARCHIVE |TEST BUILD )?SUCCEEDED|Test run with .* passed|\b\d+ passed\b(?!.*\b[1-9]\d* failed)|^\s*Tests\s+\d+ passed|^\s*# fail 0|^OK\b|Build complete!|All \w+ passed|\/\d+ steps succeeded(?!;.*failed)/
-const REFUSED = /This (?:agent|session|command) is isolated|^(?:<tool_use_error>)?(?:Error: )?Permission (?:for|to) |<tool_use_error>(?:Blocked|Refused)|^Relay gate|denied by (?:a|the|your)|requires (?:explicit )?approval|doesn't want to (?:proceed|take)|user rejected|^[\w:]+ hook (?:error|blocked)|this message was kept inside|Lostty refused|hook (?:blocked|denied)|was blocked by|"verdict":"deny"/m
+const REFUSED = /This (?:agent|session|command) is isolated|^(?:<tool_use_error>)?(?:Error: )?Permission (?:for|to) |<tool_use_error>(?:Blocked|Refused)|^Relay gate|denied by (?:a|the|your)|requires (?:explicit )?approval|doesn't want to (?:proceed|take)|user rejected|^[\w:]+ hook (?:error|blocked)|this message was kept inside|(?:Wex|Lostty) refused|hook (?:blocked|denied)|was blocked by|"verdict":"deny"/m
 const SHELL_BROKE = /^Traceback \(most recent call last\)|SyntaxError|parse error near|command not found|bad substitution|Permission denied|execution error: |^fatal: |^error: |^\w*Error\b.*: |unmatched|syntax error|illegal option|unrecognized option|FAILED\b|^Node\.js v\d|\bfailed[.:]?$/m
 const NOT_THERE = /no matches found|No such file or directory|does not exist|cannot access|not found/i
 
@@ -131,7 +131,7 @@ export function verdict({ tool, command = '', output = '', isError = false, isIn
   if (fields.backgroundTaskId) return is('running', 'in the background')
   if (tool !== 'Bash') {
     if (!isError) return /(?:❌|✗) .*[Ff]ailed|^Build failed/m.test(output) && /build|test|run/i.test(tool || '') ? is('failed', 'the run failed') : is('fine')
-    if (/is asleep\. Lostty is waking it/.test(output)) return is('fine', 'delivered when it wakes')
+    if (/is asleep\. (?:Wex|Lostty) is waking it/.test(output)) return is('fine', 'delivered when it wakes')
     if (/File does not exist|File not found|No such file|not found/i.test(output.slice(0, 300)) && /Read|Grep|Glob|get|read|list/i.test(tool || '')) return is('found-nothing', 'not there')
     // Claude reads the file again and retries: nothing for you to see to.
     if (/String to replace not found|has not been read|has been (?:modified|unexpectedly)/.test(output)) return is('fine', 'tried again')

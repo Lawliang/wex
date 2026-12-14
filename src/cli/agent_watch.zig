@@ -16,7 +16,7 @@ pub const Options = struct {
 };
 
 /// The `agent-watch` command follows a Claude Code subagent as it works:
-/// `lostty +agent-watch <transcript>`, the subagent's
+/// `wex +agent-watch <transcript>`, the subagent's
 /// `…/subagents/agent-<id>.jsonl`. It prints one line a step (what each
 /// tool call does, a failed call, the subagent's own words, "Done" when
 /// it finishes) and keeps following until you close the pane, as the
@@ -31,7 +31,7 @@ pub fn run(gpa: Allocator) !u8 {
     const argv = try std.process.argsAlloc(alloc);
     const stderr = std.fs.File.stderr();
     const path = pathFromArgs(argv) orelse {
-        try stderr.writeAll("Usage: lostty +agent-watch <subagent transcript .jsonl>\n");
+        try stderr.writeAll("Usage: wex +agent-watch <subagent transcript .jsonl>\n");
         return 1;
     };
     const stdout = std.fs.File.stdout();
@@ -52,7 +52,7 @@ pub fn run(gpa: Allocator) !u8 {
                 continue;
             },
             else => {
-                try stderr.writeAll("lostty +agent-watch: can't read that transcript\n");
+                try stderr.writeAll("wex +agent-watch: can't read that transcript\n");
                 return 1;
             },
         };

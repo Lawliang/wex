@@ -4,7 +4,7 @@
 #   macos/engine.sh             a Debug engine, for macos/build.nu
 #   macos/engine.sh --release   the optimized one installs use
 #
-# Finished engines are kept in ~/Library/Caches/Lostty/engines, named by a key
+# Finished engines are kept in ~/Library/Caches/Wex/engines, named by a key
 # of everything that goes into one, uncommitted changes included. Only files
 # known to stay out of the engine are left out of the key (NOT_ENGINE), so a
 # mistake there costs a build rather than reusing the wrong engine. Nothing here is
@@ -17,12 +17,15 @@ case "${1:-}" in
   --release) OPTIMIZE=ReleaseFast ;;
   *) echo "Unknown option $1." >&2; exit 1 ;;
 esac
-STORE="${LOSTTY_ENGINES:-$HOME/Library/Caches/Lostty/engines}"
+# Lostty's cache folder until the Wex app has moved it to Wex's.
+CACHES="$HOME/Library/Caches/Wex"
+[ -e "$CACHES" ] || [ ! -e "$HOME/Library/Caches/Lostty" ] || CACHES="$HOME/Library/Caches/Lostty"
+STORE="${WEX_ENGINES:-${LOSTTY_ENGINES:-$CACHES/engines}}"
 # About 550 MB each.
-KEEP=${LOSTTY_ENGINES_KEEP:-6}
+KEEP=${WEX_ENGINES_KEEP:-${LOSTTY_ENGINES_KEEP:-6}}
 # Zig never clears its own cache, which gains up to 1.5 GB a build. Past this
 # many GB it goes before the next build, which then takes a few minutes.
-CACHE_MAX_GB=${LOSTTY_ZIG_CACHE_MAX_GB:-10}
+CACHE_MAX_GB=${WEX_ZIG_CACHE_MAX_GB:-${LOSTTY_ZIG_CACHE_MAX_GB:-10}}
 KIT=macos/GhosttyKit.xcframework
 # Inside the xcframework, which a plain `zig build` replaces whole: an engine
 # built that way has no mark, so it's never taken for one made here.

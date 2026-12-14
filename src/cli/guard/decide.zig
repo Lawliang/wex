@@ -79,7 +79,7 @@ pub fn decide(alloc: Allocator, e: Env, probe: anytype, input_json: []const u8) 
         }
     } else if (is_patch_tool) {
         input = "";
-        found = .{ .group = .unreadable, .why = "a patch Lostty can't read" };
+        found = .{ .group = .unreadable, .why = "a patch Wex can't read" };
     } else if (is_bash or (!is_mcp and ti == .object and ti.object.get("command") != null)) {
         // A `command` that isn't a string (an argv array, say) can't be read.
         input = str(ti, "command") orelse return unreadable(alloc, tool, input_json, cwd);
@@ -172,7 +172,7 @@ fn unreadable(alloc: Allocator, tool: []const u8, input: []const u8, cwd: []cons
     const whole = try capped(alloc, input);
     return .{ .critical = .{
         .group = .unreadable,
-        .why = "Lostty couldn't read this tool call",
+        .why = "Wex couldn't read this tool call",
         .tool = tool,
         .input = truncateUtf8(input, 4096),
         .cwd = cwd,
@@ -189,7 +189,7 @@ fn isFileTool(tool: []const u8) bool {
 
 fn bashFinding(ctx_in: catalog.Ctx, probe: anytype, src: []const u8) Allocator.Error!?catalog.Finding {
     const cmds = shell.parse(ctx_in.alloc, src, ctx_in.home) catch |e| switch (e) {
-        error.Unparseable => return .{ .group = .unreadable, .why = "a shell command Lostty can't read" },
+        error.Unparseable => return .{ .group = .unreadable, .why = "a shell command Wex can't read" },
         error.OutOfMemory => return error.OutOfMemory,
     };
     var ctx = ctx_in;

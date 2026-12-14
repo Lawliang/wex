@@ -138,7 +138,7 @@ enum GuardRequestWindow {
             return
         }
         let w = NSPanel(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        w.title = "Lostty Guard · #\(id)"
+        w.title = "Wex Guard · #\(id)"
         w.isReleasedWhenClosed = false
         w.contentView = NSHostingView(rootView: GuardRequestView(id: id) { [weak w] in w?.close() })
         w.center()

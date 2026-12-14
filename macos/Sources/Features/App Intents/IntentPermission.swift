@@ -45,7 +45,7 @@ func requestIntentPermission() async -> Bool {
 
             PermissionRequest.show(
                 "com.lawliang.lostty.shortcutsPermission",
-                message: "Allow Shortcuts to interact with Lostty?",
+                message: "Allow Shortcuts to interact with Wex?",
                 allowDuration: .forever,
                 rememberDuration: nil,
             ) { response in

@@ -188,7 +188,7 @@ struct PushStatusCard: View {
     private var summary: String {
         switch router.state {
         case .off: "Banners when a terminal needs you or finishes, while the app is closed. Set up on your Mac first: Phone Access → Set Up Push."
-        case .denied: "iOS Settings → Lostty → Notifications is off."
+        case .denied: "iOS Settings → Wex → Notifications is off."
         case .asking: "Asking iOS…"
         case .on: "On. Your Mac pushes once it has its Apple key."
         case .failed(let why): "This build can't get pushes yet: \(why)"

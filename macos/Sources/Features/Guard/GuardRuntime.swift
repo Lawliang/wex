@@ -53,7 +53,7 @@ final class GuardRuntime: ObservableObject {
     /// One store per app build, like the socket.
     nonisolated static func storeURL(bundleID: String) -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/guard-requests-\(bundleID).json")
+            .appendingPathComponent("Wex/guard-requests-\(bundleID).json")
     }
 
     static var storeURL: URL { storeURL(bundleID: Bundle.main.bundleIdentifier ?? "lostty") }
@@ -161,8 +161,8 @@ final class GuardRuntime: ObservableObject {
 
     static func outcomeText(_ id: Int, approved: Bool) -> String {
         approved
-            ? "Approved #\(id) in Lostty. Run it now, exactly as before."
-            : "Denied #\(id) in Lostty. Don't run it, and don't work around it."
+            ? "Approved #\(id) in Wex. Run it now, exactly as before."
+            : "Denied #\(id) in Wex. Don't run it, and don't work around it."
     }
 
     // MARK: Notifications

@@ -147,14 +147,14 @@ pub fn allows(allowance: []const u8, to: []const u8) bool {
 }
 
 /// What Claude reads when a message to `to` is kept inside zone `title`:
-/// `held` when Lostty kept its text, to deliver it on Allow Once.
+/// `held` when Wex kept its text, to deliver it on Allow Once.
 pub fn denyReason(alloc: Allocator, to: []const u8, title: ?[]const u8, held: bool) Allocator.Error![]const u8 {
     const name = if (title) |t| project(t) else "this zone";
     return if (held)
-        std.fmt.allocPrint(alloc, "Lostty zone: {s} is outside zone {s}, so this message was kept inside. " ++
-            "If the owner presses Allow Once on the canvas, Lostty delivers it for you; don't resend.", .{ to, name })
+        std.fmt.allocPrint(alloc, "Wex zone: {s} is outside zone {s}, so this message was kept inside. " ++
+            "If the owner presses Allow Once on the canvas, Wex delivers it for you; don't resend.", .{ to, name })
     else
-        std.fmt.allocPrint(alloc, "Lostty zone: {s} is outside zone {s}, so this message was kept inside. " ++
+        std.fmt.allocPrint(alloc, "Wex zone: {s} is outside zone {s}, so this message was kept inside. " ++
             "The owner can press Allow Once on the canvas, and you'll be told when you may retry.", .{ to, name });
 }
 
@@ -242,8 +242,8 @@ pub fn listAgentsNote(alloc: Allocator, title: []const u8, list: []const Peer) A
 
 /// Said at every start, in a zone or not: an agent that isn't told opens
 /// the Mac's Terminal app, where the owner's canvas doesn't show it.
-pub const in_lostty = "You are running in a Lostty terminal. To open a new terminal or start another agent session, " ++
-    "use the lostty-open-terminal skill. Never open Terminal, iTerm or another terminal app: " ++
+pub const in_lostty = "You are running in a Wex terminal. To open a new terminal or start another agent session, " ++
+    "use the wex-open-terminal skill. Never open Terminal, iTerm or another terminal app: " ++
     "the owner can't see those on the canvas.";
 
 /// Added to the brief of an agent that isn't Claude: a zone's brief is
@@ -266,9 +266,9 @@ test "claude zone: the file's brief, title and members" {
     defer arena.deinit();
     const a = arena.allocator();
     const file = parse(a,
-        \\{"start":"Lostty zone: Textberry (~/t).\nTextberry: an app","zone":"Textberry › Onboarding","folder":null,"members":["tb-1","tb-2"]}
+        \\{"start":"Wex zone: Textberry (~/t).\nTextberry: an app","zone":"Textberry › Onboarding","folder":null,"members":["tb-1","tb-2"]}
     ).?;
-    try testing.expectEqualStrings("Lostty zone: Textberry (~/t).\nTextberry: an app", file.start.?);
+    try testing.expectEqualStrings("Wex zone: Textberry (~/t).\nTextberry: an app", file.start.?);
     try testing.expectEqualStrings("Textberry › Onboarding", file.zone.?);
     try testing.expectEqual(@as(usize, 2), file.members.?.len);
     try testing.expectEqualStrings("tb-2", file.members.?[1]);
@@ -290,8 +290,8 @@ test "claude zone: the file's brief, title and members" {
     ).?.board.?);
     try testing.expect(file.board == null);
     try testing.expect(file.claim == null);
-    try testing.expectEqualStrings("When you start on a feature, run lostty +ticket working", parse(a,
-        \\{"zone":"Textberry","claim":"When you start on a feature, run lostty +ticket working"}
+    try testing.expectEqualStrings("When you start on a feature, run wex +ticket working", parse(a,
+        \\{"zone":"Textberry","claim":"When you start on a feature, run wex +ticket working"}
     ).?.claim.?);
     try testing.expect(parse(a,
         \\{"start":7}
@@ -398,13 +398,13 @@ test "claude zone: the deny names the target and the project" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     try testing.expectEqualStrings(
-        "Lostty zone: lostty-a9 is outside zone Textberry, so this message was kept inside. " ++
+        "Wex zone: lostty-a9 is outside zone Textberry, so this message was kept inside. " ++
             "The owner can press Allow Once on the canvas, and you'll be told when you may retry.",
         try denyReason(arena.allocator(), "lostty-a9", "Textberry › Onboarding", false),
     );
     try testing.expectEqualStrings(
-        "Lostty zone: lostty-a9 is outside zone Textberry, so this message was kept inside. " ++
-            "If the owner presses Allow Once on the canvas, Lostty delivers it for you; don't resend.",
+        "Wex zone: lostty-a9 is outside zone Textberry, so this message was kept inside. " ++
+            "If the owner presses Allow Once on the canvas, Wex delivers it for you; don't resend.",
         try denyReason(arena.allocator(), "lostty-a9", "Textberry › Onboarding", true),
     );
 }
@@ -433,7 +433,7 @@ test "claude zone: the brief names each other agent's feature and how to pass a 
     defer arena.deinit();
     const a = arena.allocator();
     const file = parse(a,
-        \\{"start":"Lostty zone: IDFK › Happybird.","members":["idfk","media-fix","notes"],"features":{"idfk":"Happybird","media-fix":"Karaoke"}}
+        \\{"start":"Wex zone: IDFK › Happybird.","members":["idfk","media-fix","notes"],"features":{"idfk":"Happybird","media-fix":"Karaoke"}}
     ).?;
     const agents = [_]Agent{
         .{ .name = "idfk-97", .tmux = "idfk:@1.%1", .sessionId = "s1" },
