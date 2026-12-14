@@ -1411,8 +1411,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// Which cards draw: only those near the view, and none while the
     /// canvas is hidden or covered.
     func updateVisibility() {
-        let shown = window?.isVisible == true && window?.occlusionState.contains(.visible) == true
-            && !MacStrainWatch.shared.lidShut
+        let shown = TestDoor.showing(window) && !MacStrainWatch.shared.lidShut
         let inView = model.cardsInView(scrollView.shownRect)
         for card in cards {
             views[card.id]?.mode = shown && inView.contains(card.id) ? .live : .hidden
