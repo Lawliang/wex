@@ -44,7 +44,9 @@ enum LosttyRestart {
 
     /// The bundle this Lostty launched from: where the new build is
     /// installed, even after the old one was moved aside.
-    static let bundlePath = Bundle.main.bundlePath
+    /// Resolved, so a launch through the `Lostty.app` link left by the
+    /// rename still matches `/Applications/Wex.app`.
+    static let bundlePath = URL(fileURLWithPath: Bundle.main.bundlePath).resolvingSymlinksInPath().path
 
     /// Claims the restart; false when one is already underway.
     static func begin() -> Bool {
