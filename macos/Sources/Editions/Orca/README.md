@@ -252,11 +252,13 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   + on any line to leave a note, then drag the notes chip onto any agent's
   card to send them, or onto empty canvas to start a new Claude with them.
   Notes stay until an agent has them.
-- **See what agents make.** An agent can show you a chart or page in a card
-  beside it (`wex +visual <file>`). The page can't reach the internet.
-  Each terminal keeps one such card: its next page opens there as a tab,
-  and showing a page again reloads its tab, so nothing goes stale.
-  Right-click a tab to close it.
+- **See what agents make.** An agent can show you a chart or page
+  (`wex +visual <file>`). It's listed under that terminal in the side
+  menu, with a dot until you open it; the count and arrow at the row's
+  right show or hide the terminal's pages. Click a page to open it over
+  the window; Esc, × or a click outside closes it. Showing a page again
+  marks it new and reloads it if it's open. Right-click a page to remove
+  it from the list. The page can't reach the internet.
 - **Past sessions.** Right-click a zone to see its folder's earlier Claude
   conversations and resume one.
 - **Resolve conflicts.** When a merge or rebase stops on conflicts, the
