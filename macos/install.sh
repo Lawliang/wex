@@ -83,8 +83,7 @@ if [ "$EDITION" != core ]; then
     || { echo "There's no edition/$EDITION branch under this one. Start an edition from main: git branch edition/$EDITION main" >&2; exit 1; }
 fi
 if [ "$CHANNEL" = beta ]; then
-  set -- LOSTTY_CHANNEL=beta LOSTTY_EDITION="$EDITION" "INFOPLIST_KEY_CFBundleDisplayName=Wex Beta" \
-    ASSETCATALOG_COMPILER_APPICON_NAME=LosttyMacBetaIcon
+  set -- LOSTTY_CHANNEL=beta LOSTTY_EDITION="$EDITION" "INFOPLIST_KEY_CFBundleDisplayName=Wex Beta"
 else
   set --
 fi
