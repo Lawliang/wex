@@ -183,7 +183,7 @@ final class WexMenuModel: ObservableObject {
                     isShell: agent == nil, agent: agent,
                     // The card's clock, so the row's age and the card's chip agree.
                     waitingSince: status == .waiting ? CanvasAttention.shared.waitingSince(pane.id) : nil,
-                    job: titles.rows[pane.id.uuidString]?.job, zone: zone))
+                    job: OrcaRowTitles.shown(titles.rows[pane.id.uuidString]?.job), zone: zone))
             }
             out.cards.append(WexSnapshot.Card(id: card.id, frame: frame, panes: panes))
             if card === canvas.focusedCard {
