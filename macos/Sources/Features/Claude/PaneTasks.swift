@@ -130,6 +130,11 @@ final class PaneTasks: ObservableObject {
     private var turnEnds: [UUID: Date] = [:]
 
     func apply(_ event: ClaudeMessage.TaskEvent, to pane: UUID, now: Date = Date()) {
+        // A subagent that stopped to wait on its own background command
+        // carries on when that ends: it still runs, and keeps its start.
+        if case .finished(let id, .done) = event,
+           let task = lists[pane]?.first(where: { $0.id == id && $0.status == .running }),
+           TaskFeed.waitsOnBackground(task) { return }
         set(pane, Self.updated(lists[pane] ?? [], with: event, now: now))
         switch event {
         case .started(let task): endWhenDue(task, in: pane)

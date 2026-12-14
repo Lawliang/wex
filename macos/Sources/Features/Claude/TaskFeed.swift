@@ -98,6 +98,22 @@ enum TaskFeed {
         return started.map { done.contains($0.id) ? ("✓ " + $0.label, .done) : ("▸ " + $0.label, .action) } + [(count, .words)]
     }
 
+    /// Whether a subagent that stopped still waits on a command it put in
+    /// the background: Claude Code wakes it when that ends, and it carries on.
+    static func waitsOnBackground(_ task: PaneTask) -> Bool {
+        guard task.kind == .subagent, let path = task.readablePath(), let data = tailData(path) else { return false }
+        return waitsOnBackground(String(decoding: data, as: UTF8.self))
+    }
+
+    /// Whether `transcript` starts a background command that no task
+    /// notification has reported since.
+    static func waitsOnBackground(_ transcript: String) -> Bool {
+        func ids(after marker: String) -> Set<Substring> {
+            Set(transcript.components(separatedBy: marker).dropFirst().map { $0.prefix { $0.isLetter || $0.isNumber } })
+        }
+        return !ids(after: "Command running in background with ID: ").subtracting(ids(after: "<task-id>")).isEmpty
+    }
+
     /// The output tokens in a subagent's transcript lines: each reply once,
     /// though Claude Code writes a line for each of its parts.
     static func tokens(_ lines: [Data]) -> Int? {
