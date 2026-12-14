@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { closing, heed, judged, line, lines, past, took, type Call } from './steps.ts'
+import { heed, judged, line, lines, past, took, type Call } from './steps.ts'
 import { masked } from './mask.ts'
 import { verdict } from './verdict.ts'
 
@@ -174,11 +174,6 @@ test('-h names a host unless it ends the command', () => {
   expect(of('psql -h db.example.com -c "DROP TABLE users"')).toBe('deletes')
   expect(of('git push -h')).toBe(undefined)
   expect(of('npm publish --dry-run 2>&1 | tail')).toBe(undefined)
-})
-
-test('the closing line says how long and when', () => {
-  expect(closing(272000, '2:41 PM')).toBe('4m 32s, replied 2:41 PM')
-  expect(closing(900, '2:41 PM')).toBe('1s, replied 2:41 PM')
 })
 
 test('a step carries its time, and reads that share a line add theirs up', () => {

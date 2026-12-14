@@ -300,12 +300,6 @@ export function duration(ms: number): string {
 /// A step's time at its row's end: "0.4s", "12s", "4m 32s".
 export const took = (ms: number) => (ms < 9950 ? `${(ms / 1000).toFixed(1)}s` : duration(ms))
 
-/// The turn's closing line. Your eye should land on the answer's last line,
-/// so it says only how long and when. It can't change once it scrolls off,
-/// so it never says the work is done; and whether a failure on the way was
-/// settled can't be told from text (right 7 times in 20 when tried).
-export const closing = (ms: number, at: string) => `${duration(ms)}, replied ${at}`
-
 /// "Build the app, to try it on a copy" → "Build the app". The reason is what
 /// the live line in the pin shows while the step runs; kept in the terminal it
 /// wraps the row and goes stale.

@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { closing, line, lines, past, took, type Call, type Line, type Past } from './steps.ts'
+import { line, lines, past, took, type Call, type Line, type Past } from './steps.ts'
 
 // Lostty's turn view. Between your request and the answer, each step of
 // Claude's shows as one plain line: its own description or the file's name,
@@ -30,9 +30,6 @@ const isOurs = new Map<string, boolean>()
 let turns = 0
 const turnOf = new Map<string, number>()
 const pasts = new Map<number, Map<string, Past>>()
-// Each turn's closing line, kept as it was first drawn; none for a turn from
-// before this session, whose time Claude Code knows and the mod doesn't.
-const closings = new Map<string, string | undefined>()
 // The messages seen, yours and Claude's, and those of Claude's a step
 // followed: notes on the way, not the answer.
 const texts = new Set<string>()
@@ -233,15 +230,10 @@ export const register: Register = on => {
     ] })
   })
 
+  // "Cogitated for 7s": the pin under the terminal keeps the turn's time.
   on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {
     // Waiting on its agents: Claude Code says for how many.
     if (e.props.waitingFor || !(await draws($, e, e.requestId))) return next(e)
-    if (!closings.has(e.requestId)) {
-      const at = new Date(await $.clock.now()).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-      closings.set(e.requestId, turns ? closing(e.props.durationMs, at) : undefined)
-    }
-    if (!closings.get(e.requestId)) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
-    return Box({ marginTop: 1, marginLeft: 2, children: Text({ color: 'inactive', children: closings.get(e.requestId)! }) })
+    return $.ui.resolve(e).Box({})
   })
 }
