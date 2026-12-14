@@ -37,7 +37,7 @@ public enum SessionEnd: Equatable, Sendable {
             return typedRecently ? .backToList : .closed("The shell exited")
         }
         if tag == TmuxRemote.EndTag.macClose { return .closed("Closed on your Mac") }
-        if tag == TmuxRemote.EndTag.macQuit { return .closed("Lostty quit on your Mac") }
+        if tag == TmuxRemote.EndTag.macQuit { return .closed("Wex quit on your Mac") }
         if tag.hasPrefix(TmuxRemote.EndTag.phonePrefix) {
             let device = tag.dropFirst(TmuxRemote.EndTag.phonePrefix.count).trimmingCharacters(in: .whitespaces)
             if !device.isEmpty { return .closed("Closed from \(device)") }

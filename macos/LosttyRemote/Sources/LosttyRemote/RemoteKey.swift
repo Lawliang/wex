@@ -20,7 +20,7 @@ public enum RemoteError: Error, Equatable {
     public var message: String {
         switch self {
         case .secureEnclaveUnavailable:
-            "This device has no Secure Enclave to keep the Lostty Mobile key in."
+            "This device has no Secure Enclave to keep the Wex Mobile key in."
         case .hostKeyChanged(let host, let pinned, _):
             Self.hostKeyChangedMessage(host: host, pinned: pinned)
         case .keyRejected:
@@ -28,11 +28,11 @@ public enum RemoteError: Error, Equatable {
         case .authenticationCancelled:
             Self.authCancelledMessage
         case .tmuxMissing:
-            "tmux isn't installed on the Mac (Lostty looks in /opt/homebrew/bin and /usr/local/bin)."
+            "tmux isn't installed on the Mac (Wex looks in /opt/homebrew/bin and /usr/local/bin)."
         case .notPaired:
             "Pair this iPhone with your Mac first."
         case .noLostty:
-            "Lostty isn't running on your Mac. Open it there, then try again."
+            "Wex isn't running on your Mac. Open it there, then try again."
         }
     }
 
@@ -42,19 +42,19 @@ public enum RemoteError: Error, Equatable {
     }
     private static let keyRejectedMessage = "This phone isn't paired with your Mac anymore. Pair again to reconnect."
     private static let authCancelledMessage =
-        "Face ID was cancelled, so Lostty did not connect. Open the session again to retry."
+        "Face ID was cancelled, so Wex did not connect. Open the session again to retry."
     #else
     private static func hostKeyChangedMessage(host: String, pinned: String) -> String {
         "The SSH host key for \(host) changed since it was first trusted (pinned \(pinned.prefix(40))…). "
-            + "Lostty will not connect. "
+            + "Wex will not connect. "
             + hostKeyChangedAdvice
     }
     private static let hostKeyChangedAdvice =
         "If the Mac's key really changed, remove its line from known_hosts in Application Support/Lostty."
     private static let keyRejectedMessage =
-        "The Mac refused Lostty's key. Add the line from \"Copy Remote Key\" to ~/.ssh/authorized_keys."
+        "The Mac refused Wex's key. Add the line from \"Copy Remote Key\" to ~/.ssh/authorized_keys."
     private static let authCancelledMessage =
-        "Touch ID was cancelled, so Lostty did not connect. Open the session again to retry."
+        "Touch ID was cancelled, so Wex did not connect. Open the session again to retry."
     #endif
 }
 
