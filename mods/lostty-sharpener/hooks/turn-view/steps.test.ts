@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { heed, judged, line, lines, past, took, type Call } from './steps.ts'
+import { heed, judged, tone, line, lines, past, took, type Call } from './steps.ts'
 import { masked } from './mask.ts'
 import { verdict } from './verdict.ts'
 
@@ -188,4 +188,15 @@ test('a command still being written waits for its words, and shows itself only w
   expect(line(bash('ls -la', '', undefined, { output: undefined, isPending: true }))).toEqual({ label: '', isPending: true })
   expect(line(bash('ls -la', '', 'List the files', { output: undefined, isPending: true })).label).toBe('List the files')
   expect(line(bash('ls -la', 'a')).label).toBe('ls -la')
+})
+
+test('a tag gets a color by what it does', () => {
+  expect(heed('Agent', { description: 'Review it' })).toBe('starts an agent')
+  expect(heed('Workflow', {})).toBe('starts agents')
+  expect(heed('Artifact', { action: 'publish' })).toBe('publishes a page')
+  expect(heed('mcp__claude-artifacts__publish_version', {})).toBe('publishes a page')
+  expect(heed('Bash', { command: 'lostty +open-terminal "$PWD" --title Review' })).toBe('starts an agent')
+  expect(heed('Bash', { command: 'lostty +visual page.html' })).toBe('opens a window')
+  expect(['opens a window', 'starts an agent', 'publishes a page', 'installs', 'deletes', 'opens a window, deletes'].map(tone))
+    .toEqual(['window', 'agent', 'made', 'made', 'risky', 'risky'])
 })

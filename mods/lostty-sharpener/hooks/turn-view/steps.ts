@@ -52,7 +52,11 @@ const host = (url: unknown) => String(url ?? '').replace(/^\w+:\/\//, '').split(
 /// from the command alone, so the list is partial: a delete inside a script
 /// it runs isn't seen.
 export function heed(tool: string, input: any): string | undefined {
+  if (tool === 'Agent' || tool === 'Task') return 'starts an agent'
+  if (tool === 'Workflow') return 'starts agents'
+  if (tool === 'Artifact') return !input?.action || input.action === 'publish' ? 'publishes a page' : undefined
   if (tool.startsWith('mcp__')) {
+    if (/artifacts__(?:publish_\w+|edit_version)$/.test(tool)) return 'publishes a page'
     if (/stripe/i.test(tool) && !/list|get|search|fetch|retrieve|read/i.test(tool)) return 'spends money'
     if (/delete|remove/i.test(tool)) return 'deletes'
     if (/(?:slack|gmail|mail).*(?:send|post|reply)/i.test(tool)) return 'sends a message'
@@ -89,11 +93,22 @@ export function heed(tool: string, input: any): string | undefined {
     if (/devicectl device (?:(?:un)?install|process launch|copy to)/.test(rest) || /^(?:ios-deploy|ship-(?:ios|phone)\.sh)$/.test(word)) found.add('your phone')
     if (word === 'install.sh' || /^(?:brew (?:un)?install|brew upgrade|(?:npm|pnpm) (?:i|install|add) (?:-g|--global)|pipx? install)\b/.test(rest)) found.add('installs')
     if (/^(?:fly|flyctl|vercel|wrangler|netlify|supabase)\b.*\b(?:deploy|--prod|db push|secrets set|publish)\b|^(?:npm|pnpm) (?:publish|run deploy)|^gh (?:release|repo|pr|issue) (?:create|edit|merge|delete)/.test(rest)) found.add('publishes')
-    if ((word === 'open' && !/ -\w*g\b|--background/.test(rest)) || (word === 'osascript' && /activate|keystroke|key code|click/.test(rest)) || (word === 'lostty' && /\+(?:visual|open)/.test(rest))) found.add('opens a window')
+    if ((word === 'open' && !/ -\w*g\b|--background/.test(rest)) || (word === 'osascript' && /activate|keystroke|key code|click/.test(rest)) || (word === 'lostty' && /\+(?:visual|open)(?!-terminal)/.test(rest))) found.add('opens a window')
+    if (word === 'lostty' && /\+open-terminal\b/.test(rest)) found.add('starts an agent')
     if (/^security (?:find-\w+-password|dump-keychain|export|add-|delete-)|^op (?:read|item)|^(?:gh|fly|vercel|stripe|npm|gcloud|supabase) (?:auth )?login\b/.test(rest) || (/^(?:cat|head|tail|sed|less|source|grep|awk|\.)$/.test(word) && SECRETS.test(rest))) found.add('reads a key')
     if (/^stripe (?:\w+ (?:create|update|delete|cancel|refund|capture|confirm|pay)|post|delete)\b/.test(rest)) found.add('spends money')
   }
   return found.size ? [...found].join(', ') : undefined
+}
+
+/// A tag's color: red for what can't be undone, yellow for what opens on
+/// your screen, purple for more agents, blue for what is made or put out.
+export type Tone = 'risky' | 'window' | 'agent' | 'made'
+export function tone(heed: string): Tone {
+  if (/deletes|force-pushes|spends money|reads a key|stops /.test(heed)) return 'risky'
+  if (/opens a window/.test(heed)) return 'window'
+  if (/starts (?:an )?agents?/.test(heed)) return 'agent'
+  return 'made'
 }
 
 /// "pushes my-branch": worth a word, but not an alarm, as Claude does it a

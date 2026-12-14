@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { line, lines, past, took, type Call, type Line, type Past } from './steps.ts'
+import { line, lines, past, took, tone, type Call, type Line, type Past, type Tone } from './steps.ts'
 
 // Lostty's turn view. Between your request and the answer, each step of
 // Claude's shows as one plain line: its own description or the file's name,
@@ -88,6 +88,8 @@ function before(id: string): Past[] {
 
 // A step that needs no eye: the theme's darker grey, under Claude's own words.
 const QUIET = 'subtle'
+// Each kind of tag's color (tone in steps.ts).
+const TONES: Record<Tone, string> = { risky: 'error', window: 'warning', agent: '#B48CFF', made: '#6FB6FF' }
 
 function tick($: any) {
   ticking ??= $.clock.every(100, () => {
@@ -115,7 +117,7 @@ async function draw($: any, e: any, all: Line[], isOpener: boolean) {
       ? Text({ color: QUIET, children: WRITING[Math.floor(now / 150) % WRITING.length] })
       : Text({ color: l.heed || l.isLoud ? 'text' : QUIET, children: l.isRaw ? `$ ${l.label}` : l.label })
     const tail = [
-      ...(l.heed ? ['  ', Text({ color: 'warning', children: l.heed })] : []),
+      ...(l.heed ? ['  ', Text({ color: TONES[tone(l.heed)], children: l.heed })] : []),
       ...(l.aside ? ['  ', Text({ color: QUIET, children: l.aside })] : []),
       ...(l.state ? ['  ', Text({ color: l.state === 'failed' ? 'error' : QUIET, bold: Boolean(l.isLoud), children: l.state })] : []),
     ]
@@ -125,7 +127,7 @@ async function draw($: any, e: any, all: Line[], isOpener: boolean) {
         Box({
           flexDirection: 'row',
           children: [
-            Box({ width: 4, flexShrink: 0, children: Text({ color: 'warning', children: l.heed ? '  ▎' : ' ' }) }),
+            Box({ width: 4, flexShrink: 0, children: Text({ color: l.heed ? TONES[tone(l.heed)] : QUIET, children: l.heed ? '  ▎' : ' ' }) }),
             // One line always: the words are cut to the row, the state kept.
             Box({ flexShrink: 1, children: Text({ wrap: 'truncate-end', children: [label] }) }),
             ...(tail.length ? [Box({ flexShrink: 0, children: Text({ children: tail }) })] : []),
@@ -233,6 +235,13 @@ export const register: Register = on => {
     ] })
   })
 
+  // "bypass permissions on (shift+tab to cycle) · esc to interrupt": the
+  // same every turn. A hint to act on now ("Press Ctrl-C again to exit",
+  // "! for bash mode") still shows; shift+tab and esc still work.
+  on('ui.render', { component: 'PromptHint' }, async ($, e, next) => {
+    if (e.props.isShellMode || /again|press|confirm/i.test(e.props.hint) || !(await draws($, e, 'prompt-hint'))) return next(e)
+    return $.ui.resolve(e).Box({})
+  })
   // "Cogitated for 7s": the pin under the terminal keeps the turn's time.
   on('ui.render', { component: 'TurnDuration' }, async ($, e, next) => {
     // Waiting on its agents: Claude Code says for how many.
