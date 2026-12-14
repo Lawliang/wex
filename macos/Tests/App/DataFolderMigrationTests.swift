@@ -60,17 +60,29 @@ struct DataFolderMigrationTests {
         #expect(linkTarget(move.old) == "wex")
     }
 
-    @Test func bothExistingChangesNothing() throws {
+    @Test func aNewFolderAlreadyThereMovesAsideAndTheOldDataMovesIn() throws {
         let home = try home()
         defer { try? FileManager.default.removeItem(at: home) }
         let move = DataFolderMigration.moves(home: home)[0]
         try write("old", to: move.old.appendingPathComponent("file"))
         try write("new", to: move.new.appendingPathComponent("file"))
+        let aside = move.new.deletingLastPathComponent().appendingPathComponent("Wex (before move)")
 
+        #expect(DataFolderMigration.migrate(move))
+        #expect(read(move.new.appendingPathComponent("file")) == "old")
+        #expect(read(aside.appendingPathComponent("file")) == "new")
+        #expect(linkTarget(move.old) == "Wex")
         #expect(!DataFolderMigration.migrate(move))
-        #expect(read(move.old.appendingPathComponent("file")) == "old")
-        #expect(read(move.new.appendingPathComponent("file")) == "new")
-        #expect(linkTarget(move.old) == nil)
+    }
+
+    @Test func aSecondFolderMovedAsideTakesTheNextName() throws {
+        let home = try home()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let move = DataFolderMigration.moves(home: home)[0]
+        let parent = move.new.deletingLastPathComponent()
+        try write("x", to: parent.appendingPathComponent("Wex (before move)/file"))
+
+        #expect(DataFolderMigration.aside(move.new).lastPathComponent == "Wex (before move 2)")
     }
 
     @Test func nothingToMoveCreatesNothing() throws {
