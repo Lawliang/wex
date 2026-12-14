@@ -31,17 +31,29 @@ final class CanvasCloseCheck {
         return .ask(agent)
     }
 
+    static let skill = "wex-close-check"
+    /// Its name before the Wex rename, still installed where hooks weren't
+    /// reinstalled since.
+    static let legacySkill = "lostty-close-check"
+
     /// What's typed into an agent's prompt to run the skill.
-    static func prompt(for agent: HookAgent) -> String {
+    static func prompt(for agent: HookAgent, home: String = NSHomeDirectory()) -> String {
+        let name = installedSkill(for: agent, home: home) ?? skill
         switch agent {
-        case .claude: "/lostty-close-check"
-        case .codex, .agy: "Use the lostty-close-check skill."
+        case .claude: return "/\(name)"
+        case .codex, .agy: return "Use the \(name) skill."
+        }
+    }
+
+    /// The skill's name as installed for `agent`, Wex's first; nil if neither is.
+    static func installedSkill(for agent: HookAgent, home: String = NSHomeDirectory()) -> String? {
+        [skill, legacySkill].first {
+            FileManager.default.fileExists(atPath: "\(home)/\(agent.skillsFolder)/\($0)/SKILL.md")
         }
     }
 
     static func skillInstalled(for agent: HookAgent) -> Bool {
-        let path = "\(NSHomeDirectory())/\(agent.skillsFolder)/lostty-close-check/SKILL.md"
-        return FileManager.default.fileExists(atPath: path)
+        installedSkill(for: agent) != nil
     }
 
     /// `offered`: Lostty's skills were offered already, so a missing one
