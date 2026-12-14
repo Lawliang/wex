@@ -153,16 +153,17 @@ final class CardController: BaseTerminalController {
         super.applyTitleToWindow()
     }
 
-    /// The header's topic: Claude's own title, or with a claim, the claim
-    /// after its title's working mark ("✳ Subagent strip"). Without one, a
-    /// recap's title the same way, while Claude still runs there.
+    /// The header's topic: Claude's own title, or the newest topic its
+    /// conversation was named (RecapTitles) after its title's working mark
+    /// ("✳ Subagent strip"), while Claude still runs there. Without one, what
+    /// the agent claimed the same way.
     static func topic(title: String, claim: String?, recap: String? = nil) -> String {
         let trimmed = title.trimmingCharacters(in: .whitespaces)
         // A shell titles the pane with the command it runs: an agent's
         // start line says only which agent it is.
         if claim == nil, let agent = launchedAgent(trimmed) { return agent.name }
         let mark = trimmed.unicodeScalars.first.flatMap { $0 == "✳" || ClaudeRuntime.isSpinner(trimmed) ? Character($0) : nil }
-        guard let topic = claim ?? (mark == nil ? nil : recap) else { return title }
+        guard let topic = (mark == nil ? nil : recap) ?? claim else { return title }
         return mark.map { "\($0) \(topic)" } ?? topic
     }
 
