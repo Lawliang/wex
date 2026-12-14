@@ -444,7 +444,10 @@ class AppDelegate: NSObject,
             guard let self else { return }
             applyUpdateSchedule(autoUpdate: ghostty.config.autoUpdate, installsAutomatically: automatic)
         }
-        HookNotifications.checkAtLaunch()
+        // Not in the test host: it refreshes the user's real agent skills.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            HookNotifications.checkAtLaunch()
+        }
         AgentPaneWatch.start()
         #if DEBUG
         // `open -n --env WEX_DEBUG_CANVAS=2 Wex.app`: the canvas with

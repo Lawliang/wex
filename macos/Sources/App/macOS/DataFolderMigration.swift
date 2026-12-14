@@ -5,7 +5,10 @@ import Foundation
 /// For each folder, if the old one is a real folder and the new one doesn't
 /// exist yet, it moves the folder and leaves a symlink at the old path, so
 /// running terminals, older CLI builds and an older iPhone app reading it over
-/// SSH keep working. If both exist, it changes nothing. It never deletes.
+/// SSH keep working. A new folder already there (made by a test run or a
+/// script before the app first ran as Wex) is moved aside to
+/// "<name> (before move)" first, so the old data still lands under the new
+/// name. It never deletes.
 enum DataFolderMigration {
     struct Move: Equatable {
         let old: URL
@@ -37,8 +40,9 @@ enum DataFolderMigration {
     @discardableResult
     static func migrate(_ move: Move) -> Bool {
         let fm = FileManager.default
-        guard isRealFolder(move.old), !exists(move.new) else { return false }
+        guard isRealFolder(move.old) else { return false }
         do {
+            if exists(move.new) { try fm.moveItem(at: move.new, to: aside(move.new)) }
             try fm.moveItem(at: move.old, to: move.new)
         } catch {
             Ghostty.logger.warning("data folder: couldn't move \(move.old.path): \(error.localizedDescription)")
@@ -53,6 +57,18 @@ enum DataFolderMigration {
             Ghostty.logger.warning("data folder: couldn't link \(move.old.path): \(error.localizedDescription)")
         }
         return true
+    }
+
+    /// A free name beside `url` for a folder moved out of the way.
+    static func aside(_ url: URL) -> URL {
+        let parent = url.deletingLastPathComponent()
+        var n = 1
+        while true {
+            let name = "\(url.lastPathComponent) (before move\(n == 1 ? "" : " \(n)"))"
+            let candidate = parent.appendingPathComponent(name)
+            if !exists(candidate) { return candidate }
+            n += 1
+        }
     }
 
     private static func isRealFolder(_ url: URL) -> Bool {

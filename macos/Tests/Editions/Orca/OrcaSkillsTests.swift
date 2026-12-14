@@ -33,7 +33,7 @@ struct OrcaSkillsTests {
     @Test func everyBundledSkillHasAShortRoutingDescription() throws {
         let skills = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().appendingPathComponent("../../../../skills").standardized
-        let names = try FileManager.default.contentsOfDirectory(atPath: skills.path).filter { $0.hasPrefix("lostty-") }
+        let names = try FileManager.default.contentsOfDirectory(atPath: skills.path).filter { $0.hasPrefix("wex-") }
         #expect(names.count >= 2)
         for name in names {
             let text = try String(contentsOf: skills.appendingPathComponent("\(name)/SKILL.md"), encoding: .utf8)
