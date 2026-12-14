@@ -197,7 +197,7 @@ struct HookNotificationsTests {
 
     @Test func withCoordinationOnTheMissingBubbleSaysRiskyActionsAreChecked() {
         let n = HookNotifications.missing(.codex, coordination: true)
-        #expect(n.detail == "Connect it so Lostty can check its risky actions and show the trace and Ready for response.")
+        #expect(n.detail == "Connect it so Wex can check its risky actions and show the trace and Ready for response.")
         #expect(!n.detail.contains("guard"))
     }
 
@@ -226,7 +226,7 @@ struct HookNotificationsTests {
         #expect(claude.actionTitle == nil)
         #expect(!claude.stays)
         let codex = HookNotifications.result(.codex, exitCode: 0, stderr: "", coordination: false)
-        #expect(codex.detail == "Restart running Codex sessions, then approve Lostty's hooks in Codex once.")
+        #expect(codex.detail == "Restart running Codex sessions, then approve Wex's hooks in Codex once.")
     }
 
     @Test func withCoordinationOnCodexIsAskedToApproveOnlyUntilItTrustsTheHooks() {

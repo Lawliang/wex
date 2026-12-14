@@ -4,17 +4,21 @@ const Dir = std.fs.Dir;
 const Sha256 = std.crypto.hash.sha2.Sha256;
 const Status = @import("../../claude/hooks.zig").Status;
 
-/// Lostty's skills in an agent's skills folder, Orca's way: the `.lostty`
-/// mark records the sha256 of the bytes Lostty installed, so Lostty can
+/// Wex's skills in an agent's skills folder, Orca's way: the `.wex`
+/// mark records the sha256 of the bytes Wex installed, so Wex can
 /// tell its own untouched copy (updated silently) from one the owner
-/// edited (left alone). Lostty deletes only bytes it can prove it wrote;
+/// edited (left alone). Wex deletes only bytes it can prove it wrote;
 /// anything else it must remove goes to `backups` first. A same-named
 /// folder without the mark is never touched. The mark's first line is
-/// Core's, so a Core build still sees the folder as Lostty's.
+/// Core's, so a Core build still sees the folder as Wex's. Lostty's
+/// `lostty-*` folders with its `.lostty` mark, from before the rename, are
+/// retired the same way.
 pub const resources_subdir = "lostty-skills";
-const prefix = "lostty-";
-const mark = ".lostty";
-const mark_text = "Installed by Lostty. Lostty replaces or removes this folder.\n";
+const prefix = "wex-";
+const mark = ".wex";
+const mark_text = "Installed by Wex. Wex replaces or removes this folder.\n";
+const old_prefix = "lostty-";
+const old_mark = ".lostty";
 const digest_key = "sha256 ";
 const file_max = 1 << 20;
 
@@ -167,7 +171,7 @@ pub fn digest(alloc: Allocator, dir: Dir) !Digest {
     var walker = try dir.walk(a);
     defer walker.deinit();
     while (try walker.next()) |entry| {
-        if (entry.kind != .file or std.mem.eql(u8, entry.path, mark)) continue;
+        if (entry.kind != .file or std.mem.eql(u8, entry.path, mark) or std.mem.eql(u8, entry.path, old_mark)) continue;
         try paths.append(a, try a.dupe(u8, entry.path));
     }
     std.mem.sort([]const u8, paths.items, {}, struct {
@@ -193,7 +197,10 @@ pub fn digest(alloc: Allocator, dir: Dir) !Digest {
 /// holds none (a Core build's).
 fn readMark(alloc: Allocator, skill: Dir) !??Digest {
     const text = skill.readFileAlloc(alloc, mark, 4096) catch |err| switch (err) {
-        error.FileNotFound => return null,
+        error.FileNotFound => skill.readFileAlloc(alloc, old_mark, 4096) catch |old_err| switch (old_err) {
+            error.FileNotFound => return null,
+            else => return old_err,
+        },
         else => return err,
     };
     defer alloc.free(text);
@@ -251,7 +258,8 @@ fn backUp(alloc: Allocator, dest: Dir, name: []const u8, backups: []const u8) !v
 }
 
 fn isSkill(entry: Dir.Entry) bool {
-    return entry.kind == .directory and std.mem.startsWith(u8, entry.name, prefix);
+    return entry.kind == .directory and
+        (std.mem.startsWith(u8, entry.name, prefix) or std.mem.startsWith(u8, entry.name, old_prefix));
 }
 
 fn anyOurs(dest: Dir) !bool {
@@ -264,7 +272,7 @@ fn retired(alloc: Allocator, src: Dir, dest: Dir) !?[]const u8 {
     return firstOurs(alloc, dest, src);
 }
 
-/// The first lostty-* folder in `dest` holding the mark and, with `src`,
+/// The first wex-* or lostty-* folder in `dest` holding a mark and, with `src`,
 /// missing from it.
 fn firstOurs(alloc: Allocator, dest: Dir, src: ?Dir) !?[]const u8 {
     var it = dest.iterate();
@@ -272,7 +280,7 @@ fn firstOurs(alloc: Allocator, dest: Dir, src: ?Dir) !?[]const u8 {
         if (!isSkill(entry)) continue;
         var skill = dest.openDir(entry.name, .{}) catch continue;
         defer skill.close();
-        skill.access(mark, .{}) catch continue;
+        skill.access(mark, .{}) catch skill.access(old_mark, .{}) catch continue;
         if (src) |s| if (s.access(entry.name, .{})) |_| continue else |_| {};
         return try alloc.dupe(u8, entry.name);
     }
@@ -303,9 +311,9 @@ const Fixture = struct {
 
     fn init() !Fixture {
         var tmp = testing.tmpDir(.{ .iterate = true });
-        try tmp.dir.makePath("src/lostty-a/scripts");
-        try tmp.dir.writeFile(.{ .sub_path = "src/lostty-a/SKILL.md", .data = "a v1" });
-        try tmp.dir.writeFile(.{ .sub_path = "src/lostty-a/scripts/run.sh", .data = "echo" });
+        try tmp.dir.makePath("src/wex-a/scripts");
+        try tmp.dir.writeFile(.{ .sub_path = "src/wex-a/SKILL.md", .data = "a v1" });
+        try tmp.dir.writeFile(.{ .sub_path = "src/wex-a/scripts/run.sh", .data = "echo" });
         try tmp.dir.writeFile(.{ .sub_path = "src/README.md", .data = "readme" });
         try tmp.dir.makePath("dest/mine");
         try tmp.dir.makePath("backups");
@@ -368,17 +376,17 @@ test "orca skills: install, then installed; a new app version updates an untouch
     try testing.expectEqual(Status.not_installed, try f.status_());
     try testing.expect(try f.install_());
     try testing.expectEqual(Status.installed, try f.status_());
-    try testing.expectEqual(State.current, try f.state("lostty-a"));
+    try testing.expectEqual(State.current, try f.state("wex-a"));
     try testing.expect(!try f.install_());
 
-    try f.tmp.dir.writeFile(.{ .sub_path = "src/lostty-a/SKILL.md", .data = "a v2" });
-    try testing.expectEqual(State.stale, try f.state("lostty-a"));
+    try f.tmp.dir.writeFile(.{ .sub_path = "src/wex-a/SKILL.md", .data = "a v2" });
+    try testing.expectEqual(State.stale, try f.state("wex-a"));
     try testing.expectEqual(Status.partial, try f.status_());
     try testing.expect(try f.install_());
-    const now = try f.read("dest/lostty-a/SKILL.md");
+    const now = try f.read("dest/wex-a/SKILL.md");
     defer testing.allocator.free(now);
     try testing.expectEqualStrings("a v2", now);
-    try testing.expectEqual(State.current, try f.state("lostty-a"));
+    try testing.expectEqual(State.current, try f.state("wex-a"));
     try testing.expectEqual(@as(usize, 0), try f.backupCount());
 }
 
@@ -386,13 +394,13 @@ test "orca skills: an owner's edit is left alone and doesn't ask for an update" 
     var f = try Fixture.init();
     defer f.deinit();
     _ = try f.install_();
-    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-a/SKILL.md", .data = "a, my way" });
-    try f.tmp.dir.writeFile(.{ .sub_path = "src/lostty-a/SKILL.md", .data = "a v2" });
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/wex-a/SKILL.md", .data = "a, my way" });
+    try f.tmp.dir.writeFile(.{ .sub_path = "src/wex-a/SKILL.md", .data = "a v2" });
 
-    try testing.expectEqual(State.edited, try f.state("lostty-a"));
+    try testing.expectEqual(State.edited, try f.state("wex-a"));
     try testing.expectEqual(Status.installed, try f.status_());
     try testing.expect(!try f.install_());
-    const kept = try f.read("dest/lostty-a/SKILL.md");
+    const kept = try f.read("dest/wex-a/SKILL.md");
     defer testing.allocator.free(kept);
     try testing.expectEqualStrings("a, my way", kept);
 }
@@ -400,29 +408,29 @@ test "orca skills: an owner's edit is left alone and doesn't ask for an update" 
 test "orca skills: a same-named folder without the mark is never touched" {
     var f = try Fixture.init();
     defer f.deinit();
-    try f.tmp.dir.makePath("dest/lostty-a");
-    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-a/SKILL.md", .data = "hand-made" });
+    try f.tmp.dir.makePath("dest/wex-a");
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/wex-a/SKILL.md", .data = "hand-made" });
 
-    try testing.expectEqual(State.foreign, try f.state("lostty-a"));
+    try testing.expectEqual(State.foreign, try f.state("wex-a"));
     try testing.expect(!try f.install_());
     try testing.expect(!try remove(testing.allocator, f.dest, f.backups));
-    const kept = try f.read("dest/lostty-a/SKILL.md");
+    const kept = try f.read("dest/wex-a/SKILL.md");
     defer testing.allocator.free(kept);
     try testing.expectEqualStrings("hand-made", kept);
-    try testing.expectError(error.FileNotFound, f.dest.access("lostty-a/.lostty", .{}));
+    try testing.expectError(error.FileNotFound, f.dest.access("wex-a/.wex", .{}));
     try testing.expectEqual(Status.installed, try f.status_());
 }
 
 test "orca skills: a Core-marked copy that differs is backed up, then replaced" {
     var f = try Fixture.init();
     defer f.deinit();
-    try f.tmp.dir.makePath("dest/lostty-a");
-    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-a/SKILL.md", .data = "older or edited, who knows" });
-    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-a/.lostty", .data = mark_text });
+    try f.tmp.dir.makePath("dest/wex-a");
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/wex-a/SKILL.md", .data = "older or edited, who knows" });
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/wex-a/.wex", .data = mark_text });
 
-    try testing.expectEqual(State.unknown, try f.state("lostty-a"));
+    try testing.expectEqual(State.unknown, try f.state("wex-a"));
     try testing.expect(try f.install_());
-    try testing.expectEqual(State.current, try f.state("lostty-a"));
+    try testing.expectEqual(State.current, try f.state("wex-a"));
     try testing.expectEqual(@as(usize, 1), try f.backupCount());
     const saved = try f.readBackup("SKILL.md");
     defer testing.allocator.free(saved);
@@ -432,32 +440,32 @@ test "orca skills: a Core-marked copy that differs is backed up, then replaced" 
 test "orca skills: a Core-marked copy that matches gets a digest, so a later edit shows" {
     var f = try Fixture.init();
     defer f.deinit();
-    try f.tmp.dir.makePath("dest/lostty-a/scripts");
-    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-a/SKILL.md", .data = "a v1" });
-    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-a/scripts/run.sh", .data = "echo" });
-    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-a/.lostty", .data = mark_text });
+    try f.tmp.dir.makePath("dest/wex-a/scripts");
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/wex-a/SKILL.md", .data = "a v1" });
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/wex-a/scripts/run.sh", .data = "echo" });
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/wex-a/.wex", .data = mark_text });
 
     try testing.expect(!try f.install_());
-    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-a/SKILL.md", .data = "a, my way" });
-    try testing.expectEqual(State.edited, try f.state("lostty-a"));
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/wex-a/SKILL.md", .data = "a, my way" });
+    try testing.expectEqual(State.edited, try f.state("wex-a"));
 }
 
 test "orca skills: a retired skill goes; an edited one is backed up first" {
     var f = try Fixture.init();
     defer f.deinit();
-    try f.tmp.dir.makePath("src/lostty-old");
-    try f.tmp.dir.writeFile(.{ .sub_path = "src/lostty-old/SKILL.md", .data = "old" });
-    try f.tmp.dir.makePath("src/lostty-gone");
-    try f.tmp.dir.writeFile(.{ .sub_path = "src/lostty-gone/SKILL.md", .data = "gone" });
+    try f.tmp.dir.makePath("src/wex-old");
+    try f.tmp.dir.writeFile(.{ .sub_path = "src/wex-old/SKILL.md", .data = "old" });
+    try f.tmp.dir.makePath("src/wex-gone");
+    try f.tmp.dir.writeFile(.{ .sub_path = "src/wex-gone/SKILL.md", .data = "gone" });
     _ = try f.install_();
-    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-old/SKILL.md", .data = "old, my way" });
-    try f.tmp.dir.deleteTree("src/lostty-old");
-    try f.tmp.dir.deleteTree("src/lostty-gone");
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/wex-old/SKILL.md", .data = "old, my way" });
+    try f.tmp.dir.deleteTree("src/wex-old");
+    try f.tmp.dir.deleteTree("src/wex-gone");
 
     try testing.expectEqual(Status.partial, try f.status_());
     try testing.expect(try f.install_());
-    try testing.expectError(error.FileNotFound, f.dest.access("lostty-old", .{}));
-    try testing.expectError(error.FileNotFound, f.dest.access("lostty-gone", .{}));
+    try testing.expectError(error.FileNotFound, f.dest.access("wex-old", .{}));
+    try testing.expectError(error.FileNotFound, f.dest.access("wex-gone", .{}));
     try testing.expectEqual(@as(usize, 1), try f.backupCount());
     const saved = try f.readBackup("SKILL.md");
     defer testing.allocator.free(saved);
@@ -465,18 +473,18 @@ test "orca skills: a retired skill goes; an edited one is backed up first" {
     try f.dest.access("mine", .{});
 }
 
-test "orca skills: remove takes out Lostty's, backing up an edited one" {
+test "orca skills: remove takes out Wex's, backing up an edited one" {
     var f = try Fixture.init();
     defer f.deinit();
-    try f.tmp.dir.makePath("src/lostty-b");
-    try f.tmp.dir.writeFile(.{ .sub_path = "src/lostty-b/SKILL.md", .data = "b" });
+    try f.tmp.dir.makePath("src/wex-b");
+    try f.tmp.dir.writeFile(.{ .sub_path = "src/wex-b/SKILL.md", .data = "b" });
     _ = try f.install_();
-    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-b/SKILL.md", .data = "b, my way" });
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/wex-b/SKILL.md", .data = "b, my way" });
 
     try testing.expect(try remove(testing.allocator, f.dest, f.backups));
     try testing.expect(!try remove(testing.allocator, f.dest, f.backups));
-    try testing.expectError(error.FileNotFound, f.dest.access("lostty-a", .{}));
-    try testing.expectError(error.FileNotFound, f.dest.access("lostty-b", .{}));
+    try testing.expectError(error.FileNotFound, f.dest.access("wex-a", .{}));
+    try testing.expectError(error.FileNotFound, f.dest.access("wex-b", .{}));
     try testing.expectEqual(@as(usize, 1), try f.backupCount());
     try f.dest.access("mine", .{});
     try testing.expectEqual(Status.not_installed, try f.status_());
@@ -490,7 +498,7 @@ test "orca skills: the digest sees content, names and the executable bit" {
     var dir = try tmp.dir.openDir("s", .{ .iterate = true });
     defer dir.close();
     const first = try digest(testing.allocator, dir);
-    try tmp.dir.writeFile(.{ .sub_path = "s/.lostty", .data = "mark" });
+    try tmp.dir.writeFile(.{ .sub_path = "s/.wex", .data = "mark" });
     try testing.expectEqualSlices(u8, &first, &try digest(testing.allocator, dir));
     const file = try dir.openFile("run.sh", .{});
     try file.chmod(0o755);
@@ -499,4 +507,28 @@ test "orca skills: the digest sees content, names and the executable bit" {
     try testing.expect(!std.mem.eql(u8, &first, &executable));
     try dir.rename("run.sh", "go.sh");
     try testing.expect(!std.mem.eql(u8, &executable, &try digest(testing.allocator, dir)));
+}
+
+test "orca skills: Lostty's copies from before the rename are retired, an edited one backed up" {
+    var f = try Fixture.init();
+    defer f.deinit();
+    // As Lostty installed them: an untouched copy and an edited one.
+    for ([_][]const u8{ "lostty-a", "lostty-c" }) |name| {
+        var dir = try f.dest.makeOpenPath(name, .{ .iterate = true });
+        defer dir.close();
+        try dir.writeFile(.{ .sub_path = "SKILL.md", .data = "a v1" });
+        const hex = try digest(testing.allocator, dir);
+        const text = try std.fmt.allocPrint(testing.allocator, "Installed by Lostty. Lostty replaces or removes this folder.\n{s}{s}\n", .{ digest_key, hex });
+        defer testing.allocator.free(text);
+        try dir.writeFile(.{ .sub_path = old_mark, .data = text });
+    }
+    try f.tmp.dir.writeFile(.{ .sub_path = "dest/lostty-c/SKILL.md", .data = "c, my way" });
+
+    try testing.expectEqual(Status.partial, try f.status_());
+    try testing.expect(try f.install_());
+    try testing.expectEqual(Status.installed, try f.status_());
+    try testing.expectError(error.FileNotFound, f.dest.access("lostty-a", .{}));
+    try testing.expectError(error.FileNotFound, f.dest.access("lostty-c", .{}));
+    try testing.expectEqual(@as(usize, 1), try f.backupCount());
+    try testing.expectEqual(State.current, try f.state("wex-a"));
 }

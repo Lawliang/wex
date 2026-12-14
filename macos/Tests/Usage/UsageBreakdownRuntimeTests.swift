@@ -52,8 +52,8 @@ struct UsageBreakdownRuntimeTests {
         #expect(runtime.line(.session, usage: usage) == UsageBreakdownRuntime.counting)
         await task?.value
         #expect(!runtime.isCounting)
-        #expect(runtime.line(.session, usage: usage) == "Claude Code ≈ 21 · Lostty ≈ 21")
-        #expect(runtime.line(.weekly, usage: usage) == "Claude Code ≈ 8 · Lostty ≈ 9")
+        #expect(runtime.line(.session, usage: usage) == "Claude Code ≈ 21 · Wex ≈ 21")
+        #expect(runtime.line(.weekly, usage: usage) == "Claude Code ≈ 8 · Wex ≈ 9")
     }
 
     @Test func aCountIsReusedForAMinute() async throws {

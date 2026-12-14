@@ -45,7 +45,7 @@ struct GuardCheck: Codable, Equatable, Sendable {
         case "merging": "Merging into a protected branch"
         case "guardrails": "Changing the guardrails"
         case "outside": "Writing outside the project"
-        default: "A command Lostty can't read"
+        default: "A command Wex can't read"
         }
     }
 

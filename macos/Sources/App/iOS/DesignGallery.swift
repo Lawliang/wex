@@ -24,7 +24,7 @@ struct DesignGalleryScreen: View {
         log.apply(
             .build(
                 NoteBuild(
-                    app: "Lostty", bundleID: "com.lawliang.lostty-mobile", build: "202610131331", commit: "cf0a354c9",
+                    app: "Wex", bundleID: "com.lawliang.lostty-mobile", build: "202610131331", commit: "cf0a354c9",
                     branch: "skins", project: "lostty", installURL: "itms-services://?action=download-manifest&url=https://example.ts.net/manifest.plist"),
                 sessionID: sessions.first?.id, terminal: "✳ Ship the inbox", skin: sessions.first?.skin?.encoded),
             now: Date().addingTimeInterval(-60))
@@ -109,7 +109,7 @@ struct DesignGalleryScreen: View {
                 pairing("Waiting for Allow", .waitingForAllow),
                 pairing("Connecting", .testing),
                 pairing("Failed, can retry", .failed(
-                    "Your Mac allowed this phone, but Lostty couldn't reach it. \(MobileStore.tailscaleHint)", canRetryTest: true)),
+                    "Your Mac allowed this phone, but Wex couldn't reach it. \(MobileStore.tailscaleHint)", canRetryTest: true)),
                 pairing("Failed", .failed("Your Mac declined. Try again from Phone Access.", canRetryTest: false)),
                 pairing("Paired", .done),
             ]),

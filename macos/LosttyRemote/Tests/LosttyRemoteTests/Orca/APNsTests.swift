@@ -77,7 +77,7 @@ struct APNsTests {
         try process.run()
         process.waitUntilExit()
         #expect(process.terminationStatus == 0)
-        let file = root.appendingPathComponent("Library/Application Support/Lostty/editions/orca/push/phones/A1B2-C3.json")
+        let file = root.appendingPathComponent("Library/Application Support/Wex/editions/orca/push/phones/A1B2-C3.json")
         #expect(try JSONDecoder().decode(APNs.PhoneToken.self, from: Data(contentsOf: file)) == phone)
         var bad = phone
         bad.phoneID = "../x"

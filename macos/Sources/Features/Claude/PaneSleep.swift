@@ -109,7 +109,7 @@ final class PaneSleep: ObservableObject {
 
     static let shared = PaneSleep()
     static let standardURL = FileManager.default.homeDirectoryForCurrentUser
-        .appendingPathComponent("Library/Application Support/Lostty/handoff/sleeping.json")
+        .appendingPathComponent("Library/Application Support/Wex/handoff/sleeping.json")
     /// How long a pane waits for Claude to go after `/exit` before it
     /// counts as awake again.
     static let exitTimeout: TimeInterval = 30

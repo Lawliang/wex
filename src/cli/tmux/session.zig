@@ -5,6 +5,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const wex = @import("../wex.zig");
 
 pub const socket = "lostty";
 pub const opt_surface = "@lostty_surface";
@@ -17,36 +18,36 @@ pub const tmux_candidates = [_][]const u8{ "/opt/homebrew/bin/tmux", "/usr/local
 
 /// What the launcher reads from its environment.
 pub const Env = struct {
-    surface: ?[]const u8 = null, // LOSTTY_SURFACE
-    bin: ?[]const u8 = null, // LOSTTY_BIN
-    skins_surface: ?[]const u8 = null, // LOSTTY_SKINS_SURFACE (or older GHOSTTY_SKINS_SURFACE)
-    app_pid: ?[]const u8 = null, // LOSTTY_APP_PID
-    guard_socket: ?[]const u8 = null, // LOSTTY_GUARD_SOCKET
+    surface: ?[]const u8 = null, // WEX_SURFACE, else LOSTTY_SURFACE (wex.env)
+    bin: ?[]const u8 = null, // BIN
+    skins_surface: ?[]const u8 = null, // SKINS_SURFACE (or older GHOSTTY_SKINS_SURFACE)
+    app_pid: ?[]const u8 = null, // APP_PID
+    guard_socket: ?[]const u8 = null, // GUARD_SOCKET
     plugin_dirs: ?[]const u8 = null, // CLAUDE_CODE_PLUGIN_DIRS
     shell: ?[]const u8 = null, // SHELL
     resources_dir: ?[]const u8 = null, // GHOSTTY_RESOURCES_DIR
     shell_features: ?[]const u8 = null, // GHOSTTY_SHELL_FEATURES
     zdotdir: ?[]const u8 = null, // ZDOTDIR
     path: ?[]const u8 = null, // PATH
-    start: ?[]const u8 = null, // LOSTTY_START
-    start_program: ?[]const u8 = null, // LOSTTY_START_PROGRAM
+    start: ?[]const u8 = null, // START
+    start_program: ?[]const u8 = null, // START_PROGRAM
 
     pub fn fromProcess() Env {
         const get = std.posix.getenv;
         return .{
-            .surface = get("LOSTTY_SURFACE"),
-            .bin = get("LOSTTY_BIN"),
-            .skins_surface = get("LOSTTY_SKINS_SURFACE") orelse get("GHOSTTY_SKINS_SURFACE"),
-            .app_pid = get("LOSTTY_APP_PID"),
-            .guard_socket = get("LOSTTY_GUARD_SOCKET"),
+            .surface = wex.env("SURFACE"),
+            .bin = wex.env("BIN"),
+            .skins_surface = wex.env("SKINS_SURFACE") orelse get("GHOSTTY_SKINS_SURFACE"),
+            .app_pid = wex.env("APP_PID"),
+            .guard_socket = wex.env("GUARD_SOCKET"),
             .plugin_dirs = get("CLAUDE_CODE_PLUGIN_DIRS"),
             .shell = get("SHELL"),
             .resources_dir = get("GHOSTTY_RESOURCES_DIR"),
             .shell_features = get("GHOSTTY_SHELL_FEATURES"),
             .zdotdir = get("ZDOTDIR"),
             .path = get("PATH"),
-            .start = get("LOSTTY_START"),
-            .start_program = get("LOSTTY_START_PROGRAM"),
+            .start = wex.env("START"),
+            .start_program = wex.env("START_PROGRAM"),
         };
     }
 
@@ -113,6 +114,13 @@ fn appendEnv(alloc: Allocator, argv: *std.ArrayList([]const u8), name: []const u
     try argv.appendSlice(alloc, &.{ "-e", try std.fmt.allocPrint(alloc, "{s}={s}", .{ name, value }) });
 }
 
+/// A pane var under both names: `WEX_<name>` and the older `LOSTTY_<name>`
+/// that scripts and shells from older builds still read.
+fn appendPaneEnv(alloc: Allocator, argv: *std.ArrayList([]const u8), comptime name: []const u8, value: []const u8) !void {
+    try appendEnv(alloc, argv, "WEX_" ++ name, value);
+    try appendEnv(alloc, argv, "LOSTTY_" ++ name, value);
+}
+
 /// The tmux command that creates the pane's session, detached, and prints
 /// its id ("$3"). The session's shell gets the pane's env vars (the server's
 /// own environment belongs to whichever pane started it) and, for zsh,
@@ -132,24 +140,24 @@ pub fn newSessionArgv(alloc: Allocator, s: NewSession) ![]const []const u8 {
             "-y", try std.fmt.allocPrint(alloc, "{d}", .{size.rows}),
         });
     }
-    try appendEnv(alloc, &argv, "LOSTTY_TMUX", "1");
-    try appendEnv(alloc, &argv, "LOSTTY_SURFACE", s.surface);
+    try appendPaneEnv(alloc, &argv, "TMUX", "1");
+    try appendPaneEnv(alloc, &argv, "SURFACE", s.surface);
     try appendEnv(alloc, &argv, "GHOSTTY_RESOURCES_DIR", s.resources_dir);
-    if (s.env.bin) |v| try appendEnv(alloc, &argv, "LOSTTY_BIN", v);
-    if (s.env.skins_surface) |v| try appendEnv(alloc, &argv, "LOSTTY_SKINS_SURFACE", v);
-    if (s.env.app_pid) |v| try appendEnv(alloc, &argv, "LOSTTY_APP_PID", v);
+    if (s.env.bin) |v| try appendPaneEnv(alloc, &argv, "BIN", v);
+    if (s.env.skins_surface) |v| try appendPaneEnv(alloc, &argv, "SKINS_SURFACE", v);
+    if (s.env.app_pid) |v| try appendPaneEnv(alloc, &argv, "APP_PID", v);
     // The guard asks the app that owns this pane (Debug or Release).
-    if (s.env.guard_socket) |v| try appendEnv(alloc, &argv, "LOSTTY_GUARD_SOCKET", v);
+    if (s.env.guard_socket) |v| try appendPaneEnv(alloc, &argv, "GUARD_SOCKET", v);
     // Claude Code loads Lostty's mods (the prompt sharpener) from these.
     if (s.env.plugin_dirs) |v| try appendEnv(alloc, &argv, "CLAUDE_CODE_PLUGIN_DIRS", v);
     if (s.env.shell_features) |v| try appendEnv(alloc, &argv, "GHOSTTY_SHELL_FEATURES", v);
     // Orca: the agent the new shell starts first (lostty-tmux.zsh).
-    if (s.env.start) |v| try appendEnv(alloc, &argv, "LOSTTY_START", v);
-    if (s.env.start_program) |v| try appendEnv(alloc, &argv, "LOSTTY_START_PROGRAM", v);
+    if (s.env.start) |v| try appendPaneEnv(alloc, &argv, "START", v);
+    if (s.env.start_program) |v| try appendPaneEnv(alloc, &argv, "START_PROGRAM", v);
     const shell = s.env.shellPath();
     if (isZsh(shell)) {
         try appendEnv(alloc, &argv, "ZDOTDIR", try integrationPath(alloc, s.resources_dir, "zsh"));
-        if (s.env.zdotdir) |v| try appendEnv(alloc, &argv, "LOSTTY_ZDOTDIR", v);
+        if (s.env.zdotdir) |v| try appendPaneEnv(alloc, &argv, "ZDOTDIR", v);
     }
     try argv.appendSlice(alloc, &.{ shell, "-l" });
     return argv.toOwnedSlice(alloc);
@@ -225,9 +233,9 @@ pub fn isSessionId(s: []const u8) bool {
 /// One dim line printed above the plain shell the launcher falls back to.
 pub fn noticeLine(n: Notice) []const u8 {
     return switch (n) {
-        .no_tmux => "\x1b[2mLostty: tmux not found (brew install tmux). This window runs a plain shell and can't be opened from the phone.\x1b[0m\r\n",
-        .tmux_failed => "\x1b[2mLostty: tmux couldn't start a session. This window runs a plain shell and can't be opened from the phone.\x1b[0m\r\n",
-        .session_gone => "\x1b[2mLostty: that session has ended. This window runs a plain shell.\x1b[0m\r\n",
+        .no_tmux => "\x1b[2mWex: tmux not found (brew install tmux). This window runs a plain shell and can't be opened from the phone.\x1b[0m\r\n",
+        .tmux_failed => "\x1b[2mWex: tmux couldn't start a session. This window runs a plain shell and can't be opened from the phone.\x1b[0m\r\n",
+        .session_gone => "\x1b[2mWex: that session has ended. This window runs a plain shell.\x1b[0m\r\n",
     };
 }
 
@@ -302,7 +310,7 @@ test "lostty tmux session: newSessionArgv for zsh" {
     const argv = try newSessionArgv(a, .{
         .tmux = "/opt/homebrew/bin/tmux",
         .env = .{
-            .bin = "/Apps/Lostty.app/Contents/MacOS/lostty",
+            .bin = "/Apps/Wex.app/Contents/MacOS/wex",
             .skins_surface = test_surface,
             .app_pid = "4242",
             .guard_socket = "/Users/me/.config/lostty/coord/guard-com.lawliang.lostty.sock",
@@ -327,16 +335,23 @@ test "lostty tmux session: newSessionArgv for zsh" {
     try t.expect(hasPair(argv, "-c", "/Users/me/code/idfk"));
     try t.expect(hasPair(argv, "-x", "120"));
     try t.expect(hasPair(argv, "-y", "40"));
+    try t.expect(hasPair(argv, "-e", "WEX_TMUX=1"));
     try t.expect(hasPair(argv, "-e", "LOSTTY_TMUX=1"));
+    try t.expect(hasPair(argv, "-e", "WEX_SURFACE=" ++ test_surface));
     try t.expect(hasPair(argv, "-e", "LOSTTY_SURFACE=" ++ test_surface));
+    try t.expect(hasPair(argv, "-e", "WEX_SKINS_SURFACE=" ++ test_surface));
     try t.expect(hasPair(argv, "-e", "LOSTTY_SKINS_SURFACE=" ++ test_surface));
-    try t.expect(hasPair(argv, "-e", "LOSTTY_BIN=/Apps/Lostty.app/Contents/MacOS/lostty"));
+    try t.expect(hasPair(argv, "-e", "WEX_BIN=/Apps/Wex.app/Contents/MacOS/wex"));
+    try t.expect(hasPair(argv, "-e", "LOSTTY_BIN=/Apps/Wex.app/Contents/MacOS/wex"));
+    try t.expect(hasPair(argv, "-e", "WEX_APP_PID=4242"));
     try t.expect(hasPair(argv, "-e", "LOSTTY_APP_PID=4242"));
+    try t.expect(hasPair(argv, "-e", "WEX_GUARD_SOCKET=/Users/me/.config/lostty/coord/guard-com.lawliang.lostty.sock"));
     try t.expect(hasPair(argv, "-e", "LOSTTY_GUARD_SOCKET=/Users/me/.config/lostty/coord/guard-com.lawliang.lostty.sock"));
     try t.expect(hasPair(argv, "-e", "CLAUDE_CODE_PLUGIN_DIRS=/R/lostty-mods/lostty-sharpener"));
     try t.expect(hasPair(argv, "-e", "GHOSTTY_RESOURCES_DIR=/R"));
     try t.expect(hasPair(argv, "-e", "GHOSTTY_SHELL_FEATURES=cursor,title"));
     try t.expect(hasPair(argv, "-e", "ZDOTDIR=/R/shell-integration/lostty-tmux/zsh"));
+    try t.expect(hasPair(argv, "-e", "WEX_ZDOTDIR=/Users/me/.zsh"));
     try t.expect(hasPair(argv, "-e", "LOSTTY_ZDOTDIR=/Users/me/.zsh"));
     try t.expectEqualStrings("/bin/zsh", argv[argv.len - 2]);
     try t.expectEqualStrings("-l", argv[argv.len - 1]);
@@ -369,7 +384,7 @@ test "lostty tmux session: newSessionArgv leaves other shells and ZDOTDIR alone"
     try t.expectEqualStrings("/bin/bash", bash[bash.len - 2]);
     // zsh without a ZDOTDIR of its own: nothing to restore later.
     const zsh = try newSessionArgv(a, .{ .tmux = "tmux", .env = .{}, .surface = test_surface, .resources_dir = "/R", .cwd = "/", .pid = 1 });
-    for (zsh) |arg| try t.expect(!std.mem.startsWith(u8, arg, "LOSTTY_ZDOTDIR="));
+    for (zsh) |arg| try t.expect(!std.mem.startsWith(u8, arg, "LOSTTY_ZDOTDIR=") and !std.mem.startsWith(u8, arg, "WEX_ZDOTDIR="));
     try t.expect(hasPair(zsh, "-e", "ZDOTDIR=/R/shell-integration/lostty-tmux/zsh"));
     try t.expectEqualStrings("/bin/zsh", zsh[zsh.len - 2]);
 }
@@ -387,10 +402,12 @@ test "lostty tmux session: newSessionArgv hands the shell the agent it starts" {
         .cwd = "/",
         .pid = 1,
     });
+    try t.expect(hasPair(argv, "-e", "WEX_START=./.lostty/setup && claude"));
     try t.expect(hasPair(argv, "-e", "LOSTTY_START=./.lostty/setup && claude"));
+    try t.expect(hasPair(argv, "-e", "WEX_START_PROGRAM=claude"));
     try t.expect(hasPair(argv, "-e", "LOSTTY_START_PROGRAM=claude"));
     const plain = try newSessionArgv(a, .{ .tmux = "tmux", .env = .{}, .surface = test_surface, .resources_dir = "/R", .cwd = "/", .pid = 1 });
-    for (plain) |arg| try t.expect(!std.mem.startsWith(u8, arg, "LOSTTY_START"));
+    for (plain) |arg| try t.expect(!std.mem.startsWith(u8, arg, "LOSTTY_START") and !std.mem.startsWith(u8, arg, "WEX_START"));
 }
 
 test "lostty tmux session: tagArgv" {
@@ -436,7 +453,7 @@ test "lostty tmux session: notices and OSC 7" {
     defer arena.deinit();
     const t = std.testing;
     try t.expectEqualStrings(
-        "\x1b[2mLostty: tmux not found (brew install tmux). This window runs a plain shell and can't be opened from the phone.\x1b[0m\r\n",
+        "\x1b[2mWex: tmux not found (brew install tmux). This window runs a plain shell and can't be opened from the phone.\x1b[0m\r\n",
         noticeLine(.no_tmux),
     );
     try t.expect(std.mem.indexOf(u8, noticeLine(.tmux_failed), "tmux couldn't start a session") != null);
@@ -449,6 +466,7 @@ test "lostty tmux session: notices and OSC 7" {
 
 test "lostty tmux session: isLauncherCommand" {
     const t = std.testing;
+    try t.expect(isLauncherCommand("'/Applications/Wex.app/Contents/MacOS/wex' +tmux-launch"));
     try t.expect(isLauncherCommand("'/Applications/Lostty.app/Contents/MacOS/lostty' +tmux-launch"));
     // Sessions launched before the executable was renamed.
     try t.expect(isLauncherCommand("'/Applications/Lostty.app/Contents/MacOS/ghostty' +tmux-launch"));

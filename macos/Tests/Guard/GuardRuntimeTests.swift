@@ -98,8 +98,8 @@ struct GuardRuntimeTests {
     }
 
     @Test func outcomeTexts() {
-        #expect(GuardRuntime.outcomeText(42, approved: true) == "Approved #42 in Lostty. Run it now, exactly as before.")
-        #expect(GuardRuntime.outcomeText(42, approved: false) == "Denied #42 in Lostty. Don't run it, and don't work around it.")
+        #expect(GuardRuntime.outcomeText(42, approved: true) == "Approved #42 in Wex. Run it now, exactly as before.")
+        #expect(GuardRuntime.outcomeText(42, approved: false) == "Denied #42 in Wex. Don't run it, and don't work around it.")
     }
 
     @Test func statePanesAreAgentPanesAndAKnownKindSticks() {

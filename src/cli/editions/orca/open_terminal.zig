@@ -2,9 +2,10 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const session = @import("../../tmux/session.zig");
 const launch = @import("../../tmux_launch.zig");
+const wex = @import("../../wex.zig");
 
 pub const usage =
-    \\usage: lostty +open-terminal <folder> [--branch <name>] [--agent claude|codex|agy|none]
+    \\usage: wex +open-terminal <folder> [--branch <name>] [--agent claude|codex|agy|none]
     \\         [--model <model>] [--permission ask|edits|auto|full] [--prompt-file <file>] [--title <text>]
     \\
 ;
@@ -125,7 +126,7 @@ pub fn newId() [12]u8 {
     return std.fmt.bytesToHex(bytes, .lower);
 }
 
-/// Runs `+open-terminal` with `argv`: 0 opened, 1 Lostty refused or didn't
+/// Runs `+open-terminal` with `argv`: 0 opened, 1 Wex refused or didn't
 /// answer, 2 a bad call.
 pub fn run(alloc: Allocator, argv: []const []const u8, out: *std.Io.Writer, err: *std.Io.Writer) !u8 {
     const args = parse(argsAfter(argv)) orelse {
@@ -142,7 +143,7 @@ pub fn run(alloc: Allocator, argv: []const []const u8, out: *std.Io.Writer, err:
         return 2;
     } else null;
     const tmux = session.findTmux(alloc, std.posix.getenv("PATH"), launch.isExecutable) orelse {
-        try err.writeAll("open-terminal: no tmux, so no Lostty to ask\n");
+        try err.writeAll("open-terminal: no tmux, so no Wex to ask\n");
         return 1;
     };
     const json = try encode(alloc, .{
@@ -154,24 +155,24 @@ pub fn run(alloc: Allocator, argv: []const []const u8, out: *std.Io.Writer, err:
         .permission = args.permission,
         .promptFile = prompt,
         .title = args.title,
-        .from = std.posix.getenv("LOSTTY_SURFACE"),
+        .from = wex.env("SURFACE"),
         .cwd = std.process.getCwdAlloc(alloc) catch null,
     });
     const request_option = try std.fmt.allocPrint(alloc, "@lostty_new_{s}", .{id});
     const answer_option = try std.fmt.allocPrint(alloc, "@lostty_made_{s}", .{id});
     const base = [_][]const u8{ tmux, "-u", "-L", session.socket, "-f", "/dev/null" };
     if (launch.runTmux(alloc, &(base ++ [_][]const u8{ "set-option", "-g", request_option, json, ";", "wait-for", "-S", "lostty-changed" })) == null) {
-        try err.writeAll("open-terminal: Lostty isn't running (its tmux server didn't answer)\n");
+        try err.writeAll("open-terminal: Wex isn't running (its tmux server didn't answer)\n");
         return 1;
     }
     const answer = waitForAnswer(alloc, &base, answer_option);
     _ = launch.runTmux(alloc, &(base ++ [_][]const u8{ "set-option", "-gu", request_option, ";", "set-option", "-gu", answer_option }));
     switch (answer orelse {
-        try err.writeAll("open-terminal: Lostty didn't answer in 90 s (is it running? a Debug build too?)\n");
+        try err.writeAll("open-terminal: Wex didn't answer in 90 s (is it running? a Debug build too?)\n");
         return 1;
     }) {
         .refused => |why| {
-            try err.print("open-terminal: Lostty refused: {s}\n", .{why});
+            try err.print("open-terminal: Wex refused: {s}\n", .{why});
             return 1;
         },
         .made => |id_of_session| {
@@ -211,10 +212,10 @@ fn waitForAnswer(alloc: Allocator, base: []const []const u8, option: []const u8)
 
 /// A copy of the prompt for the agent to read at its start, where the
 /// caller's own file can't be cleaned up first:
-/// `~/Library/Application Support/Lostty/editions/orca/prompts/<id>.txt`.
+/// `~/Library/Application Support/Wex/editions/orca/prompts/<id>.txt`.
 fn keepPrompt(alloc: Allocator, file: []const u8, id: []const u8) ![]const u8 {
     const home = std.posix.getenv("HOME") orelse return error.NoHome;
-    const dir = try std.fs.path.join(alloc, &.{ home, "Library/Application Support/Lostty/editions/orca/prompts" });
+    const dir = try std.fs.path.join(alloc, &.{ home, wex.support(home), "editions/orca/prompts" });
     try std.fs.cwd().makePath(dir);
     const path = try std.fmt.allocPrint(alloc, "{s}/{s}.txt", .{ dir, id });
     try std.fs.cwd().copyFile(file, std.fs.cwd(), path, .{});

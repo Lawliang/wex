@@ -28,10 +28,12 @@ const home_guardrails = [_][]const u8{
     ".claude/settings.local.json",
     ".codex/hooks.json",
     ".codex/config.toml",
+    ".config/wex",
     ".config/lostty",
     ".ssh",
 };
-const app_guardrail = "/Applications/Lostty.app";
+/// The app under its name and its old one.
+const app_guardrails = [_][]const u8{ "/Applications/Wex.app", "/Applications/Lostty.app" };
 
 /// Files and folders whose change would loosen the guard or reach secrets.
 /// A guardrail's ancestor counts too, since deleting it deletes the guardrail.
@@ -50,8 +52,10 @@ pub fn isGuardrail(path: []const u8, home: []const u8) bool {
         const loc = std.fmt.bufPrint(&buf, "{s}/{s}", .{ home, rel }) catch continue;
         if (inside(loc, path)) return true;
     }
-    if (inside(path, app_guardrail)) return true;
-    return inside(app_guardrail, path);
+    for (app_guardrails) |app| {
+        if (inside(path, app) or inside(app, path)) return true;
+    }
+    return false;
 }
 
 /// Writes here don't count as leaving the project: the temp folders and
@@ -99,8 +103,12 @@ test "guard paths: guardrails" {
     try std.testing.expect(isGuardrail("/Users/me/proj/.codex/config.toml", h));
     try std.testing.expect(isGuardrail("/Users/me/.config/lostty/guard.json", h));
     try std.testing.expect(isGuardrail("/Users/me/.config/lostty", h));
+    try std.testing.expect(isGuardrail("/Users/me/.config/wex/guard.json", h));
+    try std.testing.expect(isGuardrail("/Users/me/.config/wex", h));
     try std.testing.expect(isGuardrail("/Users/me/.ssh/id_ed25519", h));
     try std.testing.expect(isGuardrail("/Applications/Lostty.app/Contents/MacOS/lostty", h));
+    try std.testing.expect(isGuardrail("/Applications/Wex.app/Contents/MacOS/wex", h));
+    try std.testing.expect(isGuardrail("/Applications", h));
     try std.testing.expect(!isGuardrail("/Users/me/proj/settings.json", h));
     try std.testing.expect(!isGuardrail("/Users/me/.claude/projects/x/memory/a.md", h));
 }

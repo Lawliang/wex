@@ -44,10 +44,11 @@ class Notes(unittest.TestCase):
     def test_bullets_without_the_prefix_or_docs(self):
         self.assertEqual(helper.notes([
             "lostty: observer: short notes in plain words",
+            "wex: canvas: one tickets panel",
             "docs: spec the download",
             "",
             "Fix a crash",
-        ]), ["- Observer: short notes in plain words", "- Fix a crash"])
+        ]), ["- Observer: short notes in plain words", "- Canvas: one tickets panel", "- Fix a crash"])
 
 
 class SignOutput(unittest.TestCase):
@@ -64,19 +65,19 @@ class Appcast(unittest.TestCase):
     def make(self, bullets):
         return helper.appcast(
             "0.2", "202610141200", "14.0", bullets,
-            "https://github.com/Lawliang/lostty/releases/download/v0.2/Lostty.dmg",
+            "https://github.com/Lawliang/wex/releases/download/v0.2/Wex.dmg",
             "sig==", 5678, datetime(2026, 10, 14, 12, 0, tzinfo=timezone.utc))
 
     def test_one_item_sparkle_can_read(self):
         item = ET.fromstring(self.make(["- Faster"])).find("channel/item")
-        self.assertEqual(item.find("title").text, "Lostty 0.2")
+        self.assertEqual(item.find("title").text, "Wex 0.2")
         self.assertEqual(item.find(SPARKLE + "version").text, "202610141200")
         self.assertEqual(item.find(SPARKLE + "shortVersionString").text, "0.2")
         self.assertEqual(item.find(SPARKLE + "minimumSystemVersion").text, "14.0")
         self.assertEqual(item.find("pubDate").text, "Wed, 14 Oct 2026 12:00:00 +0000")
         enclosure = item.find("enclosure")
         self.assertEqual(enclosure.get("url"),
-                         "https://github.com/Lawliang/lostty/releases/download/v0.2/Lostty.dmg")
+                         "https://github.com/Lawliang/wex/releases/download/v0.2/Wex.dmg")
         self.assertEqual(enclosure.get("length"), "5678")
         self.assertEqual(enclosure.get(SPARKLE + "edSignature"), "sig==")
         self.assertEqual(item.find("description").text, "<ul><li>Faster</li></ul>")
@@ -117,22 +118,22 @@ class BetaAppcast(unittest.TestCase):
     def test_a_beta_item_names_its_number(self):
         xml = helper.appcast(
             "0.4", "202610151200", "14.0", ["- Mascot"],
-            "https://github.com/Lawliang/lostty/releases/download/v0.4-beta.2/Lostty-Beta.dmg",
+            "https://github.com/Lawliang/wex/releases/download/v0.4-beta.2/Wex-Beta.dmg",
             "sig==", 5678, datetime(2026, 10, 15, 12, 0, tzinfo=timezone.utc), beta=2)
         root = ET.fromstring(xml)
-        self.assertEqual(root.find("channel/title").text, "Lostty Beta")
+        self.assertEqual(root.find("channel/title").text, "Wex Beta")
         item = root.find("channel/item")
-        self.assertEqual(item.find("title").text, "Lostty 0.4 beta 2")
+        self.assertEqual(item.find("title").text, "Wex 0.4 beta 2")
         self.assertEqual(item.find(SPARKLE + "shortVersionString").text, "0.4 beta 2")
         self.assertEqual(item.find(SPARKLE + "version").text, "202610151200")
         self.assertEqual(item.find("enclosure").get("url"),
-                         "https://github.com/Lawliang/lostty/releases/download/v0.4-beta.2/Lostty-Beta.dmg")
+                         "https://github.com/Lawliang/wex/releases/download/v0.4-beta.2/Wex-Beta.dmg")
 
     def test_stable_is_unchanged(self):
         root = ET.fromstring(helper.appcast(
-            "0.4", "1", "14.0", [], "https://x/Lostty.dmg", "s", 1,
+            "0.4", "1", "14.0", [], "https://x/Wex.dmg", "s", 1,
             datetime(2026, 10, 15, tzinfo=timezone.utc)))
-        self.assertEqual(root.find("channel/title").text, "Lostty")
+        self.assertEqual(root.find("channel/title").text, "Wex")
         self.assertEqual(root.find("channel/item/" + SPARKLE + "shortVersionString").text, "0.4")
 
 

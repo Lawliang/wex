@@ -1,8 +1,9 @@
 import { expect, test } from 'claude-code/testing'
 
-// The engine beneath the mod: a Lostty pane, the view on unless `off` is there.
-function pane(on: any, { off = false, surface = '1' } = {}) {
-  on('env.get', (_: any, e: any) => ({ value: { LOSTTY_SURFACE: surface, HOME: '/h' }[e.name as string] }))
+// The engine beneath the mod: a Wex pane (or a Lostty one, from before the
+// rename), the view on unless `off` is there.
+function pane(on: any, { off = false, surface = '1', name = 'WEX_SURFACE' } = {}) {
+  on('env.get', (_: any, e: any) => ({ value: { [name]: surface, HOME: '/h' }[e.name as string] }))
   on('fs.exists', () => ({ value: off }))
   on('session.info', () => ({ value: { isScreenReader: false } }))
 }
@@ -25,7 +26,12 @@ test('a step is its own words, and a failure says so', async ($: any, on: any) =
   await ui.unmount()
 })
 
-test('outside Lostty, switched off, or opened with ctrl+o, Claude Code draws', async ($: any, on: any) => {
+test('a pane from before the rename draws steps too', async ($: any, on: any) => {
+  pane(on, { name: 'LOSTTY_SURFACE' })
+  expect(await words($, bash('e', { stdout: 'ok', stderr: '' }))).toContain('Build the app')
+})
+
+test('outside Wex, switched off, or opened with ctrl+o, Claude Code draws', async ($: any, on: any) => {
   pane(on, { off: true })
   on('ui.render', ($: any, e: any) => $.ui.resolve(e).Text({ children: 'engine' }))
   expect(await words($, bash('c', { stdout: 'ok', stderr: '' }))).toBe('engine')

@@ -2,6 +2,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
 const protocol = @import("claude/protocol.zig");
+const wex = @import("wex.zig");
 const claude_state = @import("claude_state.zig");
 const ticket_branch = @import("ticket_branch.zig");
 const orca = @import("editions/orca/ticket.zig");
@@ -36,18 +37,18 @@ const verbs = [_]struct { name: []const u8, min: usize, max: usize }{
 };
 
 const usage =
-    \\usage: lostty +ticket review <key> "<one line on what changed>"
-    \\       lostty +ticket blocked <key> "<why>"
-    \\       lostty +ticket add "<feature>" "<summary>" ["<details>"] [--after <key>]
-    \\       lostty +ticket assign <key> "<feature>"
-    \\       lostty +ticket list
-    \\       lostty +ticket show <key>
-    \\       lostty +ticket working "<feature>"
+    \\usage: wex +ticket review <key> "<one line on what changed>"
+    \\       wex +ticket blocked <key> "<why>"
+    \\       wex +ticket add "<feature>" "<summary>" ["<details>"] [--after <key>]
+    \\       wex +ticket assign <key> "<feature>"
+    \\       wex +ticket list
+    \\       wex +ticket show <key>
+    \\       wex +ticket working "<feature>"
     \\
 ;
 
-/// The `ticket` command is run in a Lostty pane to work the zone board
-/// (zone board spec §6). A feature's agent reports on the ticket Lostty
+/// The `ticket` command is run in a Wex pane to work the zone board
+/// (zone board spec §6). A feature's agent reports on the ticket Wex
 /// typed into it: `+ticket review TB-7 "what changed"` or `+ticket blocked
 /// TB-7 "why"`. A project's manager adds a ticket to a feature, `+ticket add
 /// Login "summary" "details"`, or moves one, `+ticket assign TB-7 Login`.
@@ -58,7 +59,7 @@ const usage =
 /// and print "sent" with the agent's next step. The app applies one only
 /// if that pane may; the report is one-way, so a refusal comes back as
 /// typed news. `working` also names a branch
-/// Lostty made for a new worktree after the feature (`ticket_branch`).
+/// Wex made for a new worktree after the feature (`ticket_branch`).
 /// `list` prints the project's tickets from the pane's zone file, and
 /// `show <key>` one ticket in full from the Orca edition's ticket file. A
 /// bad call prints usage and exits 1.
@@ -85,8 +86,8 @@ pub fn run(gpa: Allocator) !u8 {
         try err.writeAll(usage);
         return 1;
     };
-    const pane = std.posix.getenv(protocol.surface_env) orelse {
-        try err.writeAll("ticket: run this in a Lostty terminal\n");
+    const pane = wex.env("SURFACE") orelse {
+        try err.writeAll("ticket: run this in a Wex terminal\n");
         return 1;
     };
     if (std.mem.eql(u8, args[0], "list")) {

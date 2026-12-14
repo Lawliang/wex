@@ -17,7 +17,8 @@
 #
 # Sourced by .zshenv in this directory, in interactive shells.
 
-[[ -n $LOSTTY_TMUX && -n $TMUX ]] || builtin return 0
+# Panes carry WEX_*; ones from before the rename only LOSTTY_*.
+[[ -n ${WEX_TMUX:-$LOSTTY_TMUX} && -n $TMUX ]] || builtin return 0
 
 # Wraps one escape sequence in tmux's DCS passthrough (ESC inside doubled).
 _lostty_passthrough() {
@@ -52,7 +53,8 @@ _lostty_precmd() {
             _lostty_project=$project
             _lostty_project_b64=$(builtin print -rn -- "$project" | command base64 | command tr -d '\n')
             # Name the session after the project, in the background.
-            [[ -x $LOSTTY_BIN ]] && { "$LOSTTY_BIN" +tmux-rename -- "$project" >/dev/null 2>&1 &! }
+            builtin local bin=${WEX_BIN:-$LOSTTY_BIN}
+            [[ -x $bin ]] && { "$bin" +tmux-rename -- "$project" >/dev/null 2>&1 &! }
         fi
     fi
     _lostty_osc "1337;SetUserVar=LOSTTY_PROJECT=$_lostty_project_b64"
@@ -63,13 +65,13 @@ _lostty_preexec() {
     _lostty_ran=1
 }
 
-# Orca: the agent a new pane starts (LOSTTY_START, its command line, and
-# LOSTTY_START_PROGRAM, the program it runs). .zshenv starts it before the
+# Orca: the agent a new pane starts (WEX_START, its command line, and
+# WEX_START_PROGRAM, the program it runs; LOSTTY_* from older builds). .zshenv starts it before the
 # user's .zprofile and .zshrc, the slow part, with the PATH their last full
 # shell had (cached at each first prompt); then the shell starts as usual.
 # With no cache yet, or the program not on it, it starts at the first prompt.
-builtin typeset -g _lostty_start=${LOSTTY_START-} _lostty_start_program=${LOSTTY_START_PROGRAM-}
-builtin unset LOSTTY_START LOSTTY_START_PROGRAM
+builtin typeset -g _lostty_start=${WEX_START:-${LOSTTY_START-}} _lostty_start_program=${WEX_START_PROGRAM:-${LOSTTY_START_PROGRAM-}}
+builtin unset WEX_START WEX_START_PROGRAM LOSTTY_START LOSTTY_START_PROGRAM
 builtin typeset -g _lostty_path_cache=${XDG_CACHE_HOME:-$HOME/.cache}/lostty/shell-path _lostty_path_saved=
 
 _lostty_start_early() {
