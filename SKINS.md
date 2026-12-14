@@ -1,6 +1,6 @@
-# Lostty Skins
+# Wex Skins
 
-Lostty gives every pane a background color and texture based on the project
+Wex gives every pane a background color and texture based on the project
 it is in.
 
 - `cd` into a project and the pane re-skins; leave and it reverts.
@@ -10,23 +10,23 @@ it is in.
 
 ## Install
 
-    macos/install.sh --stable   # builds and installs /Applications/Lostty.app
+    macos/install.sh --stable   # builds and installs /Applications/Wex.app
 
 Requires Xcode (with the Metal Toolchain component:
 `xcodebuild -downloadComponent MetalToolchain`), `brew install zig@0.15 nushell`.
-Its config lives in `~/.config/lostty/config`; an existing
+Its config lives in `~/.config/wex/config`; an existing
 `~/.config/ghostty/config` is still read.
 
 ## Configure
 
-Copy `docs/skins/skins.example.toml` to `~/.config/lostty/skins/skins.toml`.
-(Lostty still reads an older `~/.config/ghostty-skins/` folder.)
+Copy `docs/skins/skins.example.toml` to `~/.config/wex/skins/skins.toml`.
+(Wex still reads an older `~/.config/ghostty-skins/` folder.)
 Errors never break the terminal: the last good config stays active and the
 Skins icon in the bottom bar's apps shows a yellow dot.
 
 ## Presets
 
-Lostty ships with twelve built-in preset skins that restyle your background, text
+Wex ships with twelve built-in preset skins that restyle your background, text
 color, texture, 16-color ANSI palette, cursor, and selection. Each preset has
 a rarity label and a defined accent color.
 
@@ -67,8 +67,8 @@ Open Skins from the bottom bar's apps, then go to the Custom tab (the
 terminal `skins` picker has no Custom tab). The "Any color" row lets you pick
 any background color with a native color panel or type a hex code. Click Save
 to add it to your saved swatches. Saved colors live in
-`~/.config/lostty/skins/state/saved-colors.json` and are shared across all
-Lostty windows (max 24).
+`~/.config/wex/skins/state/saved-colors.json` and are shared across all
+Wex windows (max 24).
 
 ## Override
 
@@ -81,16 +81,16 @@ Lostty windows (max 24).
   `skins reset`, `skins list` (shows name, background, texture, rarity), `skins current`.
 
 Overrides last until reset or until the pane closes. zsh and bash get the
-`skins` function from Lostty's shell integration; other shells can run
-`lostty +skins`. In tmux, enable `set -g allow-passthrough on`.
+`skins` function from Wex's shell integration; other shells can run
+`wex +skins`. In tmux, enable `set -g allow-passthrough on`.
 
 ## Known limitations
 
 - Quick Terminal panes are not skinned.
 - fish, nushell, and other non-zsh/bash shells do not get the `skins`
-  shell function; run `lostty +skins` directly instead.
-- Launching Lostty from inside another Lostty or Ghostty pane (e.g. via
-  `open -a Lostty`, or double-clicking from within a terminal)
+  shell function; run `wex +skins` directly instead.
+- Launching Wex from inside another Wex or Ghostty pane (e.g. via
+  `open -a Wex`, or double-clicking from within a terminal)
   inherits that parent app's `GHOSTTY_RESOURCES_DIR`, which breaks the
   `skins` shell function in every new pane. Launch it from Finder, the
   Dock, or Spotlight instead.
@@ -108,14 +108,14 @@ Codex works the same way: the trace runs while Codex works and stops when
 it finishes or you interrupt it. Codex panes don't show **Ready for
 response** while Codex waits for an approval, only when it finishes.
 
-Each time Lostty opens, a notification in the top-right corner of the
+Each time Wex opens, a notification in the top-right corner of the
 window tells you about each installed agent (Claude, Codex) whose hooks
-aren't set up. **Connect** adds Lostty's hooks to `~/.claude/settings.json`
+aren't set up. **Connect** adds Wex's hooks to `~/.claude/settings.json`
 or `~/.codex/hooks.json` (it saves a `.lostty-backup` of the file first).
 Notifications fade after a few seconds; hovering keeps them. Codex asks you to approve
-Lostty's hooks the first time it sees them. The hooks do nothing outside
-Lostty. Manage them from **Lostty → Claude Integration…**, or run
-`lostty +claude-hooks install`, `remove`, `status` or `preview`.
+Wex's hooks the first time it sees them. The hooks do nothing outside
+Wex. Manage them from **Wex → Claude Integration…**, or run
+`wex +claude-hooks install`, `remove`, `status` or `preview`.
 
 Custom skins pick a trace in `skins.toml`:
 
@@ -132,7 +132,7 @@ A skin with the same name as a preset keeps the preset's trace unless it
 sets `trace`. `[defaults] trace = false` turns traces off. With Reduce
 Motion on, the border glows gently instead of racing.
 
-**Lostty → Claude Trace Style → Window Light** swaps the skin traces for
+**Wex → Claude Trace Style → Window Light** swaps the skin traces for
 the website's light: while Claude or Codex works in a pane, one thin light
 circles that pane's edge (never the title bar or the bottom bar), a lap
 every 3.2 seconds, its tail running from the skin's second trace color
@@ -146,15 +146,15 @@ instead. **Skin Traces** goes back.
 
 ## Guard
 
-The guard is part of Lostty's agent coordination, which is off unless
-`~/.config/lostty/guard.json` says `"enabled": true` (anything else, or no
-file, is off). Off, Lostty behaves as if it were never built: Connect and
+The guard is part of Wex's agent coordination, which is off unless
+`~/.config/wex/guard.json` says `"enabled": true` (anything else, or no
+file, is off). Off, Wex behaves as if it were never built: Connect and
 updates install only the trace hooks and take out a guard hook left from
 before, and the app starts no guard, shows no guard badge or approvals, and
 its hook messages don't mention the guard. After turning it on or off,
-restart Lostty, then update the hooks (**Lostty → Claude Integration…**).
+restart Wex, then update the hooks (**Wex → Claude Integration…**).
 
-When it's on, in every Claude Code and Codex pane, Lostty stops a critical
+When it's on, in every Claude Code and Codex pane, Wex stops a critical
 action before it runs and asks you, even when the agent skips its own
 permission prompts:
 
@@ -168,7 +168,7 @@ permission prompts:
   pushes to protected branches (every push if you set `"push": "all"`),
   `gh pr/issue create`, publishing a package, scripts you list.
 - **Merging into a protected branch** (`main`, `master`, and ones you add).
-- **Changing the guardrails:** agent settings, hook files, `~/.config/lostty`,
+- **Changing the guardrails:** agent settings, hook files, `~/.config/wex`,
   `~/.ssh`, the Keychain.
 - **Writing outside the project** (temp folders excepted).
 
@@ -176,19 +176,19 @@ The agent is told it's blocked and to carry on with other work. You get a
 notification (Deny right there, or click to see the whole request), an
 amber badge on the pane, and the request in the Branches panel. In the
 request window, Return and Escape deny. Approve it there, and if the agent
-is still running, Lostty types "Approved #N" into its pane. The agent runs
+is still running, Wex types "Approved #N" into its pane. The agent runs
 that exact call once. An approval lasts 10 minutes; a request nobody
 answers lapses after an hour. Agents have no way to approve.
 
 A red **Guard disconnected** badge means an agent's guard hook isn't
 installed. That includes an agent you never connected. Fix it from
-**Lostty → Claude Integration…** by installing or updating the hooks.
+**Wex → Claude Integration…** by installing or updating the hooks.
 
-If Lostty isn't running (say, during Restart to Update) or its app was moved
+If Wex isn't running (say, during Restart to Update) or its app was moved
 or deleted, Claude asks you in its own prompt and Codex stays blocked until
-Lostty is back.
+Wex is back.
 
-Settings live in `~/.config/lostty/guard.json`:
+Settings live in `~/.config/wex/guard.json`:
 
     {
       "push": "protected",
@@ -200,17 +200,17 @@ Settings live in `~/.config/lostty/guard.json`:
       }
     }
 
-By default (`"push": "protected"`) Lostty asks only for force pushes
+By default (`"push": "protected"`) Wex asks only for force pushes
 (including `+ref`, `--force-with-lease`), tags, deletes on the remote and
 pushes to protected branches. `"push": "all"`, globally or for one repo,
 asks for every `git push`. `deletable` folders (by default `node_modules`,
 `zig-out`, `.zig-cache`, `zig-cache`, `DerivedData`, `.build`, `__pycache__`)
 can be deleted without asking.
 
-Connecting an agent (the bubble at launch, or **Lostty → Claude
+Connecting an agent (the bubble at launch, or **Wex → Claude
 Integration…**) sets up its guard along with the trace. Agents already
 running pick up new hooks only after you restart them. Codex asks you once
-to trust Lostty's hooks; until you do, its guard doesn't run.
+to trust Wex's hooks; until you do, its guard doesn't run.
 
 The guard defends against mistakes and misled agents, not a process set on
 getting around it: it isn't a sandbox.
@@ -227,7 +227,7 @@ repo (or in a home folder under git) there is no pill.
 ## Apps
 
 The 2x2 grid button in the bottom bar, left of the mute button, swaps the
-bar's Claude usage for Lostty's apps, from the left: Branches (beta) and
+bar's Claude usage for Wex's apps, from the left: Branches (beta) and
 Skins. Click one to open it, and again (or its close button) to close it.
 Skins fills the terminal area; Branches covers the whole window below the
 title bar until you close it (or press Escape). Click the grid again to put
@@ -255,12 +255,12 @@ The speaker button at the far right of the bar mutes the terminal's
 sounds: the bell (including a `notify-on-command-finish` bell) and the
 sound of desktop notifications such as "Command Finished". It stays muted
 until you click it again, across restarts. Sounds your own Claude hooks
-play (e.g. `afplay`) are not Lostty's and keep playing.
+play (e.g. `afplay`) are not Wex's and keep playing.
 
 The numbers come from Claude Code's status line: Connect (or
-`lostty +claude-hooks install`) sets `statusLine` in
-`~/.claude/settings.json` to Lostty's `+claude-usage`, which prints
-nothing. If you already have your own status line, Lostty leaves it alone
+`wex +claude-hooks install`) sets `statusLine` in
+`~/.claude/settings.json` to Wex's `+claude-usage`, which prints
+nothing. If you already have your own status line, Wex leaves it alone
 and the bar stays empty. Plan limits show for Pro and Max plans after
 Claude's first reply. Claude Code doesn't share the weekly Fable limit, so
 that row shows as unavailable.
