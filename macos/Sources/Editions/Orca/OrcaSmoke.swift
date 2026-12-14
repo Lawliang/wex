@@ -19,15 +19,16 @@ extension View {
 
     /// Smoke across the whole row while its agent works, low under the
     /// words marked with `orcaSmokeText`, in its zone's color (`tint`; nil
-    /// outside every zone). `full`: a card's header, where it runs on to the
-    /// far edge after the gap past the words, and hides below 45% zoom.
-    /// Laid out in the design's 46pt, scaled to the row (a 54pt header's
-    /// wake sits as low as wex's).
+    /// outside every zone). `full`: a card's header, whose glyphs keep their
+    /// size on screen at any zoom, and which hides below 45% zoom. In a
+    /// band as tall as a side menu row (`band`) at the row's bottom, so a
+    /// header's or tab's smoke looks as the side menu's does.
     func orcaSmoke(working: Bool, tint: NSColor?, full: Bool = false) -> some View {
         backgroundPreferenceValue(OrcaSmokeText.self) { text in
             GeometryReader { geometry in
-                OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX },
-                          ink: tint ?? OrcaSmokeSim.defaultNSInk, full: full, virtualHeight: 46)
+                OrcaSmoke(working: working, size: CGSize(width: geometry.size.width, height: min(geometry.size.height, OrcaSmokeSim.band)),
+                          textRight: text.map { geometry[$0].maxX }, ink: tint ?? OrcaSmokeSim.defaultNSInk, full: full, virtualHeight: 46)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
         }
     }
@@ -429,6 +430,9 @@ private final class OrcaSmokeNSView: NSView {
 /// The smoke's wisps and how they draw, ported from the design's
 /// `step`, `draw`, `wakeMask` and `noise`.
 final class OrcaSmokeSim {
+    /// A side menu row's height: every row's smoke stays in a band this tall.
+    static let band: CGFloat = 28
+
     /// The row it fills: wider rows get faster, longer-lived, more frequent
     /// wisps, so they cross it as they cross a 140 point patch.
     struct Shape: Equatable {
@@ -438,7 +442,7 @@ final class OrcaSmokeSim {
         let scale: Double
         let root: Double
         let maxActiveX: Double
-        /// Runs to the far edge past the words, not fading out after them.
+        /// A card's header: keeps its glyphs' size on screen (`screenZoom`).
         let full: Bool
         /// The height the smoke's vertical math is laid out in: the row's own, or the tab's 46pt for a
         /// shorter row that samples it scaled to fit (wex's side menu rows).
@@ -459,7 +463,7 @@ final class OrcaSmokeSim {
             self.textRight = paddedRight
             scale = width / 140
             root = scale.squareRoot()
-            if let right = paddedRight, !full {
+            if let right = paddedRight {
                 maxActiveX = min(width, right + OrcaSmokeSim.reach + (self.virtualHeight * 0.5) * OrcaSmokeSim.lean)
             } else {
                 maxActiveX = width
@@ -692,7 +696,7 @@ final class OrcaSmokeSim {
                     let spatial = Self.mix(rowWake[ri], 1.0, open)
                     if spatial <= 0.01 { continue }
                     let edge: Double
-                    if let right = textRight, !shape.full {
+                    if let right = textRight {
                         let end = right + Self.reach + (halfH - y) * Self.lean
                         edge = min(column, Self.smooth(Self.clamp((end - x) * Self.invOpening)))
                     } else {
@@ -727,7 +731,7 @@ final class OrcaSmokeSim {
 
             // The hairline along the bottom, as bright as the smoke above it.
             let railFade: Double
-            if let right = textRight, !shape.full {
+            if let right = textRight {
                 let end = right + Self.reach + (halfH - (shape.virtualHeight - 1.0)) * Self.lean
                 railFade = min(column, Self.smooth(Self.clamp((end - x) * Self.invOpening)))
             } else {
