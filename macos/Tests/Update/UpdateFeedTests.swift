@@ -4,10 +4,15 @@ import Foundation
 @testable import Lostty
 
 struct UpdateFeedTests {
-    static let feed = "https://github.com/Lawliang/lostty/releases/latest/download/appcast.xml"
+    static let feed = "https://github.com/Lawliang/wex/releases/latest/download/appcast.xml"
 
     @Test func aReleaseBuildHasItsFeed() {
         #expect(UpdateFeed.url(info: [UpdateFeed.infoKey: Self.feed]) == Self.feed)
+    }
+
+    @Test func aFeedFromBeforeTheWexRenameStillCounts() {
+        let old = "https://github.com/Lawliang/lostty/releases/latest/download/appcast.xml"
+        #expect(UpdateFeed.url(info: [UpdateFeed.infoKey: old]) == old)
     }
 
     @Test func aBuildMadeOnThisMacHasNone() {
@@ -20,8 +25,9 @@ struct UpdateFeedTests {
     @Test func onlyLosttysOwnFeed() {
         for other in [
             "https://release.files.ghostty.org/appcast.xml",
-            "http://github.com/Lawliang/lostty/releases/latest/download/appcast.xml",
+            "http://github.com/Lawliang/wex/releases/latest/download/appcast.xml",
             "https://github.com/Lawliang/lostty-fork/releases/latest/download/appcast.xml",
+            "https://github.com/Lawliang/wex-fork/releases/latest/download/appcast.xml",
             "https:",
         ] {
             #expect(UpdateFeed.url(info: [UpdateFeed.infoKey: other]) == nil)
