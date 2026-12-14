@@ -264,6 +264,14 @@ struct PaneTasksTests {
         #expect(feed.map(\.1) == [.brief, .brief, .action, .action, .failed, .words, .done])
     }
 
+    @Test func aSubagentWaitsOnItsBackgroundCommandUntilItsNotificationComes() {
+        let started = #"{"content":"Command running in background with ID: bv8i7jjet. Output is being written to: /t/bv8i7jjet.output"}"#
+        let notified = #"{"content":"<task-notification>\n<task-id>bv8i7jjet</task-id>\n<status>completed</status>"}"#
+        #expect(TaskFeed.waitsOnBackground(started))
+        #expect(!TaskFeed.waitsOnBackground(started + "\n" + notified))
+        #expect(!TaskFeed.waitsOnBackground(#"{"content":"done"}"#))
+    }
+
     @Test func aSubagentsTokensCountEachReplyOnce() {
         func reply(_ id: String, _ tokens: Int) -> Data {
             let object: [String: Any] = ["type": "assistant", "message": ["id": id, "usage": ["output_tokens": tokens]]]
