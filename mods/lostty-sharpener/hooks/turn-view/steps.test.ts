@@ -188,3 +188,9 @@ test('a step carries its time, and reads that share a line add theirs up', () =>
   expect([took(420), took(12_000), took(272_000)]).toEqual(['0.4s', '12s', '4m 32s'])
 })
 
+
+test('a command still being written waits for its words, and shows itself only when none come', () => {
+  expect(line(bash('ls -la', '', undefined, { output: undefined, isPending: true }))).toEqual({ label: '', isPending: true })
+  expect(line(bash('ls -la', '', 'List the files', { output: undefined, isPending: true })).label).toBe('List the files')
+  expect(line(bash('ls -la', 'a')).label).toBe('ls -la')
+})

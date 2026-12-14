@@ -16,6 +16,8 @@ export type Call = {
   ms?: number
   // When it started, while it runs.
   since?: number
+  // Claude is still writing it: it hasn't started.
+  isPending?: boolean
 }
 
 export type Line = {
@@ -38,6 +40,8 @@ export type Line = {
   ms?: number
   // When it started, while it runs: a fidget and the time so far.
   since?: number
+  // Claude is still writing the command, its words not come yet.
+  isPending?: boolean
 }
 
 const name = (path: unknown) => String(path ?? '').replace(/\/+$/, '').split('/').pop() || ''
@@ -243,6 +247,8 @@ export const past = (call: Call): Past => ({ kind: kindOf(call), isFailed: judge
 
 /// `before`: the turn's calls so far, oldest first.
 export function line(call: Call, before: Past[] = []): Line {
+  // The command comes before its words: until they do, no "$ command".
+  if (call.isPending && call.output === undefined && words(call).isRaw) return { label: '', isPending: true }
   const v = judged(call)
   const base: Line = { ...words(call), heed: heed(call.tool, call.input), aside: pushed(call), ms: call.ms, since: call.since }
   const isAgent = call.tool === 'Agent' || call.tool === 'Task'

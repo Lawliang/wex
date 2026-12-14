@@ -46,6 +46,9 @@ const times = new Map<string, number>()
 // When each running call started, and the clock that turns their fidgets.
 const starts = new Map<string, number>()
 let ticking: { cancel(): void } | undefined
+// A row still being written drew since the last tick: the clock keeps turning.
+let pendingDrawn = false
+const WRITING = ['•··', '·•·', '··•', '·•·']
 const FIDGET = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
 
 async function look($: any) {
@@ -89,13 +92,31 @@ function before(id: string): Past[] {
 // A step that needs no eye: the theme's darker grey, under Claude's own words.
 const QUIET = 'subtle'
 
+function tick($: any) {
+  ticking ??= $.clock.every(100, () => {
+    if (!starts.size && !pendingDrawn) {
+      ticking?.cancel()
+      ticking = undefined
+    }
+    pendingDrawn = false
+    $.ui.invalidate('ui.render')
+  })
+}
+
 async function draw($: any, e: any, all: Line[], isOpener: boolean) {
   const { Box, Text } = $.ui.resolve(e)
-  const now = all.some(l => l.since !== undefined) ? await $.clock.now() : 0
+  const isWriting = all.some(l => l.isPending)
+  if (isWriting) {
+    pendingDrawn = true
+    tick($)
+  }
+  const now = isWriting || all.some(l => l.since !== undefined) ? await $.clock.now() : 0
   const rows = all.map(l => {
     // A fidget says it runs, so the word needn't.
     if (l.since !== undefined && l.state === 'running') l = { ...l, state: undefined }
-    const label = Text({ color: l.heed || l.isLoud ? 'text' : QUIET, children: l.isRaw ? `$ ${l.label}` : l.label })
+    const label = l.isPending
+      ? Text({ color: QUIET, children: WRITING[Math.floor(now / 150) % WRITING.length] })
+      : Text({ color: l.heed || l.isLoud ? 'text' : QUIET, children: l.isRaw ? `$ ${l.label}` : l.label })
     const tail = [
       ...(l.heed ? ['  ', Text({ color: 'warning', children: l.heed })] : []),
       ...(l.aside ? ['  ', Text({ color: QUIET, children: l.aside })] : []),
@@ -127,6 +148,7 @@ async function draw($: any, e: any, all: Line[], isOpener: boolean) {
 const callOf = (p: any): Call => ({
   id: String(p.tool_use_id ?? ''), tool: p.tool, input: p.input, output: p.output,
   isRunning: p.isRunning, isErrored: p.isErrored, isInterrupted: p.isInterrupted, ms: times.get(String(p.tool_use_id ?? '')), since: starts.get(String(p.tool_use_id ?? '')),
+  isPending: !starts.has(String(p.tool_use_id ?? '')) && !times.has(String(p.tool_use_id ?? '')) && p.output === undefined && !p.isErrored && !p.isInterrupted,
 })
 
 export const register: Register = on => {
@@ -153,7 +175,7 @@ export const register: Register = on => {
     const id = e.tool_use_id, start = id ? await $.clock.now().catch(() => undefined) : undefined
     if (id && start !== undefined) {
       starts.set(id, start)
-      ticking ??= $.clock.every(100, () => $.ui.invalidate('ui.render'))
+      tick($)
     }
     try {
       return await next(e)
@@ -162,10 +184,6 @@ export const register: Register = on => {
         starts.delete(id)
         const end = await $.clock.now().catch(() => undefined)
         if (end !== undefined) times.set(id, end - start)
-        if (!starts.size) {
-          ticking?.cancel()
-          ticking = undefined
-        }
         $.ui.invalidate('ui.render')
       }
     }
