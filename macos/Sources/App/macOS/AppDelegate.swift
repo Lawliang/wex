@@ -646,9 +646,9 @@ class AppDelegate: NSObject,
 
         // We have some visible window. Show an app-wide modal to confirm quitting.
         let alert = NSAlert()
-        alert.messageText = "Quit Lostty?"
+        alert.messageText = "Quit Wex?"
         alert.informativeText = "All terminal sessions will be terminated."
-        alert.addButton(withTitle: "Close Lostty")
+        alert.addButton(withTitle: "Close Wex")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning
         switch alert.runModal() {
@@ -782,7 +782,7 @@ class AppDelegate: NSObject,
             // may want to show this as a sheet on the focused window (especially if we're
             // opening a tab). I'm not sure.
             let alert = NSAlert()
-            alert.messageText = "Allow Lostty to execute \"\(filename)\"?"
+            alert.messageText = "Allow Wex to execute \"\(filename)\"?"
             alert.addButton(withTitle: "Allow")
             alert.addButton(withTitle: "Cancel")
             alert.alertStyle = .warning
@@ -1308,7 +1308,7 @@ class AppDelegate: NSObject,
     }
 
     @IBAction func showHelp(_ sender: Any) {
-        guard let url = URL(string: "https://github.com/Lawliang/lostty/tree/main/docs") else { return }
+        guard let url = URL(string: "https://github.com/Lawliang/wex/tree/main/docs") else { return }
         NSWorkspace.shared.open(url)
     }
 
@@ -1683,7 +1683,7 @@ extension AppDelegate {
                 let alert = NSAlert()
                 alert.messageText = "Failed to Set Default Terminal"
                 alert.informativeText = """
-                Lostty could not be set as the default terminal application.
+                Wex could not be set as the default terminal application.
 
                 Error: \(error.localizedDescription)
                 """

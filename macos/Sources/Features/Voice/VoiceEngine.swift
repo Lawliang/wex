@@ -11,7 +11,7 @@ import Foundation
 actor VoiceEngine {
     static let shared = VoiceEngine()
     /// Names Parakeet hears as other words without help.
-    static let words = ["Lostty", "Claude", "Codex", "Gemini", "backtick", "worktree", "tmux", "Ghostty", "GitHub"]
+    static let words = ["Wex", "Claude", "Codex", "Gemini", "backtick", "worktree", "tmux", "Ghostty", "GitHub"]
     /// Under half a second of sound has no words yet.
     static let shortest = 8000
 

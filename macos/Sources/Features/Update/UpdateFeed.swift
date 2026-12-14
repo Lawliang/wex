@@ -17,7 +17,7 @@ enum UpdateFeed {
     static var current: String? { url(info: Bundle.main.infoDictionary) }
 
     /// Shown by Check for Updates… in a copy with no feed.
-    static let localBuildMessage = "This copy of Lostty was built on this Mac; it updates with install.sh."
+    static let localBuildMessage = "This copy of Wex was built on this Mac; it updates with install.sh."
 
     struct Schedule: Equatable {
         var checks: Bool

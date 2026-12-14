@@ -107,7 +107,7 @@ final class VoiceDictation {
             }
             return
         default:
-            VoiceCaptions.flash("Allow Lostty the microphone in System Settings › Privacy", on: view)
+            VoiceCaptions.flash("Allow Wex the microphone in System Settings › Privacy", on: view)
             return
         }
         let take = Take(pane: view.id)
@@ -115,7 +115,7 @@ final class VoiceDictation {
             try take.recorder.start()
         } catch {
             Self.log.error("voice: no mic: \(error.localizedDescription, privacy: .public)")
-            VoiceCaptions.flash("Lostty can't hear the microphone", on: view)
+            VoiceCaptions.flash("Wex can't hear the microphone", on: view)
             return
         }
         self.take = take
