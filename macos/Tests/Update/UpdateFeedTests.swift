@@ -65,7 +65,7 @@ struct UpdateFeedTests {
     @Test func checkingOnALocalBuildExplainsWhy() {
         #expect(UpdateFeed.checkAction(feed: nil) == .explainLocalBuild)
         #expect(UpdateFeed.checkAction(feed: Self.feed) == .sparkle)
-        #expect(UpdateFeed.localBuildMessage == "This copy of Lostty was built on this Mac; it updates with install.sh.")
+        #expect(UpdateFeed.localBuildMessage == "This copy of Wex was built on this Mac; it updates with install.sh.")
     }
 
     @Test func theAppChecksDaily() {

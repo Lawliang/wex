@@ -17,7 +17,7 @@ final class PhoneAccessStore: ObservableObject {
     @Published var pairing: Pairing?
     @Published var message: String?
 
-    static let stayAwakePrompt = "Lostty wants to keep this Mac awake for your phone when you ask it to."
+    static let stayAwakePrompt = "Wex wants to keep this Mac awake for your phone when you ask it to."
     static let skipDefaultsKey = "LosttyPhoneAccessSkipLockdown"
     private let defaults = UserDefaults.ghostty
     private var server: PairingServer?
@@ -163,7 +163,7 @@ final class PhoneAccessStore: ObservableObject {
             ? Self.stayAwakePrompt
             : PhoneAccessAdmin.prompt(
                 enableRemoteLogin: enableRemoteLogin, lockPasswords: lockPasswords, dropLostConnections: dropLost)
-        if setup != nil && stayAwake != nil { prompt += " It also lets Lostty keep this Mac awake for your phone when you ask." }
+        if setup != nil && stayAwake != nil { prompt += " It also lets Wex keep this Mac awake for your phone when you ask." }
         switch PhoneAccessAdmin.run(script, prompt: prompt) {
         case .done, .cancelled: break
         case .failed(let text): message = text
@@ -200,7 +200,7 @@ final class PhoneAccessStore: ObservableObject {
                     _ = try await server.start()
                 } catch {
                     if pairingID == id {
-                        message = "Couldn't start pairing. Check that Lostty may use the local network (System Settings → Privacy & Security → Local Network)."
+                        message = "Couldn't start pairing. Check that Wex may use the local network (System Settings → Privacy & Security → Local Network)."
                         stopPairing()
                     }
                 }
@@ -232,8 +232,8 @@ final class PhoneAccessStore: ObservableObject {
         let model = request.displayModel
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Allow “\(model)” to open your Lostty sessions?"
-        alert.informativeText = "It can open and type in every Lostty session on this Mac. You can remove it later in Phone Access."
+        alert.messageText = "Allow “\(model)” to open your Wex sessions?"
+        alert.informativeText = "It can open and type in every Wex session on this Mac. You can remove it later in Phone Access."
         alert.addButton(withTitle: "Allow")
         alert.addButton(withTitle: "Deny")
         let allowed = alert.runModal() == .alertFirstButtonReturn
@@ -255,7 +255,7 @@ final class PhoneAccessStore: ObservableObject {
                 names.set(newID, .init(name: model, paired: Date()))
             case .foreign:
                 let replace = NSAlert()
-                replace.messageText = "This phone's key is already in ~/.ssh/authorized_keys on a line Lostty didn't add. Replace it with a Phone Access line?"
+                replace.messageText = "This phone's key is already in ~/.ssh/authorized_keys on a line Wex didn't add. Replace it with a Phone Access line?"
                 replace.addButton(withTitle: "Replace")
                 replace.addButton(withTitle: "Cancel")
                 let replaced = replace.runModal() == .alertFirstButtonReturn
@@ -335,7 +335,7 @@ final class PhoneAccessStore: ObservableObject {
         if FileManager.default.fileExists(atPath: StayAwakeSudoers.path) {
             if StayAwakeRecordStore(defaults: .ghostty).load() != nil {
                 // A restore is still pending and needs the rule.
-                message = "Lostty kept its permission to keep this Mac awake because your sleep settings aren't restored yet. Quit and reopen Lostty, then turn Phone Access off again."
+                message = "Wex kept its permission to keep this Mac awake because your sleep settings aren't restored yet. Quit and reopen Wex, then turn Phone Access off again."
             } else {
                 adminScripts.append(StayAwakeSudoers.removeScript)
                 prompts.append("remove its permission to keep this Mac awake")
@@ -344,7 +344,7 @@ final class PhoneAccessStore: ObservableObject {
         if FileManager.default.fileExists(atPath: PhoneAccessProbe.lockdownPath) {
             let unlock = NSAlert()
             unlock.messageText = "Turn password logins back on?"
-            unlock.informativeText = "Lostty turned them off for Phone Access. Keeping them off is safer."
+            unlock.informativeText = "Wex turned them off for Phone Access. Keeping them off is safer."
             unlock.addButton(withTitle: "Keep Them Off")
             unlock.addButton(withTitle: "Turn Back On")
             if unlock.runModal() == .alertSecondButtonReturn {
@@ -360,7 +360,7 @@ final class PhoneAccessStore: ObservableObject {
         }
         if !adminScripts.isEmpty,
            case .failed(let text) = PhoneAccessAdmin.run(adminScripts.joined(separator: "\n"),
-                                                         prompt: "Lostty wants to " + prompts.joined(separator: " and ") + ".") {
+                                                         prompt: "Wex wants to " + prompts.joined(separator: " and ") + ".") {
             message = text
         }
         StayAwakeStore.shared.refreshAvailability()

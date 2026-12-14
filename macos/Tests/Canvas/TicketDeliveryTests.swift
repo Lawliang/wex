@@ -82,8 +82,8 @@ struct TicketDeliveryTests {
 
             The OAuth callback at /auth/google.
 
-            When it's done, run: lostty +ticket review TB-7 "<one line on what changed>"
-            If you can't go on, run: lostty +ticket blocked TB-7 "<why>"
+            When it's done, run: wex +ticket review TB-7 "<one line on what changed>"
+            If you can't go on, run: wex +ticket blocked TB-7 "<why>"
             """)
         ticket.details = ""
         ticket.move(to: .review, by: .owner)
@@ -93,8 +93,8 @@ struct TicketDeliveryTests {
 
             Sent back: Use the brand blue
 
-            When it's done, run: lostty +ticket review TB-7 "<one line on what changed>"
-            If you can't go on, run: lostty +ticket blocked TB-7 "<why>"
+            When it's done, run: wex +ticket review TB-7 "<one line on what changed>"
+            If you can't go on, run: wex +ticket blocked TB-7 "<why>"
             """)
     }
 

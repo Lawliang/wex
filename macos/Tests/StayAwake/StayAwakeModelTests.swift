@@ -149,7 +149,7 @@ struct StayAwakeModelTests {
         #expect(actions == [.notifyMac(StayAwakeCopy.restoreFailed)])
         #expect(!actions.contains(.clearRecord))
         #expect(m.state == .off(reason: .restoreFailed, at: t0))
-        #expect(StayAwakeCopy.restoreFailed == "Lostty couldn't let your Mac sleep again. Run: sudo pmset -a disablesleep 0")
+        #expect(StayAwakeCopy.restoreFailed == "Wex couldn't let your Mac sleep again. Run: sudo pmset -a disablesleep 0")
     }
 
     @Test func lowPowerFailureWhileOnOnlyNotifies() {
@@ -158,7 +158,7 @@ struct StayAwakeModelTests {
         let actions = m.handle(.controlFailed(.failed("x"), command: .lowPowerEverywhere), now: t0)
         #expect(actions == [
             .saveRecord(.init(settings: before, lowPowerApplied: true)),
-            .notifyMac("Lostty couldn't change Low Power Mode."),
+            .notifyMac("Wex couldn't change Low Power Mode."),
         ])
         #expect(m.isOn)
     }
@@ -178,7 +178,7 @@ struct StayAwakeModelTests {
         _ = m.handle(.power(open), now: t0)
         #expect(m.handle(.controlFailed(.failed("x"), command: .lowPower(.battery, true)), now: t0) == [
             .saveRecord(.init(settings: before, lowPowerApplied: true)),
-            .notifyMac("Lostty couldn't change Low Power Mode."),
+            .notifyMac("Wex couldn't change Low Power Mode."),
         ])
         #expect(m.handle(.turnOff, now: t0) == [
             .run(.disableSleep(false)),

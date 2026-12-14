@@ -140,8 +140,8 @@ final class CanvasCloseCheck {
     /// hooks), then `retry`. Cancel calls the check off.
     private func offerSkills(window: NSWindow, retry: @escaping () -> Void) {
         let alert = NSAlert()
-        alert.messageText = "Install Lostty's skills?"
-        alert.informativeText = "The check asks each agent with Lostty's lostty-close-check skill. Lostty installs its "
+        alert.messageText = "Install Wex's skills?"
+        alert.informativeText = "The check asks each agent with Wex's wex-close-check skill. Wex installs its "
             + "skills with its hooks, in ~/.claude/skills and ~/.codex/skills."
         alert.addButton(withTitle: "Install")
         alert.addButton(withTitle: "Cancel")
@@ -151,7 +151,7 @@ final class CanvasCloseCheck {
             guard result.exitCode == 0 else {
                 let failed = NSAlert()
                 failed.alertStyle = .warning
-                failed.messageText = "Lostty could not install its skills"
+                failed.messageText = "Wex could not install its skills"
                 failed.informativeText = result.stderr.isEmpty ? "Unknown error." : result.stderr
                 failed.beginSheetModal(for: window)
                 return
