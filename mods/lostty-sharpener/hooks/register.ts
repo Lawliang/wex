@@ -1,4 +1,5 @@
 import type { Register } from 'claude-code'
+import { register as agentRows } from './agent-rows.ts'
 
 // Lostty's prompt sharpener. In a Lostty pane with its switch on, each prompt you type is
 // checked by a quick model; a sloppy one is rewritten in plain words before
@@ -157,7 +158,8 @@ function addedAsks(value: unknown, sent: string, original: string): Added[] {
   return asks.slice(0, 4)
 }
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  agentRows(on, options)
   on('prompt.submit', async ($, e, next) => {
     const pane = await $.env.get('LOSTTY_SURFACE')
     const bin = await $.env.get('LOSTTY_BIN')
