@@ -125,7 +125,7 @@ pub fn init(b: *std.Build, cfg: *const Config, deps: *const SharedDeps) !Ghostty
         try steps.append(b.allocator, &install_step.step);
     }
 
-    // Lostty's agent skills, which +claude-hooks installs
+    // Wex's agent skills, which +claude-hooks installs
     {
         const install_step = b.addInstallDirectory(.{
             .source_dir = b.path("skills"),
@@ -135,7 +135,7 @@ pub fn init(b: *std.Build, cfg: *const Config, deps: *const SharedDeps) !Ghostty
         try steps.append(b.allocator, &install_step.step);
     }
 
-    // Lostty's Claude Code mods, which each pane loads through
+    // Wex's Claude Code mods, which each pane loads through
     // CLAUDE_CODE_PLUGIN_DIRS
     {
         const install_step = b.addInstallDirectory(.{
