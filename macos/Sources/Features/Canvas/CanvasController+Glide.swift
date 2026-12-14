@@ -133,16 +133,16 @@ extension CanvasController {
             return
         }
         let time = glide.time
-        guard time < 1 else {
-            stopGlide()
-            show(glide.to)
-            settleZoom()
-            return
-        }
-        let view = CanvasZoom.view(from: glide.from, to: glide.to, progress: CanvasZoom.eased(time))
+        let view = time < 1 ? CanvasZoom.view(from: glide.from, to: glide.to, progress: CanvasZoom.eased(time)) : glide.to
         let size = scrollView.contentView.frame.size
         scrollView.draw(at: (CGPoint(x: view.center.x - size.width / view.zoom / 2,
                                      y: view.center.y - size.height / view.zoom / 2), view.zoom))
+        guard time >= 1 else { return }
+        // Landed: drawn at the end, then scrolled there in one transaction
+        // (settleDrawn). Dropping the drawing first showed the canvas where
+        // the glide set out for a frame, a flash on every long pan.
+        stopGlide(keep: true)
+        settleZoom()
     }
 
     private func show(_ view: CanvasView) {
