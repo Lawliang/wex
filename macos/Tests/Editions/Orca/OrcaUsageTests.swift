@@ -51,7 +51,7 @@ struct OrcaUsageTests {
         let usage = ClaudeUsageRuntime(defaults: UserDefaults(suiteName: "OrcaUsageTests-\(UUID().uuidString)")!, now: { now })
         let reset = Int(now.timeIntervalSince1970) + 3600
         usage.userVarChanged(UUID(), name: "LOSTTY_USAGE", value: #"{"v":1,"five":{"pct":8,"reset":\#(reset)},"week":{"pct":8,"reset":\#(reset + 86400)}}"#)
-        #expect(runtime.line(.session, usage: usage) == "Claude Code ≈ 0 · Wex ≈ 8 (notes ≈ 6, tab titles ≈ 2)")
+        #expect(runtime.line(.session, usage: usage) == "Claude Code ≈ 0 · Wex ≈ 8 (notes ≈ 6, terminal names ≈ 2)")
     }
 
     @Test func oneSourceAloneAddsNoSplit() {
