@@ -447,18 +447,18 @@ class AppDelegate: NSObject,
         HookNotifications.checkAtLaunch()
         AgentPaneWatch.start()
         #if DEBUG
-        // `open -n --env LOSTTY_DEBUG_CANVAS=2 Lostty.app`: the canvas with
+        // `open -n --env WEX_DEBUG_CANVAS=2 Wex.app`: the canvas with
         // that many cards, for checking it without clicking menus.
-        let debugCards = ProcessInfo.processInfo.environment["LOSTTY_DEBUG_CANVAS"].flatMap(Int.init) ?? 0
+        let debugCards = PaneEnvironment.value("LOSTTY_DEBUG_CANVAS").flatMap(Int.init) ?? 0
         if debugCards > 0 {
             let canvas = CanvasController.show(ghostty)
             for _ in 0..<debugCards { canvas.newCard() }
-            // LOSTTY_DEBUG_ZONE=1 puts a zone round the first card.
-            if ProcessInfo.processInfo.environment["LOSTTY_DEBUG_ZONE"] != nil, let card = canvas.model.cards.first {
+            // WEX_DEBUG_ZONE=1 puts a zone round the first card.
+            if PaneEnvironment.value("LOSTTY_DEBUG_ZONE") != nil, let card = canvas.model.cards.first {
                 canvas.addZone(card.frame.insetBy(dx: -60, dy: -80), parent: nil)
             }
-            // LOSTTY_DEBUG_FAR=1 moves the first card far to the right, off screen.
-            if ProcessInfo.processInfo.environment["LOSTTY_DEBUG_FAR"] != nil, let card = canvas.model.cards.first {
+            // WEX_DEBUG_FAR=1 moves the first card far to the right, off screen.
+            if PaneEnvironment.value("LOSTTY_DEBUG_FAR") != nil, let card = canvas.model.cards.first {
                 canvas.setFrame(card.frame.offsetBy(dx: 3000, dy: 0), of: card.id)
             }
         }
