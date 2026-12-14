@@ -31,7 +31,9 @@ start)
   mkdir -p $R/home $R/tmux
   WEX_BIN=$A/Contents/MacOS/wex$NAME python3 -I $T/fixture.py $R/home $BID || exit 1
   cd $R/home
-  env -i HOME=$R/home CFFIXED_USER_HOME=$R/home CLAUDE_CONFIG_DIR=$R/home/.claude ZDOTDIR=$R/home TMUX_TMPDIR=$R/tmux USER=$USER LOGNAME=$LOGNAME SHELL=/bin/zsh TERM=xterm-256color \
+  # WEX_TEST_DOOR: it stays behind the owner's windows and takes `door` input (TestDoor.swift).
+  rm -f $R/door.out
+  env -i WEX_TEST_DOOR=$R/door HOME=$R/home CFFIXED_USER_HOME=$R/home CLAUDE_CONFIG_DIR=$R/home/.claude ZDOTDIR=$R/home TMUX_TMPDIR=$R/tmux USER=$USER LOGNAME=$LOGNAME SHELL=/bin/zsh TERM=xterm-256color \
     PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 \
     $A/Contents/MacOS/wex$NAME > $R/app.log 2>&1 &
   echo $! > $S/pid
@@ -43,6 +45,14 @@ start)
 pid) cat $S/pid;;
 shot) python3 -I $T/shot.py $(cat $S/pid) "$1";;
 ax) $S/../ax $(cat $S/pid) "$@";;
+door)
+  # door <command>: fed to the test copy's own window, never the owner's (TestDoor.swift).
+  n=$(cat $R/door.out 2>/dev/null | wc -l); echo "$*" > $R/door
+  for i in {1..40}; do [ "$(cat $R/door.out 2>/dev/null | wc -l)" -gt $n ] && break; sleep 0.05; done
+  tail -1 $R/door.out 2>/dev/null;;
+front)
+  # Which app is in front, and whether the test copy's window sits above any of the owner's.
+  python3 -I $T/front.py $(cat $S/pid);;
 tmux) env -u TMUX tmux -S $SOCK "$@";;
 quit)
   pid=$(cat $S/pid 2>/dev/null)

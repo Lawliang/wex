@@ -418,7 +418,7 @@ private final class OrcaSmokeNSView: NSView {
     /// menu's height, all round); or further, covered or hidden. A canvas
     /// mid-pan counts by where it's drawn.
     private func currentReach() -> Reach {
-        guard let window, window.isVisible, window.occlusionState.contains(.visible),
+        guard let window, TestDoor.showing(window),
               bounds.width > 1, bounds.height > 1, !isHiddenOrHasHiddenAncestor else { return .far }
         let shown: CGRect, mine: CGRect
         if let scroll = enclosingScrollView, let document = scroll.documentView {
