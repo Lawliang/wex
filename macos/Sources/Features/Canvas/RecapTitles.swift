@@ -19,7 +19,7 @@ final class RecapTitles {
     nonisolated static var storeURL: URL? {
         let id = Bundle.main.bundleIdentifier ?? "com.lawliang.lostty"
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-            .appendingPathComponent("Lostty/recap-titles-\(id).json")
+            .appendingPathComponent("Wex/recap-titles-\(id).json")
     }
 
     private let store: URL?

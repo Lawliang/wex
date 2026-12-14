@@ -19,7 +19,7 @@ struct DescribeErrorTests {
     @Test func remoteErrorsKeepTheirOwnMessage() {
         #expect(RemoteError.describe(RemoteError.keyRejected, host: host) == RemoteError.keyRejected.message)
         #expect(RemoteError.describe(RemoteError.tmuxMissing, host: host)
-            == "tmux isn't installed on the Mac (Lostty looks in /opt/homebrew/bin and /usr/local/bin).")
+            == "tmux isn't installed on the Mac (Wex looks in /opt/homebrew/bin and /usr/local/bin).")
     }
 
     @Test func otherErrorsKeepTheSystemText() {

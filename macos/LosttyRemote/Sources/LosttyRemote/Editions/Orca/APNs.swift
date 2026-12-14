@@ -90,7 +90,7 @@ public enum APNs {
 /// push still needs.
 public enum PushRemote {
     /// On the Mac, through the login shell (double quotes: `$HOME` expands).
-    public static let folder = "\"$HOME/Library/Application Support/Lostty/editions/orca/push\""
+    public static let folder = "\"\(MacDataFolder.shell)/editions/orca/push\""
 
     /// Leaves `phone`'s token for the Mac: written under a "." name, then
     /// renamed, so the Mac never reads half a file.

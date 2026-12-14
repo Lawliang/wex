@@ -13,10 +13,10 @@ if ghostty_init(UInt(CommandLine.argc), CommandLine.unsafeArgv) != GHOSTTY_SUCCE
     case .cli, .zig_run:
         let stderrHandle = FileHandle.standardError
         stderrHandle.write(
-            "Lostty failed to initialize! If you're executing Lostty from the command line\n" +
+            "Wex failed to initialize! If you're executing Wex from the command line\n" +
             "then this is usually because an invalid action or multiple actions were specified.\n" +
             "Actions start with the `+` character.\n\n" +
-            "View all available actions by running `ghostty +help`.\n")
+            "View all available actions by running `wex +help`.\n")
         exit(1)
 
     case .app:
@@ -33,5 +33,9 @@ ghostty_cli_try_action()
 // The app's bundle identifier changed with the Lostty rename. Bring the old
 // preferences over before AppKit or anything else reads UserDefaults.
 LegacySettingsMigration.runIfNeeded()
+
+// The data folders moved to Wex names with the Wex rename. Move them before
+// anything reads them, such as the restart handoff window restoration peeks.
+DataFolderMigration.runIfNeeded()
 
 _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)

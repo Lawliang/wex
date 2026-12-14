@@ -20,7 +20,7 @@ struct CanvasZoneAgentsTests {
 
     @Test func aDomainsBriefNamesItsZoneFolderAndBothBriefs() {
         #expect(textberry().zoneStart(domain) == """
-            Lostty zone: Textberry › Onboarding (~/projectrepos/textberry/onboarding).
+            Wex zone: Textberry › Onboarding (~/projectrepos/textberry/onboarding).
             Textberry: An SMS app.
             Onboarding: Sign-up flow.
             """)
@@ -28,9 +28,9 @@ struct CanvasZoneAgentsTests {
 
     @Test func aBriefLeavesOutEmptyBriefsAndAMissingFolder() {
         var model = textberry(projectBrief: "  ", domainBrief: "Sign-up flow.")
-        #expect(model.zoneStart(project) == "Lostty zone: Textberry (~/projectrepos/textberry).")
+        #expect(model.zoneStart(project) == "Wex zone: Textberry (~/projectrepos/textberry).")
         model.updateZone(project) { $0.folder = nil }
-        #expect(model.zoneStart(domain) == "Lostty zone: Textberry › Onboarding.\nOnboarding: Sign-up flow.")
+        #expect(model.zoneStart(domain) == "Wex zone: Textberry › Onboarding.\nOnboarding: Sign-up flow.")
         #expect(model.zoneStart(UUID()) == nil)
     }
 
@@ -190,12 +190,12 @@ struct CanvasZoneAgentsTests {
         let brief = """
             You're the manager of Textberry. You don't write code.
             Turn the owner's requests into tickets, one per feature, with \
-            lostty +ticket add "<feature>" "<summary>" "<details>".
-            Move a queued ticket to another feature with lostty +ticket assign <key> "<feature>".
+            wex +ticket add "<feature>" "<summary>" "<details>".
+            Move a queued ticket to another feature with wex +ticket assign <key> "<feature>".
             Features:
               Onboarding: Signup steps and first run. (tb-a, tb-b)
               Login
-            Check lostty +ticket list first, so you don't repeat a ticket.
+            Check wex +ticket list first, so you don't repeat a ticket.
             """
         #expect(model.managerBrief(project, panes: panes, sessions: sessions) == brief)
         #expect(model.managerBrief(domain, panes: panes, sessions: sessions) == nil)
@@ -248,7 +248,7 @@ struct CanvasZoneAgentsTests {
         let store = CanvasZoneStore(panes: root.appendingPathComponent("handoff/panes"))
         let pane = UUID()
         store.writeZone(pane, CanvasZoneFile(
-            start: "Lostty zone: Textberry.", zone: "Textberry", folder: nil, members: ["tb-1", "tb-2"]))
+            start: "Wex zone: Textberry.", zone: "Textberry", folder: nil, members: ["tb-1", "tb-2"]))
         store.replaceSay(pane, "You've left zone Onboarding.")
         store.replaceSay(pane, "You're now in zone Textberry.")
         store.writeAllow(pane, target: "lostty-a9")
@@ -260,7 +260,7 @@ struct CanvasZoneAgentsTests {
 
         let url = store.panes.appendingPathComponent("\(pane.uuidString).zone.json")
         let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
-        #expect(json["start"] as? String == "Lostty zone: Textberry.")
+        #expect(json["start"] as? String == "Wex zone: Textberry.")
         #expect(json["zone"] as? String == "Textberry")
         #expect(json["folder"] is NSNull)
         #expect(json["members"] as? [String] == ["tb-1", "tb-2"])
@@ -268,7 +268,7 @@ struct CanvasZoneAgentsTests {
         #expect(json["features"] == nil)
         #expect(json["claim"] == nil)
         store.writeZone(pane, CanvasZoneFile(
-            start: "Lostty zone: Textberry.", zone: "Textberry", folder: nil, features: ["tb-1": "Onboarding"],
+            start: "Wex zone: Textberry.", zone: "Textberry", folder: nil, features: ["tb-1": "Onboarding"],
             board: "Textberry tickets"))
         let boarded = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
         #expect(boarded["board"] as? String == "Textberry tickets")
@@ -295,7 +295,7 @@ struct CanvasZoneAgentsTests {
         let store = CanvasZoneStore(panes: root.appendingPathComponent("handoff/panes"))
         let live = UUID(), gone = UUID()
         for pane in [live, gone] {
-            store.writeZone(pane, CanvasZoneFile(start: "Lostty zone: Textberry.", zone: "Textberry", folder: nil))
+            store.writeZone(pane, CanvasZoneFile(start: "Wex zone: Textberry.", zone: "Textberry", folder: nil))
             store.replaceSay(pane, "You're now in zone Textberry.")
             store.writeAllow(pane, target: "lostty-a9")
         }

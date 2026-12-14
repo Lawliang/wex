@@ -2,6 +2,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
 const protocol = @import("claude/protocol.zig");
+const wex = @import("wex.zig");
 const claude_state = @import("claude_state.zig");
 const ticket = @import("ticket.zig");
 
@@ -20,12 +21,12 @@ pub const Options = struct {
 };
 
 const usage =
-    \\usage: lostty +agent open <agent> [--feature=<feature>] [--branch=<branch>] ["<first message>"]
-    \\       lostty +agent report "<what to tell the agent that opened you>"
+    \\usage: wex +agent open <agent> [--feature=<feature>] [--branch=<branch>] ["<first message>"]
+    \\       wex +agent report "<what to tell the agent that opened you>"
     \\
 ;
 
-/// The `agent` command is run in a Lostty pane on the canvas. A project's
+/// The `agent` command is run in a Wex pane on the canvas. A project's
 /// coordinator opens another agent from the + menu's list, `+agent open
 /// Worker --feature=Login --branch=tb-7-google`, as a card in that
 /// feature's zone, on a new worktree when a branch is given, or beside
@@ -53,8 +54,8 @@ pub fn run(gpa: Allocator) !u8 {
         try err.writeAll(usage);
         return 1;
     };
-    if (std.posix.getenv(protocol.surface_env) == null) {
-        try err.writeAll("agent: run this in a Lostty terminal\n");
+    if (wex.env("SURFACE") == null) {
+        try err.writeAll("agent: run this in a Wex terminal\n");
         return 1;
     }
     const seq = try protocol.encodeUserVar(alloc, user_var_name, try ticket.json(alloc, request.slice()), claude_state.inTmux());
@@ -62,7 +63,7 @@ pub fn run(gpa: Allocator) !u8 {
         try err.writeAll("agent: can't reach this pane's terminal\n");
         return 1;
     }
-    try out.writeAll(if (claude_state.queues()) "queued: Lostty gets it after this command\n" else "sent\n");
+    try out.writeAll(if (claude_state.queues()) "queued: Wex gets it after this command\n" else "sent\n");
     return 0;
 }
 

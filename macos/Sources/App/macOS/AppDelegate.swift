@@ -444,21 +444,24 @@ class AppDelegate: NSObject,
             guard let self else { return }
             applyUpdateSchedule(autoUpdate: ghostty.config.autoUpdate, installsAutomatically: automatic)
         }
-        HookNotifications.checkAtLaunch()
+        // Not in the test host: it refreshes the user's real agent skills.
+        if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+            HookNotifications.checkAtLaunch()
+        }
         AgentPaneWatch.start()
         #if DEBUG
-        // `open -n --env LOSTTY_DEBUG_CANVAS=2 Lostty.app`: the canvas with
+        // `open -n --env WEX_DEBUG_CANVAS=2 Wex.app`: the canvas with
         // that many cards, for checking it without clicking menus.
-        let debugCards = ProcessInfo.processInfo.environment["LOSTTY_DEBUG_CANVAS"].flatMap(Int.init) ?? 0
+        let debugCards = PaneEnvironment.value("LOSTTY_DEBUG_CANVAS").flatMap(Int.init) ?? 0
         if debugCards > 0 {
             let canvas = CanvasController.show(ghostty)
             for _ in 0..<debugCards { canvas.newCard() }
-            // LOSTTY_DEBUG_ZONE=1 puts a zone round the first card.
-            if ProcessInfo.processInfo.environment["LOSTTY_DEBUG_ZONE"] != nil, let card = canvas.model.cards.first {
+            // WEX_DEBUG_ZONE=1 puts a zone round the first card.
+            if PaneEnvironment.value("LOSTTY_DEBUG_ZONE") != nil, let card = canvas.model.cards.first {
                 canvas.addZone(card.frame.insetBy(dx: -60, dy: -80), parent: nil)
             }
-            // LOSTTY_DEBUG_FAR=1 moves the first card far to the right, off screen.
-            if ProcessInfo.processInfo.environment["LOSTTY_DEBUG_FAR"] != nil, let card = canvas.model.cards.first {
+            // WEX_DEBUG_FAR=1 moves the first card far to the right, off screen.
+            if PaneEnvironment.value("LOSTTY_DEBUG_FAR") != nil, let card = canvas.model.cards.first {
                 canvas.setFrame(card.frame.offsetBy(dx: 3000, dy: 0), of: card.id)
             }
         }
@@ -646,9 +649,9 @@ class AppDelegate: NSObject,
 
         // We have some visible window. Show an app-wide modal to confirm quitting.
         let alert = NSAlert()
-        alert.messageText = "Quit Lostty?"
+        alert.messageText = "Quit Wex?"
         alert.informativeText = "All terminal sessions will be terminated."
-        alert.addButton(withTitle: "Close Lostty")
+        alert.addButton(withTitle: "Close Wex")
         alert.addButton(withTitle: "Cancel")
         alert.alertStyle = .warning
         switch alert.runModal() {
@@ -782,7 +785,7 @@ class AppDelegate: NSObject,
             // may want to show this as a sheet on the focused window (especially if we're
             // opening a tab). I'm not sure.
             let alert = NSAlert()
-            alert.messageText = "Allow Lostty to execute \"\(filename)\"?"
+            alert.messageText = "Allow Wex to execute \"\(filename)\"?"
             alert.addButton(withTitle: "Allow")
             alert.addButton(withTitle: "Cancel")
             alert.alertStyle = .warning
@@ -1308,7 +1311,7 @@ class AppDelegate: NSObject,
     }
 
     @IBAction func showHelp(_ sender: Any) {
-        guard let url = URL(string: "https://github.com/Lawliang/lostty/tree/main/docs") else { return }
+        guard let url = URL(string: "https://github.com/Lawliang/wex/tree/main/docs") else { return }
         NSWorkspace.shared.open(url)
     }
 
@@ -1683,7 +1686,7 @@ extension AppDelegate {
                 let alert = NSAlert()
                 alert.messageText = "Failed to Set Default Terminal"
                 alert.informativeText = """
-                Lostty could not be set as the default terminal application.
+                Wex could not be set as the default terminal application.
 
                 Error: \(error.localizedDescription)
                 """

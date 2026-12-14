@@ -37,7 +37,7 @@ enum WexAsk {
 
     static func prompt(question: String, scope: String, terminals: [Terminal], tickets: [CanvasTicket]) -> String {
         var lines = [
-            "You answer the user's question about their coding terminals in Lostty, a terminal app.",
+            "You answer the user's question about their coding terminals in Wex, a terminal app.",
             "Use only the data below. Be brief: at most 80 words.",
             "Reply with JSON only, no code fence:",
             #"{"head":"2 to 5 words","blocks":[{"p":"a sentence"},{"li":"a list item"}],"#

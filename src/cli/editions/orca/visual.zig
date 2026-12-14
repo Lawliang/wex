@@ -2,6 +2,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Action = @import("../../ghostty.zig").Action;
 const protocol = @import("../../claude/protocol.zig");
+const wex = @import("../../wex.zig");
 const claude_state = @import("../../claude_state.zig");
 
 pub const user_var_name = "LOSTTY_VISUAL";
@@ -18,15 +19,15 @@ pub const Options = struct {
     }
 };
 
-const usage = "usage: lostty +visual <page.html>\n";
+const usage = "usage: wex +visual <page.html>\n";
 
 /// The `visual` command opens an HTML page an agent wrote in a card beside
-/// its terminal on Lostty's canvas (the Orca edition's take on Orca's
-/// `::orca-visual`): `lostty +visual chart.html`. The page runs offline,
-/// reads only its own folder, and can't talk to Lostty. Running it again
+/// its terminal on Wex's canvas (the Orca edition's take on Orca's
+/// `::orca-visual`): `wex +visual chart.html`. The page runs offline,
+/// reads only its own folder, and can't talk to Wex. Running it again
 /// on the same page reloads its card. The path reaches the app as the
 /// LOSTTY_VISUAL user var, made absolute. A path that isn't an existing
-/// .html or .htm file prints usage and exits 2; outside a Lostty terminal
+/// .html or .htm file prints usage and exits 2; outside a Wex terminal
 /// it says so and exits 1.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);
@@ -44,8 +45,8 @@ pub fn run(gpa: Allocator) !u8 {
         return 2;
     };
     const seq = try protocol.encodeUserVar(alloc, user_var_name, absolute, claude_state.inTmux());
-    if (std.posix.getenv(protocol.surface_env) == null or !claude_state.send(alloc, seq)) {
-        try stderr.writeAll("Not in a Lostty terminal\n");
+    if (wex.env("SURFACE") == null or !claude_state.send(alloc, seq)) {
+        try stderr.writeAll("Not in a Wex terminal\n");
         return 1;
     }
     var out_buf: [1024]u8 = undefined;

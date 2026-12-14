@@ -47,15 +47,15 @@ enum PhoneAccessAdmin {
         }
     }
 
-    static let dropLostPrompt = "Lostty wants this Mac to notice within a minute when your phone's connection drops."
+    static let dropLostPrompt = "Wex wants this Mac to notice within a minute when your phone's connection drops."
 
     /// What the admin prompt says the script does.
     static func prompt(enableRemoteLogin: Bool, lockPasswords: Bool, dropLostConnections: Bool = false) -> String {
         let main: String
         switch (enableRemoteLogin, lockPasswords) {
-        case (true, true): main = "Lostty wants to turn on Remote Login and turn off SSH password logins for every account on this Mac."
-        case (false, true): main = "Lostty wants to turn off SSH password logins for every account on this Mac."
-        case (true, false): main = "Lostty wants to turn on Remote Login for your phone."
+        case (true, true): main = "Wex wants to turn on Remote Login and turn off SSH password logins for every account on this Mac."
+        case (false, true): main = "Wex wants to turn off SSH password logins for every account on this Mac."
+        case (true, false): main = "Wex wants to turn on Remote Login for your phone."
         case (false, false): return dropLostPrompt
         }
         return dropLostConnections ? main + " It also lets this Mac notice when your phone's connection drops." : main

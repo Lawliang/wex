@@ -52,7 +52,7 @@ struct OrcaAgentKeepAwakeTests {
         make(Activities(), url: url).set(true)
         #expect(make(Activities(), url: url).isOn)
         #expect(url.path.hasSuffix("keep-awake.json"))
-        #expect(OrcaAgentKeepAwake.defaultURL.path.hasSuffix("Lostty/editions/orca/keep-awake.json"))
+        #expect(OrcaAgentKeepAwake.defaultURL.path.hasSuffix("Wex/editions/orca/keep-awake.json"))
     }
 
     @Test func theMenuItemIsTickedWhenOn() {

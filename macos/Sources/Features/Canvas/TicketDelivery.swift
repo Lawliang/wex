@@ -29,8 +29,8 @@ enum TicketDelivery {
             "\(key) · \(feature): \(ticket.summary)",
             details,
             note.isEmpty ? "" : "Sent back: \(note)",
-            "When it's done, run: lostty +ticket review \(key) \"<one line on what changed>\"\n"
-                + "If you can't go on, run: lostty +ticket blocked \(key) \"<why>\"",
+            "When it's done, run: wex +ticket review \(key) \"<one line on what changed>\"\n"
+                + "If you can't go on, run: wex +ticket blocked \(key) \"<why>\"",
         ].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 

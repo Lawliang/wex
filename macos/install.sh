@@ -1,38 +1,50 @@
 #!/bin/sh
-# Builds Lostty (ReleaseLocal) and installs /Applications/Lostty.app.
-#   macos/install.sh             Lostty Beta (this Mac runs the beta features)
+# Builds Wex (ReleaseLocal) and installs /Applications/Wex.app.
+#   macos/install.sh             Wex Beta (this Mac runs the beta features)
 #   macos/install.sh --stable    stable, what people download
 #   macos/install.sh --previous  back to the build this one replaced
-#   macos/install.sh --edition orca  an edition of Lostty Beta (AGENTS.md → Editions);
+#   macos/install.sh --edition orca  an edition of Wex Beta (AGENTS.md → Editions);
 #                                    on an edition/<name> branch the name is implied
+# Wex was Lostty: the first install over /Applications/Lostty.app keeps it as
+# the previous build and leaves Lostty.app as a link to Wex.app.
 set -eu
 cd "$(dirname "$0")/.."
-# Each install is recorded, for `lostty +peers` and the next install: the
+# Wex's folder, or Lostty's while the app hasn't moved it yet (Wex moves it on
+# its first launch, and only when the Wex one doesn't exist).
+data_dir() { # wex-folder lostty-folder
+  if [ -e "$1" ] || [ ! -e "$2" ]; then echo "$1"; else echo "$2"; fi
+}
+# A Wex or Lostty build running from /Applications.
+running() { pgrep -xf '/Applications/(Wex|Lostty)\.app/Contents/MacOS/(wex|lostty)' >/dev/null; }
+# Each install is recorded, for `wex +peers` and the next install: the
 # worktree and commit it was built from, and how many files were
 # uncommitted. The build it replaced keeps its record beside it.
-RECORD="${XDG_CONFIG_HOME:-$HOME/.config}/lostty/installed-build"
+CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"
+RECORD="$(data_dir "$CONFIG/wex" "$CONFIG/lostty")/installed-build"
 
 # --previous: back to the build this one replaced, then restart into it
 # (or open it, when the current one isn't running).
 if [ "${1:-}" = "--previous" ]; then
-  PREV="/Applications/Lostty (previous).app"
+  # Before the first Wex install, the app is still Lostty.app.
+  NAME=Wex; [ -d /Applications/Wex.app ] || NAME=Lostty
+  PREV="/Applications/$NAME (previous).app"
   [ -d "$PREV" ] || { echo "No previous build to go back to." >&2; exit 1; }
-  rm -rf "/Applications/Lostty (swap).app"
-  mv /Applications/Lostty.app "/Applications/Lostty (swap).app"
-  mv "$PREV" /Applications/Lostty.app
-  mv "/Applications/Lostty (swap).app" "$PREV"
+  rm -rf "/Applications/$NAME (swap).app"
+  mv "/Applications/$NAME.app" "/Applications/$NAME (swap).app"
+  mv "$PREV" "/Applications/$NAME.app"
+  mv "/Applications/$NAME (swap).app" "$PREV"
   if [ -f "$RECORD.previous" ]; then
     if [ -f "$RECORD" ]; then mv "$RECORD" "$RECORD.swap"; fi
     mv "$RECORD.previous" "$RECORD"
     if [ -f "$RECORD.swap" ]; then mv "$RECORD.swap" "$RECORD.previous"; fi
   fi
-  if pgrep -xf /Applications/Lostty.app/Contents/MacOS/lostty >/dev/null; then
+  if running; then
     # The raw event: compiling "restart to update" needs a dictionary that
-    # has it, and the running Lostty may be older.
+    # has it, and the running Wex may be older.
     osascript -e 'tell application id "com.lawliang.lostty" to «event GhstRsUp»' \
-      || echo "Swapped. Choose Restart to Update in Lostty's menu bar."
+      || echo "Swapped. Choose Restart to Update in Wex's menu bar."
   else
-    open /Applications/Lostty.app
+    open "/Applications/$NAME.app"
   fi
   echo "Back on the previous build."
   exit 0
@@ -66,19 +78,19 @@ for REF in $(git for-each-ref --format='%(refname:short)' refs/heads/edition/); 
   fi
 done
 if [ "$EDITION" != core ]; then
-  [ "$CHANNEL" = beta ] || { echo "Editions are Lostty Beta only; drop --stable." >&2; exit 1; }
+  [ "$CHANNEL" = beta ] || { echo "Editions are Wex Beta only; drop --stable." >&2; exit 1; }
   git rev-parse -q --verify "refs/heads/edition/$EDITION" >/dev/null && git merge-base --is-ancestor "edition/$EDITION" HEAD \
     || { echo "There's no edition/$EDITION branch under this one. Start an edition from main: git branch edition/$EDITION main" >&2; exit 1; }
 fi
 if [ "$CHANNEL" = beta ]; then
-  set -- LOSTTY_CHANNEL=beta LOSTTY_EDITION="$EDITION" "INFOPLIST_KEY_CFBundleDisplayName=Lostty Beta" \
+  set -- LOSTTY_CHANNEL=beta LOSTTY_EDITION="$EDITION" "INFOPLIST_KEY_CFBundleDisplayName=Wex Beta" \
     ASSETCATALOG_COMPILER_APPICON_NAME=LosttyMacBetaIcon
 else
   set --
 fi
 # A build made in another worktree can have work this one doesn't: commits
 # this branch lacks, or changes never committed. Installing over it drops
-# that work from the app, so say so (`lostty +peers` shows who has it).
+# that work from the app, so say so (`wex +peers` shows who has it).
 ROOT=$(git rev-parse --show-toplevel)
 UNCOMMITTED=$({ git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u | wc -l | tr -d ' ')
 WARNING=""
@@ -88,7 +100,7 @@ if [ -f "$RECORD" ]; then
   OLD_UNCOMMITTED=$(sed -n 's/^uncommitted=//p' "$RECORD")
   if [ "$OLD_TREE" != "$ROOT" ]; then
     if [ "${OLD_UNCOMMITTED:-0}" != 0 ] || ! git merge-base --is-ancestor "$OLD_COMMIT" HEAD 2>/dev/null; then
-      WARNING="Warning: the build this replaces was made in $(basename "$OLD_TREE") and has work this worktree doesn't (${OLD_UNCOMMITTED:-0} files uncommitted there). Check with its terminal (lostty +peers); install.sh --previous puts it back."
+      WARNING="Warning: the build this replaces was made in $(basename "$OLD_TREE") and has work this worktree doesn't (${OLD_UNCOMMITTED:-0} files uncommitted there). Check with its terminal (wex +peers); install.sh --previous puts it back."
       echo "$WARNING" >&2
     fi
   fi
@@ -99,7 +111,7 @@ macos/engine.sh --release
 mkdir -p macos/build
 # The commit goes in the app, so the What's New card knows each build.
 COMMIT=$(git rev-parse --short HEAD)
-# The scheme turns code coverage on for every build. An instrumented Lostty
+# The scheme turns code coverage on for every build. An instrumented Wex
 # drops a default.profraw wherever its Claude hooks run, so switch it off.
 # Only this Mac's own chip: the app for the other one takes as long again.
 # Downloads (macos/release.sh) have both. And in a work folder of its own:
@@ -113,7 +125,10 @@ grep -q "\*\* BUILD SUCCEEDED \*\*" macos/build/last-install.log || {
   echo "Build failed; see macos/build/last-install.log" >&2
   exit 1
 }
-APP="macos/build/ReleaseLocal/Lostty.app"
+APP="macos/build/ReleaseLocal/Wex.app"
+# The installed build: Lostty.app until the first Wex install.
+INSTALLED=/Applications/Wex.app
+[ -d "$INSTALLED" ] || INSTALLED=/Applications/Lostty.app
 WANT=""; [ "$CHANNEL" = beta ] && WANT=beta
 [ "$(/usr/libexec/PlistBuddy -c 'Print :LosttyChannel' "$APP/Contents/Info.plist")" = "$WANT" ] || {
   echo "The build isn't the $CHANNEL channel; see macos/build/last-install.log" >&2
@@ -128,7 +143,7 @@ fi
 # What's new since the build this replaces, for the What's New card when
 # WhatsNew.md hasn't changed: its commits (none on a first install). Before
 # signing: a file added to the app after would break its signature.
-PREV=$(/usr/libexec/PlistBuddy -c 'Print :LosttyBuildCommit' /Applications/Lostty.app/Contents/Info.plist 2>/dev/null || true)
+PREV=$(/usr/libexec/PlistBuddy -c 'Print :LosttyBuildCommit' "$INSTALLED/Contents/Info.plist" 2>/dev/null || true)
 rm -f "$APP/Contents/Resources/BuildNotes.md"
 if [ -n "$PREV" ] && [ "$PREV" != "$COMMIT" ] && git merge-base --is-ancestor "$PREV" HEAD 2>/dev/null; then
   git log --no-merges --format=%s "$PREV..HEAD" | python3 -I macos/release_helper.py notes \
@@ -141,7 +156,7 @@ else
   codesign --force --sign - --preserve-metadata=entitlements,flags "$APP"
 fi
 # A signature that stays the same from build to build: Location (the
-# hotspot switch) and Lostty's keychain items follow it, and an ad-hoc one
+# hotspot switch) and Wex's keychain items follow it, and an ad-hoc one
 # changes every build, so each update would lose them.
 IDENTITY=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Apple Development: [^"]*\)".*/\1/p' | head -1)
 if [ -n "$IDENTITY" ]; then
@@ -153,7 +168,7 @@ fi
 # bar's Edition submenu can switch back without a build. The build being
 # replaced goes in first when the library has no copy of its edition: the
 # Core installed before editions existed is how the library starts.
-LIBRARY="$HOME/Library/Application Support/Lostty/Editions"
+LIBRARY="$(data_dir "$HOME/Library/Application Support/Wex" "$HOME/Library/Application Support/Lostty")/Editions"
 mkdir -p "$LIBRARY"
 keep_edition() { # app name
   rm -rf "$LIBRARY/$2 (copying).app"
@@ -161,28 +176,40 @@ keep_edition() { # app name
   rm -rf "$LIBRARY/$2.app"
   mv "$LIBRARY/$2 (copying).app" "$LIBRARY/$2.app"
 }
-OLD_INFO=/Applications/Lostty.app/Contents/Info.plist
+OLD_INFO="$INSTALLED/Contents/Info.plist"
 if [ -f "$OLD_INFO" ] && [ "$(/usr/libexec/PlistBuddy -c 'Print :LosttyChannel' "$OLD_INFO" 2>/dev/null)" = beta ]; then
   OLD_EDITION=$(/usr/libexec/PlistBuddy -c 'Print :LosttyEdition' "$OLD_INFO" 2>/dev/null || true)
   case "$OLD_EDITION" in "" | *[!a-z0-9-]* | -*) OLD_EDITION=core ;; esac
-  [ -d "$LIBRARY/$OLD_EDITION.app" ] || keep_edition /Applications/Lostty.app "$OLD_EDITION"
+  [ -d "$LIBRARY/$OLD_EDITION.app" ] || keep_edition "$INSTALLED" "$OLD_EDITION"
 fi
 [ "$CHANNEL" = beta ] && keep_edition "$APP" "$EDITION"
 # Keep the build being replaced: the menu bar's Go Back to Previous Build,
-# or `install.sh --previous` when the new one won't start.
-rm -rf "/Applications/Lostty (previous).app" "/Applications/Ghostty Skins.app"
-# Copied aside, then renamed into place in one step: a Lostty checking for
+# or `install.sh --previous` when the new one won't start. Lostty's previous
+# build goes too: Wex keeps one, under its own name.
+rm -rf "/Applications/Wex (previous).app" "/Applications/Lostty (previous).app" "/Applications/Ghostty Skins.app"
+# Copied aside, then renamed into place in one step: a Wex checking for
 # a new build never sees half of one.
-rm -rf "/Applications/Lostty (installing).app"
-cp -R "$APP" "/Applications/Lostty (installing).app"
-if [ -d /Applications/Lostty.app ]; then
-  mv /Applications/Lostty.app "/Applications/Lostty (previous).app"
+rm -rf "/Applications/Wex (installing).app"
+cp -R "$APP" "/Applications/Wex (installing).app"
+CUTOVER=0
+if [ -d /Applications/Wex.app ]; then
+  mv /Applications/Wex.app "/Applications/Wex (previous).app"
+  mv "/Applications/Wex (installing).app" /Applications/Wex.app
+elif [ -d /Applications/Lostty.app ] && [ ! -L /Applications/Lostty.app ]; then
+  # The first Wex install: Lostty.app is the previous build, and its path
+  # links to Wex.app, so the Lostty still running finds the new build
+  # (Restart to Update) and its terminals' $LOSTTY_BIN still runs.
+  CUTOVER=1
+  mv "/Applications/Wex (installing).app" /Applications/Wex.app
+  mv /Applications/Lostty.app "/Applications/Wex (previous).app"
+  ln -s Wex.app /Applications/Lostty.app
+else
+  mv "/Applications/Wex (installing).app" /Applications/Wex.app
 fi
-mv "/Applications/Lostty (installing).app" /Applications/Lostty.app
 # The Dock caches icons by path, so a new icon at the same path stays stale
 # until LaunchServices re-reads the bundle.
-touch /Applications/Lostty.app
-/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Lostty.app
+touch /Applications/Wex.app
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Wex.app
 mkdir -p "$(dirname "$RECORD")"
 if [ -f "$RECORD" ]; then mv "$RECORD" "$RECORD.previous"; fi
 cat > "$RECORD" <<RECORD
@@ -194,9 +221,12 @@ channel=$CHANNEL
 edition=$EDITION
 at=$(date '+%Y-%m-%d %H:%M')
 RECORD
-if [ "$CHANNEL" = stable ]; then echo "Installed /Applications/Lostty.app (stable)"
-elif [ "$EDITION" = core ]; then echo "Installed /Applications/Lostty.app (Lostty Beta)"
-else echo "Installed /Applications/Lostty.app (Lostty Beta, $EDITION edition). Back to Core: menu bar → Edition → Core."; fi
-echo "Switch with Lostty's menu bar → Restart to Update (keeps your terminals)."
-echo "Don't Quit Lostty to update: Quit ends every terminal session."
+if [ "$CHANNEL" = stable ]; then echo "Installed /Applications/Wex.app (stable)"
+elif [ "$EDITION" = core ]; then echo "Installed /Applications/Wex.app (Wex Beta)"
+else echo "Installed /Applications/Wex.app (Wex Beta, $EDITION edition). Back to Core: menu bar → Edition → Core."; fi
+if [ "$CUTOVER" = 1 ]; then
+  echo "Lostty is now Wex. The Lostty build is kept as the previous one; /Applications/Lostty.app links to Wex.app."
+fi
+echo "Switch with Wex's menu bar → Restart to Update (keeps your terminals)."
+echo "Don't Quit Wex to update: Quit ends every terminal session."
 if [ -n "$WARNING" ]; then echo "$WARNING" >&2; fi

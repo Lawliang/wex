@@ -1,8 +1,8 @@
 import type { Register } from 'claude-code'
 
-// Lostty's prompt sharpener. In a Lostty pane with its switch on, each prompt you type is
+// Wex's prompt sharpener. In a Wex pane with its switch on, each prompt you type is
 // checked by a quick model; a sloppy one is rewritten in plain words before
-// Claude reads it. Every prompt is logged through `lostty +sharpen-log`,
+// Claude reads it. Every prompt is logged through `wex +sharpen-log`,
 // which also tells the pane: that a prompt is being read, then what became of
 // it, so it can show yours next to the rewrite. Any failure sends the prompt
 // as typed.
@@ -159,8 +159,9 @@ function addedAsks(value: unknown, sent: string, original: string): Added[] {
 
 export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
-    const pane = await $.env.get('LOSTTY_SURFACE')
-    const bin = await $.env.get('LOSTTY_BIN')
+    // Panes carry WEX_*, and ones from before the rename only LOSTTY_*.
+    const pane = (await $.env.get('WEX_SURFACE')) || (await $.env.get('LOSTTY_SURFACE'))
+    const bin = (await $.env.get('WEX_BIN')) || (await $.env.get('LOSTTY_BIN'))
     if (!pane || !bin) return next(e)
 
     const original = e.text
@@ -169,10 +170,13 @@ export const register: Register = on => {
       await $.process.run([bin, '+sharpen-log'], { stdin: JSON.stringify(record), timeoutMs: 3000 }).catch(() => undefined)
     }
 
-    // Each terminal has its own switch on Lostty's bottom bar, off until
-    // turned on: the app keeps a file per pane that has it on.
+    // Each terminal has its own switch on Wex's bottom bar, off until
+    // turned on: the app keeps a file per pane that has it on, in its data
+    // folder (Wex's once it exists, else Lostty's).
     const home = await $.env.get('HOME')
-    const off = !(home && (await $.fs.exists(`${home}/Library/Application Support/Lostty/sharpener/on/${pane}`)))
+    const wex = `${home}/Library/Application Support/Wex`
+    const support = (await $.fs.exists(wex)) ? wex : `${home}/Library/Application Support/Lostty`
+    const off = !(home && (await $.fs.exists(`${support}/sharpener/on/${pane}`)))
     const skip = off ? { rule: 'off', send: original } : skipRule(original, e.origin.kind, e.command !== undefined, e.isMeta === true)
     if (skip) {
       await log({ verdict: 'skipped', original, sent: skip.send, rule: skip.rule })

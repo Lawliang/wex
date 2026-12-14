@@ -28,8 +28,8 @@ struct LosttyChannelTests {
     }
 
     @Test func theBetaIsNamedLosttyBeta() {
-        #expect(LosttyChannel.beta.appName == "Lostty Beta")
-        #expect(LosttyChannel.stable.appName == "Lostty")
+        #expect(LosttyChannel.beta.appName == "Wex Beta")
+        #expect(LosttyChannel.stable.appName == "Wex")
     }
 
     @Test func aBetaShowsItsNumberBesideTheVersion() {

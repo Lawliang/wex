@@ -85,13 +85,13 @@ struct GuardServerTests {
         let debug = GuardServer.path(bundleID: "com.lawliang.lostty.debug", home: home)
         // The shipped build keeps the old shared path, so terminal sessions
         // started before per-build sockets still reach it.
-        #expect(release.path == "/Users/me/.config/lostty/coord/guard.sock")
-        #expect(debug.path == "/Users/me/.config/lostty/coord/guard-com.lawliang.lostty.debug.sock")
+        #expect(release.path == "/Users/me/.config/wex/coord/guard.sock")
+        #expect(debug.path == "/Users/me/.config/wex/coord/guard-com.lawliang.lostty.debug.sock")
         #expect(release != debug)
         // A path too long for a socket address falls back to a short hash.
-        let longHome = URL(fileURLWithPath: "/Users/" + String(repeating: "x", count: 40))
+        let longHome = URL(fileURLWithPath: "/Users/" + String(repeating: "x", count: 45))
         let long = GuardServer.path(bundleID: "com.lawliang.lostty.debug", home: longHome)
-        #expect(longHome.appendingPathComponent(".config/lostty/coord/guard-com.lawliang.lostty.debug.sock").path.utf8.count >= 104)
+        #expect(longHome.appendingPathComponent(".config/wex/coord/guard-com.lawliang.lostty.debug.sock").path.utf8.count >= 104)
         #expect(long.path.utf8.count < 104)
         #expect(long.lastPathComponent.hasPrefix("guard-"))
         #expect(long != GuardServer.path(bundleID: "com.lawliang.lostty", home: longHome))

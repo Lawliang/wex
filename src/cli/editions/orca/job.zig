@@ -2,6 +2,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Action = @import("../../ghostty.zig").Action;
 const protocol = @import("../../claude/protocol.zig");
+const wex = @import("../../wex.zig");
 const claude_state = @import("../../claude_state.zig");
 const ticket = @import("../../ticket.zig");
 
@@ -17,14 +18,14 @@ pub const Options = struct {
     }
 };
 
-const usage = "usage: lostty +job \"<word>\"\n";
+const usage = "usage: wex +job \"<word>\"\n";
 
-/// The `job` command names what a terminal's agent does, `lostty +job
+/// The `job` command names what a terminal's agent does, `wex +job
 /// Build`, for its row in a card it shares with its royal (the Orca
 /// edition's stacked cards). It only labels the row: it makes no ticket
 /// and changes nothing the agent may do. The word reaches the app through
 /// the LOSTTY_TICKET user var as `["job", "<word>"]`. No word, or more
-/// than one argument, prints usage and exits 2; outside a Lostty terminal
+/// than one argument, prints usage and exits 2; outside a Wex terminal
 /// it says so and exits 1.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);
@@ -39,8 +40,8 @@ pub fn run(gpa: Allocator) !u8 {
     };
     const value = try ticket.json(alloc, &.{ "job", word });
     const seq = try protocol.encodeUserVar(alloc, ticket.user_var_name, value, claude_state.inTmux());
-    if (std.posix.getenv(protocol.surface_env) == null or !claude_state.send(alloc, seq)) {
-        try stderr.writeAll("Not in a Lostty terminal\n");
+    if (wex.env("SURFACE") == null or !claude_state.send(alloc, seq)) {
+        try stderr.writeAll("Not in a Wex terminal\n");
         return 1;
     }
     var out_buf: [256]u8 = undefined;

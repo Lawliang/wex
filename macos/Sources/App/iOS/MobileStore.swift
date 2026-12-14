@@ -645,7 +645,7 @@ final class MobileStore: ObservableObject {
                 }
                 await connection.clearNewTerminal(id: request.id)
                 return .failure(CreateFailure(
-                    message: "Your Mac didn't answer. Make sure Lostty is open there and up to date."))
+                    message: "Your Mac didn't answer. Make sure Wex is open there and up to date."))
             }
         } catch {
             return .failure(CreateFailure(message: describe(error)))
@@ -705,7 +705,7 @@ final class MobileStore: ObservableObject {
     /// without scanning again.
     private var allowedPayload: PairingPayload?
 
-    static let noSessionsMessage = "No sessions. Is Lostty open on your Mac?"
+    static let noSessionsMessage = "No sessions. Is Wex open on your Mac?"
 
     #if DEBUG
     /// Design Gallery only: a store frozen in one state that never connects.
@@ -876,7 +876,7 @@ final class MobileStore: ObservableObject {
         } catch {
             guard attempt == pairingAttempt else { return }
             let text = RemoteError.isUnreachable(error)
-                ? "Your Mac allowed this phone, but Lostty couldn't reach it. \(Self.tailscaleHint)"
+                ? "Your Mac allowed this phone, but Wex couldn't reach it. \(Self.tailscaleHint)"
                 : describe(error)
             pairing = .failed(text, canRetryTest: true)
         }

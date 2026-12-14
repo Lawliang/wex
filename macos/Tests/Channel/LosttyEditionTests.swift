@@ -20,9 +20,9 @@ struct LosttyEditionTests {
     }
 
     @Test func onlyAnEditionNamesItselfAfterTheBeta() {
-        #expect(LosttyChannel.beta.name(edition: .core) == "Lostty Beta")
-        #expect(LosttyChannel.beta.name(edition: LosttyEdition(name: "orca")) == "Lostty Beta · Orca")
-        #expect(LosttyChannel.stable.name(edition: LosttyEdition(name: "orca")) == "Lostty")
+        #expect(LosttyChannel.beta.name(edition: .core) == "Wex Beta")
+        #expect(LosttyChannel.beta.name(edition: LosttyEdition(name: "orca")) == "Wex Beta · Orca")
+        #expect(LosttyChannel.stable.name(edition: LosttyEdition(name: "orca")) == "Wex")
     }
 }
 
@@ -75,8 +75,8 @@ struct EditionLibraryTests {
             try marker.write(to: url.appendingPathComponent("marker"), atomically: true, encoding: .utf8)
             return url
         }
-        let installed = try app("Lostty.app", marker: "core")
-        let previous = try app("Lostty (previous).app", marker: "older")
+        let installed = try app("Wex.app", marker: "core")
+        let previous = try app("Wex (previous).app", marker: "older")
         let orca = try app("orca.app", marker: "orca")
         let entry = EditionLibrary.Entry(edition: LosttyEdition(name: "orca"), url: orca, version: nil, commit: nil)
         try EditionLibrary.install(entry, installed: installed, previous: previous)
@@ -86,7 +86,7 @@ struct EditionLibraryTests {
         #expect(try marker(installed) == "orca")
         #expect(try marker(previous) == "core")
         #expect(try marker(orca) == "orca")
-        #expect(!fm.fileExists(atPath: root.appendingPathComponent("Lostty (installing).app").path))
+        #expect(!fm.fileExists(atPath: root.appendingPathComponent("Wex (installing).app").path))
     }
 }
 #endif

@@ -45,14 +45,14 @@ enum OrcaSkills {
         let foreign = states.filter { $0.kind == .notLostty }.map(\.folder)
         var lines: [String] = []
         if !edited.isEmpty {
-            lines.append("You changed \(list(edited)), so Lostty leaves "
+            lines.append("You changed \(list(edited)), so Wex leaves "
                 + (edited.count == 1 ? "it" : "them") + " as is and doesn't update "
-                + (edited.count == 1 ? "it" : "them") + ". To get Lostty's version, move "
+                + (edited.count == 1 ? "it" : "them") + ". To get Wex's version, move "
                 + (edited.count == 1 ? "that folder" : "those folders") + " away and choose Update.")
         }
         if !foreign.isEmpty {
             lines.append("\(list(foreign)) " + (foreign.count == 1 ? "isn't" : "aren't")
-                + " Lostty's, so Lostty doesn't touch " + (foreign.count == 1 ? "it." : "them."))
+                + " Wex's, so Wex doesn't touch " + (foreign.count == 1 ? "it." : "them."))
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n\n")
     }

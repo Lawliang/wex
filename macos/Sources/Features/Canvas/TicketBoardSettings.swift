@@ -51,7 +51,7 @@ struct TicketBoardSettings: View {
                     .labelsHidden()
                     .controlSize(.small)
                     note("A terminal in \(project.name). Its Claude turns your requests into tickets with "
-                        + "lostty +ticket add, and hears when one is blocked. Lostty types no tickets into it.")
+                        + "wex +ticket add, and hears when one is blocked. Wex types no tickets into it.")
                 }
             } else {
                 note("Put this panel in a project zone to start its tickets automatically and pick a manager.")

@@ -84,7 +84,7 @@ final class ClaudeModelLimits: ObservableObject {
         process.currentDirectoryURL = URL(fileURLWithPath: home)
         // Not a Lostty pane's: its hooks stay quiet.
         var environment = ProcessInfo.processInfo.environment
-        for key in environment.keys where key.hasPrefix("LOSTTY_") { environment[key] = nil }
+        for key in environment.keys where PaneEnvironment.isOurs(key) { environment[key] = nil }
         process.environment = environment
         let output = Pipe()
         process.standardOutput = output

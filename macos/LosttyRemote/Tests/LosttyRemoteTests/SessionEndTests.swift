@@ -6,7 +6,7 @@ struct SessionEndTests {
 
     @Test func eachTagSaysWhy() {
         #expect(SessionEnd.decide(probe: gone("mac-close"), endedHere: false, typedRecently: false) == .closed("Closed on your Mac"))
-        #expect(SessionEnd.decide(probe: gone("mac-quit"), endedHere: false, typedRecently: false) == .closed("Lostty quit on your Mac"))
+        #expect(SessionEnd.decide(probe: gone("mac-quit"), endedHere: false, typedRecently: false) == .closed("Wex quit on your Mac"))
         #expect(SessionEnd.decide(probe: gone("phone:iPad Pro"), endedHere: false, typedRecently: false) == .closed("Closed from iPad Pro"))
     }
 
