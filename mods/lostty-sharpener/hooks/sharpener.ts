@@ -20,7 +20,7 @@ const REWRITE_CHARS_PER_TOKEN = 3
 // A tidy keeps at least this share of the prompt's words, its tics left out.
 const KEEP_SHARE = 0.75
 // Spoken padding that a tidy may drop, so it doesn't count against KEEP_SHARE.
-const TICS = /\b(um+|uh+|uhm|erm|hmm|like|basically|essentially|actually|okay|ok|yeah|so|you know|kind of|sort of|i mean|go ahead and)\b/gi
+const TICS = /\b(um+|uh+|uhm|erm|hmm|like|basically|essentially|actually|okay|ok|yeah|so|you know|kind of|sort of|i mean|go ahead and|blah)\b/gi
 const SHORT_WORDS = 4
 const LONG_CHARS = 4000
 const PASTE_LINES = 4
