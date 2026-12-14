@@ -10,11 +10,13 @@
 #   macos/ship-phone.sh ["What's new line" ...]
 set -eu
 
-# Leaves a build note for Lostty on this Mac to show on the phone (🔔): the
+# Leaves a build note for Wex on this Mac to show on the phone (🔔): the
 # build, its install link, and the terminal that shipped it, in its colors.
-# Skipped when this Mac's Lostty keeps no notes.
+# Skipped when this Mac's Wex keeps no notes.
 note_build() { # app bundle-id build commit branch install-link
-  inbox="$HOME/Library/Application Support/Lostty/notifications/inbox"
+  inbox="$HOME/Library/Application Support/Wex/notifications/inbox"
+  # Lostty's folder until Wex has moved it.
+  [ -d "$inbox" ] || inbox="$HOME/Library/Application Support/Lostty/notifications/inbox"
   [ -d "$inbox" ] || return 0
   session=""; title=""; skin=""
   if [ -n "${TMUX_PANE:-}" ]; then
@@ -62,7 +64,7 @@ macos/engine.sh --release
 echo "Archiving build $BUILD ($COMMIT)…"
 xcodebuild archive \
   -project macos/Lostty.xcodeproj -scheme Lostty-iOS -configuration Release \
-  -destination generic/platform=iOS -archivePath "$OUT/Lostty.xcarchive" \
+  -destination generic/platform=iOS -archivePath "$OUT/Wex.xcarchive" \
   -allowProvisioningUpdates DEVELOPMENT_TEAM=$TEAM CURRENT_PROJECT_VERSION="$BUILD" \
   > "$OUT/archive.log" 2>&1 || { tail -20 "$OUT/archive.log"; echo "Archive failed; see $OUT/archive.log" >&2; exit 1; }
 
@@ -77,17 +79,17 @@ cat > "$OUT/ExportOptions.plist" <<EOF
 </dict></plist>
 EOF
 rm -rf "$OUT/export"
-xcodebuild -exportArchive -archivePath "$OUT/Lostty.xcarchive" -exportPath "$OUT/export" \
+xcodebuild -exportArchive -archivePath "$OUT/Wex.xcarchive" -exportPath "$OUT/export" \
   -exportOptionsPlist "$OUT/ExportOptions.plist" -allowProvisioningUpdates \
   > "$OUT/export.log" 2>&1 || { tail -20 "$OUT/export.log"; echo "Export failed; see $OUT/export.log" >&2; exit 1; }
 
-cp "$OUT/export/"*.ipa "$OUT/Lostty.ipa"
+cp "$OUT/export/"*.ipa "$OUT/Wex.ipa"
 
 # The phone gets the build the most direct way the Mac can reach it: over
 # the cable, else over Wi-Fi (the same network; the phone needs "Connect via
 # network" on in Xcode's Devices window), and only then a Tailscale page.
 install_on_phone() { # how
-  xcrun devicectl device install app --device "$PHONE" --timeout 180 "$OUT/Lostty.ipa" \
+  xcrun devicectl device install app --device "$PHONE" --timeout 180 "$OUT/Wex.ipa" \
     > "$OUT/install.log" 2>&1 || return 1
   echo "Installed build $BUILD ($COMMIT) on the phone over $1."
   exit 0
@@ -129,9 +131,9 @@ HOST=$(tailscale status --json | python3 -I -c 'import json,sys; print(json.load
 URL="https://$HOST"
 
 # A new name per build, so neither iOS nor Safari reuses a cached one.
-cp "$OUT/Lostty.ipa" "$WWW/Lostty-$BUILD.ipa"
+cp "$OUT/Wex.ipa" "$WWW/Wex-$BUILD.ipa"
 VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" \
-  "$OUT/Lostty.xcarchive/Products/Applications/Lostty.app/Info.plist")
+  "$OUT/Wex.xcarchive/Products/Applications/Wex.app/Info.plist")
 ICON=macos/Assets.xcassets/LosttyPhoneIcon.appiconset/LosttyPhoneIcon-1024.png
 for size in 57 180 512; do
   sips -Z $size "$ICON" --out "$WWW/icon-$size.png" >/dev/null
@@ -139,7 +141,7 @@ done
 # The manifest, the install page and latest.json; keeps the last three
 # builds. Each argument to this script is a line under "What's new".
 for note do shift; set -- "$@" --note "$note"; done
-python3 -I macos/ship-phone-page.py "$WWW" "$URL" "$BUNDLE" --name Lostty --mascot \
+python3 -I macos/ship-phone-page.py "$WWW" "$URL" "$BUNDLE" --name Wex --mascot \
   --build "$BUILD" --commit "$COMMIT" --version "$VERSION" \
   --branch "$BRANCH" --terminal "$TERMINAL" "$@"
 
@@ -152,5 +154,5 @@ tailscale serve --bg $PORT >/dev/null
 echo "Published build $BUILD ($COMMIT): $URL/"
 
 # Not on the phone yet: a note on it (🔔) carries the install link.
-note_build Lostty "$BUNDLE" "$BUILD" "$COMMIT" "$BRANCH" \
+note_build Wex "$BUNDLE" "$BUILD" "$COMMIT" "$BRANCH" \
   "itms-services://?action=download-manifest&url=$URL/manifest-$BUILD.plist"

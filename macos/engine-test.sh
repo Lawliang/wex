@@ -6,7 +6,7 @@ set -eu
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/engine.sh"
 WORK=$(mktemp -d)
 trap 'rm -rf "${WORK:?}"' EXIT
-export LOSTTY_ENGINES="$WORK/engines" BUILDS="$WORK/builds"
+export WEX_ENGINES="$WORK/engines" BUILDS="$WORK/builds"
 mkdir -p "$WORK/bin"
 : > "$BUILDS"
 printf '#!/bin/sh\nexit 1\n' > "$WORK/bin/brew"
@@ -93,11 +93,11 @@ cd "$WORK/b"; engine
 wait
 ok "two at once build it once" 10 four
 
-for N in 5 6 7 8; do echo "$N" > src/a.zig; LOSTTY_ENGINES_KEEP=3 engine; done
-[ "$(find "$LOSTTY_ENGINES" -name complete | wc -l | tr -d ' ')" = 3 ] || { echo "FAIL: kept too many" >&2; exit 1; }
+for N in 5 6 7 8; do echo "$N" > src/a.zig; WEX_ENGINES_KEEP=3 engine; done
+[ "$(find "$WEX_ENGINES" -name complete | wc -l | tr -d ' ')" = 3 ] || { echo "FAIL: kept too many" >&2; exit 1; }
 echo "ok: only the newest are kept"
 mkdir -p .zig-cache; echo old > .zig-cache/old; echo 9 > src/a.zig
-LOSTTY_ZIG_CACHE_MAX_GB=-1 engine
+LOSTTY_ZIG_CACHE_MAX_GB=-1 engine # Lostty's name still works
 [ ! -f .zig-cache/old ] || { echo "FAIL: .zig-cache kept" >&2; exit 1; }
 echo "ok: an overgrown .zig-cache goes"
 echo PASS
