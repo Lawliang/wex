@@ -143,6 +143,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   view, or the side menu's height) keeps moving unseen, so it's ready when
   scrolled to; anything further, covered or hidden pauses and drops its
   bitmap, and is looked at again twice a second.
+  An idle tab carries no smoke at all, and smoke far off fills in only
+  when it nears the screen, so hundreds of terminals opening cost nothing.
   When the work ends, no new wisps start and the last ones drift out. It
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).

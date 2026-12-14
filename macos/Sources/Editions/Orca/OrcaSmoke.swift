@@ -24,13 +24,62 @@ extension View {
     /// band as tall as a side menu row (`band`) at the row's bottom, so a
     /// header's or tab's smoke looks as the side menu's does.
     func orcaSmoke(working: Bool, tint: NSColor?, full: Bool = false) -> some View {
-        backgroundPreferenceValue(OrcaSmokeText.self) { text in
-            GeometryReader { geometry in
-                OrcaSmoke(working: working, size: CGSize(width: geometry.size.width, height: min(geometry.size.height, OrcaSmokeSim.band)),
-                          textRight: text.map { geometry[$0].maxX }, ink: tint ?? OrcaSmokeSim.defaultNSInk, full: full, virtualHeight: 46)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        modifier(OrcaSmokeMount(working: working, ink: tint, full: full, corner: nil))
+    }
+
+    /// A side menu row's smoke: over the whole row, clipped to its corners.
+    func orcaRowSmoke(working: Bool, ink: NSColor?, corner: CGFloat) -> some View {
+        modifier(OrcaSmokeMount(working: working, ink: ink, full: false, corner: corner))
+    }
+}
+
+/// The smoke is there only while its row works or its last wisps drift
+/// out: an idle row holds no smoke view at all. Smoke that starts after the
+/// row appears drifts in; a row already working when it appears starts full.
+private struct OrcaSmokeMount: ViewModifier {
+    let working: Bool
+    let ink: NSColor?
+    let full: Bool
+    /// A side menu row: the whole row, clipped to these corners. Otherwise a
+    /// side-menu-row-high band at the bottom.
+    let corner: CGFloat?
+    @State private var drifting: Bool
+    @State private var warm: Bool
+
+    init(working: Bool, ink: NSColor?, full: Bool, corner: CGFloat?) {
+        self.working = working
+        self.ink = ink
+        self.full = full
+        self.corner = corner
+        _drifting = State(initialValue: working)
+        _warm = State(initialValue: working)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .backgroundPreferenceValue(OrcaSmokeText.self) { text in
+                if working || drifting {
+                    GeometryReader { geometry in
+                        let smoke = OrcaSmoke(
+                            working: working,
+                            size: CGSize(width: geometry.size.width,
+                                         height: corner == nil ? min(geometry.size.height, OrcaSmokeSim.band) : geometry.size.height),
+                            textRight: text.map { geometry[$0].maxX },
+                            ink: ink ?? OrcaSmokeSim.defaultNSInk, full: full, virtualHeight: 46,
+                            warm: warm, onIdle: { drifting = false })
+                        if let corner {
+                            smoke.clipShape(RoundedRectangle(cornerRadius: corner, style: .circular))
+                        } else {
+                            smoke.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        }
+                    }
+                }
             }
-        }
+            .onChange(of: working) { _, now in
+                guard now else { return }
+                if !drifting { warm = false }
+                drifting = true
+            }
     }
 }
 
@@ -48,6 +97,10 @@ struct OrcaSmoke: View {
     var full = false
     var virtualHeight: CGFloat?
     var fine = false
+    /// Starts with its smoke already across the row, not drifting in.
+    var warm = true
+    /// Its work is over and its last wisps are gone.
+    var onIdle: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -57,7 +110,7 @@ struct OrcaSmoke: View {
             OrcaSmokeRepresentable(
                 working: working,
                 shape: OrcaSmokeSim.Shape(size: size, textRight: textRight, virtualHeight: virtualHeight, fine: fine, full: full),
-                ink: ink)
+                ink: ink, warm: warm, onIdle: onIdle)
                 .frame(width: size.width, height: size.height)
                 .clipped()
                 .allowsHitTesting(false)
@@ -79,6 +132,8 @@ private final class OrcaSmokeClock {
     static let sweepEvery: UInt64 = 8
 
     private let views = NSHashTable<OrcaSmokeNSView>.weakObjects()
+    /// This tick's rows, kept between ticks so a tick makes no new list.
+    private var ticking: [OrcaSmokeNSView] = []
     private var timer: Timer?
     private var interval = fast
     private var tickCount: UInt64 = 0
@@ -118,8 +173,10 @@ private final class OrcaSmokeClock {
 
     private func tick() {
         guard !NSApp.isHidden else { return run(every: Self.slow) }
-        let all = views.allObjects
-        if all.isEmpty {
+        ticking.removeAll(keepingCapacity: true)
+        for case let view as OrcaSmokeNSView in views.objectEnumerator() { ticking.append(view) }
+        defer { ticking.removeAll(keepingCapacity: true) }
+        if ticking.isEmpty {
             stopIfEmpty()
             return
         }
@@ -128,7 +185,7 @@ private final class OrcaSmokeClock {
         let sweep = interval == Self.slow || tickCount % Self.sweepEvery == 0
         let now = CACurrentMediaTime()
         var near = false
-        for view in all where view.clockTick(now: now, tickCount: tickCount, sweep: sweep) {
+        for view in ticking where view.clockTick(now: now, tickCount: tickCount, sweep: sweep) {
             near = true
         }
         stopIfEmpty()
@@ -233,15 +290,19 @@ private struct OrcaSmokeRepresentable: NSViewRepresentable {
     let working: Bool
     let shape: OrcaSmokeSim.Shape
     let ink: NSColor
+    let warm: Bool
+    let onIdle: (() -> Void)?
 
     func makeNSView(context: Context) -> OrcaSmokeNSView {
         let view = OrcaSmokeNSView()
-        view.configure(working: working, shape: shape, ink: ink)
+        view.onIdle = onIdle
+        view.configure(working: working, shape: shape, ink: ink, warm: warm)
         return view
     }
 
     func updateNSView(_ view: OrcaSmokeNSView, context: Context) {
-        view.configure(working: working, shape: shape, ink: ink)
+        view.onIdle = onIdle
+        view.configure(working: working, shape: shape, ink: ink, warm: warm)
     }
 }
 
@@ -251,8 +312,13 @@ private final class OrcaSmokeNSView: NSView {
     private var shape = OrcaSmokeSim.Shape(size: .zero, textRight: nil, full: false)
     private var ink: NSColor = OrcaSmokeSim.defaultNSInk
     private var working = false
-    private var hasWarmedInitial = false
+    /// Fills in on its first tick near the screen, so rows far off cost
+    /// nothing when hundreds of terminals open at once.
+    private var pendingWarm = false
     private var hasConfigured = false
+    /// The glyphs in its color, until the color, shape or screen changes.
+    private var palette: (scale: CGFloat, value: OrcaSmokeGlyphCache.Palette)?
+    var onIdle: (() -> Void)?
     private var registered = false
     private var clearedForTinyZoom = false
     /// Where it was last seen against the screen; far rows pause.
@@ -294,12 +360,12 @@ private final class OrcaSmokeNSView: NSView {
     }
 
     /// Never with Reduce Motion on: OrcaSmoke draws no smoke then, as wex.
-    func configure(working: Bool, shape nextShape: OrcaSmokeSim.Shape, ink: NSColor) {
-        let size = CGSize(width: nextShape.width, height: nextShape.height)
+    func configure(working: Bool, shape nextShape: OrcaSmokeSim.Shape, ink: NSColor, warm: Bool = true) {
         let shapeChanged = nextShape != shape
         let inkChanged = ink != self.ink
         let wasWorking = self.working
 
+        if shapeChanged || inkChanged { palette = nil }
         shape = nextShape
         self.ink = ink
         self.working = working
@@ -307,23 +373,12 @@ private final class OrcaSmokeNSView: NSView {
 
         if !hasConfigured {
             hasConfigured = true
-            if working && size.width > 1 && size.height > 1 {
-                sim.warm(drawn)
-                hasWarmedInitial = true
-            }
+            pendingWarm = working && warm
             if working {
                 syncClock()
                 needsDisplay = true
             }
             return
-        }
-
-        // Deferred initial warm if first configure saw a zero-sized GeometryReader.
-        if working && !hasWarmedInitial && !wasWorking {
-            hasWarmedInitial = true
-        } else if working && !hasWarmedInitial && size.width > 1 && size.height > 1 && sim.isEmpty {
-            sim.warm(drawn)
-            hasWarmedInitial = true
         }
 
         if working && !wasWorking {
@@ -394,6 +449,10 @@ private final class OrcaSmokeNSView: NSView {
             OrcaSmokeClock.shared.remove(self)
         }
         updateShown()
+        if !working && sim.isEmpty, let onIdle {
+            // After this view update: it unmounts the smoke.
+            DispatchQueue.main.async { onIdle() }
+        }
     }
 
     /// One tick: a far row only looks again on a sweep; a near one steps its
@@ -412,6 +471,10 @@ private final class OrcaSmokeNSView: NSView {
             parked = false
             clearedForTinyZoom = false
             needsDisplay = true
+        }
+        if pendingWarm {
+            pendingWarm = false
+            sim.warm(drawn)
         }
         // Zoomed-out overview: tick at 5 Hz (every 3rd shared tick, staggered per view).
         if zoom < 0.55 && (tickCount &+ phaseOffset) % 3 != 0 { return true }
@@ -438,7 +501,10 @@ private final class OrcaSmokeNSView: NSView {
         guard !clearedForTinyZoom, !sim.isEmpty else { return }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let scale = window?.backingScaleFactor ?? 2.0
-        let palette = OrcaSmokeGlyphCache.shared.palette(for: ink, backingScale: scale, fine: shape.fine)
+        if palette?.scale != scale {
+            palette = (scale, OrcaSmokeGlyphCache.shared.palette(for: ink, backingScale: scale, fine: shape.fine))
+        }
+        guard let palette = palette?.value else { return }
         let zoom = screenZoom
         ctx.saveGState()
         ctx.scaleBy(x: 1 / zoom, y: 1 / zoom)
