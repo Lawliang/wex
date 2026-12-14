@@ -23,8 +23,8 @@ struct OrcaSkillsTests {
             OrcaSkillState(agent: .claude, name: "lostty-close-check", kind: .edited),
             OrcaSkillState(agent: .codex, name: "lostty-open-terminal", kind: .notLostty),
         ]))
-        #expect(note.contains("You changed ~/.claude/skills/lostty-close-check, so Lostty leaves it as is"))
-        #expect(note.contains("~/.codex/skills/lostty-open-terminal isn't Lostty's, so Lostty doesn't touch it."))
+        #expect(note.contains("You changed ~/.claude/skills/lostty-close-check, so Wex leaves it as is"))
+        #expect(note.contains("~/.codex/skills/lostty-open-terminal isn't Wex's, so Wex doesn't touch it."))
     }
 
     /// Orca's pattern: what the skill does, "Use when" with the owner's or
