@@ -28,7 +28,7 @@ pub const Command = struct {
     stdin: ?Word = null,
     /// It is the right side of a pipe (`a | cmd`).
     piped_in: bool = false,
-    /// Its stdin is something Lostty can't read as text: a file
+    /// Its stdin is something Wex can't read as text: a file
     /// (`< script.sh`), or a pipe from anything but `echo`/`printf`/
     /// `cat` of static text.
     stdin_opaque: bool = false,

@@ -4,6 +4,7 @@ const Action = @import("ghostty.zig").Action;
 const session = @import("tmux/session.zig");
 const launch = @import("tmux_launch.zig");
 const protocol = @import("claude/protocol.zig");
+const wex = @import("wex.zig");
 const speak = @import("claude/speak.zig");
 const zone = @import("claude/zone.zig");
 
@@ -21,11 +22,11 @@ pub const Options = struct {
 
 /// The `peers` command lists who else works on this repo, for an agent to
 /// check with before it installs a build or merges: each worktree with a
-/// Lostty terminal in it (its branch, uncommitted files, the commits this
+/// Wex terminal in it (its branch, uncommitted files, the commits this
 /// worktree doesn't have, and its tmux session as Claude Code's ListAgents
 /// shows it, to message), whether to ask it (`Clash`), any other worktree
 /// whose uncommitted work touches the same files, and where the installed
-/// Lostty was built (`macos/install.sh` records it). A terminal in a canvas
+/// Wex was built (`macos/install.sh` records it). A terminal in a canvas
 /// zone says which. From a pane in a zone it lists that zone's terminals,
 /// and those outside it only when they'd clash; `+peers --all` lists every
 /// one. It only reads.
@@ -43,7 +44,7 @@ pub fn run(gpa: Allocator) !u8 {
     const all = for (argv) |arg| {
         if (std.mem.eql(u8, arg, "--all")) break true;
     } else false;
-    const my_zone = zoneFile(alloc, std.posix.getenv(protocol.surface_env) orelse "");
+    const my_zone = zoneFile(alloc, wex.env("SURFACE") orelse "");
     // The zone's tmux sessions; null lists every terminal.
     const members: ?[]const []const u8 = if (all) null else if (my_zone) |z| z.members else null;
 
@@ -347,13 +348,13 @@ pub fn parseInstalled(text: []const u8) Installed {
     return record;
 }
 
-/// Where install.sh keeps its record: Lostty's config folder.
+/// Where install.sh keeps its record: Wex's config folder, else Lostty's.
 pub fn installedPath(alloc: Allocator) ![]const u8 {
     if (std.posix.getenv("XDG_CONFIG_HOME")) |config| {
-        if (config.len > 0) return std.fs.path.join(alloc, &.{ config, "lostty", "installed-build" });
+        if (config.len > 0) return std.fs.path.join(alloc, &.{ config, wex.pick(config, "wex", "lostty"), "installed-build" });
     }
     const home = std.posix.getenv("HOME") orelse return error.NoHome;
-    return std.fs.path.join(alloc, &.{ home, ".config", "lostty", "installed-build" });
+    return std.fs.path.join(alloc, &.{ home, wex.config(home), "installed-build" });
 }
 
 fn printInstalled(alloc: Allocator, out: *std.Io.Writer, root: []const u8) !void {
@@ -366,7 +367,7 @@ fn printInstalled(alloc: Allocator, out: *std.Io.Writer, root: []const u8) !void
         ""
     else
         try std.fmt.allocPrint(alloc, ", with {s} files uncommitted", .{record.uncommitted});
-    const name = if (std.mem.eql(u8, record.channel, "beta")) "Lostty Beta" else "Lostty";
+    const name = if (std.mem.eql(u8, record.channel, "beta")) "Wex Beta" else "Wex";
     const branch = if (record.branch.len > 0) record.branch else "detached";
     try out.print("\nInstalled: {s}, built in {s} ({s} at {s}{s}) on {s}\n", .{
         name,             std.fs.path.basename(record.worktree), branch, record.commit[0..@min(9, record.commit.len)],

@@ -6,30 +6,32 @@ const Allocator = std.mem.Allocator;
 
 /// The user var the CLI sends. The app also accepts the old `GHOSTTY_SKIN`.
 pub const user_var_name = "LOSTTY_SKIN";
-/// The pane's UUID, set by the app on every surface.
-pub const surface_env = "LOSTTY_SKINS_SURFACE";
+/// The pane's UUID, set by the app on every surface as `WEX_SKINS_SURFACE`
+/// and `LOSTTY_SKINS_SURFACE` (wex.zig).
+pub const surface_env = "SKINS_SURFACE";
 /// What older Lostty builds set; shells they started (e.g. long-lived tmux
 /// sessions) still carry it, so it is read when `surface_env` is unset.
 pub const legacy_surface_env = "GHOSTTY_SKINS_SURFACE";
 
-/// Skins' folder under $HOME. The app copies the old folder here on first
-/// launch; until this one exists, both read the old one.
-pub const config_dir = ".config/lostty/skins";
+/// Skins' folder under the config folder (`.config/wex`, else
+/// `.config/lostty`). The app copies the old folder there on first
+/// launch; until it exists, both read the old one.
+pub const config_dir = "skins";
 pub const legacy_config_dir = ".config/ghostty-skins";
 
-/// catalog.json in the skins folder in use: Lostty's if it exists, else the
-/// old `~/.config/ghostty-skins` (same rule as the app's SkinsRuntime).
-pub fn catalogPath(alloc: Allocator, home: []const u8, config_dir_exists: bool) ![]u8 {
-    const dir = if (config_dir_exists) config_dir else legacy_config_dir;
-    return std.fs.path.join(alloc, &.{ home, dir, "state/catalog.json" });
+/// catalog.json in the skins folder in use: `skins_dir` (relative to
+/// `home`) if it exists, else the old `~/.config/ghostty-skins` (same rule
+/// as the app's SkinsRuntime).
+pub fn catalogPath(alloc: Allocator, home: []const u8, skins_dir: ?[]const u8) ![]u8 {
+    return std.fs.path.join(alloc, &.{ home, skins_dir orelse legacy_config_dir, "state/catalog.json" });
 }
 
-test "skins: catalogPath prefers Lostty's folder" {
+test "skins: catalogPath prefers Wex's folder" {
     const alloc = std.testing.allocator;
-    const a = try catalogPath(alloc, "/Users/me", true);
+    const a = try catalogPath(alloc, "/Users/me", ".config/wex/skins");
     defer alloc.free(a);
-    try std.testing.expectEqualStrings("/Users/me/.config/lostty/skins/state/catalog.json", a);
-    const b = try catalogPath(alloc, "/Users/me", false);
+    try std.testing.expectEqualStrings("/Users/me/.config/wex/skins/state/catalog.json", a);
+    const b = try catalogPath(alloc, "/Users/me", null);
     defer alloc.free(b);
     try std.testing.expectEqualStrings("/Users/me/.config/ghostty-skins/state/catalog.json", b);
 }

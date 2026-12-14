@@ -8,6 +8,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const protocol = @import("../../claude/protocol.zig");
 const speak = @import("../../claude/speak.zig");
+const wex = @import("../../wex.zig");
 
 /// Why an agent stopped and waits for the owner. `finished`: its turn
 /// ended normally. `failed`: an API error ended it (StopFailure).
@@ -107,8 +108,8 @@ pub fn fromSubagent(root: std.json.Value) bool {
     return isSubagent(root);
 }
 
-/// Under $HOME: the edition's per-pane files.
-pub const panes_dir = "Library/Application Support/Lostty/editions/orca/panes";
+/// Under the app's data folder (wex.support): the edition's per-pane files.
+pub const panes_dir = "editions/orca/panes";
 
 /// The pane's wait marker: set while Claude itself waits on a permission
 /// or a question (the reason inside), so its next PostToolUse can say it
@@ -116,7 +117,7 @@ pub const panes_dir = "Library/Application Support/Lostty/editions/orca/panes";
 /// Lostty doesn't make.
 pub fn markerPath(alloc: Allocator, home: []const u8, pane: []const u8) ?[]const u8 {
     if (!speak.isPaneId(pane)) return null;
-    return std.fmt.allocPrint(alloc, "{s}/{s}/{s}.wait", .{ home, panes_dir, pane }) catch null;
+    return std.fmt.allocPrint(alloc, "{s}/{s}/{s}/{s}.wait", .{ home, wex.support(home), panes_dir, pane }) catch null;
 }
 
 pub fn mark(path: []const u8, wait: Wait) void {

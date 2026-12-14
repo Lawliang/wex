@@ -7,7 +7,8 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const zone = @import("zone.zig");
 
-pub const path = "Library/Application Support/Lostty/handoff/sleeping.json";
+/// Under the app's data folder (wex.support).
+pub const path = "handoff/sleeping.json";
 
 /// A sleeping Claude, as the app lists it (`SleepingAgent`).
 pub const Sleeper = struct {
@@ -70,10 +71,10 @@ pub fn sender(agents: []const zone.Agent, session_id: ?[]const u8) ?[]const u8 {
 /// when Lostty has the text to pass on, else too long to carry.
 pub fn reason(alloc: Allocator, to: []const u8, passed: bool) Allocator.Error![]const u8 {
     return if (passed)
-        std.fmt.allocPrint(alloc, "Lostty: {s} is asleep. Lostty is waking it and will pass your message on; " ++
+        std.fmt.allocPrint(alloc, "Wex: {s} is asleep. Wex is waking it and will pass your message on; " ++
             "don't resend.", .{to})
     else
-        std.fmt.allocPrint(alloc, "Lostty: {s} is asleep. Lostty is waking it, but your message is too long " ++
+        std.fmt.allocPrint(alloc, "Wex: {s} is asleep. Wex is waking it, but your message is too long " ++
             "to pass on: send it again in a minute, once it's up.", .{to});
 }
 
@@ -149,7 +150,7 @@ test "claude sleep: the deny says Lostty passes it on, or why it can't" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     try testing.expectEqualStrings(
-        "Lostty: wt-17-4c is asleep. Lostty is waking it and will pass your message on; don't resend.",
+        "Wex: wt-17-4c is asleep. Wex is waking it and will pass your message on; don't resend.",
         try reason(arena.allocator(), "wt-17-4c", true),
     );
     try testing.expect(std.mem.indexOf(u8, try reason(arena.allocator(), "wt-17-4c", false), "send it again") != null);
