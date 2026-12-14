@@ -71,7 +71,7 @@ enum OrcaStack {
     /// Thread Mode's header with `count` rows: the header, then each
     /// helper's row and a line under them.
     static func threadHeight(rows count: Int) -> CGFloat {
-        count > 1 ? rowHeight + CGFloat(count - 1) * helperHeight + 1 : rowHeight
+        rowHeight + CGFloat(max(count - 1, 0)) * helperHeight
     }
 
     /// Thread Mode folded: the header, the helpers' one row, and a line.
@@ -664,19 +664,15 @@ struct OrcaStackRowsContent: View {
                             carousel(Array(rows.dropFirst()), shown: shown)
                             Rectangle().fill(WexTheme.barHairline).frame(height: 1)
                         } else if stack {
-                            let helpers = Array(rows.dropFirst())
-                            ForEach(helpers, id: \.id) { pane in
+                            // Each with the header's hairline inside its bottom
+                            // edge, as the main row has, so every row is as tall.
+                            ForEach(Array(rows.dropFirst()), id: \.id) { pane in
                                 helper(pane, shown: pane === shown)
                                     .frame(height: OrcaStack.helperHeight)
-                                    // The header's hairline between helpers; the
-                                    // last has the stack's own under it.
                                     .overlay(alignment: .bottom) {
-                                        if pane !== helpers.last {
-                                            Rectangle().fill(WexTheme.barHairline).frame(height: 1)
-                                        }
+                                        Rectangle().fill(WexTheme.barHairline).frame(height: 1)
                                     }
                             }
-                            Rectangle().fill(WexTheme.barHairline).frame(height: 1)
                         }
                     }
                     .coordinateSpace(name: Self.space)
