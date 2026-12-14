@@ -186,12 +186,15 @@ export const register: Register = on => {
     }
   }).catch(($, e, next) => next(e))
 
-  on('ui.render', { component: 'UserMessage' }, ($, e, next) => {
+  on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     if (!texts.has(e.requestId)) {
       texts.add(e.requestId)
       isFresh = true
       latest = []
     }
+    // "Background command … completed": Lostty's task rows say so, and
+    // Claude is told whether it's drawn or not.
+    if (e.props.origin?.kind === 'task-notification' && (await draws($, e, e.requestId))) return $.ui.resolve(e).Box({})
     return next(e)
   })
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {
