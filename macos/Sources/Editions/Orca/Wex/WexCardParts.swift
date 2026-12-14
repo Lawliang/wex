@@ -72,22 +72,21 @@ struct WexPrompt: Shape {
     }
 }
 
-/// A card header's first line (the artifact's `metaLine`): the job, the
-/// tier's crown or cap, the terminal's name a little faded, and the key of
-/// a ticket working in it.
+/// A card header's first line (the artifact's `metaLine`): the job, and
+/// the key of a ticket working in it. No tier mark and no terminal name:
+/// the owner found them no help.
 struct WexMetaLine: View {
     let job: String?
-    let royal: Bool
-    let name: String?
     var ticket: String?
 
     static let ink = Color(losttyHex: 0xA39BA9)
 
+    /// Nothing to say: the title stands alone.
+    var isEmpty: Bool { job == nil && ticket == nil }
+
     var body: some View {
         HStack(spacing: 7) {
             if let job { Text(job) }
-            OrcaTierGlyph(royal: royal).frame(width: 12, height: 11)
-            if let name { Text(name).opacity(0.76) }
             if let ticket {
                 Text(ticket)
                     .font(PaneFont.mono(10, .semibold))

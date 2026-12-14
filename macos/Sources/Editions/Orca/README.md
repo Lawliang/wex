@@ -114,16 +114,16 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   royal's card. That's when the helper's folder is in the same worktree as
   the folder the agent works in, its terminal's folder, or another tab's.
   The command says whether it made a tab or a card. The card keeps the
-  royal's header (crown), and under it lists a row per helper (wool cap)
-  in the order it opened, as wex draws its helper tabs. Each row shows the
-  agent's logo, its job (Feature, Build, Verify…), its title and its
-  session name. An agent names its job with `wex +job "Build"`: the
+  royal's header, and under it one row of helpers side by side, in the
+  order they opened. Each helper is one line: the agent's logo, its job
+  (Feature, Build, Verify…) and its title. When they don't fit, the row
+  scrolls sideways. An agent names its job with `wex +job "Build"`: the
   royal when it starts, each helper as its first step, as the
   open-terminal skill tells it. The job only labels the row; it changes
-  nothing the agent may do. Click a helper's row to show its terminal in
-  the card (the row lights up); click it again to go back to the royal.
-  The round button at the header's right hides the helper rows and shows
-  them again. Right-click the header for Show Helpers as Tabs: one row of
+  nothing the agent may do. Click a helper to show its terminal in the
+  card (it lights up); click it again to go back to the royal. The round
+  button at the header's right hides the helpers' row and shows it
+  again. Right-click the header for Show Helpers as Tabs: one row of
   tabs (Tab Mode), with a chevron back to the rows; the card remembers
   its mode across restarts. A card too short for its rows shows tabs.
   Tabs that don't fit scroll sideways.
@@ -204,10 +204,10 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   more. Hover the badge to read which.
   In the wex look the corner badge goes: every card has wex's 54pt
   header (Claude's orange spark, Gemini's blue spark or a shell's prompt;
-  the job, crown or cap and session name; the title under them; "Waiting
+  the job and any ticket; the title under them; "Waiting
   12m" or "Asleep" at the right), so a lone card looks the same as one
-  with helpers. A plain shell's header reads "Shell", its crown and its
-  zone. A plain shell (no Claude, Codex or Gemini running) keeps its
+  with helpers. A plain shell's header reads "Shell". Headers show no
+  crown or cap and no session name: the owner found them no help. A plain shell (no Claude, Codex or Gemini running) keeps its
   bottom bar too: every card has both bars, always.
 - **wex cards.** A card is a terminal (#121015, JetBrains Mono 13 on a
   20pt line, wex's colors) framed by a hairline, with its header and
@@ -215,8 +215,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   with a faint ring round it, fading in and out as focus moves. The
   bottom bar has Prompt on the left, and the usage ring and model on the
   right. The zone's faint wash over a card is off in this look, so the
-  colors stay exact. So are the corner crown or cap (the header's first
-  line shows the tier) and the dark "Ready for response" veil (the
+  colors stay exact. So are the corner crown or cap and the dark "Ready for response" veil (the
   header's Waiting chip says it). A sleeping terminal fades its text and
   shows wex's pill, "Asleep · click to wake".
 - **Only the canvas.** Wex has no terminal windows of their own: New
