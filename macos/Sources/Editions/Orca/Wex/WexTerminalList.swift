@@ -275,7 +275,8 @@ private struct WexGroupBySwitch: View {
     }
 }
 
-/// Zone mode: each project with its terminals and its sub-zones nested inside, then "No zone".
+/// Zone mode: each project with its terminals and its sub-zones nested inside, then the
+/// terminals in no zone as plain rows, with no group of their own.
 private struct WexZoneList: View {
     @ObservedObject var list: WexListModel
     let snapshot: WexSnapshot
@@ -285,8 +286,11 @@ private struct WexZoneList: View {
             ForEach(snapshot.zones.filter { $0.parent == nil && snapshot.hasTerminals($0.id) }.sorted(by: WexSnapshot.byName)) { zone in
                 WexZoneBlock(list: list, snapshot: snapshot, zone: zone)
             }
-            if snapshot.panes.contains(where: { $0.zone == nil }) {
-                WexZoneBlock(list: list, snapshot: snapshot, zone: nil)
+            let loose = snapshot.panes(in: nil)
+            if !loose.isEmpty {
+                WexRowRun(list: list, keys: loose.map(WexPaneRow.key)) { index, rule in
+                    WexPaneRow(list: list, snapshot: snapshot, pane: loose[index], rule: rule)
+                }
             }
         }
         // The first group's 4pt margin and the last one's 6pt (the list adds 4 and 16 to both).
