@@ -78,7 +78,7 @@ extension CanvasController {
         guard let after, case .add = report,
               let key = tickets.compactMap(\.key).first(where: { !before.contains($0) }) else { return }
         guard tickets.contains(where: { $0.key == after }) else {
-            orcaTell(pane, "Lostty: there's no ticket \(after), so \(key) doesn't wait for one.")
+            orcaTell(pane, "Wex: there's no ticket \(after), so \(key) doesn't wait for one.")
             return
         }
         OrcaBoardStore.shared.setAfter(key, waitsFor: after)

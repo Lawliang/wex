@@ -40,7 +40,7 @@ struct RestartHandoff: Codable, Equatable {
         url(
             bundleID: Bundle.main.bundleIdentifier ?? "com.lawliang.lostty",
             in: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-                .appendingPathComponent("Lostty", isDirectory: true))
+                .appendingPathComponent("Wex", isDirectory: true))
     }
 
     /// From a Lostty that has exited, in the last `maxAge` seconds.

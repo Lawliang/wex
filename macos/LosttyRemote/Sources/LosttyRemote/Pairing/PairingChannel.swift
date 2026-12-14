@@ -11,15 +11,15 @@ public enum PairingError: Error, Equatable {
     public var message: String {
         switch self {
         case .invalidLink:
-            "That isn't a Lostty pairing code. On your Mac, open Lostty → Phone Access → Pair a Phone."
+            "That isn't a Wex pairing code. On your Mac, open Wex → Phone Access → Pair a Phone."
         case .macNotFound:
             "Couldn't find your Mac nearby. Keep the pairing code open on the Mac, and keep this phone close to it."
         case .localNetworkDenied:
-            "Lostty needs Local Network access to find your Mac. Turn it on in Settings → Privacy & Security → Local Network, then try again."
+            "Wex needs Local Network access to find your Mac. Turn it on in Settings → Privacy & Security → Local Network, then try again."
         case .connectionFailed:
             "The connection to your Mac dropped. Show a new code on the Mac and scan it again."
         case .badMessage:
-            "Your Mac answered in a way this Lostty doesn't understand. Update Lostty on both devices."
+            "Your Mac answered in a way this Wex doesn't understand. Update Wex on both devices."
         }
     }
 }

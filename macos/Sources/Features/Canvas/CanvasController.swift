@@ -1006,7 +1006,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         if let receiver, let held = zoneStore.takeHeld(pane, to: target) {
             let from = held.from ?? agentName(of: pane) ?? "another agent"
             tell(receiver, "Message from \(from): \(held.message)")
-            zoneStore.appendSay(pane, "The owner allowed your message to \(target), and Lostty delivered it. Don't resend it.")
+            zoneStore.appendSay(pane, "The owner allowed your message to \(target), and Wex delivered it. Don't resend it.")
             return
         }
         zoneStore.writeAllow(pane, target: target)

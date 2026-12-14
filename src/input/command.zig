@@ -677,8 +677,8 @@ fn actionCommands(action: Action.Key) []const Command {
 
         .text => comptime &.{.{
             .action = .{ .text = "👻" },
-            .title = "Lostty",
-            .description = "Put a little Lostty in your terminal.",
+            .title = "Wex",
+            .description = "Put a little Wex in your terminal.",
         }},
 
         // No commands because they're parameterized and there

@@ -56,7 +56,7 @@ pub const i18n: bool = config.i18n;
 /// this variable is NOT ENOUGH to change the bundle ID. I just wanted to
 /// avoid it in Zig coe as much as possible.
 ///
-/// Lostty: on macOS this is the Lostty app's bundle ID (os_log subsystem,
+/// Lostty: on macOS this is the Wex app's bundle ID (os_log subsystem,
 /// Application Support and Caches folders). Everywhere else it stays
 /// Ghostty's, because GTK's icon name and the gettext domain must match
 /// the files src/build installs. Ghostty's macOS Application Support

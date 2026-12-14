@@ -37,8 +37,8 @@ struct BundleWatchTests {
 
     @Test func goingBackSwapsTheTwoBuilds() throws {
         let dir = try folder()
-        let installed = dir.appendingPathComponent("Lostty.app")
-        let previous = dir.appendingPathComponent("Lostty (previous).app")
+        let installed = dir.appendingPathComponent("Wex.app")
+        let previous = dir.appendingPathComponent("Wex (previous).app")
         try FileManager.default.createDirectory(at: installed, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: previous, withIntermediateDirectories: true)
         try Data("new".utf8).write(to: installed.appendingPathComponent("which"))
@@ -50,16 +50,34 @@ struct BundleWatchTests {
 
     @Test func goingBackOnlyWhenThePreviousIsOlder() throws {
         let dir = try folder()
-        let installed = dir.appendingPathComponent("Lostty.app")
-        let previous = dir.appendingPathComponent("Lostty (previous).app")
+        let installed = dir.appendingPathComponent("Wex.app")
+        let previous = dir.appendingPathComponent("Wex (previous).app")
         for app in [installed, previous] {
             try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
-            try Data("x".utf8).write(to: app.appendingPathComponent("Contents/MacOS/lostty"))
+            try Data("x".utf8).write(to: app.appendingPathComponent("Contents/MacOS/wex"))
         }
         let older = Date(timeIntervalSinceNow: -3600)
-        try FileManager.default.setAttributes([.modificationDate: older], ofItemAtPath: previous.appendingPathComponent("Contents/MacOS/lostty").path)
+        try FileManager.default.setAttributes([.modificationDate: older], ofItemAtPath: previous.appendingPathComponent("Contents/MacOS/wex").path)
         #expect(PreviousBuild.goesBack(previous: previous, installed: installed))
         #expect(!PreviousBuild.goesBack(previous: installed, installed: previous))
+    }
+
+    @Test func aPreviousBuildFromBeforeWexCounts() throws {
+        let dir = try folder()
+        let installed = dir.appendingPathComponent("Wex.app")
+        let previous = dir.appendingPathComponent("Wex (previous).app")
+        for (app, name) in [(installed, "wex"), (previous, "lostty")] {
+            try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: app.appendingPathComponent("Contents/MacOS/\(name)"))
+        }
+        // The new build's lostty link is ignored: its wex executable counts.
+        try FileManager.default.createSymbolicLink(
+            atPath: installed.appendingPathComponent("Contents/MacOS/lostty").path, withDestinationPath: "wex")
+        let older = Date(timeIntervalSinceNow: -3600)
+        try FileManager.default.setAttributes([.modificationDate: older], ofItemAtPath: previous.appendingPathComponent("Contents/MacOS/lostty").path)
+        #expect(PreviousBuild.executable(of: installed)?.lastPathComponent == "wex")
+        #expect(PreviousBuild.executable(of: previous)?.lastPathComponent == "lostty")
+        #expect(PreviousBuild.goesBack(previous: previous, installed: installed))
     }
 }
 #endif

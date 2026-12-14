@@ -42,8 +42,8 @@ struct OrcaHarnessTests {
         let news = model.orcaManagerNews(from: [ticket], to: [blocked], panes: panes)
         #expect(news.map(\.manager) == [manager])
         let line = news.first?.line ?? ""
-        #expect(line.hasPrefix("Lostty: TB-8 · Login"))
-        #expect(line.contains("lostty +ticket show TB-8"))
+        #expect(line.hasPrefix("Wex: TB-8 · Login"))
+        #expect(line.contains("wex +ticket show TB-8"))
         #expect(!line.contains("push to main"))
         #expect(model.orcaManagerNews(from: [ticket], to: [reported(ticket, .review, note: "Done")], panes: panes).count == 1)
         #expect(model.orcaManagerNews(from: [blocked], to: [blocked], panes: panes).isEmpty)
@@ -80,7 +80,7 @@ struct OrcaHarnessTests {
         #expect(again == nil)
         let blockedNow = OrcaTicketRefusal.of(.blocked(key: "TB-8", reason: "No key"), from: agentOfLogin, tickets: inReview, in: model)
         #expect(blockedNow == .notWorking(key: "TB-8", state: .review))
-        #expect(blockedNow?.line.contains("lostty +ticket show TB-8") == true)
+        #expect(blockedNow?.line.contains("wex +ticket show TB-8") == true)
     }
 
     @Test func everyRefusalTheBoardMakesIsToldBack() {
@@ -117,7 +117,7 @@ struct OrcaHarnessTests {
     @Test func everyFeatureAgentsTicketCarriesTheWorkerRules() {
         let prompt = OrcaHarness.prompt(for: working(), feature: "Login")
         #expect(prompt.hasPrefix(TicketDelivery.prompt(for: working(), feature: "Login")))
-        #expect(prompt.contains("lostty +ticket review TB-8"))
+        #expect(prompt.contains("wex +ticket review TB-8"))
         #expect(prompt.contains("Use blocked, not review, if it isn't done."))
         #expect(prompt.contains("never with a question-prompt tool"))
     }
@@ -130,10 +130,10 @@ struct OrcaHarnessTests {
         let agentStart = model.orcaZoneFile(agentFile, pane: agent, zone: login).start
         let managerStart = model.orcaZoneFile(managerFile, pane: manager, zone: project).start
         #expect(agentStart.hasPrefix(agentFile.start))
-        #expect(agentStart.contains("lostty-open-terminal") && agentStart.contains("SendMessage"))
+        #expect(agentStart.contains("wex-open-terminal") && agentStart.contains("SendMessage"))
         #expect(!agentStart.contains(OrcaHarness.managerNews))
         #expect(managerStart.contains(OrcaHarness.managerNews))
-        #expect(managerStart.contains("lostty-open-terminal"))
+        #expect(managerStart.contains("wex-open-terminal"))
     }
 
     @Test func aPanesTicketFileHoldsItsProjectsTicketsWithDetailsAndTheLastNote() {

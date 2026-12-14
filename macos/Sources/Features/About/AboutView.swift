@@ -3,9 +3,9 @@ import SwiftUI
 struct AboutView: View {
     @Environment(\.openURL) var openURL
 
-    private let githubURL = URL(string: "https://github.com/Lawliang/lostty")
+    private let githubURL = URL(string: "https://github.com/Lawliang/wex")
     private let ghosttyURL = URL(string: "https://ghostty.org")
-    private let docsURL = URL(string: "https://github.com/Lawliang/lostty/tree/main/docs")
+    private let docsURL = URL(string: "https://github.com/Lawliang/wex/tree/main/docs")
 
     /// Read the commit from the bundle.
     private var build: String? { Bundle.main.infoDictionary?["CFBundleVersion"] as? String }
@@ -48,7 +48,7 @@ struct AboutView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(height: 128)
-                .accessibilityLabel("Lostty Application Icon")
+                .accessibilityLabel("Wex Application Icon")
 
             VStack(alignment: .center, spacing: 32) {
                 VStack(alignment: .center, spacing: 8) {

@@ -131,14 +131,14 @@ final class VoiceDictation {
             }
             return nil
         default:
-            warn("Allow Lostty the microphone in System Settings › Privacy")
+            warn("Allow Wex the microphone in System Settings › Privacy")
             return nil
         }
         do {
             try take.recorder.start()
         } catch {
             Self.log.error("voice: no mic: \(error.localizedDescription, privacy: .public)")
-            warn("Lostty can't hear the microphone")
+            warn("Wex can't hear the microphone")
             return nil
         }
         self.take = take

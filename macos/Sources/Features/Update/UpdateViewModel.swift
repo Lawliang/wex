@@ -300,7 +300,7 @@ enum UpdateState: Equatable {
 
             // Check for semantic version (x.y.z)
             if let semver = Self.extractSemanticVersion(from: version) {
-                if let url = URL(string: "https://github.com/Lawliang/lostty/releases/tag/v\(semver)") {
+                if let url = URL(string: "https://github.com/Lawliang/wex/releases/tag/v\(semver)") {
                     self = .tagged(url)
                     return
                 }
@@ -312,9 +312,9 @@ enum UpdateState: Equatable {
             }
 
             if let currentHash = currentCommit, !currentHash.isEmpty,
-               let url = URL(string: "https://github.com/Lawliang/lostty/compare/\(currentHash)...\(newHash)") {
+               let url = URL(string: "https://github.com/Lawliang/wex/compare/\(currentHash)...\(newHash)") {
                 self = .compareTip(url)
-            } else if let url = URL(string: "https://github.com/Lawliang/lostty/commit/\(newHash)") {
+            } else if let url = URL(string: "https://github.com/Lawliang/wex/commit/\(newHash)") {
                 self = .commit(url)
             } else {
                 return nil

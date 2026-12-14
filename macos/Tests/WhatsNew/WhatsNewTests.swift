@@ -53,7 +53,7 @@ struct WhatsNewNotesTests {
 private final class BundleToken {}
 
 struct WhatsNewBuildTests {
-    static let feed = "https://github.com/Lawliang/lostty/releases/latest/download/appcast.xml"
+    static let feed = "https://github.com/Lawliang/wex/releases/latest/download/appcast.xml"
 
     @Test func aLocalBuildIsItsCommit() {
         #expect(WhatsNewBuild.ids(info: [WhatsNewBuild.commitKey: "abc1234", "CFBundleVersion": "1"])

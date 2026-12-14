@@ -1,5 +1,6 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const wex = @import("../wex.zig");
 
 // The guard's settings: `~/.config/lostty/guard.json` over built-in
 // defaults. The file sits under ~/.config/lostty, which the guard itself
@@ -35,7 +36,7 @@ pub const Config = struct {
     root: ?std.json.Value,
 
     pub fn load(alloc: Allocator, home: []const u8) Config {
-        const path = std.fs.path.join(alloc, &.{ home, ".config", "lostty", "guard.json" }) catch return .{ .root = null };
+        const path = std.fs.path.join(alloc, &.{ home, wex.config(home), "guard.json" }) catch return .{ .root = null };
         const text = std.fs.cwd().readFileAlloc(alloc, path, 1 << 20) catch return .{ .root = null };
         return parse(alloc, text);
     }

@@ -65,7 +65,7 @@ struct AgentSplashOverlay: View {
                 ZStack {
                     background
                     VStack(spacing: 10) {
-                        ShiningWord(text: "Lostty")
+                        ShiningWord(text: "Wex")
                         Text("Starting \(agent)")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Color.white.opacity(0.4))

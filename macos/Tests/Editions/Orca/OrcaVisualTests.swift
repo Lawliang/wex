@@ -114,7 +114,7 @@ struct OrcaCanvasItemsTests {
     }
 
     @Test func theEditionKeepsItsCardsInItsOwnFolder() {
-        #expect(OrcaCanvasItems.shared.file.path.hasSuffix("Library/Application Support/Lostty/editions/orca/canvas.json"))
+        #expect(OrcaCanvasItems.shared.file.path.hasSuffix("Library/Application Support/Wex/editions/orca/canvas.json"))
     }
 }
 
@@ -163,7 +163,7 @@ struct OrcaGuideTests {
     @MainActor
     @Test func theGuideIsTheEditionsReadme() throws {
         let readme = try #require(OrcaGuide.readme)
-        #expect(readme.hasPrefix("# Lostty Beta · Orca"))
+        #expect(readme.hasPrefix("# Wex Beta · Orca"))
     }
 }
 

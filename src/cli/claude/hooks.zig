@@ -78,9 +78,11 @@ const agy_events = [_]Event{
     .{ .name = "Stop", .state = "idle" },
 };
 
-/// The name of Lostty's entry in agy's hooks.json, whose top-level keys
-/// are hook names. Lostty owns the whole entry.
-pub const agy_entry = "lostty";
+/// The name of Wex's entry in agy's hooks.json, whose top-level keys
+/// are hook names. Wex owns the whole entry.
+pub const agy_entry = "wex";
+/// The entry's name before Lostty became Wex: install and remove take it out.
+pub const agy_old_entry = "lostty";
 
 /// Whether Lostty's agent coordination is on: `"enabled": true` in
 /// `~/.config/lostty/guard.json` (guard/config.zig). Off, the hooks are
@@ -129,6 +131,11 @@ pub const Status = enum {
 
 pub const EditError = error{Malformed} || Allocator.Error;
 
+/// The pane and the binary, as hook commands read them: panes carry
+/// `WEX_*`, and ones from before the rename only `LOSTTY_*`.
+const surface_var = "${WEX_SURFACE:-$LOSTTY_SURFACE}";
+const bin_var = "${WEX_BIN:-$LOSTTY_BIN}";
+
 /// The hook command for event `e`. A state hook is a no-op outside Lostty
 /// (no LOSTTY_SURFACE) and when the binary is gone, and always exits 0. The
 /// guard hook is a no-op outside Lostty, and otherwise `exec`s the guard, so
@@ -140,7 +147,7 @@ pub fn command(alloc: Allocator, agent: Agent, e: Event) Allocator.Error![]u8 {
     return switch (e.kind) {
         .state => std.fmt.allocPrint(
             alloc,
-            "[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state {s}{s}; exit 0",
+            "[ -n \"${{WEX_SURFACE:-$LOSTTY_SURFACE}}\" ] && [ -x \"${{WEX_BIN:-$LOSTTY_BIN}}\" ] && \"${{WEX_BIN:-$LOSTTY_BIN}}\" +claude-state {s}{s}; exit 0",
             .{ e.state, switch (agent) {
                 .claude => "",
                 .codex => " --agent=codex",
@@ -156,25 +163,29 @@ pub fn command(alloc: Allocator, agent: Agent, e: Event) Allocator.Error![]u8 {
 }
 
 const guard_claude_command =
-    "[ -n \"$LOSTTY_SURFACE\" ] || exit 0; [ -x \"$LOSTTY_BIN\" ] || { printf '%s\\n' " ++
+    "[ -n \"" ++ surface_var ++ "\" ] || exit 0; [ -x \"" ++ bin_var ++ "\" ] || { printf '%s\\n' " ++
     "'{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"ask\"," ++
-    "\"permissionDecisionReason\":\"Lostty is not reachable (its app moved or was deleted), so it is asking you directly.\"}}'; " ++
-    "exit 0; }; exec \"$LOSTTY_BIN\" +guard --agent=claude";
+    "\"permissionDecisionReason\":\"Wex is not reachable (its app moved or was deleted), so it is asking you directly.\"}}'; " ++
+    "exit 0; }; exec \"" ++ bin_var ++ "\" +guard --agent=claude";
 
 const guard_codex_command =
-    "[ -n \"$LOSTTY_SURFACE\" ] || exit 0; [ -x \"$LOSTTY_BIN\" ] || { echo 'Blocked by Lostty: its app moved or was deleted, " ++
-    "so this cannot be checked. Do not try another way.' >&2; exit 2; }; exec \"$LOSTTY_BIN\" +guard --agent=codex";
+    "[ -n \"" ++ surface_var ++ "\" ] || exit 0; [ -x \"" ++ bin_var ++ "\" ] || { echo 'Blocked by Wex: its app moved or was deleted, " ++
+    "so this cannot be checked. Do not try another way.' >&2; exit 2; }; exec \"" ++ bin_var ++ "\" +guard --agent=codex";
 
-/// Lostty's entries, in any version, mention LOSTTY_SURFACE and one of its
-/// commands.
+/// Wex's entries, in any version, mention WEX_SURFACE or LOSTTY_SURFACE and
+/// one of its commands.
 pub fn isLosttyCommand(cmd: []const u8) bool {
-    if (std.mem.indexOf(u8, cmd, "LOSTTY_SURFACE") == null) return false;
+    if (!mentionsSurface(cmd)) return false;
     return std.mem.indexOf(u8, cmd, "+claude-state") != null or std.mem.indexOf(u8, cmd, "+guard") != null;
+}
+
+fn mentionsSurface(cmd: []const u8) bool {
+    return std.mem.indexOf(u8, cmd, "WEX_SURFACE") != null or std.mem.indexOf(u8, cmd, "LOSTTY_SURFACE") != null;
 }
 
 /// Claude Code's status line runs this to feed the window's usage bar.
 pub const status_line_command =
-    "[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-usage; exit 0";
+    "[ -n \"" ++ surface_var ++ "\" ] && [ -x \"" ++ bin_var ++ "\" ] && \"" ++ bin_var ++ "\" +claude-usage; exit 0";
 
 const StatusLine = enum { missing, foreign, outdated, current };
 
@@ -183,7 +194,7 @@ fn statusLineState(root: Value) StatusLine {
     const sl = root.object.get("statusLine") orelse return .missing;
     const cmd = hookCommand(sl) orelse return .foreign;
     if (std.mem.indexOf(u8, cmd, "+claude-usage") == null or
-        std.mem.indexOf(u8, cmd, "LOSTTY_SURFACE") == null) return .foreign;
+        !mentionsSurface(cmd)) return .foreign;
     return if (std.mem.eql(u8, cmd, status_line_command)) .current else .outdated;
 }
 
@@ -233,10 +244,11 @@ fn checkEvent(event_value: Value) EditError!void {
 pub fn status(alloc: Allocator, agent: Agent, c: Coordination, root: Value) Allocator.Error!Status {
     if (root != .object) return .unreadable;
     if (agent == .agy) {
-        const ours = root.object.get(agy_entry) orelse return .not_installed;
+        const old = root.object.get(agy_old_entry) != null;
+        const ours = root.object.get(agy_entry) orelse return if (old) .partial else .not_installed;
         const now = try std.json.Stringify.valueAlloc(alloc, ours, .{});
         const want = try std.json.Stringify.valueAlloc(alloc, try agyEntry(alloc), .{});
-        return if (std.mem.eql(u8, now, want)) .installed else .partial;
+        return if (!old and std.mem.eql(u8, now, want)) .installed else .partial;
     }
     var current: usize = 0;
     var ours: usize = 0;
@@ -356,6 +368,7 @@ pub fn install(alloc: Allocator, agent: Agent, c: Coordination, root: *Value) Ed
     if (root.* != .object) return error.Malformed;
     if (try status(alloc, agent, c, root.*) == .installed) return false;
     if (agent == .agy) {
+        _ = root.object.orderedRemove(agy_old_entry);
         try root.object.put(agy_entry, try agyEntry(alloc));
         return true;
     }
@@ -379,7 +392,11 @@ pub fn install(alloc: Allocator, agent: Agent, c: Coordination, root: *Value) Ed
 /// Lostty's status line.
 pub fn remove(agent: Agent, root: *Value) EditError!bool {
     if (root.* != .object) return error.Malformed;
-    if (agent == .agy) return root.object.orderedRemove(agy_entry);
+    if (agent == .agy) {
+        const new = root.object.orderedRemove(agy_entry);
+        const old = root.object.orderedRemove(agy_old_entry);
+        return new or old;
+    }
     var changed = false;
     if (root.object.getPtr("hooks")) |hooks| {
         if (hooks.* != .object) return error.Malformed;
@@ -555,7 +572,7 @@ test "claude hooks: command and detection" {
     const a = arena.allocator();
     const cmd = try command(a, .claude, .{ .name = "Stop", .state = "busy" });
     try std.testing.expectEqualStrings(
-        "[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state busy; exit 0",
+        "[ -n \"${WEX_SURFACE:-$LOSTTY_SURFACE}\" ] && [ -x \"${WEX_BIN:-$LOSTTY_BIN}\" ] && \"${WEX_BIN:-$LOSTTY_BIN}\" +claude-state busy; exit 0",
         cmd,
     );
     try std.testing.expect(isLosttyCommand(cmd));
@@ -732,7 +749,7 @@ test "claude hooks: the guard command keeps its exit code" {
     defer arena.deinit();
     const a = arena.allocator();
     const cmd = try command(a, .codex, .{ .name = "PreToolUse", .kind = .guard, .timeout = guard_timeout_seconds });
-    try std.testing.expect(std.mem.indexOf(u8, cmd, "exec \"$LOSTTY_BIN\" +guard --agent=codex") != null);
+    try std.testing.expect(std.mem.indexOf(u8, cmd, "exec \"${WEX_BIN:-$LOSTTY_BIN}\" +guard --agent=codex") != null);
     try std.testing.expect(!std.mem.endsWith(u8, cmd, "exit 0"));
     try std.testing.expect(isLosttyCommand(cmd));
 }
@@ -749,41 +766,46 @@ test "claude hooks: remove takes out the guard too" {
 
 test "claude hooks: the guard command is exactly the one specified" {
     try std.testing.expectEqualStrings(
-        \\[ -n "$LOSTTY_SURFACE" ] || exit 0; [ -x "$LOSTTY_BIN" ] || { printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Lostty is not reachable (its app moved or was deleted), so it is asking you directly."}}'; exit 0; }; exec "$LOSTTY_BIN" +guard --agent=claude
+        \\[ -n "${WEX_SURFACE:-$LOSTTY_SURFACE}" ] || exit 0; [ -x "${WEX_BIN:-$LOSTTY_BIN}" ] || { printf '%s\n' '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"Wex is not reachable (its app moved or was deleted), so it is asking you directly."}}'; exit 0; }; exec "${WEX_BIN:-$LOSTTY_BIN}" +guard --agent=claude
     , guard_claude_command);
     try std.testing.expectEqualStrings(
-        \\[ -n "$LOSTTY_SURFACE" ] || exit 0; [ -x "$LOSTTY_BIN" ] || { echo 'Blocked by Lostty: its app moved or was deleted, so this cannot be checked. Do not try another way.' >&2; exit 2; }; exec "$LOSTTY_BIN" +guard --agent=codex
+        \\[ -n "${WEX_SURFACE:-$LOSTTY_SURFACE}" ] || exit 0; [ -x "${WEX_BIN:-$LOSTTY_BIN}" ] || { echo 'Blocked by Wex: its app moved or was deleted, so this cannot be checked. Do not try another way.' >&2; exit 2; }; exec "${WEX_BIN:-$LOSTTY_BIN}" +guard --agent=codex
     , guard_codex_command);
 }
 
-fn runHook(alloc: Allocator, cmd: []const u8, surface: ?[]const u8) !std.process.Child.RunResult {
+/// Runs hook `cmd` in a pane whose vars have `prefix` (`WEX_`, or
+/// `LOSTTY_` for a pane from before the rename).
+fn runHook(alloc: Allocator, cmd: []const u8, comptime prefix: []const u8, surface: ?[]const u8) !std.process.Child.RunResult {
     var env = std.process.EnvMap.init(alloc);
     try env.put("PATH", "/usr/bin:/bin");
-    try env.put("LOSTTY_BIN", "/nonexistent/lostty");
-    if (surface) |s| try env.put("LOSTTY_SURFACE", s);
+    try env.put(prefix ++ "BIN", "/nonexistent/wex");
+    if (surface) |s| try env.put(prefix ++ "SURFACE", s);
     return std.process.Child.run(.{ .allocator = alloc, .argv = &.{ "/bin/sh", "-c", cmd }, .env_map = &env });
 }
 
-test "claude hooks: a guard hook whose Lostty is gone fails closed" {
+test "claude hooks: a guard hook whose Wex is gone fails closed" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
     const guard_event: Event = .{ .name = "PreToolUse", .kind = .guard, .timeout = guard_timeout_seconds };
-    // Claude: asks, with valid hook JSON.
-    const c = try runHook(a, try command(a, .claude, guard_event), "S");
-    try std.testing.expectEqual(@as(u8, 0), c.term.Exited);
-    const j = try std.json.parseFromSliceLeaky(Value, a, c.stdout, .{});
-    try std.testing.expectEqualStrings("ask", j.object.get("hookSpecificOutput").?.object.get("permissionDecision").?.string);
-    // Codex: blocked.
-    const x = try runHook(a, try command(a, .codex, guard_event), "S");
-    try std.testing.expectEqual(@as(u8, 2), x.term.Exited);
-    try std.testing.expect(std.mem.startsWith(u8, x.stderr, "Blocked by Lostty"));
-    // Outside Lostty both do nothing.
-    for ([_]Agent{ .claude, .codex }) |agent| {
-        const o = try runHook(a, try command(a, agent, guard_event), null);
-        try std.testing.expectEqual(@as(u8, 0), o.term.Exited);
-        try std.testing.expectEqualStrings("", o.stdout);
-        try std.testing.expectEqualStrings("", o.stderr);
+    // In a Wex pane, and in one from before the rename.
+    inline for (.{ "WEX_", "LOSTTY_" }) |prefix| {
+        // Claude: asks, with valid hook JSON.
+        const c = try runHook(a, try command(a, .claude, guard_event), prefix, "S");
+        try std.testing.expectEqual(@as(u8, 0), c.term.Exited);
+        const j = try std.json.parseFromSliceLeaky(Value, a, c.stdout, .{});
+        try std.testing.expectEqualStrings("ask", j.object.get("hookSpecificOutput").?.object.get("permissionDecision").?.string);
+        // Codex: blocked.
+        const x = try runHook(a, try command(a, .codex, guard_event), prefix, "S");
+        try std.testing.expectEqual(@as(u8, 2), x.term.Exited);
+        try std.testing.expect(std.mem.startsWith(u8, x.stderr, "Blocked by Wex"));
+        // Outside Wex both do nothing.
+        for ([_]Agent{ .claude, .codex }) |agent| {
+            const o = try runHook(a, try command(a, agent, guard_event), prefix, null);
+            try std.testing.expectEqual(@as(u8, 0), o.term.Exited);
+            try std.testing.expectEqualStrings("", o.stdout);
+            try std.testing.expectEqualStrings("", o.stderr);
+        }
     }
 }
 
@@ -794,7 +816,7 @@ test "codex hooks: an older guard hook is partial and gets replaced" {
     var root = try parseFixture(a, "{}");
     _ = try install(a, .codex, .on, &root);
     const old = "[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] || exit 0; exec \"$LOSTTY_BIN\" +guard --agent=codex";
-    const text = try std.mem.replaceOwned(u8, a, try stringify(a, root), "[ -n \\\"$LOSTTY_SURFACE\\\" ] || exit 0; [ -x \\\"$LOSTTY_BIN\\\" ] || { echo 'Blocked by Lostty: its app moved or was deleted, so this cannot be checked. Do not try another way.' >&2; exit 2; }; exec \\\"$LOSTTY_BIN\\\" +guard --agent=codex", try std.mem.replaceOwned(u8, a, old, "\"", "\\\""));
+    const text = try std.mem.replaceOwned(u8, a, try stringify(a, root), "[ -n \\\"${WEX_SURFACE:-$LOSTTY_SURFACE}\\\" ] || exit 0; [ -x \\\"${WEX_BIN:-$LOSTTY_BIN}\\\" ] || { echo 'Blocked by Wex: its app moved or was deleted, so this cannot be checked. Do not try another way.' >&2; exit 2; }; exec \\\"${WEX_BIN:-$LOSTTY_BIN}\\\" +guard --agent=codex", try std.mem.replaceOwned(u8, a, old, "\"", "\\\""));
     var stale = try parseFixture(a, text);
     try std.testing.expectEqual(Status.partial, try status(a, .codex, .on, stale));
     try std.testing.expect(try install(a, .codex, .on, &stale));
@@ -864,7 +886,7 @@ test "claude hooks: the state command is the one already installed" {
     const a = std.testing.allocator;
     const cmd = try command(a, .claude, .{ .name = "Stop", .state = "idle" });
     defer a.free(cmd);
-    try std.testing.expectEqualStrings("[ -n \"$LOSTTY_SURFACE\" ] && [ -x \"$LOSTTY_BIN\" ] && \"$LOSTTY_BIN\" +claude-state idle; exit 0", cmd);
+    try std.testing.expectEqualStrings("[ -n \"${WEX_SURFACE:-$LOSTTY_SURFACE}\" ] && [ -x \"${WEX_BIN:-$LOSTTY_BIN}\" ] && \"${WEX_BIN:-$LOSTTY_BIN}\" +claude-state idle; exit 0", cmd);
 }
 
 test "codex hooks: a two-event install from before is partial and gets replaced" {
@@ -897,7 +919,7 @@ test "codex hooks: with coordination on, the state hook comes before the guard" 
     try std.testing.expect(std.mem.indexOf(u8, second, "+guard --agent=codex") != null);
 }
 
-test "agy hooks: install writes Lostty's entry and keeps the owner's" {
+test "agy hooks: install writes Wex's entry and keeps the owner's" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const a = arena.allocator();
@@ -907,11 +929,11 @@ test "agy hooks: install writes Lostty's entry and keeps the owner's" {
     try std.testing.expectEqual(Status.not_installed, try status(a, .agy, .off, root));
     try std.testing.expect(try install(a, .agy, .on, &root));
     try std.testing.expectEqualStrings(
-        \\{"mine":{"Stop":[{"command":"say done"}]},"lostty":{
-    ++ "\"SessionStart\":[{\"command\":\"[ -n \\\"$LOSTTY_SURFACE\\\" ] && [ -x \\\"$LOSTTY_BIN\\\" ] && \\\"$LOSTTY_BIN\\\" +claude-state start --agent=agy; exit 0\",\"timeout\":5}]," ++
-        "\"PreInvocation\":[{\"command\":\"[ -n \\\"$LOSTTY_SURFACE\\\" ] && [ -x \\\"$LOSTTY_BIN\\\" ] && \\\"$LOSTTY_BIN\\\" +claude-state busy --agent=agy; exit 0\",\"timeout\":5}]," ++
-        "\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"command\":\"[ -n \\\"$LOSTTY_SURFACE\\\" ] && [ -x \\\"$LOSTTY_BIN\\\" ] && \\\"$LOSTTY_BIN\\\" +claude-state tool --agent=agy; exit 0\",\"timeout\":5}]}]," ++
-        "\"Stop\":[{\"command\":\"[ -n \\\"$LOSTTY_SURFACE\\\" ] && [ -x \\\"$LOSTTY_BIN\\\" ] && \\\"$LOSTTY_BIN\\\" +claude-state idle --agent=agy; exit 0\",\"timeout\":5}]}}",
+        \\{"mine":{"Stop":[{"command":"say done"}]},"wex":{
+    ++ "\"SessionStart\":[{\"command\":\"[ -n \\\"${WEX_SURFACE:-$LOSTTY_SURFACE}\\\" ] && [ -x \\\"${WEX_BIN:-$LOSTTY_BIN}\\\" ] && \\\"${WEX_BIN:-$LOSTTY_BIN}\\\" +claude-state start --agent=agy; exit 0\",\"timeout\":5}]," ++
+        "\"PreInvocation\":[{\"command\":\"[ -n \\\"${WEX_SURFACE:-$LOSTTY_SURFACE}\\\" ] && [ -x \\\"${WEX_BIN:-$LOSTTY_BIN}\\\" ] && \\\"${WEX_BIN:-$LOSTTY_BIN}\\\" +claude-state busy --agent=agy; exit 0\",\"timeout\":5}]," ++
+        "\"PreToolUse\":[{\"matcher\":\"*\",\"hooks\":[{\"command\":\"[ -n \\\"${WEX_SURFACE:-$LOSTTY_SURFACE}\\\" ] && [ -x \\\"${WEX_BIN:-$LOSTTY_BIN}\\\" ] && \\\"${WEX_BIN:-$LOSTTY_BIN}\\\" +claude-state tool --agent=agy; exit 0\",\"timeout\":5}]}]," ++
+        "\"Stop\":[{\"command\":\"[ -n \\\"${WEX_SURFACE:-$LOSTTY_SURFACE}\\\" ] && [ -x \\\"${WEX_BIN:-$LOSTTY_BIN}\\\" ] && \\\"${WEX_BIN:-$LOSTTY_BIN}\\\" +claude-state idle --agent=agy; exit 0\",\"timeout\":5}]}}",
         try std.json.Stringify.valueAlloc(a, root, .{}),
     );
     try std.testing.expectEqual(Status.installed, try status(a, .agy, .off, root));
@@ -931,4 +953,44 @@ test "agy hooks: an edited entry is partial, and remove leaves the owner's" {
         \\{"mine":{"Stop":[{"command":"say done"}]}}
     , try std.json.Stringify.valueAlloc(a, root, .{}));
     try std.testing.expect(!try remove(.agy, &root));
+}
+
+test "agy hooks: Lostty's entry from before the rename is replaced by Wex's" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var root = try parseFixture(a,
+        \\{"mine":{"Stop":[{"command":"say done"}]},"lostty":{"Stop":[]}}
+    );
+    try std.testing.expectEqual(Status.partial, try status(a, .agy, .off, root));
+    try std.testing.expect(try install(a, .agy, .off, &root));
+    try std.testing.expect(root.object.get("lostty") == null);
+    try std.testing.expect(root.object.get("wex") != null);
+    try std.testing.expectEqual(Status.installed, try status(a, .agy, .off, root));
+    // Remove takes out both names.
+    try root.object.put("lostty", .{ .object = std.json.ObjectMap.init(a) });
+    try std.testing.expect(try remove(.agy, &root));
+    try std.testing.expectEqualStrings(
+        \\{"mine":{"Stop":[{"command":"say done"}]}}
+    , try std.json.Stringify.valueAlloc(a, root, .{}));
+}
+
+test "claude hooks: Lostty's hooks from before the rename are replaced, not doubled" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    for ([_]Agent{ .claude, .codex }) |agent| {
+        var fresh = try parseFixture(a, "{}");
+        _ = try install(a, agent, .on, &fresh);
+        const want = try stringify(a, fresh);
+        // The same install as Lostty wrote it: LOSTTY_* only.
+        const old = try std.mem.replaceOwned(u8, a, try std.mem.replaceOwned(u8, a, want, "${WEX_SURFACE:-$LOSTTY_SURFACE}", "$LOSTTY_SURFACE"), "${WEX_BIN:-$LOSTTY_BIN}", "$LOSTTY_BIN");
+        try std.testing.expect(!std.mem.eql(u8, old, want));
+        var root = try parseFixture(a, old);
+        try std.testing.expectEqual(Status.partial, try status(a, agent, .on, root));
+        try std.testing.expect(try install(a, agent, .on, &root));
+        try std.testing.expectEqualStrings(want, try stringify(a, root));
+    }
+    // A hook naming only the new vars is Wex's too.
+    try std.testing.expect(isLosttyCommand("[ -n \"$WEX_SURFACE\" ] && \"$WEX_BIN\" +claude-state idle"));
 }

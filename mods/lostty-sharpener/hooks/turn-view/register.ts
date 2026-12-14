@@ -1,7 +1,7 @@
 import type { Register } from 'claude-code'
 import { line, lines, mood, past, took, tone, type Call, type Line, type Mood, type Past, type Tone } from './steps.ts'
 
-// Lostty's turn view. Between your request and the answer, each step of
+// Wex's turn view. Between your request and the answer, each step of
 // Claude's shows as one plain line: its own description or the file's name,
 // and a word only when something needs an eye. Commands, diffs and output
 // stay behind ctrl+o.
@@ -15,9 +15,9 @@ const UNTOUCHED = new Set(['AskUserQuestion', 'ExitPlanMode', 'TodoWrite'])
 // How Claude is asked to describe its steps: the line shows its words, so
 // they say why as well as what. A session that leaves one description out
 // leaves them all out, so it says "from the first".
-const DESCRIBE = `The user follows your work in Lostty, which shows each of your tool calls as one line: the call's \`description\`. Give every Bash call a description, from the first one on: the step, a comma, then the reason in a few words. At most 70 characters, plain words, no paths or flags. For example: "Run the login tests, to see if the fix holds".`
+const DESCRIBE = `The user follows your work in Wex, which shows each of your tool calls as one line: the call's \`description\`. Give every Bash call a description, from the first one on: the step, a comma, then the reason in a few words. At most 70 characters, plain words, no paths or flags. For example: "Run the login tests, to see if the fix holds".`
 
-// Whether this is a Lostty pane with the view on: asked once before the first
+// Whether this is a Wex pane with the view on: asked once before the first
 // row, as a resumed conversation draws before its session starts, then again
 // as each turn starts.
 let isOn = false
@@ -49,9 +49,16 @@ const WRITING = ['•··', '·•·', '··•', '·•·']
 const FIDGET = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
 
 async function look($: any) {
-  const [pane, home, info] = await Promise.all([$.env.get('LOSTTY_SURFACE'), $.env.get('HOME'), $.session.info()])
+  // Panes carry WEX_*, and ones from before the rename only LOSTTY_*. The
+  // app's data folder is Wex's once it exists, else Lostty's.
+  const [wex, lostty, home, info] = await Promise.all([$.env.get('WEX_SURFACE'), $.env.get('LOSTTY_SURFACE'), $.env.get('HOME'), $.session.info()])
+  const pane = wex || lostty
   isOn = Boolean(pane && home) && !info?.isScreenReader
-    && !(await $.fs.exists(`${home}/Library/Application Support/Lostty/turn-view/off`))
+    && !(await $.fs.exists(`${await support($, home)}/turn-view/off`))
+}
+async function support($: any, home: string): Promise<string> {
+  const wex = `${home}/Library/Application Support/Wex`
+  return (await $.fs.exists(wex)) ? wex : `${home}/Library/Application Support/Lostty`
 }
 async function draws($: any, e: any, id: string): Promise<boolean> {
   if (e.surface !== 'terminal' || e.props.isExpanded) return false
@@ -195,7 +202,7 @@ export const register: Register = on => {
       isFresh = true
       latest = []
     }
-    // "Background command … completed": Lostty's task rows say so, and
+    // "Background command … completed": Wex's task rows say so, and
     // Claude is told whether it's drawn or not.
     if (e.props.origin?.kind === 'task-notification' && (await draws($, e, e.requestId))) return $.ui.resolve(e).Box({})
     return next(e)

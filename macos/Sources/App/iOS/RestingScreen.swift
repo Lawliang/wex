@@ -17,7 +17,7 @@ struct RestingScreen: View {
             Text("Resting")
                 .font(LosttyFont.largeTitle)
                 .foregroundStyle(LosttyTheme.textPrimary)
-            Text("Unused for \(Int(AwayClock.limit / 60)) minutes, so Lostty let its connections go.")
+            Text("Unused for \(Int(AwayClock.limit / 60)) minutes, so Wex let its connections go.")
                 .font(LosttyFont.body)
                 .foregroundStyle(LosttyTheme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)

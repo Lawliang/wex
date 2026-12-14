@@ -183,7 +183,7 @@ final class PaneTurns: ObservableObject {
 
     nonisolated static var turnViewFolder: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Lostty/turn-view")
+            .appendingPathComponent("Library/Application Support/Wex/turn-view")
     }
 
     @Published private(set) var turns: [UUID: TurnAsk] = [:]

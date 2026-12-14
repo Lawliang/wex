@@ -6,7 +6,6 @@ const Allocator = std.mem.Allocator;
 const orca = @import("../editions/orca/state.zig");
 
 pub const user_var_name = "LOSTTY_CLAUDE";
-pub const surface_env = "LOSTTY_SURFACE";
 
 /// `agents`: Claude finished its turn but its subagents or background
 /// shells are still working, so it carries on by itself when they finish.

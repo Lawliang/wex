@@ -54,11 +54,11 @@ struct UsageBreakdownTests {
     }
 
     @Test func theTextAddsUpToTheShownPercentage() {
-        #expect(UsageBreakdown(claudeCode: 40.6, lostty: 1.4).text == "Claude Code ≈ 41 · Lostty ≈ 1")
-        #expect(UsageBreakdown(claudeCode: 41.4, lostty: 0.4).text == "Claude Code ≈ 42 · Lostty <1")
-        #expect(UsageBreakdown(claudeCode: 0.3, lostty: 9.7).text == "Claude Code <1 · Lostty ≈ 10")
-        #expect(UsageBreakdown(claudeCode: 17, lostty: 0).text == "Claude Code ≈ 17 · Lostty ≈ 0")
-        #expect(UsageBreakdown(claudeCode: 40.5, lostty: 0.5).text == "Claude Code ≈ 40 · Lostty ≈ 1")
+        #expect(UsageBreakdown(claudeCode: 40.6, lostty: 1.4).text == "Claude Code ≈ 41 · Wex ≈ 1")
+        #expect(UsageBreakdown(claudeCode: 41.4, lostty: 0.4).text == "Claude Code ≈ 42 · Wex <1")
+        #expect(UsageBreakdown(claudeCode: 0.3, lostty: 9.7).text == "Claude Code <1 · Wex ≈ 10")
+        #expect(UsageBreakdown(claudeCode: 17, lostty: 0).text == "Claude Code ≈ 17 · Wex ≈ 0")
+        #expect(UsageBreakdown(claudeCode: 40.5, lostty: 0.5).text == "Claude Code ≈ 40 · Wex ≈ 1")
     }
 }
 #endif

@@ -4,6 +4,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const wex = @import("../wex.zig");
 
 /// A file the Mac app keeps for a pane. Hooks take the queued texts once:
 /// `say` (the handoff's directive) on UserPromptSubmit and PostToolUse,
@@ -37,8 +38,9 @@ pub const Kind = enum {
     }
 };
 
-/// Under $HOME: where the Mac app queues each pane's text.
-pub const panes_dir = "Library/Application Support/Lostty/handoff/panes";
+/// Under the app's data folder (wex.support): where the Mac app queues
+/// each pane's text.
+pub const panes_dir = "handoff/panes";
 
 /// The most a queued text may hold; Claude caps it at 10,000 characters.
 pub const text_max = 64 << 10;
@@ -59,7 +61,7 @@ pub fn isPaneId(s: []const u8) bool {
 }
 
 pub fn queuedPath(alloc: Allocator, home: []const u8, pane: []const u8, kind: Kind) Allocator.Error![]u8 {
-    return std.fmt.allocPrint(alloc, "{s}/{s}/{s}.{s}", .{ home, panes_dir, pane, kind.suffix() });
+    return std.fmt.allocPrint(alloc, "{s}/{s}/{s}/{s}.{s}", .{ home, wex.support(home), panes_dir, pane, kind.suffix() });
 }
 
 /// The non-empty `texts` as one, in order, a blank line between; null

@@ -7,18 +7,20 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const decide = @import("decide.zig");
 const catalog = @import("catalog.zig");
+const wex = @import("../wex.zig");
 
 pub const Agent = enum { claude, codex };
 pub const Reply = union(enum) { allow, deny: u32 };
 
 /// Set by the app in each pane: its own socket, so a Debug and a Release
 /// build each answer their own panes.
-pub const socket_env = "LOSTTY_GUARD_SOCKET";
+/// (`WEX_GUARD_SOCKET`, else `LOSTTY_GUARD_SOCKET`; wex.zig).
+pub const socket_env = "GUARD_SOCKET";
 
-/// The app's socket: the pane's LOSTTY_GUARD_SOCKET, else the old shared path.
+/// The app's socket: the pane's guard socket, else the old shared path.
 pub fn socketPath(alloc: Allocator, from_env: ?[]const u8, home: []const u8) Allocator.Error![]const u8 {
     if (from_env) |p| if (p.len > 0) return p;
-    return std.fs.path.join(alloc, &.{ home, ".config", "lostty", "coord", "guard.sock" });
+    return std.fs.path.join(alloc, &.{ home, wex.config(home), "coord", "guard.sock" });
 }
 
 pub fn encodeRequest(alloc: Allocator, pane: []const u8, agent: Agent, c: decide.Critical) Allocator.Error![]const u8 {
@@ -84,7 +86,7 @@ pub fn claudeJson(alloc: Allocator, decision: []const u8, reason: []const u8) Al
 }
 
 pub fn outputDeny(alloc: Allocator, agent: Agent, id: u32, c: decide.Critical) Allocator.Error!Output {
-    const text = try std.fmt.allocPrint(alloc, "Blocked by Lostty: {s} ({s}). This needs your user's approval in Lostty: request #{d}. " ++
+    const text = try std.fmt.allocPrint(alloc, "Blocked by Wex: {s} ({s}). This needs your user's approval in Wex: request #{d}. " ++
         "Don't try another way to do it. Carry on with other parts of the task; your user will tell you when they decide.", .{ c.why, catalog.label(c.group), id });
     return switch (agent) {
         .claude => .{ .stdout = try claudeJson(alloc, "deny", text) },
@@ -94,8 +96,8 @@ pub fn outputDeny(alloc: Allocator, agent: Agent, id: u32, c: decide.Critical) A
 
 pub fn outputUnreachable(alloc: Allocator, agent: Agent, c: decide.Critical) Allocator.Error!Output {
     return switch (agent) {
-        .claude => .{ .stdout = try claudeJson(alloc, "ask", try std.fmt.allocPrint(alloc, "Lostty's guard can't reach the app, so it's asking you directly: {s} ({s}).", .{ c.why, catalog.label(c.group) })) },
-        .codex => .{ .stderr = try std.fmt.allocPrint(alloc, "Blocked by Lostty: {s} ({s}). Lostty isn't running, so this can't be approved right now. Don't try another way to do it.", .{ c.why, catalog.label(c.group) }), .exit = 2 },
+        .claude => .{ .stdout = try claudeJson(alloc, "ask", try std.fmt.allocPrint(alloc, "Wex's guard can't reach the app, so it's asking you directly: {s} ({s}).", .{ c.why, catalog.label(c.group) })) },
+        .codex => .{ .stderr = try std.fmt.allocPrint(alloc, "Blocked by Wex: {s} ({s}). Wex isn't running, so this can't be approved right now. Don't try another way to do it.", .{ c.why, catalog.label(c.group) }), .exit = 2 },
     };
 }
 

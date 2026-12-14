@@ -48,7 +48,7 @@ struct UsageBreakdown: Equatable {
         func part(_ name: String, _ points: Double, _ whole: Int) -> String {
             points > 0 && points < 0.5 ? "\(name) <1" : "\(name) ≈ \(whole)"
         }
-        let text = part("Claude Code", claudeCode, code) + " · " + part("Lostty", self.lostty, lostty)
+        let text = part("Claude Code", claudeCode, code) + " · " + part("Wex", self.lostty, lostty)
         return OrcaUsage.detail(losttyBySource).map { text + " (\($0))" } ?? text
     }
 }

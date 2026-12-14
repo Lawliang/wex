@@ -18,7 +18,7 @@ struct PairingScreen: View {
                         if let problem = cameraProblem {
                             // No way to scan: say why, and pair by link.
                             UhOh(headline: problem,
-                                 detail: "On your Mac, open Lostty → Phone Access → Pair a Phone and click Copy Pairing Link. Then paste it here.") {
+                                 detail: "On your Mac, open Wex → Phone Access → Pair a Phone and click Copy Pairing Link. Then paste it here.") {
                                 pasteButton(.primary)
                                 if cameraAllowed == false {
                                     Button("Open Settings") {
@@ -32,7 +32,7 @@ struct PairingScreen: View {
                             .containerRelativeFrame(.vertical)
                         } else {
                             viewfinder
-                            Text("On your Mac, open Lostty → Phone Access → Pair a Phone, then point the camera at the code.")
+                            Text("On your Mac, open Wex → Phone Access → Pair a Phone, then point the camera at the code.")
                                 .font(LosttyFont.body)
                                 .foregroundStyle(LosttyTheme.textSecondary)
                                 .multilineTextAlignment(.center)
@@ -116,7 +116,7 @@ struct PairingScreen: View {
             return AVCaptureDevice.default(for: .video) == nil
                 ? "This device has no camera" : "This iPhone can't scan codes"
         }
-        return cameraAllowed == false ? "Lostty can't use the camera" : nil
+        return cameraAllowed == false ? "Wex can't use the camera" : nil
     }
 
     private func pasteButton(_ kind: LosttyButtonStyle.Kind) -> some View {
