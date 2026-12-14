@@ -46,7 +46,7 @@ enum TestDoor {
         guard fd >= 0 else { return }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         handle.readabilityHandler = { handle in
-            let text = String(decoding: handle.availableData, as: UTF8.self)
+            guard let text = String(bytes: handle.availableData, encoding: .utf8) else { return }
             DispatchQueue.main.async { take(text) }
         }
         reader = handle
