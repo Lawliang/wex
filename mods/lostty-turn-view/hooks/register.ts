@@ -15,9 +15,9 @@ const UNTOUCHED = new Set(['AskUserQuestion', 'ExitPlanMode', 'TodoWrite'])
 // How Claude is asked to describe its steps: the line shows its words, so
 // they say why as well as what. A session that leaves one description out
 // leaves them all out, so it says "from the first".
-const DESCRIBE = `The user follows your work in Lostty, which shows each of your tool calls as one line: the call's \`description\`. Give every Bash call a description, from the first one on: the step, a comma, then the reason in a few words. At most 70 characters, plain words, no paths or flags. For example: "Run the login tests, to see if the fix holds".`
+const DESCRIBE = `The user follows your work in Wex, which shows each of your tool calls as one line: the call's \`description\`. Give every Bash call a description, from the first one on: the step, a comma, then the reason in a few words. At most 70 characters, plain words, no paths or flags. For example: "Run the login tests, to see if the fix holds".`
 
-// Whether this is a Lostty pane with the view on: asked once before the first
+// Whether this is a Wex pane with the view on: asked once before the first
 // row, as a resumed conversation draws before its session starts, then again
 // as each turn starts.
 let isOn = false
@@ -42,10 +42,16 @@ let latest: string[] = []
 let isFresh = false
 const openers = new Set<string>()
 
+// Panes carry WEX_*, and ones from before the rename only LOSTTY_*. The
+// app's data folder is Wex's once it exists, else Lostty's.
 async function look($: any) {
-  const [pane, home, info] = await Promise.all([$.env.get('LOSTTY_SURFACE'), $.env.get('HOME'), $.session.info()])
-  isOn = Boolean(pane && home) && !info?.isScreenReader
-    && !(await $.fs.exists(`${home}/Library/Application Support/Lostty/turn-view/off`))
+  const [wex, lostty, home, info] = await Promise.all([$.env.get('WEX_SURFACE'), $.env.get('LOSTTY_SURFACE'), $.env.get('HOME'), $.session.info()])
+  isOn = Boolean((wex || lostty) && home) && !info?.isScreenReader
+    && !(await $.fs.exists(`${await support($, home)}/turn-view/off`))
+}
+async function support($: any, home: string): Promise<string> {
+  const wex = `${home}/Library/Application Support/Wex`
+  return (await $.fs.exists(wex)) ? wex : `${home}/Library/Application Support/Lostty`
 }
 async function draws($: any, e: any, id: string): Promise<boolean> {
   if (e.surface !== 'terminal' || e.props.isExpanded) return false
