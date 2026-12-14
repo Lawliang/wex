@@ -4,7 +4,7 @@ import Foundation
 /// Hides keys in what you typed before the pin shows it: named key shapes,
 /// passwords in links, the value after "password is", and long random runs.
 /// A key in a picture, or of an odd shape, can't be caught. The turn-view
-/// mod hides the same in a command (mods/lostty-turn-view/hooks/mask.ts).
+/// mod hides the same in a command (mods/lostty-sharpener/hooks/turn-view/mask.ts).
 enum TurnMask {
     static func masked(_ text: String) -> String {
         let spans = (Self.shapes.flatMap { $0.spans(in: text) } + randomRuns(text)).sorted { $0.lowerBound < $1.lowerBound }

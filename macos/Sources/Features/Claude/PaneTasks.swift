@@ -115,7 +115,9 @@ struct PaneTask: Codable, Equatable, Identifiable, Sendable {
 
 /// Each pane's background tasks, oldest first: the newest `limit`. One that
 /// finishes or is stopped stays `linger`, then goes; one that failed stays
-/// until dismissed. All go when the session ends or the window is cleared.
+/// until dismissed, or until a turn Claude began after it failed ends: by
+/// then Claude has read the failure. All go when the session ends or the
+/// window is cleared.
 /// A restart of Lostty hands them on, as Claude works on through it.
 @MainActor
 final class PaneTasks: ObservableObject {
@@ -124,8 +126,15 @@ final class PaneTasks: ObservableObject {
     static let linger: Duration = .seconds(5)
 
     @Published private(set) var lists: [UUID: [PaneTask]] = [:]
+    /// When each pane's last turn ended.
+    private var turnEnds: [UUID: Date] = [:]
 
     func apply(_ event: ClaudeMessage.TaskEvent, to pane: UUID, now: Date = Date()) {
+        // A subagent that stopped to wait on its own background command
+        // carries on when that ends: it still runs, and keeps its start.
+        if case .finished(let id, .done) = event,
+           let task = lists[pane]?.first(where: { $0.id == id && $0.status == .running }),
+           TaskFeed.waitsOnBackground(task) { return }
         set(pane, Self.updated(lists[pane] ?? [], with: event, now: now))
         switch event {
         case .started(let task): endWhenDue(task, in: pane)
@@ -136,14 +145,20 @@ final class PaneTasks: ObservableObject {
 
     func clear(_ pane: UUID) {
         set(pane, nil)
+        turnEnds[pane] = nil
     }
 
     /// Claude's turn ended with only `alive` still going: any other shown as
     /// running missed its end, so it's done.
+    /// A failure from before the turn before it has been read: it goes.
     func settle(_ pane: UUID, alive: Set<String>, now: Date = Date()) {
         for task in lists[pane] ?? [] where task.status == .running && !alive.contains(task.id) {
             apply(.finished(task.id), to: pane, now: now)
         }
+        if let previous = turnEnds[pane] {
+            set(pane, lists[pane]?.filter { $0.status != .failed || ($0.ended ?? .distantPast) >= previous })
+        }
+        turnEnds[pane] = now
     }
 
     /// What was going in each pane when the last Lostty restarted. One whose

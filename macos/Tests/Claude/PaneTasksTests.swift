@@ -129,10 +129,13 @@ struct PaneTasksTests {
         #expect(PaneTaskRows.height(rows: 12) == 8 * row + PaneTaskRows.peek)
     }
 
-    @Test func timesReadAsAClock() {
-        #expect(PaneTaskTime.clock(42) == "0:42")
-        #expect(PaneTaskTime.clock(725) == "12:05")
-        #expect(PaneTaskTime.clock(3725) == "1:02:05")
+    @Test func timesAndTokensReadAsThePinWordsThem() {
+        #expect(PaneTaskTime.span(42) == "42s")
+        #expect(PaneTaskTime.span(725) == "12m 05s")
+        #expect(PaneTaskTime.span(3725) == "1h 02m")
+        #expect(PaneTaskTime.tokens(830) == "830 tokens")
+        #expect(PaneTaskTime.tokens(6_640) == "6.6k tokens")
+        #expect(PaneTaskTime.tokens(128_400) == "128k tokens")
         #expect(PaneTaskTime.quiet(252) == "quiet 4m")
         #expect(PaneTaskTime.quiet(7300) == "quiet 2h")
         #expect(PaneTaskTime.until(40) == "in 40s")
@@ -172,6 +175,18 @@ struct PaneTasksTests {
         tasks.apply(.finished("b", .failed), to: pane)
         tasks.settle(pane, alive: ["c"])
         #expect(tasks.lists[pane]?.map(\.status) == [.done, .failed, .running])
+    }
+
+    @MainActor @Test func aFailureGoesOnceATurnBegunAfterItEnds() {
+        let tasks = PaneTasks(), pane = UUID(), start = Date(timeIntervalSince1970: 1_000)
+        tasks.apply(.started(PaneTask(id: "b1", kind: .shell, title: "Review", path: nil)), to: pane, now: start)
+        tasks.apply(.finished("b1", .failed), to: pane, now: start + 10)
+        // The turn it failed in ends: Claude may not have read it yet.
+        tasks.settle(pane, alive: [], now: start + 20)
+        #expect(tasks.lists[pane]?.map(\.id) == ["b1"])
+        // The next turn, begun after it failed, ends: it has been read.
+        tasks.settle(pane, alive: [], now: start + 60)
+        #expect(tasks.lists[pane] == nil)
     }
 
     @MainActor @Test func aTimerIsDoneOnceItFires() async throws {
@@ -247,6 +262,24 @@ struct PaneTasksTests {
             "✗ No such file", "Zones load in CanvasZoneStore.", "✓ Done",
         ])
         #expect(feed.map(\.1) == [.brief, .brief, .action, .action, .failed, .words, .done])
+    }
+
+    @Test func aSubagentWaitsOnItsBackgroundCommandUntilItsNotificationComes() {
+        let started = #"{"content":"Command running in background with ID: bv8i7jjet. Output is being written to: /t/bv8i7jjet.output"}"#
+        let notified = #"{"content":"<task-notification>\n<task-id>bv8i7jjet</task-id>\n<status>completed</status>"}"#
+        #expect(TaskFeed.waitsOnBackground(started))
+        #expect(!TaskFeed.waitsOnBackground(started + "\n" + notified))
+        #expect(!TaskFeed.waitsOnBackground(#"{"content":"done"}"#))
+    }
+
+    @Test func aSubagentsTokensCountEachReplyOnce() {
+        func reply(_ id: String, _ tokens: Int) -> Data {
+            let object: [String: Any] = ["type": "assistant", "message": ["id": id, "usage": ["output_tokens": tokens]]]
+            return (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+        }
+        // Claude Code writes a line for each part of one reply, each with its usage.
+        #expect(TaskFeed.tokens([reply("a", 107), reply("b", 330), reply("b", 330), reply("c", 29)]) == 466)
+        #expect(TaskFeed.tokens([Data("{\"type\":\"user\"}".utf8)]) == nil)
     }
 
     @Test func aShellsOutputLosesItsEscapesAndKeepsWhatAProgressBarEndedOn() {
