@@ -1308,7 +1308,7 @@ class AppDelegate: NSObject,
     }
 
     @IBAction func showHelp(_ sender: Any) {
-        guard let url = URL(string: "https://github.com/Lawliang/lostty/tree/main/docs") else { return }
+        guard let url = URL(string: "https://github.com/Lawliang/wex/tree/main/docs") else { return }
         NSWorkspace.shared.open(url)
     }
 

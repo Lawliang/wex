@@ -6,10 +6,11 @@ import Foundation
 /// Lostty's own GitHub feed counts: never Ghostty's.
 enum UpdateFeed {
     static let infoKey = "LosttyUpdateFeed"
-    static let prefix = "https://github.com/Lawliang/lostty/"
+    /// The repo was Lawliang/lostty before the Wex rename.
+    static let prefixes = ["https://github.com/Lawliang/wex/", "https://github.com/Lawliang/lostty/"]
 
     static func url(info: [String: Any]?) -> String? {
-        guard let feed = info?[infoKey] as? String, feed.hasPrefix(prefix),
+        guard let feed = info?[infoKey] as? String, prefixes.contains(where: feed.hasPrefix),
               URL(string: feed) != nil else { return nil }
         return feed
     }
