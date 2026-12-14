@@ -664,9 +664,17 @@ struct OrcaStackRowsContent: View {
                             carousel(Array(rows.dropFirst()), shown: shown)
                             Rectangle().fill(WexTheme.barHairline).frame(height: 1)
                         } else if stack {
-                            ForEach(Array(rows.dropFirst()), id: \.id) { pane in
+                            let helpers = Array(rows.dropFirst())
+                            ForEach(helpers, id: \.id) { pane in
                                 helper(pane, shown: pane === shown)
                                     .frame(height: OrcaStack.helperHeight)
+                                    // The header's hairline between helpers; the
+                                    // last has the stack's own under it.
+                                    .overlay(alignment: .bottom) {
+                                        if pane !== helpers.last {
+                                            Rectangle().fill(WexTheme.barHairline).frame(height: 1)
+                                        }
+                                    }
                             }
                             Rectangle().fill(WexTheme.barHairline).frame(height: 1)
                         }
