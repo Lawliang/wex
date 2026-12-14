@@ -206,13 +206,7 @@ extension View {
     /// A side menu row's smoke: Orca's, on the tab's 46pt rows scaled to fit, under the words
     /// marked with `orcaSmokeText`, clipped to the row's corners.
     func wexRowSmoke(working: Bool, ink: NSColor?) -> some View {
-        backgroundPreferenceValue(OrcaSmokeText.self) { text in
-            GeometryReader { geometry in
-                OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX },
-                          ink: ink ?? OrcaSmokeSim.defaultNSInk, virtualHeight: 46)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .circular))
-            }
-        }
+        orcaRowSmoke(working: working, ink: ink, corner: 6)
     }
 }
 
