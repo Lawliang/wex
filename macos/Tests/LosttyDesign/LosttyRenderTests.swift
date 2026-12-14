@@ -47,6 +47,49 @@ struct LosttyRenderTests {
         }
     }
 
+    /// The task rows at a card's foot under the pinned request at its top,
+    /// on the terminal's ground, for review.
+    @Test func renderTaskRows() throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        let now = Date()
+        func agent(_ id: String, _ ago: TimeInterval, _ status: PaneTask.Status = .running, took: TimeInterval? = nil) -> PaneTask {
+            var task = PaneTask(id: id, kind: .subagent, title: "Agent", path: nil)
+            task.status = status
+            task.started = now - ago
+            task.ended = took.map { now - ago + $0 }
+            return task
+        }
+        var shell = PaneTask(id: "s", kind: .shell, title: "Build the Debug app", path: nil)
+        shell.started = now - 90
+        let tasks = [agent("a", 192), agent("b", 48), shell, agent("c", 70, .done, took: 65), agent("d", 30, .failed, took: 22)]
+        let entries = [
+            "a": TaskFeedEntry(caption: "Explore: where the rows get their tokens", tokens: 6_640),
+            "b": TaskFeedEntry(caption: "Review the rows change", tokens: 830),
+            "c": TaskFeedEntry(caption: "Check the pin's colors", tokens: 2_100),
+            "d": TaskFeedEntry(caption: "Search for old names", tokens: 412),
+        ]
+        let width: CGFloat = 720
+        let terminal = Text("● Reading the rows' drawing code\n  Writing the change\n\n❯ ")
+            .font(Font(TurnPin.font())).foregroundStyle(Color(white: 0.75))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.horizontal, LosttyWindowStyle.mockupPaddingX).padding(.top, 40)
+        let card = VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                terminal
+                TurnPinRows(
+                    ask: "update the sub-agent rows so they look like the request body sticky at the top, but stuck to the bottom",
+                    light: false, grid: TurnPinGrid(top: 6, left: LosttyWindowStyle.mockupPaddingX, width: width - 2 * LosttyWindowStyle.mockupPaddingX, row: 18),
+                    state: TurnPinState(now: TurnNow(mood: .working, text: "Working", since: nil), started: now - 17, ended: nil, light: false))
+            }
+            PaneTaskRows(tasks: tasks, entries: entries, changed: [:], openID: nil, look: PaneTaskLook(light: false))
+                .frame(height: PaneTaskRows.height(rows: tasks.count))
+                .padding(.bottom, 6)
+        }
+        .frame(width: width, height: 330)
+        .background(WexTheme.terminalBackground)
+        try write(card, scale: 2, to: "\(dir)/task-rows.png")
+    }
+
     private func snapshot(_ view: NSView, to path: String) throws {
         let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: rep)

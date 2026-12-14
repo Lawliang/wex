@@ -129,10 +129,13 @@ struct PaneTasksTests {
         #expect(PaneTaskRows.height(rows: 12) == 8 * row + PaneTaskRows.peek)
     }
 
-    @Test func timesReadAsAClock() {
-        #expect(PaneTaskTime.clock(42) == "0:42")
-        #expect(PaneTaskTime.clock(725) == "12:05")
-        #expect(PaneTaskTime.clock(3725) == "1:02:05")
+    @Test func timesAndTokensReadAsThePinWordsThem() {
+        #expect(PaneTaskTime.span(42) == "42s")
+        #expect(PaneTaskTime.span(725) == "12m 05s")
+        #expect(PaneTaskTime.span(3725) == "1h 02m")
+        #expect(PaneTaskTime.tokens(830) == "830 tokens")
+        #expect(PaneTaskTime.tokens(6_640) == "6.6k tokens")
+        #expect(PaneTaskTime.tokens(128_400) == "128k tokens")
         #expect(PaneTaskTime.quiet(252) == "quiet 4m")
         #expect(PaneTaskTime.quiet(7300) == "quiet 2h")
         #expect(PaneTaskTime.until(40) == "in 40s")
@@ -259,6 +262,16 @@ struct PaneTasksTests {
             "✗ No such file", "Zones load in CanvasZoneStore.", "✓ Done",
         ])
         #expect(feed.map(\.1) == [.brief, .brief, .action, .action, .failed, .words, .done])
+    }
+
+    @Test func aSubagentsTokensCountEachReplyOnce() {
+        func reply(_ id: String, _ tokens: Int) -> Data {
+            let object: [String: Any] = ["type": "assistant", "message": ["id": id, "usage": ["output_tokens": tokens]]]
+            return (try? JSONSerialization.data(withJSONObject: object)) ?? Data()
+        }
+        // Claude Code writes a line for each part of one reply, each with its usage.
+        #expect(TaskFeed.tokens([reply("a", 107), reply("b", 330), reply("b", 330), reply("c", 29)]) == 466)
+        #expect(TaskFeed.tokens([Data("{\"type\":\"user\"}".utf8)]) == nil)
     }
 
     @Test func aShellsOutputLosesItsEscapesAndKeepsWhatAProgressBarEndedOn() {
