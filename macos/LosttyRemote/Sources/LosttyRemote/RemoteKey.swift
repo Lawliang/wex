@@ -50,7 +50,7 @@ public enum RemoteError: Error, Equatable {
             + hostKeyChangedAdvice
     }
     private static let hostKeyChangedAdvice =
-        "If the Mac's key really changed, remove its line from known_hosts in Application Support/Lostty."
+        "If the Mac's key really changed, remove its line from known_hosts in Application Support/Wex."
     private static let keyRejectedMessage =
         "The Mac refused Wex's key. Add the line from \"Copy Remote Key\" to ~/.ssh/authorized_keys."
     private static let authCancelledMessage =

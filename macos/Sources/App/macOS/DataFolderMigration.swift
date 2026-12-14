@@ -41,10 +41,17 @@ enum DataFolderMigration {
     static func migrate(_ move: Move) -> Bool {
         let fm = FileManager.default
         guard isRealFolder(move.old) else { return false }
+        var setAside: URL?
         do {
-            if exists(move.new) { try fm.moveItem(at: move.new, to: aside(move.new)) }
+            if exists(move.new) {
+                let aside = aside(move.new)
+                try fm.moveItem(at: move.new, to: aside)
+                setAside = aside
+            }
             try fm.moveItem(at: move.old, to: move.new)
         } catch {
+            // Put a folder set aside back, so nothing is left half moved.
+            if let setAside { try? fm.moveItem(at: setAside, to: move.new) }
             Ghostty.logger.warning("data folder: couldn't move \(move.old.path): \(error.localizedDescription)")
             return false
         }
