@@ -106,6 +106,10 @@ struct TurnPinGrid: Equatable {
     var width: CGFloat
     var row: CGFloat
 
+    init(top: CGFloat, left: CGFloat, width: CGFloat, row: CGFloat) {
+        (self.top, self.left, self.width, self.row) = (top, left, width, row)
+    }
+
     @MainActor init?(_ view: Ghostty.SurfaceView) {
         guard let surface = view.surface, let scale = view.window?.backingScaleFactor else { return nil }
         let size = ghostty_surface_size(surface)
@@ -219,9 +223,7 @@ struct TurnPinState: View {
     private func total(at date: Date) -> String? {
         guard let started else { return nil }
         let end = now.mood == .working ? date : ended ?? date
-        let seconds = max(0, Int(end.timeIntervalSince(started)))
-        return seconds < 60 ? "\(seconds)s" : seconds < 3600
-            ? String(format: "%dm %02ds", seconds / 60, seconds % 60) : String(format: "%dh %02dm", seconds / 3600, seconds / 60 % 60)
+        return PaneTaskTime.span(end.timeIntervalSince(started))
     }
 
     private func mark(_ ink: TurnPinInk) -> Color {
