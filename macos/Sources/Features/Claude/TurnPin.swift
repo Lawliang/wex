@@ -2,25 +2,50 @@
 import AppKit
 import SwiftUI
 
-/// While an agent is in the terminal: under it, a rule of `─`, then
-/// "Task:" and what you asked in a few words, on one line or two, and at the
-/// right the status mark, a word for the state and how long the turn has
-/// run. Drawn as the terminal's own rows: its font, its background. The
-/// window grows by the pin, so the terminal keeps its size.
+/// While an agent is in the terminal: at its top, "Task:" and what you
+/// asked in a few words, on one line or two, and at the right the status
+/// mark, a word for the state and how long the turn has run; a rule of `─`
+/// under them. Drawn as the terminal's own rows: its font, its background.
+/// The window grows by the pin, so the terminal keeps its size.
 /// Design: the wex artifact (docs/superpowers/specs/2026-12-12-wex-artifact),
 /// its `.pin` and `.pin.pnow`.
 struct TurnPin: View {
     /// A row of the pin: 20 points in the artifact.
     @MainActor static var line: CGFloat { LosttyWindowStyle.isMockup ? 20 : (font().pointSize * 1.45).rounded() }
+    @MainActor static var top: CGFloat { LosttyWindowStyle.isMockup ? 12 : 10 }
+    /// Where the words start: a browser sets a 12.5-point line's text a
+    /// point lower in its 20-point row. In the Lostty window style, measured
+    /// against wex, the words and the rule sit a point and a half higher.
+    @MainActor static var wordsTop: CGFloat { top + 1 - mockupRaise }
+    @MainActor static var mockupRaise: CGFloat { LosttyWindowStyle.isMockup ? 1.5 : 0 }
     static let ruleHeight: CGFloat = 8
-    /// Between the rule and the words under it.
+    /// Between the words and the rule under them, or the rule and the words under it.
     static let ruleGap: CGFloat = 6
-    /// Under the words, to the bar below.
-    @MainActor static var bottom: CGFloat { LosttyWindowStyle.isMockup ? 13 : 10 }
+    static let bottom: CGFloat = 4
 
-    /// What the pin takes from the window (or card), which grows by as
-    /// much: its task on `lines` lines.
-    @MainActor static func height(lines: Int) -> CGFloat { ruleHeight + ruleGap + line * CGFloat(lines) + bottom }
+    /// The Lostty window style leaves the terminal a 16-point top margin:
+    /// the pin's rule goes there, over the terminal, so the shell's first
+    /// row sits as close under it as in the artifact. Ghostty's own 2
+    /// points have no room.
+    static var ruleInMargin: Bool { LosttyWindowStyle.isMockup }
+    static let margin: CGFloat = 16
+    /// What the artifact leaves between the pin and the terminal's first row.
+    static let paneTop: CGFloat = 2
+
+    /// The pin's own height above the terminal, its task on `lines` lines.
+    @MainActor static func topHeight(lines: Int = 1) -> CGFloat {
+        top + line * CGFloat(lines) + ruleGap + ruleHeight + bottom - (ruleInMargin ? margin - paneTop : 0)
+    }
+
+    /// Where the rule sits in the terminal's margin, from its top.
+    @MainActor static var ruleOffset: CGFloat { top + line + ruleGap - topHeight() }
+
+    /// How far the pin reaches down into the terminal's margin: what
+    /// covers the terminal (a task's output) starts under it.
+    @MainActor static var overlap: CGFloat { ruleInMargin ? ruleOffset + ruleHeight + bottom : 0 }
+
+    /// What the pin takes from the window (or card), which grows by as much.
+    @MainActor static func height(lines: Int) -> CGFloat { topHeight(lines: lines) }
 
     /// The rule: wider than any card, cut at its edge.
     static let rule = String(repeating: "─", count: 240)
@@ -44,7 +69,7 @@ struct TurnPin: View {
         if model.turnPinHeight > 0, let pane = model.focusedSurfaceID {
             TurnPinLive(pane: pane, light: model.paneGround.isLight) { model.setPinLines($0) }
                 .id(pane)
-                .frame(height: Self.height(lines: model.pinLines), alignment: .top)
+                .frame(height: Self.topHeight(lines: model.pinLines), alignment: .top)
                 .background(Color(nsColor: model.paneGround))
         }
     }
@@ -102,9 +127,9 @@ struct TurnPinInk {
     }
 }
 
-/// The pin, from plain values: the rule, then "Task:" and the task's line in
-/// bold, on two lines when it is long, the state at the right. Its tooltip
-/// has the request as you sent it.
+/// The pin, from plain values: "Task:" and the task's line in bold, on two
+/// lines when it is long, the state at the right, and (where the margin has
+/// no room) the rule. Its tooltip has the request as you sent it.
 struct TurnPinRows: View {
     let task: String
     let ask: String
@@ -116,7 +141,6 @@ struct TurnPinRows: View {
     var body: some View {
         let ink = TurnPinInk(light: light)
         VStack(alignment: .leading, spacing: 0) {
-            TurnPinRule(light: light)
             HStack(alignment: .top, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: 0) {
                     Text("Task: ").font(Font(TurnPin.font())).foregroundStyle(ink.grey).padding(.trailing, 4)
@@ -133,9 +157,12 @@ struct TurnPinRows: View {
                 Spacer(minLength: 16)
                 if let state { state.frame(height: TurnPin.line) }
             }
-            .padding(.top, TurnPin.ruleGap)
+            if !TurnPin.ruleInMargin {
+                TurnPinRule(light: light).padding(.top, TurnPin.ruleGap)
+            }
         }
         .padding(.horizontal, 14)
+        .padding(.top, TurnPin.wordsTop)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
         .help("You asked: \(ask.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1200))")
@@ -224,6 +251,34 @@ struct TurnPinRule: View {
             .clipped()
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// Over the terminal's top while the pin shows: the pin's rule in its
+/// margin, on the pin's own ground so the two read as one, and under it a
+/// 10-point fade, so the terminal's top row comes in from nothing.
+struct TurnPinMarginRule: View {
+    static let fade: CGFloat = 10
+
+    @ObservedObject var model: ExtensionSidebarModel
+
+    var body: some View {
+        if model.turnPinHeight > 0 {
+            let ground = Color(nsColor: model.paneGround)
+            VStack(spacing: 0) {
+                if TurnPin.ruleInMargin {
+                    ground.frame(height: TurnPin.margin).overlay(alignment: .top) {
+                        TurnPinRule(light: model.paneGround.isLight)
+                            .padding(.horizontal, 14)
+                            .padding(.top, TurnPin.ruleOffset + 1 - TurnPin.mockupRaise)
+                    }
+                }
+                LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: Self.fade)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 }
 
