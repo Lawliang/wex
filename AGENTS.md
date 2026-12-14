@@ -2,10 +2,12 @@
 
 A file for [guiding coding agents](https://agents.md/).
 
-Lostty is a Mac terminal and iPhone companion app built on Ghostty's
-terminal engine. It still merges from upstream Ghostty, so don't delete
-engine code or other-platform code (`src/apprt/gtk`, `flatpak/`, `snap/`,
-`dist/`, `po/`, `pkg/`). See `CONTRIBUTING.md` for more.
+Wex (formerly Lostty) is a Mac terminal and iPhone companion app built
+on Ghostty's terminal engine. It still merges from upstream Ghostty, so
+don't delete engine code or other-platform code (`src/apprt/gtk`,
+`flatpak/`, `snap/`, `dist/`, `po/`, `pkg/`). See `CONTRIBUTING.md` for
+more. Project, file and type names, bundle IDs and the tmux socket
+(`-L lostty`) still say Lostty until a later rename.
 
 ## Commands
 
@@ -27,7 +29,7 @@ engine code or other-platform code (`src/apprt/gtk`, `flatpak/`, `snap/`,
 ## Directory Structure
 
 - Terminal engine (Ghostty's Zig core): `src/`
-- Lostty's CLI additions: `src/cli/`
+- Wex's CLI additions: `src/cli/`
 - Mac and iPhone apps: `macos/` (`macos/Lostty.xcodeproj`)
 - Shared Swift package for the phone: `macos/LosttyRemote`
 - GTK (Linux and FreeBSD) app, kept from upstream: `src/apprt/gtk`
@@ -38,9 +40,9 @@ Several terminals often work on this repo at once, each in its own
 worktree, and they share one installed app.
 
 - Before you run `macos/install.sh` or merge into `main`, run
-  `lostty +peers` from your worktree. It lists the other worktrees with a
-  terminal in them, the files you both change, and where the installed
-  build came from.
+  `wex +peers` from your worktree (`lostty +peers` still works). It
+  lists the other worktrees with a terminal in them, the files you both
+  change, and where the installed build came from.
 - Each peer it lists ends in `clear`, `ask` or `conflict`. Skip `clear`
   peers: no file changes on both sides. Message each `ask` or `conflict`
   peer and wait for its answer before you go on. Find the peer with
@@ -53,8 +55,8 @@ worktree, and they share one installed app.
 
 ## Editions
 
-`main` is Core, the owner's own Lostty. A harness integrated into
-Lostty is an edition: a branch `edition/<name>` from `main`
+`main` is Core, the owner's own Wex. A harness integrated into
+Wex is an edition: a branch `edition/<name>` from `main`
 (CONTRIBUTING.md → Editions).
 
 - Work on an edition branches from `edition/<name>` and merges back
@@ -67,7 +69,7 @@ Lostty is an edition: a branch `edition/<name>` from `main`
   small: `macos/edition-core-diff.sh <name>` shows them.
 - An edition never changes Core's saved files (canvas, zones, tickets,
   notes, settings). Its own data goes in
-  `Application Support/Lostty/editions/<name>/`.
+  `Application Support/Wex/editions/<name>/`.
 - Each edition keeps `macos/Sources/Editions/<Name>/README.md`: what
   it adds, feature by feature, in plain words, and the hooks or skills
   it installs. Update it with every change; the owner learns the
@@ -86,7 +88,7 @@ Lostty is an edition: a branch `edition/<name>` from `main`
   or screenshot what it does.
 - Phone: use a slimmed simulator from the pool (`ios-simulators`
   skill, simslim).
-- Mac: use a Debug build you launched. If another Debug Lostty is
+- Mac: use a Debug build you launched. If another Debug Wex is
   running, give your copy its own bundle ID so the two don't share
   sessions. Drive it with AppleScript, tmux, or events posted to it.
 - Check that the test really happened: the pan moved, the pointer
@@ -122,7 +124,7 @@ GitHub team workflow. In this repo these rules win over them:
 - **Worktrees** go in `.claude/worktrees/<name>`, branched from the branch
   the user names (usually `main`). Never switch
   the main checkout's branch, and never `git reset --hard` a branch that
-  another worktree has checked out. A worktree Lostty makes gets
+  another worktree has checked out. A worktree Wex makes gets
   `macos/GhosttyKit.xcframework` and `zig-out` from `.worktreeinclude`;
   one made with `git worktree add` needs them copied (`cp -c -R`) from
   the main checkout before the Mac app builds.
@@ -133,7 +135,7 @@ GitHub team workflow. In this repo these rules win over them:
 - **Ask the user first**, whatever a playbook says about not blocking on
   the human: installs, Restart to Update, installs on the iPhone,
   `macos/ship-phone.sh`, and benchmarks. Never quit or kill the user's
-  Lostty (`/Applications/Lostty.app`): quitting ends every terminal
+  Wex (`/Applications/Wex.app`): quitting ends every terminal
   session it owns.
 - **Flaky tests:** `BranchesModelTests` and `NotesFolderTests` can fail
   when the Mac is busy. Run a failure once more before you treat it as a
@@ -142,7 +144,7 @@ GitHub team workflow. In this repo these rules win over them:
   the only workflow: don't mix in superpowers, agent-skills, mattpocock
   or claude-codex-loop skills.
 - **Upstream code.** no-comments, unslop and the comment rule apply only
-  to code Lostty writes. Never remove or reformat upstream Ghostty
+  to code Wex writes. Never remove or reformat upstream Ghostty
   comments or code.
 - **Git.** Commit often on your own branch: `wip:` and repro-first
   commits are fine. Rebase, amend or move only your own branch, before
@@ -156,8 +158,8 @@ GitHub team workflow. In this repo these rules win over them:
   first. It never deletes simulators, caches (DerivedData, DeviceSupport,
   brew, pnpm), `~/Library/Caches/LosttyBench`, the orca workspace, or a
   worktree that `+peers` shows with a terminal in it.
-- **Runtime forensics** patches only a Debug Lostty you launched, never
-  `/Applications/Lostty.app`.
+- **Runtime forensics** patches only a Debug Wex you launched, never
+  `/Applications/Wex.app`.
 - **Skill and rule edits** (automate-me, reflect, correct, skill fixes):
   show the user the text and wait for an OK, then commit locally. correct
   deletes dead code only in its own diff.

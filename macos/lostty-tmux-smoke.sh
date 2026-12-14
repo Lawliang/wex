@@ -1,14 +1,14 @@
 #!/bin/sh
-# Lostty Mobile smoke test for panes in tmux sessions. Runs `+tmux-launch`
-# inside a throwaway outer tmux (which gives it a terminal, as a Lostty pane
+# Wex smoke test for panes in tmux sessions. Runs `+tmux-launch`
+# inside a throwaway outer tmux (which gives it a terminal, as a Wex pane
 # would), then checks the session's tags and project name, the signals that
 # come out of tmux passthrough, that `exit` ends the session, and the
 # notice for a session that is gone. Only touches the session it creates.
 # Usage: macos/lostty-tmux-smoke.sh   (after building the Debug app)
 set -u
 cd "$(dirname "$0")/.."
-APP="$PWD/macos/build/Debug/Lostty.app/Contents"
-BIN="$APP/MacOS/lostty"
+APP="$PWD/macos/build/Debug/Wex.app/Contents"
+BIN="$APP/MacOS/wex"
 RES="$APP/Resources/ghostty"
 TMUX_BIN=$(command -v tmux || echo /opt/homebrew/bin/tmux)
 SURFACE="ABCDEF01-0000-4000-8000-0000000000AA"
@@ -61,7 +61,7 @@ pane_says() { "$TMUX_BIN" -L lostty-smoke capture-pane -p -t outer | grep -qF "$
 [ -f "$RES/shell-integration/lostty-tmux/tmux.conf" ] ||
     { echo "FAIL: $RES has no lostty-tmux; run zig build -Demit-macos-app=false, then rebuild the app"; exit 1; }
 
-LAUNCH="env TMUX=/private/tmp/tmux-fake/default,1,0 TMUX_PANE=%99 TERM=xterm-ghostty TERMINFO='$APP/Resources/terminfo' LOSTTY_SURFACE=$SURFACE LOSTTY_APP_PID=$$ LOSTTY_BIN='$BIN' GHOSTTY_RESOURCES_DIR='$RES' SHELL=/bin/zsh '$BIN' +tmux-launch"
+LAUNCH="env -u LOSTTY_SURFACE -u LOSTTY_APP_PID -u LOSTTY_BIN TMUX=/private/tmp/tmux-fake/default,1,0 TMUX_PANE=%99 TERM=xterm-ghostty TERMINFO='$APP/Resources/terminfo' WEX_SURFACE=$SURFACE WEX_APP_PID=$$ WEX_BIN='$BIN' GHOSTTY_RESOURCES_DIR='$RES' SHELL=/bin/zsh '$BIN' +tmux-launch"
 "$TMUX_BIN" -L lostty-smoke -f /dev/null new-session -d -s outer -x 120 -y 40 -c "$PROJECT" "$LAUNCH"
 "$TMUX_BIN" -L lostty-smoke set -g remain-on-exit on
 "$TMUX_BIN" -L lostty-smoke pipe-pane -t outer "cat >> '$RAW'"
@@ -69,7 +69,7 @@ LAUNCH="env TMUX=/private/tmp/tmux-fake/default,1,0 TMUX_PANE=%99 TERM=xterm-gho
 wait_for "the pane's session" our_session
 wait_for "the session named my_project, owned by this script, shell zsh" named_and_tagged
 
-# Lostty's tmux.conf: a mouse drag copies and leaves copy mode (else typing
+# Wex's tmux.conf: a mouse drag copies and leaves copy mode (else typing
 # is swallowed), and tmux's pane/menu mouse bindings are gone (no splits).
 for t in copy-mode copy-mode-vi; do
     "$TMUX_BIN" -L lostty list-keys -T $t MouseDragEnd1Pane | grep -q 'copy-selection-and-cancel' ||
@@ -90,7 +90,7 @@ saw "SetUserVar=LOSTTY_PROJECT=" || fail "no LOSTTY_PROJECT user var"
 saw "]133;A" && fail "OSC 133;A reached the outer terminal"
 [ "$(cat "$PROJECT/colors.txt")" = "256" ] || fail "TERM inside tmux is not a 256-color terminal"
 
-# A crash: the session outlives its Lostty (owner now a dead pid). The
+# A crash: the session outlives its Wex (owner now a dead pid). The
 # window macOS restores has the same pane id, and picks the shell back up
 # instead of starting a second session beside it.
 before=$(our_id)
@@ -106,9 +106,10 @@ wait_for "the restored pane to attach" attached
 wait_for "the session to end" gone
 
 # Adopting a session that no longer exists: one-line notice, then a shell.
+# Lostty's names for the variables still work.
 "$TMUX_BIN" -L lostty-smoke respawn-pane -k -t outer \
-    "env -u TMUX -u TMUX_PANE LOSTTY_SURFACE=$SURFACE LOSTTY_APP_PID=$$ GHOSTTY_RESOURCES_DIR='$RES' SHELL=/bin/zsh '$BIN' +tmux-launch '--attach=\$999999'"
-wait_for "the session-gone notice" pane_says "Lostty: that session has ended"
+    "env -u TMUX -u TMUX_PANE -u WEX_SURFACE -u WEX_APP_PID LOSTTY_SURFACE=$SURFACE LOSTTY_APP_PID=$$ GHOSTTY_RESOURCES_DIR='$RES' SHELL=/bin/zsh '$BIN' +tmux-launch '--attach=\$999999'"
+wait_for "the session-gone notice" pane_says "that session has ended"
 
 cleanup
 echo PASS

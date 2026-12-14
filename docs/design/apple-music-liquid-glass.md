@@ -1,6 +1,6 @@
 # Apple Music's 2026 Liquid Glass look
 
-Research done on 2026-10-22 for the canvas's + button (`macos/Sources/Features/Canvas/CanvasAddMenu.swift`, commit 6fd137ed1). Read this before doing the research again. It records what Apple published, what the icon looks like, the SwiftUI glass APIs, and how Lostty copied the look.
+Research done on 2026-10-22 for the canvas's + button (`macos/Sources/Features/Canvas/CanvasAddMenu.swift`, commit 6fd137ed1). Read this before doing the research again. It records what Apple published, what the icon looks like, the SwiftUI glass APIs, and how Wex copied the look.
 
 ## What Apple published
 
@@ -49,13 +49,13 @@ These come from third-party write-ups, since Apple's developer site didn't come 
 - **`.buttonStyle(.glass)` and `.glassProminent`** give standard glass buttons.
 - **Guidance:** put glass on the navigation and control layer, not on content. Don't stack glass on glass. Keep tint for primary actions.
 - **A reported bug:** on iOS 26.1, a `Menu` inside a `GlassEffectContainer` can break the morph animation.
-- **Availability:** Lostty deploys to macOS 14, so every glass call needs `if #available(macOS 26, *)` and a material fallback.
+- **Availability:** Wex deploys to macOS 14, so every glass call needs `if #available(macOS 26, *)` and a material fallback.
 
-## How Lostty's + button copies it
+## How Wex's + button copies it
 
 All of this is in `CanvasAddMenu.swift`. The button is a 44pt circle, not a squircle, because it's a button and not an app icon.
 
-| Apple's icon | Lostty's + button |
+| Apple's icon | Wex's + button |
 | --- | --- |
 | Clear glass body | `glassEffect(.regular.tint(white or black at 35%).interactive(), in: Circle())` on macOS 26. Before 26, `.ultraThinMaterial` with a shadow. |
 | Thin bright rim | `CanvasAddRim`: a 0.8pt `strokeBorder` with a linear gradient from white at 80% (95% on hover) at the top left, through 25% (8% in dark mode), to 60% (35% in dark mode). |
