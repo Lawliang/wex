@@ -2,8 +2,8 @@
 
 - Use `swiftlint` for formatting and linting Swift code.
 - If code outside of `macos/` directory is modified, use
-  `zig build -Demit-macos-app=false` before building the Mac app to update
-  the underlying terminal engine library (GhosttyKit).
+  `macos/engine.sh` before building the Mac app to update the underlying
+  terminal engine library (GhosttyKit). `macos/engine-test.sh` tests it.
 - Use `macos/build.nu` to build the Mac app, do not use `zig build`
   (except to build the underlying library as mentioned above).
   - Build: `macos/build.nu [--scheme Lostty] [--configuration Debug] [--action build]`

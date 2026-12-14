@@ -12,9 +12,15 @@ The owner wants every new session on their screen, never a hidden subagent or a 
 
 1. **Write the directive to a file**, in your scratchpad. Make it self-contained: what to do and why, what's done
    already, where the code is, and what not to touch. The new session has none of your context.
+   End the directive with its job: `First run: lostty +job "<Build|Verify|Review|Fix|Test|Research|Docs>"`.
 2. **Run the command:**
 
-       "${LOSTTY_BIN:-lostty}" +open-terminal <folder> --prompt-file <directive file>
+       "${LOSTTY_BIN:-lostty}" +open-terminal "$PWD" --title <what it's for> --prompt-file <directive file>
+
+   **A helper is a tab in your card**: a review, a check, research. Pass the folder you work in (`$PWD`).
+
+   **Only `--branch` makes a new card**: new work on a branch of its own. Open one only when the owner asked
+   for it; otherwise ask first.
 
    Options:
    - `--branch <name>`: the work gets a new branch in a worktree of its own (`<repo>/.claude/worktrees/<name>`),
@@ -22,12 +28,13 @@ The owner wants every new session on their screen, never a hidden subagent or a 
      once its work is in main. Don't make the worktree yourself.
    - `--agent claude|codex|agy|none`: which agent starts (default `claude`); `agy` is Gemini, on Neon unless
      `--model` says otherwise; `none` opens a plain shell.
+   - `--title <text>`: the new tab's or card's title, such as `Review: photo upload`, so the owner sees what it's for.
+     Give one every time.
    - `--model <model>`: the agent's model, as its `--model` flag takes it.
    - `--permission ask|edits|auto|full`: how freely it acts. Leave it out to use the owner's own settings.
 
-   It prints `opened <session id> <name> pane <pane id>` and a `Next:` line once the terminal is on screen and
-   the agent has started. Run from a card on Lostty's canvas, the new terminal opens as a card beside yours, in
-   your zone.
+   It prints `opened <session id> <name> pane <pane id>`, whether it's a tab in your card or a card of its own, and
+   a `Next:` line once the terminal is on screen and the agent has started.
 3. **Tell the owner** a terminal opened, its folder, and what you asked it to do. To check on it later, read it:
    `tmux -L lostty capture-pane -p -t '<session id>'`.
 

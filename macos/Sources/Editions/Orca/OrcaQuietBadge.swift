@@ -31,6 +31,7 @@ enum OrcaAgentState {
         OrcaHookSeed.shared.start()
         AgentStaleness.shared.start()
         OrcaNotices.shared.start()
+        OrcaSharpenDefault.shared.start()
     }
 }
 #endif

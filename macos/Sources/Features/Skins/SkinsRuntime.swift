@@ -52,6 +52,7 @@ final class GhosttySkinApplier {
         ghostty_config_load_default_files(cfg)
         if !isRunningInXcode() { ghostty_config_load_cli_args(cfg) }
         ghostty_config_load_recursive_files(cfg)
+        LosttyWindowStyle.loadOverrideConfig(cfg)
         if let applied {
             // Ghostty Skins: the overlay loads after the user's own
             // `config-file =` includes so the skin always wins.

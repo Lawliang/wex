@@ -124,8 +124,8 @@ ${EDITOR:-nano} "$NOTES"
 grep -q '[^[:space:]]' "$NOTES" || fail "the notes are empty; nothing was released."
 
 step "Building the engine"
-# The engine takes its version from git and stops on any tag but its own
-# vX.Y.Z, such as Lostty's v0.4, v0.4-beta.1 and beta: name it instead.
+# Built here, not taken from macos/engine.sh: a download's engine names its
+# commit.
 ENGINE_VERSION="$(sed -n 's/^ *\.version = "\(.*\)",$/\1/p' build.zig.zon)-dev+$(git rev-parse --short HEAD)"
 zig build -Demit-macos-app=false -Doptimize=ReleaseFast -Dversion-string="$ENGINE_VERSION" > "$OUT/zig.log" 2>&1 \
   || failed "$OUT/zig.log" "the engine build failed"

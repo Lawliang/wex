@@ -8,24 +8,12 @@ import Combine
 enum OrcaTier: Equatable {
     case royal, peasant
 
-    /// A card's tier: peasant when any of its panes was opened for
-    /// another terminal.
+    /// A card's tier: peasant when any of its panes was opened for a
+    /// terminal in another card. A royal's helpers in its own card
+    /// (OrcaStack) leave it royal.
     static func of(_ panes: [UUID], parents: [String: String]) -> OrcaTier {
-        panes.contains { parents[$0.uuidString] != nil } ? .peasant : .royal
-    }
-
-    var symbol: String {
-        switch self {
-        case .royal: "crown.fill" // drawn by OrcaTierBadge.crown()
-        case .peasant: "wrench.and.screwdriver.fill"
-        }
-    }
-
-    var color: NSColor {
-        switch self {
-        case .royal: NSColor(srgbRed: 0.97, green: 0.76, blue: 0.22, alpha: 1)
-        case .peasant: NSColor(srgbRed: 0.66, green: 0.61, blue: 0.54, alpha: 1)
-        }
+        let own = Set(panes.map(\.uuidString))
+        return panes.contains { parents[$0.uuidString].map { !own.contains($0) } ?? false } ? .peasant : .royal
     }
 
     var word: String {
@@ -36,12 +24,12 @@ enum OrcaTier: Equatable {
     }
 }
 
-/// A card's tier, hanging off its top-right corner, tilted: a gold crown
-/// or crossed tools. Part of the card: it zooms with it. Takes no clicks.
+/// A card's tier, hung on its top-right corner, tipped: a jewelled crown,
+/// or a peasant's wool cap. Part of the card: it zooms with it.
+/// Takes no clicks.
 final class OrcaTierBadge: NSView {
-    static let size: CGFloat = 30
-    /// How far it tilts, in degrees: toward the corner.
-    static let tilt: CGFloat = 18
+    /// The drawings' scale: about 36 points wide.
+    static let scale: CGFloat = 0.6
 
     private weak var card: CardController?
     private var tier: OrcaTier? {
@@ -49,17 +37,31 @@ final class OrcaTierBadge: NSView {
             guard tier != oldValue else { return }
             toolTip = tier?.word
             setAccessibilityLabel(tier?.word)
-            needsDisplay = true
+            showArt()
         }
     }
     private var watch: AnyCancellable?
+    /// The badge as a picture drawn once: AppKit draws a view only once
+    /// it's in view, and a pinch moves the canvas as a picture, so a drawn
+    /// badge would come in late after zooming out.
+    private let art = CALayer()
 
     init(card: CardController) {
         self.card = card
         super.init(frame: .zero)
+        wantsLayer = true
+        // Over the active card's ring (OrcaKinLines.ringDepth).
+        layer?.zPosition = OrcaKinLines.ringDepth + 1
+        art.contentsGravity = .resizeAspect
+        layer?.addSublayer(art)
         setAccessibilityRole(.image)
         watch = SpawnCap.shared.$parents.sink { [weak self] parents in
-            DispatchQueue.main.async { self?.refresh(parents) }
+            // A helper joined or left its royal's card: its header's rows
+            // (OrcaStack) change too.
+            DispatchQueue.main.async {
+                self?.refresh(parents)
+                self?.superview?.needsLayout = true
+            }
         }
     }
 
@@ -70,11 +72,12 @@ final class OrcaTierBadge: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Where it goes on a card of `bounds`: its middle a little in from
-    /// the top-right corner, half over the edge.
+    /// Where it goes on a card of `bounds`: its middle just in from the
+    /// top-right corner, so its band or brim rests on it.
     static func frame(in bounds: CGRect) -> CGRect {
-        let side = size * 1.4
-        return CGRect(x: bounds.maxX - side * 0.45, y: -side * 0.58, width: side, height: side)
+        let side = 60 * scale * 1.5
+        let middle = CGPoint(x: bounds.maxX + OrcaBadgeArt.perch.x * scale, y: OrcaBadgeArt.perch.y * scale)
+        return CGRect(x: middle.x - side / 2, y: middle.y - side / 2, width: side, height: side)
     }
 
     override func viewDidMoveToWindow() {
@@ -89,50 +92,54 @@ final class OrcaTierBadge: NSView {
 
     private func refresh(_ parents: [String: String]) {
         tier = card.map { OrcaTier.of($0.surfaceTree.map(\.id), parents: parents) }
+        // A stack's rows show each terminal's tier instead (OrcaStack).
+        isHidden = card.map { !OrcaStack.headerRows(of: $0, parents: parents).isEmpty } ?? false
     }
 
-    /// The royal crown: five points with a ball on three, over a band,
-    /// about 30 wide round its middle.
-    static func crown() -> NSBezierPath {
-        let path = NSBezierPath()
-        path.move(to: CGPoint(x: -11, y: 6))
-        for point in [(-13, -6), (-5, 0), (0, -9), (5, 0), (13, -6), (11, 6)] {
-            path.line(to: CGPoint(x: point.0, y: point.1))
-        }
-        path.close()
-        path.append(NSBezierPath(roundedRect: CGRect(x: -11, y: 7, width: 22, height: 3.5), xRadius: 1.2, yRadius: 1.2))
-        for ball in [CGPoint(x: -13, y: -7), CGPoint(x: 0, y: -10), CGPoint(x: 13, y: -7)] {
-            path.append(NSBezierPath(ovalIn: CGRect(x: ball.x - 2, y: ball.y - 2, width: 4, height: 4)))
-        }
-        return path
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        art.frame = bounds
+        CATransaction.commit()
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        guard let tier else { return }
-        let glyph = bounds.width / 1.4
-        if tier == .royal, let context = NSGraphicsContext.current?.cgContext {
-            context.saveGState()
-            context.translateBy(x: bounds.midX, y: bounds.midY)
-            context.rotate(by: Self.tilt * .pi / 180)
-            context.scaleBy(x: glyph / 28, y: glyph / 28)
-            context.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: NSColor.black.withAlphaComponent(0.55).cgColor)
-            tier.color.setFill()
-            Self.crown().fill()
-            context.restoreGState()
-            return
-        }
-        let config = NSImage.SymbolConfiguration(pointSize: glyph, weight: .semibold)
-            .applying(.init(paletteColors: [tier.color]))
-        guard let image = NSImage(systemSymbolName: tier.symbol, accessibilityDescription: tier.word)?
-            .withSymbolConfiguration(config), let context = NSGraphicsContext.current?.cgContext else { return }
-        context.saveGState()
-        context.translateBy(x: bounds.midX, y: bounds.midY)
-        context.rotate(by: Self.tilt * .pi / 180)
-        context.setShadow(offset: CGSize(width: 0, height: 1), blur: 3, color: NSColor.black.withAlphaComponent(0.55).cgColor)
-        let size = image.size
-        image.draw(in: CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height),
-                   from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
-        context.restoreGState()
+    private func showArt() {
+        art.contents = tier.map(Self.picture)
+    }
+
+    /// Pictures already drawn, by tier.
+    private static var pictures: [OrcaTier: CGImage] = [:]
+    /// Pixels per point: sharp up to the canvas's closest zoom on a Retina
+    /// screen.
+    private static let pixels: CGFloat = 2 * CanvasZoom.maximum
+
+    private static func picture(_ tier: OrcaTier) -> CGImage? {
+        if let picture = pictures[tier] { return picture }
+        let side = frame(in: .zero).width
+        let pixelSide = Int((side * pixels).rounded(.up))
+        guard let context = CGContext(
+            data: nil, width: pixelSide, height: pixelSide, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        // y down, like the drawings.
+        context.translateBy(x: 0, y: CGFloat(pixelSide))
+        context.scaleBy(x: pixels, y: -pixels)
+        context.translateBy(x: side / 2, y: side / 2)
+        context.rotate(by: OrcaBadgeArt.tilt * .pi / 180)
+        context.scaleBy(x: scale, y: scale)
+        // A shadow's offset and blur are in pixels, y up.
+        context.setShadow(offset: CGSize(width: 0, height: -2 * pixels), blur: 4 * pixels,
+                          color: NSColor.black.withAlphaComponent(0.6).cgColor)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        OrcaBadgeArt.draw(tier)
+        NSGraphicsContext.restoreGraphicsState()
+        context.endTransparencyLayer()
+        let picture = context.makeImage()
+        pictures[tier] = picture
+        return picture
     }
 }
 #endif

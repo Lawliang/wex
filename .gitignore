@@ -10,6 +10,10 @@
 zig-cache/
 .zig-cache/
 zig-out/
+# macos/engine.sh, while it swaps an engine in
+zig-out.old/
+zig-out.taking/
+macos/GhosttyKit.taking/
 /build.zig.zon.bak
 /result*
 /.nixos-test-history
@@ -38,3 +42,4 @@ macos/LosttyRemote/.swiftpm/
 # pstack run state: orchestrate folders and decision trails stay local.
 /orchestrate/
 /.audit/
+mods/*/tsconfig.json

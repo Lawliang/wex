@@ -458,6 +458,10 @@ language: ?[:0]const u8 = null,
 /// bar, rect, and outlined rect.
 /// See the notes about adjustments in `adjust-cell-width`.
 @"adjust-cursor-height": ?MetricModifier = null,
+/// Lostty: width in pixels or percentage adjustment of the block and
+/// outlined block cursors, which keep to the right of their cell.
+/// See the notes about adjustments in `adjust-cell-width`.
+@"adjust-cursor-width": ?MetricModifier = null,
 /// Thickness in pixels or percentage adjustment of box drawing characters.
 /// See the notes about adjustments in `adjust-cell-width`.
 @"adjust-box-thickness": ?MetricModifier = null,
@@ -846,6 +850,10 @@ palette: Palette = .{},
 ///   * `cell-background` - Match the cell background color.
 ///     (Available since: 1.2.0)
 @"cursor-color": ?TerminalColor = null,
+
+/// Lostty: the cursor's color while its terminal isn't focused (the hollow
+/// box). Unset, it's `cursor-color`'s, as in Ghostty.
+@"cursor-color-unfocused": ?Color = null,
 
 /// The opacity level (opposite of transparency) of the cursor. A value of 1
 /// is fully opaque and a value of 0 is fully transparent. A value less than 0

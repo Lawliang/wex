@@ -438,12 +438,13 @@ extension Ghostty {
             if let bin = Bundle.main.executableURL?.path {
                 surface_cfg.environmentVariables[ClaudeConstants.binEnvKey] = bin
             }
-            // Prompt sharpener: Claude Code in this pane loads Lostty's mod.
-            if let mod = Sharpener.modPath {
+            // Prompt sharpener and turn view: Claude Code in this pane loads
+            // Lostty's mods.
+            if !Sharpener.modPaths.isEmpty {
                 surface_cfg.environmentVariables[Sharpener.pluginDirsKey] = Sharpener.pluginDirs(
                     existing: surface_cfg.environmentVariables[Sharpener.pluginDirsKey]
                         ?? ProcessInfo.processInfo.environment[Sharpener.pluginDirsKey],
-                    mod: mod)
+                    mods: Sharpener.modPaths)
             }
             // Lostty Guard: `+guard` asks this app's socket, not another build's.
             if AgentCoordination.isOn {
@@ -1213,13 +1214,14 @@ extension Ghostty {
         override func scrollWheel(with event: NSEvent) {
             // Lostty Canvas: scrolling over the focused pane on a card scrolls
             // it, and over any other pane pans the canvas; ⌥ swaps the two,
-            // ⌘ zooms the canvas over any pane, and a scroll soon after the
+            // ⌃ or ⌘ zooms the canvas over any pane, and a scroll soon after the
             // canvas panned pans it on, unless a click came between. Decided as the scroll starts
             // (CanvasScrollView.scrollingPane).
             if let canvas = canvasScrollView {
                 if CanvasScrollView.startsScroll(event) {
                     let focused = window?.firstResponder === self || canvas.focusedPane?() === self
-                    let mine = focused != event.modifierFlags.contains(.option) && !event.modifierFlags.contains(.command)
+                    let mine = focused != event.modifierFlags.contains(.option)
+                        && event.modifierFlags.isDisjoint(with: [.command, .control])
                         && !canvas.panCarriesOn()
                     canvas.scrollingPane = mine ? self : nil
                     canvas.scrollingTicket = nil

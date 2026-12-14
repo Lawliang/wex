@@ -79,26 +79,56 @@ final class ExtensionSidebarModel: ObservableObject {
     /// A canvas card's panes' own background: in the Mockup window style
     /// its bars are one surface with them. Nil in a window.
     @Published var cardColor: NSColor?
+    /// The focused pane's own background, for rows drawn as part of the
+    /// terminal (TurnPin).
+    @Published var paneColor: NSColor?
     /// The bottom bar shows the apps in place of Claude's usage.
     @Published private(set) var showsApps = false
     /// A new window's "what's it for?" question, over everything in it.
     @Published var newWindowPrompt: NewWindowPrompt?
+    /// Where the terminals are, under the bars around them, in the window's
+    /// or card's terminal view: the question centers on them.
+    @Published var terminalsFrame: CGRect?
 
     /// Gives keyboard focus back to the window's focused pane. Set by the
     /// window's controller.
     var focusTerminal: @MainActor () -> Void = {}
 
-    /// The strip of the focused pane's subagents and shells shows under the
+    /// The strip of the focused pane's background tasks shows above the
     /// bottom bar (PaneTaskStrip).
-    @Published private(set) var showsTasks = false
+    var showsTasks: Bool { taskStripHeight > 0 }
+    /// The strip's height: what its rows take, so it never leaves a gap
+    /// under them.
+    @Published private(set) var taskStripHeight: CGFloat = 0
+    /// The line for a sharpened prompt shows. Not in the Lostty window style
+    /// (wex) for now: its look gets redone later, so the line keeps its code.
+    let showsSharpenLine: Bool
+    /// The height of the line that says the focused pane's prompt was
+    /// sharpened (SharpenLine); 0 while there's none.
+    @Published private(set) var sharpenLineHeight: CGFloat = 0
+    /// What the pin with the focused pane's request (TurnPin) and its now
+    /// line (TurnNowLine) take together; 0 while no agent was asked anything.
+    @Published private(set) var turnPinHeight: CGFloat = 0
+    /// All of the request shows over the top of the terminal.
+    @Published var showsTurn = false
+    /// What was typed shows beside what Claude got, over the terminal.
+    @Published var showsSharpened = false
+    /// Orca: the card's helpers are folded away (its header's fold button),
+    /// and its task rows with them, as in wex.
+    @Published var tasksFolded = false
     /// The one shown in the terminal's place (PaneTaskView), by id.
     @Published private(set) var openTaskID: String?
     /// Grows the window (or card) by `delta`, or shrinks it for a negative
     /// one, so the terminal keeps its size as the strip comes and goes;
     /// false when it can't. Set by the window's controller.
     var resizeForTasks: @MainActor (CGFloat) -> Bool = { _ in false }
-    private var grewForTasks = false
+    /// How much the window grew for the rows, the line and the pin, to give
+    /// back when they go. A saved size leaves it out: they come back and
+    /// grow it again.
+    private(set) var grownForTasks: CGFloat = 0
     private var tasksWatch: AnyCancellable?
+    /// The rewrite the line is for.
+    private var sharpenedID: String?
 
     /// The Branches panel's state; idle until Branches opens.
     let branches: BranchesModel
@@ -111,20 +141,31 @@ final class ExtensionSidebarModel: ObservableObject {
 
     init(
         branches: BranchesModel? = nil, channel: LosttyChannel = .current, notifications: Bool = true,
-        skinsPaused: Bool = SkinsRuntime.paused, branchesHidden: Bool = LosttyExtension.branchesHidden
+        skinsPaused: Bool = SkinsRuntime.paused, branchesHidden: Bool = LosttyExtension.branchesHidden,
+        sharpenLine: Bool = !LosttyWindowStyle.isMockup
     ) {
+        showsSharpenLine = sharpenLine
         self.branches = branches ?? BranchesModel()
         available = LosttyExtension.available(in: channel, skinsPaused: skinsPaused, branchesHidden: branchesHidden)
         showsNotifications = notifications
-        tasksWatch = PaneTasks.shared.$lists.combineLatest($focusedSurfaceID)
-            .sink { [weak self] lists, pane in
-                MainActor.assumeIsolated { self?.tasksChanged(pane.flatMap { lists[$0] } ?? []) }
+        tasksWatch = PaneTasks.shared.$lists
+            .combineLatest(PaneSharpens.shared.$entries, PaneTurns.shared.$turns, $focusedSurfaceID.combineLatest($tasksFolded))
+            .sink { [weak self] lists, sharpens, turns, focus in
+                MainActor.assumeIsolated {
+                    let (pane, folded) = focus
+                    if let pane { PaneTurns.shared.loadOnce(pane) }
+                    self?.rowsChanged(
+                        pane.flatMap { lists[$0] } ?? [], sharpened: pane.flatMap { sharpens[$0] }?.id,
+                        hasAsk: pane.flatMap { turns[$0] } != nil, folded: folded)
+                }
             }
     }
 
-    /// Shows a subagent or shell in the terminal's place. The pane gives up
+    /// Shows a background task in the terminal's place. The pane gives up
     /// keyboard focus meanwhile, so Esc comes back rather than reaching it.
+    /// A click on the open one's row closes it, as in wex.
     func openTask(_ id: String) {
+        if openTaskID == id { return closeTask() }
         openTaskID = id
         if let pane = focusedSurfaceID, let window = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: pane)?.window {
             window.makeFirstResponder(nil)
@@ -135,21 +176,35 @@ final class ExtensionSidebarModel: ObservableObject {
         guard openTaskID != nil else { return }
         openTaskID = nil
         focusTerminal()
+        // A failed one stays, as in wex, until its × takes it away.
     }
 
-    /// The focused pane's tasks changed: the strip comes or goes, growing
-    /// or shrinking the window first so the terminal is laid out once.
-    private func tasksChanged(_ list: [PaneTask]) {
+    /// The focused pane's tasks, its sharpened prompt or its request changed:
+    /// the rows, the line and the pin come, grow or go, resizing the window first so the
+    /// terminal is laid out once.
+    private func rowsChanged(_ list: [PaneTask], sharpened: String?, hasAsk: Bool, folded: Bool) {
+        if !hasAsk { showsTurn = false }
         if let open = openTaskID, !list.contains(where: { $0.id == open }) { closeTask() }
-        let shown = !list.isEmpty
-        guard shown != showsTasks else { return }
-        if shown {
-            grewForTasks = resizeForTasks(PaneTaskStrip.height)
-        } else if grewForTasks {
-            _ = resizeForTasks(-PaneTaskStrip.height)
-            grewForTasks = false
+        if sharpened != sharpenedID {
+            sharpenedID = sharpened
+            showsSharpened = false
         }
-        showsTasks = shown
+        setHeights(
+            tasks: folded ? 0 : PaneTaskRows.height(rows: list.count), sharpen: sharpened == nil || !showsSharpenLine ? 0 : PaneTaskRows.rowHeight,
+            pin: hasAsk ? TurnPin.height : 0)
+    }
+
+    private func setHeights(tasks: CGFloat, sharpen: CGFloat, pin: CGFloat) {
+        guard tasks != taskStripHeight || sharpen != sharpenLineHeight || pin != turnPinHeight else { return }
+        let delta = tasks + sharpen + pin - grownForTasks
+        // Grow only from a window that grew for them already, or for the
+        // first one; shrink by no more than it grew.
+        if delta != 0, grownForTasks > 0 || taskStripHeight + sharpenLineHeight + turnPinHeight == 0 || delta < 0, resizeForTasks(delta) {
+            grownForTasks += delta
+        }
+        if taskStripHeight != tasks { taskStripHeight = tasks }
+        if sharpenLineHeight != sharpen { sharpenLineHeight = sharpen }
+        if turnPinHeight != pin { turnPinHeight = pin }
     }
 
     /// Clicking an icon opens its extension; clicking the open one closes it.

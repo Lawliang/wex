@@ -103,6 +103,8 @@ final class PaneAgentModels: ObservableObject {
     static let shared = PaneAgentModels()
 
     @Published private(set) var models: [UUID: Model] = [:]
+    /// The agent each pane's hooks say runs there, Claude included.
+    @Published private(set) var agents: [UUID: TerminalAgent] = [:]
     /// Bumped when a model list loads, so the bar redraws with its names.
     @Published private(set) var lists = 0
 
@@ -112,8 +114,13 @@ final class PaneAgentModels: ObservableObject {
         if models[pane] != model { models[pane] = model }
     }
 
+    func saw(_ pane: UUID, _ agent: TerminalAgent) {
+        if agents[pane] != agent { agents[pane] = agent }
+    }
+
     func forget(_ pane: UUID) {
         if models[pane] != nil { models[pane] = nil }
+        if agents[pane] != nil { agents[pane] = nil }
     }
 
     func listsChanged() { lists += 1 }
@@ -169,8 +176,8 @@ final class ClaudeModelQueue: ObservableObject {
     static let returnKey = "\\r"
     /// How often, and how many times, Lostty looks for Claude Code's
     /// "Switch model?" after typing the command.
-    static let confirmDelay: TimeInterval = 1
-    static let confirmTries = 4
+    static let confirmDelay: TimeInterval = 0.1
+    static let confirmTries = 40
 
     @Published private(set) var queued: [UUID: Switch] = [:]
     private let hands: Hands

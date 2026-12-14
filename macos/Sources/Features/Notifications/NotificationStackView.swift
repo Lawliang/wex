@@ -236,17 +236,18 @@ private struct NotificationBubble: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(item.title)
                         .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(LosttyTheme.textPrimary)
                         .lineLimit(hovering ? nil : 1)
                     Spacer(minLength: 0)
                     TimelineView(.periodic(from: .now, by: 30)) { context in
                         Text(LosttyNotification.age(of: item.posted, now: context.date))
                             .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(LosttyTheme.textSecondary)
                     }
                 }
                 Text(item.detail)
                     .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(LosttyTheme.textSecondary)
                     .lineLimit(hovering ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
                 if item.actionTitle != nil || item.secondaryTitle != nil {
@@ -258,15 +259,16 @@ private struct NotificationBubble: View {
                                 .foregroundStyle(.white)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 4)
-                                .background(Capsule().fill(Color.accentColor))
+                                .background(Capsule().fill(LosttyTheme.accent))
                         }
                         if let title = item.secondaryTitle, let action = item.secondaryAction {
                             Button(title) { action() }
                                 .buttonStyle(.plain)
                                 .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(LosttyTheme.textPrimary)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 4)
-                                .background(Capsule().fill(Color.primary.opacity(0.12)))
+                                .background(Capsule().fill(LosttyTheme.textPrimary.opacity(0.07)))
                         }
                     }
                     .padding(.top, 6)
@@ -364,23 +366,19 @@ private struct NotificationBubble: View {
 
     private var tint: Color {
         switch item.style {
-        case .attention: Color(red: 0.36, green: 0.36, blue: 0.95)
-        case .success: Color(red: 0.2, green: 0.7, blue: 0.4)
-        case .failure: Color(red: 0.9, green: 0.36, blue: 0.3)
+        case .attention: LosttyTheme.warning
+        case .success: LosttyTheme.success
+        case .failure: LosttyTheme.danger
         case .update: LosttyTheme.accent
         }
     }
 }
 
 private extension View {
-    /// Liquid Glass on macOS 26, frosted material before it.
-    @ViewBuilder
-    func glass<S: Shape>(in shape: S) -> some View {
-        if #available(macOS 26, *) {
-            glassEffect(.regular, in: shape)
-        } else {
-            background(shape.fill(.regularMaterial))
-        }
+    /// wex's flat panel: the raised surface inside a hairline, no glass.
+    func glass<S: InsettableShape>(in shape: S) -> some View {
+        background(shape.fill(LosttyTheme.surfaceRaised))
+            .overlay(shape.strokeBorder(LosttyTheme.hairline, lineWidth: 1))
     }
 }
 
