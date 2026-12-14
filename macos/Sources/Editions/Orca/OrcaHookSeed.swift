@@ -37,7 +37,7 @@ final class OrcaHookSeed {
 
     static var aliveURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/editions/orca/alive")
+            .appendingPathComponent("Wex/editions/orca/alive")
     }
 
     /// Once, at launch, after a restart's carry is restored.

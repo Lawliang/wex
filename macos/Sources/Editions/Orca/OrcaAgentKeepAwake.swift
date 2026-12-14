@@ -39,7 +39,7 @@ final class OrcaAgentKeepAwake: NSObject {
 
     nonisolated static var defaultURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/editions/orca/keep-awake.json")
+            .appendingPathComponent("Wex/editions/orca/keep-awake.json")
     }
 
     /// The Mac is kept from idle sleep right now.

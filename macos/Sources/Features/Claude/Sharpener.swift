@@ -44,7 +44,7 @@ enum Sharpener {
     /// pane's switch (`on/<pane>`).
     static var folder: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Lostty/sharpener")
+            .appendingPathComponent("Library/Application Support/Wex/sharpener")
     }
 
     /// One prompt from the log: what was typed and what Claude got. A

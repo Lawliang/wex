@@ -77,7 +77,7 @@ struct SettingsView: View {
             }
             .formStyle(.grouped)
 
-            Text("Terminal settings live in ~/.config/lostty/config "
+            Text("Terminal settings live in ~/.config/wex/config "
                  + "(Lostty → Preferences… opens it).")
                 .font(.caption)
                 .foregroundStyle(.secondary)

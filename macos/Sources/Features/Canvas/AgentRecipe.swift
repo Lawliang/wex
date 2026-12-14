@@ -4,7 +4,7 @@ import LosttyRemote
 
 /// A kind of agent the + menu's New Agent list opens: a terminal that
 /// starts Claude (or Codex) with its own instructions, model and skills.
-/// Lostty has three built in; a Markdown file in `~/.config/lostty/agents`
+/// Lostty has three built in; a Markdown file in `~/.config/wex/agents`
 /// adds one, or replaces a built-in one of the same name:
 ///
 ///     ---
@@ -32,7 +32,7 @@ struct AgentRecipe: Equatable, Identifiable {
 
     /// Where your own agents live.
     static var folder: URL {
-        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/lostty/agents")
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".config/wex/agents")
     }
 
     /// The built-in agents, then yours in name order; one of yours with a
