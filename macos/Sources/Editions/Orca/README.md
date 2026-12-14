@@ -137,7 +137,8 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   full height, then fade out a little further on. A thin line along the
   bottom glows with them. The smoke takes the color of the card's zone.
   On a card's header it keeps its screen size at any zoom, as wex draws
-  it, and with Reduce Motion on there is no smoke at all.
+  it, and keeps moving while you pan or zoom (wex pauses it; the owner
+  chose to keep it running). With Reduce Motion on there is no smoke.
   When the work ends, no new wisps start and the last ones drift out. It
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).
