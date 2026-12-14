@@ -134,7 +134,7 @@ final class OrcaBannerMenu: NSObject {
     static let shared = OrcaBannerMenu()
 
     func menuItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "Agent Banners When Lostty Is Behind", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: "Agent Banners When Wex Is Behind", action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         for setting in OrcaBannerSetting.allCases {
             let choice = NSMenuItem(title: setting.title, action: #selector(choose(_:)), keyEquivalent: "")

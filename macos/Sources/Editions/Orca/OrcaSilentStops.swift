@@ -57,7 +57,7 @@ extension OrcaSilentStops {
 
     /// The manager's news: short, pointing at the board.
     static func line(_ key: String, feature: String) -> String {
-        "Lostty: \(key) · \(feature) stopped without reporting. Run `lostty +ticket show \(key)`."
+        "Wex: \(key) · \(feature) stopped without reporting. Run `wex +ticket show \(key)`."
     }
 }
 #endif
