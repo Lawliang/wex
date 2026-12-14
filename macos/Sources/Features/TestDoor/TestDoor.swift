@@ -38,8 +38,8 @@ enum TestDoor {
     /// Starts reading the door's commands, when it is open.
     static func start() {
         guard let path else { return }
-        actAsActive()
         keepBehind()
+        lendTrackingAreas()
         if access(path, F_OK) != 0 { mkfifo(path, 0o600) }
         // Read and write, so the FIFO never ends when a writer closes it.
         let fd = open(path, O_RDWR)
@@ -52,18 +52,91 @@ enum TestDoor {
         reader = handle
     }
 
-    /// AppKit drops a click, and skips hover, in an app that isn't active:
-    /// behind the door the app counts as active while it stays behind.
-    private static func actAsActive() {
-        guard let method = class_getInstanceMethod(NSApplication.self, #selector(getter: NSApplication.isActive)) else { return }
-        let always: @convention(block) (AnyObject) -> Bool = { _ in true }
-        method_setImplementation(method, imp_implementationWithBlock(always))
+    private static var lentArea = 0
+
+    /// An enter or exit event made here names its tracking area, as one from
+    /// the window server does; SwiftUI's hover reads it.
+    private static func lendTrackingAreas() {
+        let selector = #selector(getter: NSEvent.trackingArea)
+        guard let method = class_getInstanceMethod(NSEvent.self, selector) else { return }
+        typealias Get = @convention(c) (NSEvent, Selector) -> NSTrackingArea?
+        let original = unsafeBitCast(method_getImplementation(method), to: Get.self)
+        let lent: @convention(block) (NSEvent) -> NSTrackingArea? = { event in
+            (objc_getAssociatedObject(event, &lentArea) as? NSTrackingArea) ?? original(event, selector)
+        }
+        method_setImplementation(method, imp_implementationWithBlock(lent))
     }
 
-    /// A window brought to the front goes just above the app's own front
-    /// window instead, or under the front window of the owner's app: an
-    /// app that counts as active would otherwise come over theirs.
+    /// The tracking areas the pointer is in, as the door moved it.
+    private static var inside: [NSTrackingArea] = []
+
+    /// The pointer moves to `point`: the window server isn't told, so the
+    /// door tells each tracking area it enters or leaves, and the views
+    /// under it that follow the pointer, itself.
+    private static func hover(_ point: NSPoint, in window: NSWindow) {
+        guard let root = window.contentView?.superview ?? window.contentView else { return }
+        var now: [NSTrackingArea] = []
+        func walk(_ view: NSView) {
+            guard !view.isHidden else { return }
+            let local = view.convert(point, from: nil)
+            for area in view.trackingAreas {
+                let rect = area.options.contains(.inVisibleRect) ? view.visibleRect : area.rect
+                if rect.contains(local) { now.append(area) }
+            }
+            for sub in view.subviews { walk(sub) }
+        }
+        walk(root)
+        let time = ProcessInfo.processInfo.systemUptime
+        func tell(_ type: NSEvent.EventType, _ area: NSTrackingArea) {
+            guard let event = NSEvent.enterExitEvent(
+                with: type, location: point, modifierFlags: [], timestamp: time, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, trackingNumber: 0, userData: nil) else { return }
+            objc_setAssociatedObject(event, &lentArea, area, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            let owner = area.owner as? NSResponder
+            if type == .mouseEntered { owner?.mouseEntered(with: event) } else { owner?.mouseExited(with: event) }
+        }
+        for area in inside where !now.contains(where: { $0 === area }) { tell(.mouseExited, area) }
+        for area in now where !inside.contains(where: { $0 === area }) { tell(.mouseEntered, area) }
+        inside = now
+        guard let moved = NSEvent.mouseEvent(
+            with: .mouseMoved, location: point, modifierFlags: [], timestamp: time, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+        var told: [ObjectIdentifier] = []
+        for area in now where area.options.contains(.mouseMoved) {
+            guard let owner = area.owner as? NSResponder, !told.contains(ObjectIdentifier(owner)) else { continue }
+            told.append(ObjectIdentifier(owner))
+            owner.mouseMoved(with: moved)
+        }
+    }
+
+    /// A window brought to the very front goes just under the owner's front
+    /// window instead.
     private static func keepBehind() {
+        // The app never activates itself: pressing a terminal asks to.
+        let never: @convention(block) (AnyObject) -> Void = { _ in
+            NSLog("TestDoor: kept the app from activating: \(Thread.callStackSymbols.dropFirst(2).prefix(4).joined(separator: " | "))")
+        }
+        for selector in [#selector(NSApplication.activate(ignoringOtherApps:)), NSSelectorFromString("activate")] {
+            if let method = class_getInstanceMethod(NSApplication.self, selector) {
+                method_setImplementation(method, imp_implementationWithBlock(never))
+            }
+        }
+        if let method = class_getInstanceMethod(NSRunningApplication.self, #selector(NSRunningApplication.activate(options:))) {
+            typealias Activate = @convention(c) (NSRunningApplication, Selector, UInt) -> Bool
+            let original = unsafeBitCast(method_getImplementation(method), to: Activate.self)
+            let notMe: @convention(block) (NSRunningApplication, UInt) -> Bool = { app, options in
+                app == NSRunningApplication.current ? false : original(app, #selector(NSRunningApplication.activate(options:)), options)
+            }
+            method_setImplementation(method, imp_implementationWithBlock(notMe))
+        }
+        if let method = class_getInstanceMethod(NSWindow.self, #selector(NSWindow.makeKey)) {
+            typealias Key = @convention(c) (NSWindow, Selector) -> Void
+            let original = unsafeBitCast(method_getImplementation(method), to: Key.self)
+            let quiet: @convention(block) (NSWindow) -> Void = { window in
+                if !window.isVisible { original(window, #selector(NSWindow.makeKey)) }
+            }
+            method_setImplementation(method, imp_implementationWithBlock(quiet))
+        }
         let selector = #selector(NSWindow.order(_:relativeTo:))
         guard let method = class_getInstanceMethod(NSWindow.self, selector) else { return }
         typealias Order = @convention(c) (NSWindow, Selector, Int, Int) -> Void
@@ -76,19 +149,49 @@ enum TestDoor {
             }
         }
         method_setImplementation(method, imp_implementationWithBlock(guarded))
+
+        // A window already showing isn't brought forward, nor made key: in
+        // the back, a key window comes to the front.
+        typealias Show = @convention(c) (NSWindow, Selector, Any?) -> Void
+        for selector in [#selector(NSWindow.makeKeyAndOrderFront(_:)), #selector(NSWindow.orderFront(_:))] {
+            guard let method = class_getInstanceMethod(NSWindow.self, selector) else { continue }
+            let original = unsafeBitCast(method_getImplementation(method), to: Show.self)
+            let back: @convention(block) (NSWindow, Any?) -> Void = { window, sender in
+                if !window.isVisible {
+                    original(window, selector, sender)
+                    sendBack(window)
+                }
+            }
+            method_setImplementation(method, imp_implementationWithBlock(back))
+        }
+        let regardless = #selector(NSWindow.orderFrontRegardless)
+        if let method = class_getInstanceMethod(NSWindow.self, regardless) {
+            typealias Order = @convention(c) (NSWindow, Selector) -> Void
+            let original = unsafeBitCast(method_getImplementation(method), to: Order.self)
+            let back: @convention(block) (NSWindow) -> Void = { window in
+                guard !window.isVisible else { return }
+                original(window, regardless)
+                sendBack(window)
+            }
+            method_setImplementation(method, imp_implementationWithBlock(back))
+        }
     }
 
-    /// Where `window` goes instead of the very front: above the app's own
-    /// front window at its level, else below the front window of another app.
+    /// A window just shown goes back behind the owner's, unless it rides
+    /// on a parent window.
+    private static func sendBack(_ window: NSWindow) {
+        guard window.parent == nil, let (mode, number) = behind(window) else { return }
+        window.order(mode, relativeTo: number)
+    }
+
+    /// Where `window` goes instead of the very front: just below the front
+    /// window of another app at its level.
     private static func behind(_ window: NSWindow) -> (NSWindow.OrderingMode, Int)? {
         guard let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else { return nil }
         let me = Int(ProcessInfo.processInfo.processIdentifier), level = window.level.rawValue
         let same = list.filter { ($0[kCGWindowLayer as String] as? Int) == level }
         func number(_ entry: [String: Any]) -> Int { entry[kCGWindowNumber as String] as? Int ?? 0 }
         func pid(_ entry: [String: Any]) -> Int { entry[kCGWindowOwnerPID as String] as? Int ?? 0 }
-        if let mine = same.first(where: { pid($0) == me && number($0) != window.windowNumber }) {
-            return (.above, number(mine))
-        }
         return same.first { pid($0) != me }.map { (.below, number($0)) }
     }
 
@@ -121,12 +224,21 @@ enum TestDoor {
             .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
     }
 
+    /// The window with a text cursor in it, such as a popup's field, which
+    /// keys go to before the main window.
+    private static var typing: NSWindow? {
+        NSApp.windows.first { $0.isVisible && $0.firstResponder is NSTextView }
+    }
+
     /// Runs one command; the reason it couldn't, or nil.
     private static func run(_ line: String) -> String? {
         let words = line.split(separator: " ", maxSplits: 1).map(String.init)
         let verb = words[0], rest = words.count > 1 ? words[1] : ""
         let args = rest.split(separator: " ").map(String.init)
-        guard let window else { return "no window" }
+        guard let window else {
+            let all = NSApp.windows.map { "\($0.windowNumber) visible=\($0.isVisible) level=\($0.level.rawValue) \(Int($0.frame.width))x\(Int($0.frame.height)) \(type(of: $0))" }
+            return "no window among \(all.joined(separator: "; "))"
+        }
         let number = { (i: Int) in args.count > i ? Double(args[i]) : nil }
         func point() -> NSPoint? {
             guard let x = number(0), let y = number(1) else { return nil }
@@ -135,25 +247,27 @@ enum TestDoor {
         switch verb {
         case "move":
             guard let p = point() else { return "needs X Y" }
-            post(.mouseMoved, at: p, in: window)
+            hover(p, in: window)
         case "click":
             guard let p = point() else { return "needs X Y" }
             let right = args.count > 2 && args[2] == "right"
-            post(right ? .rightMouseDown : .leftMouseDown, at: p, in: window)
+            // The release waits in the queue for a control that tracks the
+            // press in a loop of its own; the press goes straight in.
             post(right ? .rightMouseUp : .leftMouseUp, at: p, in: window)
+            press(right ? .rightMouseDown : .leftMouseDown, at: p, in: window)
         case "down", "drag", "up":
             guard let p = point() else { return "needs X Y" }
-            post(verb == "down" ? .leftMouseDown : verb == "up" ? .leftMouseUp : .leftMouseDragged, at: p, in: window)
+            press(verb == "down" ? .leftMouseDown : verb == "up" ? .leftMouseUp : .leftMouseDragged, at: p, in: window)
         case "scroll":
             guard let p = point(), let dy = number(2) else { return "needs X Y DY" }
             scroll(dy, at: p, in: window)
         case "key":
             guard let key = Key(rest) else { return "unknown key" }
-            press(key, in: window)
+            press(key, in: typing ?? window)
         case "type":
             for character in rest {
                 guard let key = Key(String(character)) else { return "can't type \(character)" }
-                press(key, in: window)
+                press(key, in: typing ?? window)
             }
         default:
             return "unknown command"
@@ -174,6 +288,36 @@ enum TestDoor {
         NSApp.postEvent(event, atStart: false)
     }
 
+    /// A press, taken in the back as a drag from a background window is:
+    /// every view under it takes a first click and holds the window's
+    /// ordering, and the app is told not to bring the window forward.
+    private static func press(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow) {
+        eventNumber += 1
+        guard let event = NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
+            pressure: type == .leftMouseUp ? 0 : 1) else { return }
+        stayBack(at: point, in: window)
+        NSApp.preventWindowOrdering()
+        window.sendEvent(event)
+        NSApp.preventWindowOrdering()
+    }
+
+    /// Every view under `point` takes a first click without bringing its
+    /// window forward.
+    private static func stayBack(at point: NSPoint, in window: NSWindow) {
+        let yes: @convention(block) (NSView, NSEvent?) -> Bool = { _, _ in true }
+        var view = (window.contentView?.superview ?? window.contentView)?.hitTest(point)
+        while let current = view {
+            for selector in [#selector(NSView.acceptsFirstMouse(for:)), #selector(NSView.shouldDelayWindowOrdering(for:))] {
+                if let method = class_getInstanceMethod(type(of: current), selector) {
+                    method_setImplementation(method, imp_implementationWithBlock(yes))
+                }
+            }
+            view = current.superview
+        }
+    }
+
     private static func scroll(_ lines: Double, at point: NSPoint, in window: NSWindow) {
         let screen = window.convertPoint(toScreen: point)
         let height = NSScreen.screens.first?.frame.height ?? 0
@@ -181,7 +325,7 @@ enum TestDoor {
             scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: Int32(lines), wheel2: 0, wheel3: 0) else { return }
         cg.location = CGPoint(x: screen.x, y: height - screen.y)
         guard let event = NSEvent(cgEvent: cg) else { return }
-        NSApp.postEvent(event, atStart: false)
+        window.sendEvent(event)
     }
 
     private static func press(_ key: Key, in window: NSWindow) {
