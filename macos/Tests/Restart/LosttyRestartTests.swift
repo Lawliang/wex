@@ -6,8 +6,8 @@ import Testing
 @MainActor
 struct LosttyRestartTests {
     @Test func theReopenScriptWaitsThenOpensThisBundle() {
-        let script = LosttyRestart.reopenScript(pid: 4242, bundle: "/Applications/Lostty (previous).app")
-        #expect(script == "while kill -0 4242 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open -n '/Applications/Lostty (previous).app'")
+        let script = LosttyRestart.reopenScript(pid: 4242, bundle: "/Applications/Wex (previous).app")
+        #expect(script == "while kill -0 4242 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open -n '/Applications/Wex (previous).app'")
     }
 
     @Test func theHelperRunsDetached() throws {
@@ -58,7 +58,7 @@ struct LosttyRestartTests {
     @Test func aHalfCopiedBundleIsNotOneToOpen() throws {
         let fake = FileManager.default.temporaryDirectory.appendingPathComponent("Half-\(UUID().uuidString).app")
         try FileManager.default.createDirectory(at: fake.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
-        try Data("not a binary".utf8).write(to: fake.appendingPathComponent("Contents/MacOS/lostty"))
+        try Data("not a binary".utf8).write(to: fake.appendingPathComponent("Contents/MacOS/wex"))
         #expect(!LosttyRestart.bundleIsComplete(atPath: fake.path))
         #expect(LosttyRestart.bundleIsComplete(atPath: Bundle.main.bundlePath))
     }
