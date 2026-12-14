@@ -17,10 +17,10 @@ pub const Options = struct {
     }
 };
 
-/// The `tmux-rename` command is run by Lostty's zsh snippet when the shell
+/// The `tmux-rename` command is run by Wex's zsh snippet when the shell
 /// enters another project: it renames the pane's tmux session after the
 /// project (`idfk`, then `idfk-2` for a second pane there), which is how the
-/// phone lists sessions. Outside Lostty's tmux it does nothing; it never
+/// phone lists sessions. Outside Wex's tmux it does nothing; it never
 /// prints and always exits 0.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);

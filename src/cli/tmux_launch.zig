@@ -16,11 +16,11 @@ pub const Options = struct {
     }
 };
 
-/// The `tmux-launch` command is what each new Lostty pane runs: it starts
-/// the pane's shell in its own session on Lostty's private tmux (`tmux -L
+/// The `tmux-launch` command is what each new Wex pane runs: it starts
+/// the pane's shell in its own session on Wex's private tmux (`tmux -L
 /// lostty`) and attaches to it, so the shell outlives the window and can be
 /// picked up from the phone. `--attach=<session id>` adopts an existing
-/// session instead, and a pane a crashed Lostty showed adopts its old one.
+/// session instead, and a pane a crashed Wex showed adopts its old one.
 /// If tmux is missing or fails, it prints one line saying so and runs a
 /// plain login shell.
 pub fn run(gpa: Allocator) !u8 {
@@ -81,7 +81,7 @@ pub fn run(gpa: Allocator) !u8 {
 
     const attach = session.attachArgv(alloc, tmux, id) catch return fallback(alloc, env, failed);
     const err = std.process.execve(alloc, attach, &clean_env);
-    std.log.warn("lostty: could not attach to tmux: {}", .{err});
+    std.log.warn("wex: could not attach to tmux: {}", .{err});
     return fallback(alloc, env, .tmux_failed);
 }
 
@@ -204,7 +204,7 @@ fn fallback(alloc: Allocator, env: session.Env, notice: session.Notice) u8 {
         }
     }
     const err = std.process.execve(alloc, &.{ shell, "-l" }, &env_map);
-    std.log.err("lostty: could not start {s}: {}", .{ shell, err });
+    std.log.err("wex: could not start {s}: {}", .{ shell, err });
     return 1;
 }
 

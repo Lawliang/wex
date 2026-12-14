@@ -433,4 +433,5 @@ test {
     _ = @import("guard/git.zig");
     _ = @import("guard/catalog.zig");
     _ = @import("guard/decide.zig");
+    _ = @import("wex.zig");
 }

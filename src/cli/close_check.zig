@@ -2,6 +2,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
 const protocol = @import("claude/protocol.zig");
+const wex = @import("wex.zig");
 const claude_state = @import("claude_state.zig");
 
 pub const user_var_name = "LOSTTY_CLOSE_CHECK";
@@ -18,11 +19,11 @@ pub const Options = struct {
     }
 };
 
-/// The `close-check` command answers Lostty's close check: the
-/// lostty-close-check skill runs `+close-check done` when the agent's work
-/// in this pane is finished, so Lostty closes the terminal, or
+/// The `close-check` command answers Wex's close check: the
+/// wex-close-check skill runs `+close-check done` when the agent's work
+/// in this pane is finished, so Wex closes the terminal, or
 /// `+close-check pending` to keep it open. When the owner asks the agent
-/// directly, an unasked `done` closes the pane too. Outside a Lostty terminal it says so and exits 1; a bad argument
+/// directly, an unasked `done` closes the pane too. Outside a Wex terminal it says so and exits 1; a bad argument
 /// exits 2.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);
@@ -32,13 +33,13 @@ pub fn run(gpa: Allocator) !u8 {
     const stderr = std.fs.File.stderr();
     const argv = try std.process.argsAlloc(alloc);
     const answer = parse(argv) orelse {
-        try stderr.writeAll("Usage: lostty +close-check done|pending\n");
+        try stderr.writeAll("Usage: wex +close-check done|pending\n");
         return 2;
     };
 
     const seq = try protocol.encodeUserVar(alloc, user_var_name, answer, claude_state.inTmux());
-    if (std.posix.getenv(protocol.surface_env) == null or !claude_state.send(alloc, seq)) {
-        try stderr.writeAll("Not in a Lostty terminal\n");
+    if (wex.env("SURFACE") == null or !claude_state.send(alloc, seq)) {
+        try stderr.writeAll("Not in a Wex terminal\n");
         return 1;
     }
     return 0;
