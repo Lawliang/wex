@@ -111,7 +111,7 @@ final class CardHeaderView: NSView {
         let awake = menu.addItem(withTitle: "Keep Awake", action: #selector(toggleKeepAwake), keyEquivalent: "")
         awake.target = self
         awake.state = keptAwake ? .on : .off
-        awake.toolTip = "Lostty won't put this card's Claude to sleep when it's idle."
+        awake.toolTip = "Wex won't put this card's Claude to sleep when it's idle."
         menu.addItem(.separator())
         // Orca: a race entry kept, or a worktree Lostty made thrown away.
         if let keep = RaceKeep.menuItem(for: card) { menu.addItem(keep) }

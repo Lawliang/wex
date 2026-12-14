@@ -59,7 +59,7 @@ extension CanvasModel {
     func zoneStart(_ id: UUID) -> String? {
         guard let title = zoneTitle(id) else { return nil }
         let folder = startFolder(ofZone: id).map { " (\(($0 as NSString).abbreviatingWithTildeInPath))" } ?? ""
-        return (["Lostty zone: \(title)\(folder)."] + briefLines(id)).joined(separator: "\n")
+        return (["Wex zone: \(title)\(folder)."] + briefLines(id)).joined(separator: "\n")
     }
 
     /// In a project, outside its domains, with how to claim a feature.
@@ -148,7 +148,7 @@ extension CanvasModel {
     /// other agents know what it works on, with the `names` already used
     /// there, so one feature isn't named two ways.
     static func claimBrief(names: [String] = []) -> String {
-        let brief = "When you start on a feature, run lostty +ticket working \"<feature, a few words>\" "
+        let brief = "When you start on a feature, run wex +ticket working \"<feature, a few words>\" "
             + "so the zone's other agents know."
         return names.isEmpty ? brief : brief + " Reuse one of the zone's names when it fits: \(names.joined(separator: ", "))."
     }
@@ -192,10 +192,10 @@ extension CanvasModel {
         return ([
             "You're the manager of \(project.name). You don't write code.",
             "Turn the owner's requests into tickets, one per feature, with "
-                + "lostty +ticket add \"<feature>\" \"<summary>\" \"<details>\".",
-            "Move a queued ticket to another feature with lostty +ticket assign <key> \"<feature>\".",
+                + "wex +ticket add \"<feature>\" \"<summary>\" \"<details>\".",
+            "Move a queued ticket to another feature with wex +ticket assign <key> \"<feature>\".",
             features.isEmpty ? "Features: none yet." : "Features:",
-        ] + features + ["Check lostty +ticket list first, so you don't repeat a ticket."]).joined(separator: "\n")
+        ] + features + ["Check wex +ticket list first, so you don't repeat a ticket."]).joined(separator: "\n")
     }
 
     /// What each project's manager is told of the tickets that became

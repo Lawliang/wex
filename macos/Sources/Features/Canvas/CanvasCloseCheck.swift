@@ -34,13 +34,13 @@ final class CanvasCloseCheck {
     /// What's typed into an agent's prompt to run the skill.
     static func prompt(for agent: HookAgent) -> String {
         switch agent {
-        case .claude: "/lostty-close-check"
-        case .codex, .agy: "Use the lostty-close-check skill."
+        case .claude: "/wex-close-check"
+        case .codex, .agy: "Use the wex-close-check skill."
         }
     }
 
     static func skillInstalled(for agent: HookAgent) -> Bool {
-        let path = "\(NSHomeDirectory())/\(agent.skillsFolder)/lostty-close-check/SKILL.md"
+        let path = "\(NSHomeDirectory())/\(agent.skillsFolder)/wex-close-check/SKILL.md"
         return FileManager.default.fileExists(atPath: path)
     }
 
@@ -128,8 +128,8 @@ final class CanvasCloseCheck {
     /// hooks), then `retry`. Cancel calls the check off.
     private func offerSkills(window: NSWindow, retry: @escaping () -> Void) {
         let alert = NSAlert()
-        alert.messageText = "Install Lostty's skills?"
-        alert.informativeText = "The check asks each agent with Lostty's lostty-close-check skill. Lostty installs its "
+        alert.messageText = "Install Wex's skills?"
+        alert.informativeText = "The check asks each agent with Wex's wex-close-check skill. Wex installs its "
             + "skills with its hooks, in ~/.claude/skills and ~/.codex/skills."
         alert.addButton(withTitle: "Install")
         alert.addButton(withTitle: "Cancel")
@@ -139,7 +139,7 @@ final class CanvasCloseCheck {
             guard result.exitCode == 0 else {
                 let failed = NSAlert()
                 failed.alertStyle = .warning
-                failed.messageText = "Lostty could not install its skills"
+                failed.messageText = "Wex could not install its skills"
                 failed.informativeText = result.stderr.isEmpty ? "Unknown error." : result.stderr
                 failed.beginSheetModal(for: window)
                 return
