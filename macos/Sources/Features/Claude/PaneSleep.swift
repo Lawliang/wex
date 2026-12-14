@@ -214,6 +214,8 @@ extension PaneSleep.Hands {
     static var app: PaneSleep.Hands { PaneSleep.Hands(
         exit: { pane in
             guard let view = PaneTyping.surface(pane) else { return false }
+            // Taken before the exit shows: the cover keeps the terminal as it was.
+            SleepSnapshots.shots[pane] = SleepSnapshots.take(view)
             return TicketDelivery.type("/exit", into: view)
         },
         resume: { agent in
