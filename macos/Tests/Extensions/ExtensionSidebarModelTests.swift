@@ -171,10 +171,10 @@ struct ExtensionSidebarModelTests {
         model.focusedSurfaceID = pane
         let turn = TurnAsk(ask: .init(text: "fix the bar", date: Date()))
         PaneTurns.shared.show(turn, on: pane)
-        #expect(model.turnPinHeight == TurnPin.height && grown == TurnPin.height)
+        #expect(model.turnPinHeight == TurnPin.height(lines: 1) && grown == TurnPin.height(lines: 1))
         model.showsTurn = true
         PaneTurns.shared.show(TurnAsk(ask: turn.ask, since: [.added(turn.ask)]), on: pane)
-        #expect(model.showsTurn && grown == TurnPin.height)
+        #expect(model.showsTurn && grown == TurnPin.height(lines: 1))
         PaneTurns.shared.clear(pane)
         #expect(!model.showsTurn && model.turnPinHeight == 0 && grown == 0)
     }

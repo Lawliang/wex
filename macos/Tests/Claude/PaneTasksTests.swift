@@ -174,6 +174,18 @@ struct PaneTasksTests {
         #expect(tasks.lists[pane]?.map(\.status) == [.done, .failed, .running])
     }
 
+    @MainActor @Test func aFailureGoesOnceATurnBegunAfterItEnds() {
+        let tasks = PaneTasks(), pane = UUID(), start = Date(timeIntervalSince1970: 1_000)
+        tasks.apply(.started(PaneTask(id: "b1", kind: .shell, title: "Review", path: nil)), to: pane, now: start)
+        tasks.apply(.finished("b1", .failed), to: pane, now: start + 10)
+        // The turn it failed in ends: Claude may not have read it yet.
+        tasks.settle(pane, alive: [], now: start + 20)
+        #expect(tasks.lists[pane]?.map(\.id) == ["b1"])
+        // The next turn, begun after it failed, ends: it has been read.
+        tasks.settle(pane, alive: [], now: start + 60)
+        #expect(tasks.lists[pane] == nil)
+    }
+
     @MainActor @Test func aTimerIsDoneOnceItFires() async throws {
         let tasks = PaneTasks()
         let pane = UUID()
