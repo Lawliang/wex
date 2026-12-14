@@ -1777,8 +1777,10 @@ extension Ghostty {
                   let surface = target.target.surface,
                   let surfaceView = self.surfaceView(from: surface),
                   let namePtr = v.name, let valuePtr = v.value,
-                  let name = String(cString: namePtr, encoding: .utf8),
+                  let sentName = String(cString: namePtr, encoding: .utf8),
                   let value = String(cString: valuePtr, encoding: .utf8) else { return }
+            // Wex rename: WEX_X arrives as LOSTTY_X, the name handlers know.
+            let name = PaneEnvironment.userVarName(sentName)
             // Ghostty Skins: requests from the `skins` CLI arrive as a user var.
             // Lostty Claude trace: hook reports arrive the same way, and
             // so do the status line's usage report, `+ticket` reports and

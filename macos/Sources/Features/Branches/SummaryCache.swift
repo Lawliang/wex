@@ -19,7 +19,7 @@ final class SummaryCache {
 
     static var defaultURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/branch-summaries.json")
+            .appendingPathComponent("Wex/branch-summaries.json")
     }
 
     private let url: URL

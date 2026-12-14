@@ -453,6 +453,8 @@ extension Ghostty {
             // Lostty Mobile: the launcher tags the pane's session with this pid.
             surface_cfg.environmentVariables[TmuxConstants.appPIDEnvKey] =
                 String(ProcessInfo.processInfo.processIdentifier)
+            // Wex rename: every LOSTTY_X above also goes out as WEX_X.
+            surface_cfg.environmentVariables = PaneEnvironment.withBothNames(surface_cfg.environmentVariables)
             if let tmuxLaunch {
                 surface_cfg.command = tmuxLaunch
             }

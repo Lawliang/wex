@@ -10,7 +10,7 @@ import LosttyRemote
 enum RemoteDebugUI {
     static var supportDir: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty", isDirectory: true)
+            .appendingPathComponent("Wex", isDirectory: true)
     }
     static var keyURL: URL { supportDir.appendingPathComponent("remote-key") }
     static var knownHostsURL: URL { supportDir.appendingPathComponent("known_hosts") }

@@ -5,7 +5,7 @@ import Foundation
 /// a drop file the Mac's Lostty applies.
 public enum NotesRemote {
     /// On the Mac, through the login shell (double quotes: `$HOME` expands).
-    public static let folder = "\"$HOME/Library/Application Support/Lostty/notifications\""
+    public static let folder = "\"\(MacDataFolder.shell)/notifications\""
 
     /// Prints `notes.json`; nothing, and still success, before the Mac has
     /// kept any.

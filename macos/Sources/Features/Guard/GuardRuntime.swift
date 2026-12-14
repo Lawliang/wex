@@ -53,7 +53,7 @@ final class GuardRuntime: ObservableObject {
     /// One store per app build, like the socket.
     nonisolated static func storeURL(bundleID: String) -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/guard-requests-\(bundleID).json")
+            .appendingPathComponent("Wex/guard-requests-\(bundleID).json")
     }
 
     static var storeURL: URL { storeURL(bundleID: Bundle.main.bundleIdentifier ?? "lostty") }

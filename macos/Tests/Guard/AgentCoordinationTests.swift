@@ -20,7 +20,7 @@ struct AgentCoordinationTests {
     @Test func aMissingFileIsOff() throws {
         let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         #expect(!AgentCoordination.isOn(home: home))
-        let dir = home.appendingPathComponent(".config/lostty")
+        let dir = home.appendingPathComponent(".config/wex")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: home) }
         try Data(#"{"enabled": true}"#.utf8).write(to: dir.appendingPathComponent("guard.json"))

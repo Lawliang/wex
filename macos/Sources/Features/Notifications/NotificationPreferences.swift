@@ -6,7 +6,7 @@ import Foundation
 /// while you weren't looking asks for you. Muted, Lostty shows no bubbles at the
 /// top right and no Mac banners, apart from an agent asking for approval.
 /// While muted a marker file exists, so a sound hook can stay quiet too:
-/// `[ -e "$HOME/Library/Application Support/Lostty/notifications-muted" ] || afplay …`.
+/// `[ -e "$HOME/Library/Application Support/Wex/notifications-muted" ] || afplay …`.
 @MainActor
 final class NotificationPreferences: ObservableObject {
     static let shared = NotificationPreferences()
@@ -32,7 +32,7 @@ final class NotificationPreferences: ObservableObject {
 
     nonisolated static var defaultMarker: URL {
         FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Lostty/notifications-muted")
+            .appendingPathComponent("Library/Application Support/Wex/notifications-muted")
     }
 
     private let defaults: UserDefaults

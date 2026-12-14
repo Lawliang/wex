@@ -1,0 +1,67 @@
+import Foundation
+
+/// Moves the app's data folders to their Wex names, once.
+///
+/// For each folder, if the old one is a real folder and the new one doesn't
+/// exist yet, it moves the folder and leaves a symlink at the old path, so
+/// running terminals, older CLI builds and an older iPhone app reading it over
+/// SSH keep working. If both exist, it changes nothing. It never deletes.
+enum DataFolderMigration {
+    struct Move: Equatable {
+        let old: URL
+        let new: URL
+    }
+
+    static func moves(home: URL) -> [Move] {
+        let library = home.appendingPathComponent("Library")
+        return [
+            Move(old: library.appendingPathComponent("Application Support/Lostty"),
+                 new: library.appendingPathComponent("Application Support/Wex")),
+            Move(old: home.appendingPathComponent(".config/lostty"),
+                 new: home.appendingPathComponent(".config/wex")),
+            Move(old: library.appendingPathComponent("Caches/Lostty"),
+                 new: library.appendingPathComponent("Caches/Wex")),
+        ]
+    }
+
+    /// Runs the migration for the running app. Skipped in the test host so a
+    /// test run never moves the developer's real folders.
+    static func runIfNeeded() {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        for move in moves(home: FileManager.default.homeDirectoryForCurrentUser) {
+            migrate(move)
+        }
+    }
+
+    /// Moves `old` to `new` and links `old` to it. True if it moved.
+    @discardableResult
+    static func migrate(_ move: Move) -> Bool {
+        let fm = FileManager.default
+        guard isRealFolder(move.old), !exists(move.new) else { return false }
+        do {
+            try fm.moveItem(at: move.old, to: move.new)
+        } catch {
+            Ghostty.logger.warning("data folder: couldn't move \(move.old.path): \(error.localizedDescription)")
+            return false
+        }
+        // The two are siblings: a relative link survives a moved home.
+        let target = move.old.deletingLastPathComponent() == move.new.deletingLastPathComponent()
+            ? move.new.lastPathComponent : move.new.path
+        do {
+            try fm.createSymbolicLink(atPath: move.old.path, withDestinationPath: target)
+        } catch {
+            Ghostty.logger.warning("data folder: couldn't link \(move.old.path): \(error.localizedDescription)")
+        }
+        return true
+    }
+
+    private static func isRealFolder(_ url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey]) else { return false }
+        return values.isSymbolicLink != true && values.isDirectory == true
+    }
+
+    /// Anything at `url`, a dangling symlink included.
+    private static func exists(_ url: URL) -> Bool {
+        (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil
+    }
+}
