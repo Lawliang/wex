@@ -292,8 +292,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             }
             .store(in: &cancellables)
         watchForSleep()
-        // A terminal has no use for pinches, so pinching anywhere zooms the
-        // canvas. (Scrolling over a pane, which pans the canvas, is the
+        // A terminal has no use for pinches, so pinching anywhere but over a
+        // visual card's page (which zooms the page) zooms the canvas. (Scrolling over a pane, which pans the canvas, is the
         // pane's to pass on: a scroll-wheel monitor would turn off AppKit's
         // smooth, off-main-thread scrolling.)
         // A click on the tickets panel focuses it first, wherever it lands
@@ -312,6 +312,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             if event.type == .leftMouseDown { scrollView.clickEndsPan() }
             switch event.type {
             case .magnify:
+                if orcaPageZooms(event) { return event }
                 stopGlide(keep: true)
                 scrollView.magnify(with: event)
                 return nil
