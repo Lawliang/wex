@@ -21,7 +21,7 @@ pub fn label(g: Group) []const u8 {
         .merging => "Merging into a protected branch",
         .guardrails => "Changing the guardrails",
         .outside => "Writing outside the project",
-        .unreadable => "A command Lostty can't read",
+        .unreadable => "A command Wex can't read",
     };
 }
 
@@ -135,7 +135,7 @@ pub fn classify(ctx: Ctx, probe: anytype, cmd: shell.Command) Error!?Finding {
 
 /// `stdin` is the text the command is fed (a heredoc, here-string or a
 /// pipe from `echo`), if it has any; `stdin_opaque` means it's fed
-/// something Lostty can't read (a file, another command's output).
+/// something Wex can't read (a file, another command's output).
 fn command(ctx: Ctx, probe: anytype, argv_in: []const shell.Word, stdin: ?shell.Word, stdin_opaque: bool) Error!?Finding {
     var argv = argv_in;
     if (argv.len == 0) return null;
@@ -161,7 +161,7 @@ fn command(ctx: Ctx, probe: anytype, argv_in: []const shell.Word, stdin: ?shell.
                     const n = flagWords(t, "uCS", &.{ "unset", "chdir", "split-string" });
                     const splits = (eq(t, "--split-string") or (!std.mem.startsWith(u8, t, "--") and n == 2 and t[t.len - 1] == 'S'));
                     if (splits) {
-                        if (argv.len < 2 or argv[1].dynamic) return finding(.unreadable, "env runs a shell string Lostty can't read");
+                        if (argv.len < 2 or argv[1].dynamic) return finding(.unreadable, "env runs a shell string Wex can't read");
                         return inner(ctx, probe, argv[1].text);
                     }
                     if (std.mem.startsWith(u8, t, "--split-string=")) return inner(ctx, probe, t["--split-string=".len..]);
@@ -175,9 +175,9 @@ fn command(ctx: Ctx, probe: anytype, argv_in: []const shell.Word, stdin: ?shell.
     if (argv.len == 0) return null;
     // Before the name check: `"$LOSTTY_BIN" +claude-hooks remove` has a
     // variable for a name but is plainly Lostty's hooks command.
-    if (has(argv, "+claude-hooks") and (has(argv, "remove") or has(argv, "install"))) return finding(.guardrails, "changes Lostty's agent hooks, which run the guard");
+    if (has(argv, "+claude-hooks") and (has(argv, "remove") or has(argv, "install"))) return finding(.guardrails, "changes Wex's agent hooks, which run the guard");
     if (argv[0].dynamic) return finding(.unreadable, "runs a command named by a variable or another command's output");
-    if (argv[0].text.len > 0 and argv[0].text[0] == '-') return finding(.unreadable, "runs a command behind options Lostty can't read");
+    if (argv[0].text.len > 0 and argv[0].text[0] == '-') return finding(.unreadable, "runs a command behind options Wex can't read");
     const name = base(argv[0].text);
     const args = argv[1..];
 
@@ -192,22 +192,22 @@ fn command(ctx: Ctx, probe: anytype, argv_in: []const shell.Word, stdin: ?shell.
     if (isPatchTool(name)) {
         const text: ?shell.Word = if (args.len > 0) args[0] else stdin;
         if (text) |t| if (!t.dynamic and isPatch(t.text)) return patch(ctx, probe, t.text);
-        return finding(.unreadable, "applies a patch Lostty can't read");
+        return finding(.unreadable, "applies a patch Wex can't read");
     }
 
     const is_shell = eq(name, "sh") or eq(name, "bash") or eq(name, "zsh") or eq(name, "dash");
     if (is_shell) {
         const sa = shellArgs(args);
-        if (sa.unknown) return finding(.unreadable, "runs a shell with options Lostty can't read");
+        if (sa.unknown) return finding(.unreadable, "runs a shell with options Wex can't read");
         if (sa.c) {
-            if (sa.operand >= args.len or args[sa.operand].dynamic) return finding(.unreadable, "runs a shell string Lostty can't read");
+            if (sa.operand >= args.len or args[sa.operand].dynamic) return finding(.unreadable, "runs a shell string Wex can't read");
             return inner(ctx, probe, args[sa.operand].text);
         }
         // No script and no -c, or -s: the shell reads its script from stdin.
         if (sa.s or sa.operand >= args.len) {
-            if (stdin_opaque) return finding(.unreadable, "runs a script from a file or command Lostty can't read");
+            if (stdin_opaque) return finding(.unreadable, "runs a script from a file or command Wex can't read");
             if (stdin) |t| {
-                if (t.dynamic) return finding(.unreadable, "runs a script Lostty can't read");
+                if (t.dynamic) return finding(.unreadable, "runs a script Wex can't read");
                 return inner(ctx, probe, t.text);
             }
         }
@@ -227,7 +227,7 @@ fn command(ctx: Ctx, probe: anytype, argv_in: []const shell.Word, stdin: ?shell.
     if (eq(name, "eval")) {
         var parts: std.ArrayList([]const u8) = .empty;
         for (args) |w| {
-            if (w.dynamic) return finding(.unreadable, "eval runs text Lostty can't read");
+            if (w.dynamic) return finding(.unreadable, "eval runs text Wex can't read");
             try parts.append(ctx.alloc, w.text);
         }
         return inner(ctx, probe, try std.mem.join(ctx.alloc, " ", parts.items));
@@ -240,14 +240,14 @@ fn command(ctx: Ctx, probe: anytype, argv_in: []const shell.Word, stdin: ?shell.
         }
         if (i >= args.len) return null;
         const inner_name = base(args[i].text);
-        if (isRemover(inner_name)) return finding(.deleting, "xargs deletes paths it reads from its input, which Lostty can't see");
+        if (isRemover(inner_name)) return finding(.deleting, "xargs deletes paths it reads from its input, which Wex can't see");
         return command(ctx, probe, args[i..], null, false);
     }
 
     if (isRemover(name)) return deletion(ctx, probe, try operands(ctx.alloc, args));
     if (eq(name, "shred") or eq(name, "srm")) return finding(.deleting, "shred destroys files for good");
     if (eq(name, "find")) {
-        if (has(args, "-delete")) return finding(.deleting, "find -delete removes whatever matches, which Lostty can't see");
+        if (has(args, "-delete")) return finding(.deleting, "find -delete removes whatever matches, which Wex can't see");
         for (args, 0..) |w, i| if (!w.dynamic and (eq(w.text, "-exec") or eq(w.text, "-execdir") or eq(w.text, "-ok") or eq(w.text, "-okdir"))) {
             var sub: std.ArrayList(shell.Word) = .empty;
             var cmd_words: std.ArrayList(shell.Word) = .empty;
@@ -463,7 +463,7 @@ fn sqlDestroys(alloc: Allocator, s: []const u8) bool {
 
 fn inner(ctx: Ctx, probe: anytype, src: []const u8) Error!?Finding {
     const cmds = shell.parse(ctx.alloc, src, ctx.home) catch |e| switch (e) {
-        error.Unparseable => return finding(.unreadable, "runs a shell string Lostty can't read"),
+        error.Unparseable => return finding(.unreadable, "runs a shell string Wex can't read"),
         error.OutOfMemory => return error.OutOfMemory,
     };
     for (cmds) |c| if (try classify(ctx, probe, c)) |f| return f;
@@ -474,7 +474,7 @@ fn inner(ctx: Ctx, probe: anytype, src: []const u8) Error!?Finding {
 /// is inside the repo and git can restore it (or it's a `deletable` folder).
 pub fn deletion(ctx: Ctx, probe: anytype, words: []const shell.Word) Error!?Finding {
     if (words.len == 0) return null;
-    const cwd = ctx.cwd orelse return finding(.deleting, "deletes from a folder Lostty can't work out");
+    const cwd = ctx.cwd orelse return finding(.deleting, "deletes from a folder Wex can't work out");
     for (words) |w| if (w.dynamic or std.mem.indexOf(u8, w.text, "{}") != null) return finding(.deleting, "deletes paths held in a variable or another command's output");
     const root = probe.repoRoot(cwd) orelse return finding(.deleting, "deletes outside any git repo, so git can't restore it");
     const eff = try ctx.config.forRepo(ctx.alloc, root);
@@ -509,7 +509,7 @@ pub fn write(ctx: Ctx, probe: anytype, w: shell.Word) Error!?Finding {
         return finding(.outside, "writes to a device");
     }
     if (std.mem.startsWith(u8, w.text, "/dev/")) return null;
-    const cwd = ctx.cwd orelse return finding(.outside, "writes from a folder Lostty can't work out");
+    const cwd = ctx.cwd orelse return finding(.outside, "writes from a folder Wex can't work out");
     const abs = try paths.resolve(ctx.alloc, cwd, w.text);
     if (paths.isGuardrail(abs, ctx.home)) return finding(.guardrails, "changes a file the guard depends on");
     if (paths.isWriteExempt(abs, ctx.home, ctx.tmpdir)) return null;
@@ -591,7 +591,7 @@ fn gitCommand(ctx_in: Ctx, probe: anytype, args_in: []const shell.Word) Error!?F
     if (eq(sub, "tag") and (has(rest, "-d") or has(rest, "--delete"))) return finding(.deleting, "deletes a tag");
     if (eq(sub, "update-ref") and has(rest, "-d")) return finding(.deleting, "deletes a ref");
     if (eq(sub, "branch") and (has(rest, "-d") or has(rest, "-D") or has(rest, "--delete"))) {
-        const r = gitRoot(probe, cwd_) orelse return finding(.deleting, "deletes a branch outside any repo Lostty can check");
+        const r = gitRoot(probe, cwd_) orelse return finding(.deleting, "deletes a branch outside any repo Wex can check");
         for (try operands(ctx.alloc, rest)) |w| {
             if (w.dynamic) return finding(.deleting, "deletes a branch named by a variable");
             if (probe.onlyHere(r, w.text)) return .{ .group = .deleting, .why = try std.fmt.allocPrint(ctx.alloc, "deletes branch {s}, whose commits are on no other branch", .{w.text}) };
@@ -602,7 +602,7 @@ fn gitCommand(ctx_in: Ctx, probe: anytype, args_in: []const shell.Word) Error!?F
         if (has(rest, "--force") or hasShort(rest[1..], 'f')) return finding(.deleting, "removes a worktree with --force, uncommitted work included");
         const ops = try operands(ctx.alloc, rest[1..]);
         if (ops.len == 0) return null;
-        if (ops[0].dynamic or ctx.cwd == null) return finding(.deleting, "removes a worktree Lostty can't check");
+        if (ops[0].dynamic or ctx.cwd == null) return finding(.deleting, "removes a worktree Wex can't check");
         const wt = try paths.resolve(ctx.alloc, ctx.cwd.?, ops[0].text);
         const c = probe.changes(wt, &.{"."}) orelse return finding(.deleting, "git couldn't check the worktree");
         if (c.ignored > 0) return .{ .group = .deleting, .why = "removes a worktree and its ignored files", .lost = try c.describe(ctx.alloc) };
@@ -626,8 +626,8 @@ fn gitRoot(probe: anytype, cwd: ?[]const u8) ?[]const u8 {
 }
 
 fn discards(ctx: Ctx, probe: anytype, root: ?[]const u8, targets: []const shell.Word) Error!?Finding {
-    const r = root orelse return finding(.discarding, "discards changes outside any repo Lostty can check");
-    const cwd = ctx.cwd orelse return finding(.discarding, "discards changes from a folder Lostty can't work out");
+    const r = root orelse return finding(.discarding, "discards changes outside any repo Wex can check");
+    const cwd = ctx.cwd orelse return finding(.discarding, "discards changes from a folder Wex can't work out");
     var rels: std.ArrayList([]const u8) = .empty;
     for (targets) |w| {
         if (w.dynamic) return finding(.discarding, "discards changes in paths held in a variable");
@@ -678,7 +678,7 @@ fn push(ctx: Ctx, probe: anytype, rest: []const shell.Word) Error!?Finding {
             var name = if (std.mem.startsWith(u8, dst, "refs/heads/")) dst["refs/heads/".len..] else dst;
             if (eq(name, "HEAD") or eq(name, "@")) {
                 if (head == null) {
-                    const r = root orelse return finding(.leaving, "git push from outside a repo Lostty can check");
+                    const r = root orelse return finding(.leaving, "git push from outside a repo Wex can check");
                     head = probe.branch(r) orelse return finding(.leaving, "git push from a detached HEAD");
                 }
                 name = head.?;
@@ -687,7 +687,7 @@ fn push(ctx: Ctx, probe: anytype, rest: []const shell.Word) Error!?Finding {
         }
         return null;
     }
-    const r = root orelse return finding(.leaving, "git push from outside a repo Lostty can check");
+    const r = root orelse return finding(.leaving, "git push from outside a repo Wex can check");
     const current = probe.branch(r) orelse return finding(.leaving, "git push from a detached HEAD");
     for (eff.protected_branches) |b| if (eq(b, current)) return .{ .group = .leaving, .why = try std.fmt.allocPrint(ctx.alloc, "pushes {s}, a protected branch", .{current}) };
     return null;
@@ -828,6 +828,7 @@ test "guard catalog: guardrails" {
     try std.testing.expectEqual(@as(?Group, .guardrails), try group(a, .{}, "security find-generic-password -s x"));
     try std.testing.expectEqual(@as(?Group, .guardrails), try group(a, .{}, "\"$LOSTTY_BIN\" +claude-hooks remove"));
     try std.testing.expectEqual(@as(?Group, .guardrails), try group(a, .{}, "lostty +claude-hooks remove --agent=codex"));
+    try std.testing.expectEqual(@as(?Group, .guardrails), try group(a, .{}, "wex +claude-hooks install"));
 }
 
 test "guard catalog: git that throws work away" {
@@ -1025,6 +1026,7 @@ test "guard catalog: mv checks its sources" {
     const a = arena.allocator();
     try std.testing.expectEqual(@as(?Group, .guardrails), try group(a, .{}, "mv ~/.claude/settings.json /tmp/x"));
     try std.testing.expectEqual(@as(?Group, .guardrails), try group(a, .{}, "mv ~/.config/lostty /tmp/"));
+    try std.testing.expectEqual(@as(?Group, .guardrails), try group(a, .{}, "mv ~/.config/wex /tmp/"));
     try std.testing.expectEqual(@as(?Group, .guardrails), try group(a, .{}, "mv .claude/settings.local.json /tmp/"));
     try std.testing.expectEqual(@as(?Group, .deleting), try group(a, .{}, "mv ~/notes.md ."));
     try std.testing.expectEqual(@as(?Group, null), try group(a, .{}, "mv a b"));
@@ -1253,7 +1255,7 @@ test "guard catalog: apply_patch run from the shell" {
     try std.testing.expectEqual(@as(?Group, .outside), try group(a, .{}, "applypatch <<'EOF'\n*** Begin Patch\n*** Add File: ../x.txt\n+hi\n*** End Patch\nEOF"));
     try std.testing.expectEqual(@as(?Group, .guardrails), try group(a, .{}, "apply_patch '*** Begin Patch\n*** Update File: /Users/me/.claude/settings.json\n*** End Patch'"));
     try std.testing.expectEqual(@as(?Group, null), try group(a, .{}, "apply_patch '*** Begin Patch\n*** Update File: src/a.zig\n*** End Patch'"));
-    // A patch Lostty can't see: none, from a pipe, or expanded by the shell.
+    // A patch Wex can't see: none, from a pipe, or expanded by the shell.
     try std.testing.expectEqual(@as(?Group, .unreadable), try group(a, .{}, "apply_patch"));
     try std.testing.expectEqual(@as(?Group, .unreadable), try group(a, .{}, "cat p.diff | apply_patch"));
     try std.testing.expectEqual(@as(?Group, .unreadable), try group(a, .{}, "apply_patch <<EOF\n*** Begin Patch\n*** Add File: $HOME/x\n*** End Patch\nEOF"));
@@ -1277,7 +1279,7 @@ test "guard catalog: pushing HEAD resolves to the current branch" {
     const on_feature = Fake{ .current = "feature" };
     const plain = try shell.parse(a, "git push origin HEAD", "/Users/me");
     try std.testing.expect((try classify(ctx, on_feature, plain[0])) == null);
-    // Detached: HEAD names no branch, so Lostty can't check it.
+    // Detached: HEAD names no branch, so Wex can't check it.
     const detached = Fake{ .current = null };
     try std.testing.expect((try classify(ctx, detached, plain[0])) != null);
 }
