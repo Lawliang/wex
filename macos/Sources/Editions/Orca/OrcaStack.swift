@@ -196,6 +196,12 @@ final class OrcaRowTitles: ObservableObject {
         try? JSONEncoder().encode(rows).write(to: url, options: .atomic)
     }
 
+    /// The job a row shows: every job reads "Feature" for now, the word as named kept for when
+    /// jobs do something of their own.
+    nonisolated static func shown(_ job: String?) -> String? {
+        job == nil ? nil : "Feature"
+    }
+
     /// A `lostty +job` report's word, from its user var's JSON; nil for
     /// any other report.
     nonisolated static func job(json: String) -> String? {
@@ -885,7 +891,7 @@ struct OrcaStackRowsContent: View {
 
     /// The job its agent named (`lostty +job`).
     private func job(of pane: Ghostty.SurfaceView) -> String? {
-        titles.rows[pane.id.uuidString]?.job
+        OrcaRowTitles.shown(titles.rows[pane.id.uuidString]?.job)
     }
 
     /// The card's zone's color, for its smoke, as the side menu shows it: a
