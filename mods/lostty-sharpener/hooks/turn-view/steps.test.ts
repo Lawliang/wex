@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { heed, judged, tone, line, lines, past, took, type Call } from './steps.ts'
+import { heed, judged, mood, tone, line, lines, past, took, type Call } from './steps.ts'
 import { masked } from './mask.ts'
 import { verdict } from './verdict.ts'
 
@@ -199,4 +199,15 @@ test('a tag gets a color by what it does', () => {
   expect(heed('Bash', { command: 'lostty +visual page.html' })).toBe('opens a window')
   expect(['opens a window', 'starts an agent', 'publishes a page', 'installs', 'deletes', 'opens a window, deletes'].map(tone))
     .toEqual(['window', 'agent', 'made', 'made', 'risky', 'risky'])
+})
+
+test('a step\'s ending gets a color by how it ended', () => {
+  expect(['failed', 'exit 3', 'refused', 'stopped', 'started', 'running', 'found nothing'].map(mood))
+    .toEqual(['broke', 'broke', 'refused', 'cut', 'live', 'live', undefined])
+})
+
+test('a call the permission rules denied reads refused, not failed', () => {
+  const denied = (output: string): Call => ({ id: '1', tool: 'Bash', input: { command: 'curl -s example.com' }, output, isRunning: false, isErrored: true, isInterrupted: false })
+  const m = 'Permission to use Bash with command curl -s example.com has been denied.'
+  expect([`Error: ${m}`, `<tool_use_error>${m}</tool_use_error>`].map(o => line(denied(o)).state)).toEqual(['refused', 'refused'])
 })

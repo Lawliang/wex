@@ -111,6 +111,17 @@ export function tone(heed: string): Tone {
   return 'made'
 }
 
+/// How a step ended, as a color: red broke, amber someone said no, orange cut
+/// off, teal still going.
+export type Mood = 'broke' | 'refused' | 'cut' | 'live'
+export function mood(state: string): Mood | undefined {
+  if (state === 'failed' || /^exit \d/.test(state)) return 'broke'
+  if (state === 'refused') return 'refused'
+  if (state === 'stopped') return 'cut'
+  if (state === 'started' || state === 'running') return 'live'
+  return undefined
+}
+
 /// "pushes my-branch": worth a word, but not an alarm, as Claude does it a
 /// dozen times a day. A bare push may be main's, so that one is `heed`.
 function pushed(call: Call): string | undefined {

@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { line, lines, past, took, tone, type Call, type Line, type Past, type Tone } from './steps.ts'
+import { line, lines, mood, past, took, tone, type Call, type Line, type Mood, type Past, type Tone } from './steps.ts'
 
 // Lostty's turn view. Between your request and the answer, each step of
 // Claude's shows as one plain line: its own description or the file's name,
@@ -90,6 +90,7 @@ function before(id: string): Past[] {
 const QUIET = 'subtle'
 // Each kind of tag's color (tone in steps.ts).
 const TONES: Record<Tone, string> = { risky: 'error', window: 'warning', agent: '#B48CFF', made: '#6FB6FF' }
+const MOODS: Record<Mood, string> = { broke: 'error', refused: 'warning', cut: '#FF9F5A', live: '#5ED1C3' }
 
 function tick($: any) {
   ticking ??= $.clock.every(100, () => {
@@ -119,7 +120,7 @@ async function draw($: any, e: any, all: Line[], isOpener: boolean) {
     const tail = [
       ...(l.heed ? ['  ', Text({ color: TONES[tone(l.heed)], children: l.heed })] : []),
       ...(l.aside ? ['  ', Text({ color: QUIET, children: l.aside })] : []),
-      ...(l.state ? ['  ', Text({ color: l.state === 'failed' ? 'error' : QUIET, bold: Boolean(l.isLoud), children: l.state })] : []),
+      ...(l.state ? ['  ', Text({ color: mood(l.state) ? MOODS[mood(l.state)!] : QUIET, bold: Boolean(l.isLoud), children: l.state })] : []),
     ]
     return Box({
       flexDirection: 'column',
