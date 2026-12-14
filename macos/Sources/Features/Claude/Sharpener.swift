@@ -23,10 +23,13 @@ enum Sharpener {
         return copyMod(from: bundled, to: copy) ? copy.path : nil
     }
 
-    /// Replaces `target` with a copy of `source`.
+    /// Replaces `target` with a copy of `source`, unless it holds the same
+    /// already: Claude Code reloads a mod whose folder changes, and says so in
+    /// every terminal.
     nonisolated static func copyMod(from source: URL, to target: URL) -> Bool {
         let files = FileManager.default
         guard files.fileExists(atPath: source.path) else { return false }
+        if holds(target, source) { return true }
         try? files.removeItem(at: target)
         do {
             try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -35,6 +38,18 @@ enum Sharpener {
         } catch {
             return false
         }
+    }
+
+    /// Whether every file of `source` is in `target` as it is. What Claude
+    /// Code adds there (its type files) doesn't count.
+    nonisolated static func holds(_ target: URL, _ source: URL) -> Bool {
+        guard let walk = FileManager.default.enumerator(at: source, includingPropertiesForKeys: [.isRegularFileKey]) else { return false }
+        for case let file as URL in walk where (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+            let name = String(file.standardizedFileURL.path.dropFirst(source.standardizedFileURL.path.count))
+            guard let mine = try? Data(contentsOf: file), let theirs = try? Data(contentsOf: target.appendingPathComponent(name)),
+                  mine == theirs else { return false }
+        }
+        return true
     }
 
     /// `existing` with `mods` added, so a pane keeps the owner's own folders.
