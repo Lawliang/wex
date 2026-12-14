@@ -22,7 +22,7 @@ struct ClaudeHooksCLI {
     var binary: URL? = Bundle.main.executableURL
 
     func run(_ op: String, agent: HookAgent? = nil) -> Result {
-        guard let binary else { return Result(exitCode: -1, stdout: "", stderr: "Lostty binary not found") }
+        guard let binary else { return Result(exitCode: -1, stdout: "", stderr: "Wex binary not found") }
         let process = Process()
         process.executableURL = binary
         process.arguments = ["+claude-hooks", op] + (agent.map { ["--agent=\($0.rawValue)"] } ?? [])
@@ -54,9 +54,9 @@ enum ClaudeHooksPrompt {
     static func successMessage(for op: String, coordination: Bool = AgentCoordination.isOn) -> String? {
         switch op {
         case "install" where !coordination: "Hooks installed. Restart any running Claude or Codex sessions to see the trace. "
-            + "Codex asks you to approve Lostty's hooks the first time."
-        case "install": "Hooks installed: Lostty's guard and trace are set up. Restart any running Claude or Codex sessions; "
-            + "they pick up the hooks only when they start. Codex asks you to approve Lostty's hooks once."
+            + "Codex asks you to approve Wex's hooks the first time."
+        case "install": "Hooks installed: Wex's guard and trace are set up. Restart any running Claude or Codex sessions; "
+            + "they pick up the hooks only when they start. Codex asks you to approve Wex's hooks once."
         case "remove": "Hooks removed. Restart any running Claude or Codex sessions to finish turning the trace off."
         default: nil
         }

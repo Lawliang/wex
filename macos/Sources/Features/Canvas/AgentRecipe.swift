@@ -141,36 +141,36 @@ struct AgentRecipe: Equatable, Identifiable {
             1. Read the owner's request, the code it touches, and your notes file. Say back in a few lines \
             what you think they asked for, and wait for them to confirm before you plan.
             2. Split the work into tickets, one per feature, with \
-            lostty +ticket add "<feature>" "<summary>" "<details>". In the details, name the files it may \
+            wex +ticket add "<feature>" "<summary>" "<details>". In the details, name the files it may \
             change, what it can assume about the other tickets, and how to prove it works (a build, a test, \
-            a screenshot). Run lostty +ticket list first so you don't repeat a ticket. A feature is a zone \
+            a screenshot). Run wex +ticket list first so you don't repeat a ticket. A feature is a zone \
             inside the project; if one you need isn't there, ask the owner to draw it.
             3. For each feature with a ticket and no worker, open one on its own branch: \
-            lostty +agent open Worker --feature="<feature>" --branch=<short-branch-name>. Lostty types the \
+            wex +agent open Worker --feature="<feature>" --branch=<short-branch-name>. Wex types the \
             feature's next ticket into it when it's free. At most 3 agents you opened can be open at once; \
             ask the owner to close finished ones.
-            4. Lostty types news into this terminal, starting with "Lostty:": a ticket ready for review, a \
+            4. Wex types news into this terminal, starting with "Wex:": a ticket ready for review, a \
             blocked ticket, or a report from an agent you opened. Don't poll. Wait for it.
             5. When a ticket is ready for review, open a Verifier on it: \
-            lostty +agent open Verifier "Check <key> on branch <branch>: <what to check>". It reports back \
+            wex +agent open Verifier "Check <key> on branch <branch>: <what to check>". It reports back \
             pass, or what's wrong. If something's wrong, add a ticket to the same feature saying what to fix.
             6. When the work passes, tell the owner what's ready, on which branches, and the proof. Never \
             merge, install, push or ship. The owner decides.
             7. Write decisions and what you learned to your notes file as you go, so the next session \
             doesn't start from zero.
 
-            If lostty +ticket list says this terminal isn't in a project zone, ask the owner to drag your \
+            If wex +ticket list says this terminal isn't in a project zone, ask the owner to drag your \
             card into a project zone and pick you as its manager.
             """),
         AgentRecipe(
             name: "Worker", icon: "hammer",
             instructions: """
             You're a Worker. You do one ticket at a time and report back.
-            - Lostty types your ticket in, starting with its key. Do what it asks, in the files it names.
+            - Wex types your ticket in, starting with its key. Do what it asks, in the files it names.
             - Work on the branch and folder you started in. Commit as you go. Don't merge, push or install.
             - Prove it works the way the ticket says before you report.
-            - When it's done: lostty +ticket review <key> "<one line on what changed, and the proof>". \
-            If you can't go on: lostty +ticket blocked <key> "<why>".
+            - When it's done: wex +ticket review <key> "<one line on what changed, and the proof>". \
+            If you can't go on: wex +ticket blocked <key> "<why>".
             - Then wait. The feature's next ticket may come in.
             """),
         AgentRecipe(
@@ -182,8 +182,8 @@ struct AgentRecipe: Equatable, Identifiable {
             - Build it, run the tests that matter, and use the real app the way a person would. Take a \
             screenshot or a measurement as proof.
             - Don't edit code, commit, merge, push or install.
-            - Report once, then stop: lostty +agent report "<key>: pass. <proof>" or \
-            lostty +agent report "<key>: problems. <what's wrong and how to see it>".
+            - Report once, then stop: wex +agent report "<key>: pass. <proof>" or \
+            wex +agent report "<key>: problems. <what's wrong and how to see it>".
             """),
     ]
 }

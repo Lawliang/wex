@@ -16,16 +16,16 @@ enum ClaudeHooksUI {
     /// Install / Not now / Show changes.
     static func offerInstall(update: Bool) {
         let alert = NSAlert()
-        alert.messageText = update ? "Update Lostty's hooks?" : "Show a trace while Claude, Codex or Gemini is working?"
+        alert.messageText = update ? "Update Wex's hooks?" : "Show a trace while Claude, Codex or Gemini is working?"
         alert.informativeText = update
-            ? "Lostty's hooks or skills are from an older Lostty, or Codex or Gemini is missing them. Lostty will "
+            ? "Wex's hooks or skills are from an older Wex, or Codex or Gemini is missing them. Wex will "
                 + "update its hooks in ~/.claude/settings.json, ~/.codex/hooks.json and ~/.gemini/config/hooks.json "
-                + "(a backup is saved first), and its lostty-* skills in each one's skills folder."
-            : "Lostty will add its hooks to ~/.claude/settings.json and, if you use them, Codex's "
+                + "(a backup is saved first), and its wex-* skills in each one's skills folder."
+            : "Wex will add its hooks to ~/.claude/settings.json and, if you use them, Codex's "
                 + "~/.codex/hooks.json and Gemini's ~/.gemini/config/hooks.json (a backup is saved first), and its "
-                + "lostty-* skills to each one's skills folder. "
-                + "They do nothing outside Lostty. You can remove them from "
-                + "Lostty → Claude Integration…"
+                + "wex-* skills to each one's skills folder. "
+                + "They do nothing outside Wex. You can remove them from "
+                + "Wex → Claude Integration…"
         alert.addButton(withTitle: update ? "Update" : "Install")
         alert.addButton(withTitle: "Not now")
         alert.addButton(withTitle: "Show changes")
@@ -38,7 +38,7 @@ enum ClaudeHooksUI {
 
     static func showChanges(update: Bool) {
         let alert = NSAlert()
-        alert.messageText = "Lostty adds these hooks"
+        alert.messageText = "Wex adds these hooks"
         alert.informativeText = "Added to the \"hooks\" section of ~/.claude/settings.json (and, with fewer events, "
             + "to ~/.codex/hooks.json for Codex and ~/.gemini/config/hooks.json for Gemini). The status line feeds the usage bar; it is only "
             + "added when you don't have your own. Your other settings and hooks are kept."
@@ -62,12 +62,12 @@ enum ClaudeHooksUI {
         alert.messageText = "Claude Integration"
         switch status {
         case .installed?:
-            alert.informativeText = "Lostty's Claude hooks are installed. The trace shows while Claude works." + skills
+            alert.informativeText = "Wex's Claude hooks are installed. The trace shows while Claude works." + skills
             alert.addButton(withTitle: "Remove")
             alert.addButton(withTitle: "Close")
             if alert.runModal() == .alertFirstButtonReturn { run("remove") }
         case .partial?:
-            alert.informativeText = "Lostty's Claude hooks are out of date or incomplete." + skills
+            alert.informativeText = "Wex's Claude hooks are out of date or incomplete." + skills
             alert.addButton(withTitle: "Update")
             alert.addButton(withTitle: "Remove")
             alert.addButton(withTitle: "Close")
@@ -79,12 +79,12 @@ enum ClaudeHooksUI {
         case .notInstalled?:
             offerInstall(update: false)
         case .unreadable?:
-            alert.informativeText = "~/.claude/settings.json could not be read as JSON, so Lostty will not "
+            alert.informativeText = "~/.claude/settings.json could not be read as JSON, so Wex will not "
                 + "change it. Fix the file, then try again."
             alert.addButton(withTitle: "Close")
             alert.runModal()
         case nil:
-            alert.informativeText = "Could not check the Claude hooks (the Lostty command-line tool did not run)."
+            alert.informativeText = "Could not check the Claude hooks (the Wex command-line tool did not run)."
             alert.addButton(withTitle: "Close")
             alert.runModal()
         }
@@ -103,7 +103,7 @@ enum ClaudeHooksUI {
         }
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Lostty could not \(op) the Claude hooks"
+        alert.messageText = "Wex could not \(op) the Claude hooks"
         alert.informativeText = result.stderr.isEmpty ? "Unknown error." : result.stderr
         alert.runModal()
     }
