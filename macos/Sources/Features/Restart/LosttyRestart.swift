@@ -44,7 +44,9 @@ enum LosttyRestart {
 
     /// The bundle this Lostty launched from: where the new build is
     /// installed, even after the old one was moved aside.
-    static let bundlePath = Bundle.main.bundlePath
+    /// Resolved, so a launch through the `Lostty.app` link left by the
+    /// rename still matches `/Applications/Wex.app`.
+    static let bundlePath = URL(fileURLWithPath: Bundle.main.bundlePath).resolvingSymlinksInPath().path
 
     /// Claims the restart; false when one is already underway.
     static func begin() -> Bool {
@@ -91,18 +93,18 @@ enum LosttyRestart {
         // Sparkle has put a whole, signed bundle there; anything else may be
         // a copy still in progress.
         if reason != .sparkle, !bundleIsComplete(atPath: bundlePath) {
-            return "The Lostty at \(bundlePath) isn't complete yet (still installing?). Try again in a moment."
+            return "The Wex at \(bundlePath) isn't complete yet (still installing?). Try again in a moment."
         }
         let pid = ProcessInfo.processInfo.processIdentifier
         let handoff = handoff(windows: windows)
         do {
             try handoff.save(to: RestartHandoff.standardURL)
         } catch {
-            return "Lostty couldn't save what to restore (\(error.localizedDescription))."
+            return "Wex couldn't save what to restore (\(error.localizedDescription))."
         }
         if reason != .sparkle, !spawnDetached(reopenScript(pid: pid, bundle: bundlePath)) {
             try? FileManager.default.removeItem(at: RestartHandoff.standardURL)
-            return "Lostty couldn't start its relauncher."
+            return "Wex couldn't start its relauncher."
         }
         // Its sessions aren't abandoned: no Lostty clears their state while
         // the next one starts.
@@ -213,7 +215,7 @@ enum LosttyRestart {
     private static func fail(_ message: String) {
         isRestarting = false
         let alert = NSAlert()
-        alert.messageText = "Couldn't restart Lostty"
+        alert.messageText = "Couldn't restart Wex"
         alert.informativeText = message + " Nothing was closed."
         alert.runModal()
     }

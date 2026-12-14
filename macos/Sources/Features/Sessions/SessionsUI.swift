@@ -60,7 +60,7 @@ enum SessionsPrompt {
         let count = sessions.count
         let title = count == 1 ? "Reopen 1 terminal session?" : "Reopen \(count) terminal sessions?"
         let names = sessions.map(\.name).joined(separator: ", ")
-        let body = "Lostty quit unexpectedly while these were open, and they are still running: \(names). "
+        let body = "Wex quit unexpectedly while these were open, and they are still running: \(names). "
             + "Not Now keeps them running; open them later from the command palette or the phone."
         return (title, body)
     }

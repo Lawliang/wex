@@ -72,8 +72,8 @@ extension CanvasController {
         let base = domain.flatMap(model.startFolder(ofZone:)) ?? model.startFolder(ofZone: project)
             ?? surfaceView(asker)?.pwd
         let title = ([recipe.name] + (domain.flatMap { model.zone($0)?.name }.map { [$0] } ?? [])).joined(separator: " · ")
-        let context = ["Lostty opened you for your project's coordinator. "
-            + "Tell it anything it should know with lostty +agent report \"<text>\"."]
+        let context = ["Wex opened you for your project's coordinator. "
+            + "Tell it anything it should know with wex +agent report \"<text>\"."]
             + (domain.flatMap { model.zone($0)?.name }.map { ["Your feature: \($0)."] } ?? [])
         Task { @MainActor [weak self] in
             var folder = base
@@ -111,7 +111,7 @@ extension CanvasController {
         place: (Ghostty.SurfaceConfiguration) -> CardController
     ) -> UUID? {
         let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/Agents")
+            .appendingPathComponent("Wex/Agents")
         let id = UUID().uuidString
         let file = folder.appendingPathComponent("\(id).md")
         let script = folder.appendingPathComponent("\(id).sh")
@@ -130,7 +130,7 @@ extension CanvasController {
 
     private func notesLine(_ project: UUID) -> String {
         let name = (model.zone(project)?.name ?? "project").replacingOccurrences(of: "/", with: "-")
-        return "Your notes file: ~/.config/lostty/notes/\(name).md. Read it when you start, and keep it current."
+        return "Your notes file: ~/.config/wex/notes/\(name).md. Read it when you start, and keep it current."
     }
 
     /// The manager of the project pane `pane` is in, where it has one.
@@ -145,7 +145,7 @@ extension CanvasController {
     /// `text` for pane `pane`, typed in as "Lostty: <text>" once its
     /// Claude is free, with the edition's other news.
     func tell(_ pane: UUID, _ text: String) {
-        orcaTell(pane, "Lostty: \(text)")
+        orcaTell(pane, "Wex: \(text)")
     }
 
     /// Types each pane's waiting lines into it, where its Claude is off
@@ -163,7 +163,7 @@ extension CanvasController {
             let session = TmuxOwnership.showing(id, ownedBy: pid, in: tmuxSessions).first?.id
             guard ClaudeRuntime.shared.phase(id).isOff,
                   TicketDelivery.input(in: TicketDelivery.screen(of: pane, session: session)) == .empty,
-                  TicketDelivery.type(lines.map { "Lostty: \($0)" }.joined(separator: "\n"), into: pane) else {
+                  TicketDelivery.type(lines.map { "Wex: \($0)" }.joined(separator: "\n"), into: pane) else {
                 waiting = true
                 continue
             }

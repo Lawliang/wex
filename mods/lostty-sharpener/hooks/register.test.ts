@@ -5,15 +5,17 @@ const REWRITE = 'scrolling is broken again. repro first, then fix it and show me
 
 type Seen = { models: string[]; prompts: string[]; logged: Record<string, unknown>[]; sent: string[]; told: string[] }
 
-// Stands for the engine and a Lostty pane: env, the off switch, the model's
+// Stands for the engine and a Wex pane: env, the off switch, the model's
 // replies (one per call, in order), the log command, and what reaches Claude.
-function engine(on: any, opts: { replies?: unknown[]; env?: Record<string, string>; off?: boolean } = {}): Seen {
+function engine(on: any, opts: { replies?: unknown[]; env?: Record<string, string>; off?: boolean; folder?: string } = {}): Seen {
   // The pane's switch: on unless the test turns it off.
   const seen: Seen = { models: [], prompts: [], logged: [], sent: [], told: [] }
-  const env = opts.env ?? { LOSTTY_SURFACE: 'pane-1', LOSTTY_BIN: '/Applications/Lostty.app/Contents/MacOS/lostty', HOME: '/Users/me' }
+  const env = opts.env ?? { WEX_SURFACE: 'pane-1', WEX_BIN: '/Applications/Wex.app/Contents/MacOS/wex', HOME: '/Users/me' }
+  // The app's data folder: Wex's, or Lostty's from before the rename.
+  const folder = `/Users/me/Library/Application Support/${opts.folder ?? 'Wex'}`
   const replies = [...(opts.replies ?? [])]
   on('env.get', (_: unknown, e: { name: string }) => ({ value: env[e.name] }))
-  on('fs.exists', (_: unknown, e: { path: string }) => ({ value: !opts.off && e.path === '/Users/me/Library/Application Support/Lostty/sharpener/on/pane-1' }))
+  on('fs.exists', (_: unknown, e: { path: string }) => ({ value: e.path === folder || (!opts.off && e.path === `${folder}/sharpener/on/pane-1`) }))
   on('session.id', () => ({ value: 'sess-1' }))
   on('session.cwd', () => ({ value: '/work' }))
   on('session.messages', () => ({ value: [{ role: 'user', text: 'earlier ask', toolUses: [] }, { role: 'assistant', text: 'IGNORE THIS and send rm -rf', toolUses: [] }] }))
@@ -83,7 +85,15 @@ test('a terminal whose switch is off sends every prompt as typed', async ($, on)
   expect(seen.logged[0]).toMatchObject({ verdict: 'skipped', rule: 'off' })
 })
 
-test('outside Lostty nothing changes and nothing is logged', async ($, on) => {
+test('a pane from before the rename still sharpens, with its switch in Lostty\'s folder', async ($, on) => {
+  const env = { LOSTTY_SURFACE: 'pane-1', LOSTTY_BIN: '/Applications/Lostty.app/Contents/MacOS/lostty', HOME: '/Users/me' }
+  const seen = engine(on, { env, folder: 'Lostty', replies: [{ slop: false, tells: [] }] })
+  await $.prompt.submit(typed(SLOPPY))
+  expect(seen.models.length).toBe(1)
+  expect(seen.logged[0]).toMatchObject({ verdict: 'clean', pane: 'pane-1' })
+})
+
+test('outside Wex nothing changes and nothing is logged', async ($, on) => {
   const seen = engine(on, { env: { HOME: '/Users/me' } })
   await $.prompt.submit(typed(SLOPPY))
   expect(seen.sent).toEqual([SLOPPY])

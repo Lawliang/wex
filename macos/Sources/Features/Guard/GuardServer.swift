@@ -25,7 +25,7 @@ final class GuardServer: @unchecked Sendable {
     /// legacy `guard.sock`. A path too long for a socket address (104
     /// bytes with its NUL) uses a short hash of the id.
     static func path(bundleID: String, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
-        let dir = home.appendingPathComponent(".config/lostty/coord")
+        let dir = home.appendingPathComponent(".config/wex/coord")
         if bundleID == releaseBundleID { return dir.appendingPathComponent("guard.sock") }
         let named = dir.appendingPathComponent("guard-\(bundleID).sock")
         if named.path.utf8.count < maxPathBytes { return named }

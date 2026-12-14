@@ -11,8 +11,8 @@ struct OrcaLaunchTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     }
 
-    private func addSetup(executable: Bool) throws {
-        let script = folder.appendingPathComponent(RepoSetup.script)
+    private func addSetup(executable: Bool, at path: String = RepoSetup.script) throws {
+        let script = folder.appendingPathComponent(path)
         try FileManager.default.createDirectory(at: script.deletingLastPathComponent(), withIntermediateDirectories: true)
         try "#!/bin/sh\nexit 0\n".write(to: script, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: executable ? 0o755 : 0o644], ofItemAtPath: script.path)
@@ -22,8 +22,15 @@ struct OrcaLaunchTests {
         #expect(RepoSetup.firstLine(in: folder.path, command: "claude") == "claude")
         #expect(RepoSetup.firstLine(in: folder.path, command: nil) == nil)
         try addSetup(executable: true)
-        #expect(RepoSetup.firstLine(in: folder.path, command: "claude --model opus") == "./.lostty/setup && claude --model opus")
-        #expect(RepoSetup.firstLine(in: folder.path, command: nil) == "./.lostty/setup")
+        #expect(RepoSetup.firstLine(in: folder.path, command: "claude --model opus") == "./.wex/setup && claude --model opus")
+        #expect(RepoSetup.firstLine(in: folder.path, command: nil) == "./.wex/setup")
+    }
+
+    @Test func aSetupFromBeforeTheWexRenameStillRuns() throws {
+        try addSetup(executable: true, at: RepoSetup.legacyScript)
+        #expect(RepoSetup.firstLine(in: folder.path, command: "claude") == "./.lostty/setup && claude")
+        try addSetup(executable: true)
+        #expect(RepoSetup.firstLine(in: folder.path, command: "claude") == "./.wex/setup && claude")
     }
 
     @Test func aSetupThatIsntExecutableIsLeftAlone() throws {

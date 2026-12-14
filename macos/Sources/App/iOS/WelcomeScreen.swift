@@ -15,12 +15,12 @@ struct WelcomeScreen: View {
                         .losttyGlow(diameter: 360)
                         .frame(maxWidth: .infinity)
                         .padding(.top, 24)
-                    Text("Open your Mac's Lostty sessions from here.")
+                    Text("Open your Mac's Wex sessions from here.")
                         .font(LosttyFont.largeTitle)
                         .foregroundStyle(LosttyTheme.textPrimary)
                     VStack(alignment: .leading, spacing: LosttyTheme.gap) {
                         step(1, "Install Tailscale on your Mac and this iPhone, signed into the same account.")
-                        step(2, "On your Mac, open Lostty → Phone Access.")
+                        step(2, "On your Mac, open Wex → Phone Access.")
                         step(3, "Tap Pair with Mac.")
                     }
                 }

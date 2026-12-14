@@ -1,28 +1,30 @@
-//! The Orca edition's side of `lostty +ticket`: each verb's reply with the
+//! The Orca edition's side of `wex +ticket`: each verb's reply with the
 //! agent's next step, and `show <key>`, which prints one ticket from the
 //! pane's ticket file the app writes in the edition's data.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const speak = @import("../../claude/speak.zig");
+const wex = @import("../../wex.zig");
 
-/// Under $HOME: where the app writes each pane's project tickets.
-pub const panes_dir = "Library/Application Support/Lostty/editions/orca/panes";
+/// Under the app's data folder (wex.support): where the app writes each
+/// pane's project tickets.
+pub const panes_dir = "editions/orca/panes";
 
 /// What `+ticket <verb>` prints once its report is on its way.
 pub fn reply(verb: []const u8) []const u8 {
     const replies = [_]struct { verb: []const u8, text: []const u8 }{
-        .{ .verb = "review", .text = "sent. The owner reviews it; Lostty types your next ticket here. " ++ refused ++ " End your turn." },
-        .{ .verb = "blocked", .text = "sent. The owner and the manager see why; Lostty types the answer or your next ticket here. " ++ refused ++ " End your turn." },
-        .{ .verb = "add", .text = "sent. Lostty types it into the feature's agent when it's free. " ++ refused ++ " Check with lostty +ticket list." },
-        .{ .verb = "assign", .text = "sent. " ++ refused ++ " Check with lostty +ticket list." },
+        .{ .verb = "review", .text = "sent. The owner reviews it; Wex types your next ticket here. " ++ refused ++ " End your turn." },
+        .{ .verb = "blocked", .text = "sent. The owner and the manager see why; Wex types the answer or your next ticket here. " ++ refused ++ " End your turn." },
+        .{ .verb = "add", .text = "sent. Wex types it into the feature's agent when it's free. " ++ refused ++ " Check with wex +ticket list." },
+        .{ .verb = "assign", .text = "sent. " ++ refused ++ " Check with wex +ticket list." },
         .{ .verb = "working", .text = "sent. The zone's other agents now see what you work on." },
     };
     for (replies) |r| if (std.mem.eql(u8, r.verb, verb)) return r.text;
     return "sent";
 }
 
-const refused = "If Lostty can't take it, it types why here.";
+const refused = "If Wex can't take it, it types why here.";
 
 /// `+ticket` arguments with `--after <key>` taken out, and that key.
 pub const Split = struct { args: []const []const u8, after: ?[]const u8 = null };
@@ -74,7 +76,7 @@ const File = struct { tickets: []const Ticket = &.{} };
 
 pub fn ticketsPath(alloc: Allocator, home: []const u8, pane: []const u8) ?[]u8 {
     if (!speak.isPaneId(pane)) return null;
-    return std.fmt.allocPrint(alloc, "{s}/{s}/{s}.tickets.json", .{ home, panes_dir, pane }) catch null;
+    return std.fmt.allocPrint(alloc, "{s}/{s}/{s}/{s}.tickets.json", .{ home, wex.support(home), panes_dir, pane }) catch null;
 }
 
 /// The tickets in a ticket file; null when it doesn't parse.
@@ -117,7 +119,7 @@ pub fn runShow(alloc: Allocator, pane: []const u8, key: []const u8, out: *std.Io
         return 1;
     };
     const text = try show(alloc, tickets, key) orelse {
-        try err.print("ticket: there's no ticket {s} in this project. Run lostty +ticket list.\n", .{key});
+        try err.print("ticket: there's no ticket {s} in this project. Run wex +ticket list.\n", .{key});
         return 1;
     };
     try out.writeAll(text);

@@ -160,7 +160,7 @@ enum WhatsNewCard: Equatable {
 
     /// Restart's, when the new build says nothing about itself.
     static let readyNotes = WhatsNewNotes(
-        headline: "A new Lostty is ready",
+        headline: "A new Wex is ready",
         summary: "Restart to switch to it. Your terminals stay open.")
 
     /// What `build` tells: its WhatsNew.md entry if it's one not shown

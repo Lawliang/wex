@@ -1,5 +1,5 @@
 // Makes LosttyMacBetaIcon.appiconset from LosttyMacIcon.appiconset: each
-// image with a band reading "BETA" across the bottom, in Lostty's accent,
+// image with a band reading "BETA" across the bottom, in Wex's accent,
 // clipped to the icon's own shape. Run again whenever the icon changes:
 //   cd macos && swift make-beta-icon.swift
 import AppKit

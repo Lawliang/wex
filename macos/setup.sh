@@ -1,8 +1,8 @@
 #!/bin/sh
-# Sets up this Mac to build Lostty, then builds and installs it: points the
+# Sets up this Mac to build Wex, then builds and installs it: points the
 # command line at Xcode, adds the Metal Toolchain, Zig and tmux when they're
 # missing, and runs install.sh --stable (the finished build). Safe to run again.
-#   --tools-only: just the tools (for the iPhone app, with Lostty for Mac downloaded)
+#   --tools-only: just the tools (for the iPhone app, with Wex for Mac downloaded)
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -14,7 +14,7 @@ if [ ! -d "$XCODE" ]; then
 fi
 VERSION=$("$XCODE/Contents/Developer/usr/bin/xcodebuild" -version | sed -n 's/^Xcode \([0-9]*\).*/\1/p')
 if [ "${VERSION:-0}" -lt 26 ]; then
-  echo "Lostty needs Xcode 26 or later; this Mac has Xcode $VERSION. Update it from the App Store." >&2
+  echo "Wex needs Xcode 26 or later; this Mac has Xcode $VERSION. Update it from the App Store." >&2
   exit 1
 fi
 
@@ -45,6 +45,6 @@ if [ "${1:-}" = "--tools-only" ]; then
   exit 0
 fi
 macos/install.sh --stable
-if ! pgrep -xf /Applications/Lostty.app/Contents/MacOS/lostty >/dev/null; then
-  open /Applications/Lostty.app
+if ! pgrep -xf '/Applications/(Wex|Lostty)\.app/Contents/MacOS/(wex|lostty)' >/dev/null; then
+  open /Applications/Wex.app
 fi

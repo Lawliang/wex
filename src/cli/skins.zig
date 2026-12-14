@@ -2,6 +2,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
 const protocol = @import("skins/protocol.zig");
+const wex = @import("wex.zig");
 
 const vaxis = @import("vaxis");
 
@@ -71,9 +72,9 @@ pub fn run(gpa: Allocator) !u8 {
         return 0;
     }
 
-    const surface_id = std.posix.getenv(protocol.surface_env) orelse
+    const surface_id = wex.env(protocol.surface_env) orelse
         std.posix.getenv(protocol.legacy_surface_env) orelse {
-        try stderr.writeAll("skins: run this inside a Lostty terminal\n");
+        try stderr.writeAll("skins: run this inside a Wex terminal\n");
         return 1;
     };
     const tmux = std.posix.getenv("TMUX") != null;
@@ -152,18 +153,19 @@ fn tryLoadCatalog(alloc: Allocator) ?protocol.Catalog {
     return parsed.value;
 }
 
-/// catalog.json in Lostty's skins folder, or the old one until it exists.
+/// catalog.json in Wex's skins folder, or the old one until it exists.
 fn catalogPath(alloc: Allocator) !?[]const u8 {
     const home = std.posix.getenv("HOME") orelse return null;
-    const dir = try std.fs.path.join(alloc, &.{ home, protocol.config_dir });
+    const rel = try std.fs.path.join(alloc, &.{ wex.config(home), protocol.config_dir });
+    const dir = try std.fs.path.join(alloc, &.{ home, rel });
     const exists = if (std.fs.cwd().access(dir, .{})) true else |_| false;
-    return try protocol.catalogPath(alloc, home, exists);
+    return try protocol.catalogPath(alloc, home, if (exists) rel else null);
 }
 
 fn loadCatalog(alloc: Allocator, stderr: *std.Io.Writer) !?protocol.Catalog {
     const path = try catalogPath(alloc) orelse return null;
     const bytes = std.fs.cwd().readFileAlloc(alloc, path, 1 << 20) catch {
-        try stderr.print("skins: cannot read {s} (is Lostty running?)\n", .{path});
+        try stderr.print("skins: cannot read {s} (is Wex running?)\n", .{path});
         return null;
     };
     const parsed = protocol.parseCatalog(alloc, bytes) catch {

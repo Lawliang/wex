@@ -359,7 +359,7 @@ extension Ghostty {
             // Set a timer to show the ghost emoji after 500ms if no title is set
             titleFallbackTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: false) { [weak self] _ in
                 if let self = self, self.title.isEmpty {
-                    self.title = "Lostty"
+                    self.title = "Wex"
                 }
             }
 
@@ -453,6 +453,8 @@ extension Ghostty {
             // Lostty Mobile: the launcher tags the pane's session with this pid.
             surface_cfg.environmentVariables[TmuxConstants.appPIDEnvKey] =
                 String(ProcessInfo.processInfo.processIdentifier)
+            // Wex rename: every LOSTTY_X above also goes out as WEX_X.
+            surface_cfg.environmentVariables = PaneEnvironment.withBothNames(surface_cfg.environmentVariables)
             if let tmuxLaunch {
                 surface_cfg.command = tmuxLaunch
             }
@@ -721,7 +723,7 @@ extension Ghostty {
                     // Empty means that user wants the title to be set automatically
                     // We also need to reload the config for the "title" property to be
                     // used again by this tab.
-                    let prevTitle = titleFromTerminal ?? "Lostty"
+                    let prevTitle = titleFromTerminal ?? "Wex"
                     titleFromTerminal = nil
                     setTitle(prevTitle)
                 } else {

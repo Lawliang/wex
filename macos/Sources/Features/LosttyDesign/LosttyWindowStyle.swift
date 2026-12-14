@@ -84,7 +84,7 @@ enum LosttyWindowStyle {
 
     private static func load(_ text: String, named name: String, into cfg: ghostty_config_t) {
         let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Lostty/window-style/\(name)")
+            .appendingPathComponent("Wex/window-style/\(name)")
         if (try? String(contentsOf: url, encoding: .utf8)) != text {
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? text.write(to: url, atomically: true, encoding: .utf8)

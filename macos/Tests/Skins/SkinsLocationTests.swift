@@ -13,7 +13,7 @@ struct SkinsLocationTests {
     @Test func newUserGetsLosttysFolder() throws {
         let home = try makeHome()
         let dir = SkinsLocation.configDir(home: home)
-        #expect(dir.path == home.appendingPathComponent(".config/lostty/skins").path)
+        #expect(dir.path == home.appendingPathComponent(".config/wex/skins").path)
         // Nothing is created until something is saved there.
         #expect(!FileManager.default.fileExists(atPath: dir.path))
     }
@@ -27,7 +27,7 @@ struct SkinsLocationTests {
         try "{}".write(to: legacy.appendingPathComponent("state/saved-colors.json"), atomically: true, encoding: .utf8)
 
         let dir = SkinsLocation.configDir(home: home)
-        #expect(dir.path == home.appendingPathComponent(".config/lostty/skins").path)
+        #expect(dir.path == home.appendingPathComponent(".config/wex/skins").path)
         #expect(try String(contentsOf: dir.appendingPathComponent("skins.toml"), encoding: .utf8) == "[defaults]\n")
         #expect(FileManager.default.fileExists(atPath: dir.appendingPathComponent("state/saved-colors.json").path))
         // The old folder stays for older builds.

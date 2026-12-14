@@ -27,7 +27,7 @@ struct TerminalFontConfigTests {
         #expect(TerminalFontConfig.write(settings, into: text) == """
         keybind = f1=text:yes\\r
 
-        # Terminal font (Lostty Settings)
+        # Terminal font (Wex Settings)
         font-family = "IBM Plex Mono"
         font-size = 15
         adjust-cell-height = 20%
@@ -60,7 +60,7 @@ struct TerminalFontConfigTests {
         let text = "# Terminal font (Lostty Settings)\nfont-size = 15\n\ntheme = dark\n"
         let settings = TerminalFontSettings(family: nil, size: 15, cellHeight: "10%")
         #expect(TerminalFontConfig.write(settings, into: text)
-            == "# Terminal font (Lostty Settings)\nadjust-cell-height = 10%\nfont-size = 15\n\ntheme = dark\n")
+            == "# Terminal font (Wex Settings)\nadjust-cell-height = 10%\nfont-size = 15\n\ntheme = dark\n")
     }
 
     @Test func writeThenReadRoundTrips() {
@@ -74,7 +74,7 @@ struct TerminalFontConfigTests {
         let text = "# font-family = Old\nfont-family-bold = Menlo Bold\n"
         let settings = TerminalFontSettings(family: "Menlo", size: nil, cellHeight: nil)
         #expect(TerminalFontConfig.write(settings, into: text)
-            == "# font-family = Old\nfont-family-bold = Menlo Bold\n\n# Terminal font (Lostty Settings)\nfont-family = \"Menlo\"\n")
+            == "# font-family = Old\nfont-family-bold = Menlo Bold\n\n# Terminal font (Wex Settings)\nfont-family = \"Menlo\"\n")
     }
 }
 #endif

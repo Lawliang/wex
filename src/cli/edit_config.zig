@@ -30,10 +30,11 @@ pub const Options = struct {
 /// this yet.
 ///
 /// The filepath opened is the default user-specific configuration
-/// file, which is typically located at `$XDG_CONFIG_HOME/lostty/config`.
+/// file, which is typically located at `$XDG_CONFIG_HOME/wex/config`
+/// (`$XDG_CONFIG_HOME/lostty/config` until that exists).
 /// On macOS, this may also be located at
 /// `~/Library/Application Support/com.lawliang.lostty/config`, which is
-/// prioritized if it exists. If no Lostty config exists, the Ghostty
+/// prioritized if it exists. If no Wex config exists, the Ghostty
 /// config in use (`$XDG_CONFIG_HOME/ghostty/config.ghostty`, or on macOS
 /// `~/Library/Application Support/com.mitchellh.ghostty/config.ghostty`)
 /// is opened instead.

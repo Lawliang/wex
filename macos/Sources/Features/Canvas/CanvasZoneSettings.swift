@@ -155,8 +155,8 @@ struct CanvasZoneSettings: View {
         let reach = isDomain
             ? "Agents here see and message only agents in \(project?.name ?? "its project") and its domains."
             : "Agents in this zone see and message only agents in it, its domains included."
-        return reach + " This covers Lostty's own channels only. It doesn't cover tmux (any process can still run "
-            + "tmux -L lostty send-keys) or anything outside Lostty."
+        return reach + " This covers Wex's own channels only. It doesn't cover tmux (any process can still run "
+            + "tmux -L lostty send-keys) or anything outside Wex."
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {

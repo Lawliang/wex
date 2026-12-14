@@ -2,6 +2,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Action = @import("ghostty.zig").Action;
 const protocol = @import("claude/protocol.zig");
+const wex = @import("wex.zig");
 const usage = @import("claude/usage.zig");
 const claude_state = @import("claude_state.zig");
 
@@ -17,11 +18,11 @@ pub const Options = struct {
     }
 };
 
-/// The `claude-usage` command is Lostty's Claude Code status line: Claude
+/// The `claude-usage` command is Wex's Claude Code status line: Claude
 /// Code runs it after each reply with session JSON on stdin, and it tells
 /// the pane how full the context window is and how much of the plan's
 /// limits is used, for the window's usage bar. It prints nothing (so the
-/// status line stays empty), never fails, and outside Lostty does nothing.
+/// status line stays empty), never fails, and outside Wex does nothing.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);
     defer arena_state.deinit();
@@ -30,7 +31,7 @@ pub fn run(gpa: Allocator) !u8 {
     var stdin_buf: [4096]u8 = undefined;
     var stdin_reader = std.fs.File.stdin().reader(&stdin_buf);
     const input = stdin_reader.interface.allocRemaining(alloc, .limited(1 << 20)) catch return 0;
-    if (std.posix.getenv(protocol.surface_env) == null) return 0;
+    if (wex.env("SURFACE") == null) return 0;
 
     const json = (usage.report(alloc, input) catch return 0) orelse return 0;
     const tmux = claude_state.inTmux();
