@@ -136,6 +136,9 @@ struct WexPagesToggle: View {
     let fresh: Bool
     let toggle: () -> Void
 
+    /// Its width, for the room the row leaves it.
+    static func width(_ count: Int) -> CGFloat { 36 + CGFloat(String(count).count - 1) * 7 }
+
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 4) {
@@ -151,6 +154,7 @@ struct WexPagesToggle: View {
         }
         .buttonStyle(.plain)
         .backport.pointerStyle(.link)
+        .modifier(WexKeyFocus(radius: 4, action: toggle))
         .help(expanded ? "Hide this terminal's pages" : "Show this terminal's pages")
         .accessibilityLabel(expanded ? "Hide pages" : "Show \(count) pages")
     }
@@ -162,8 +166,8 @@ struct WexPagesToggle: View {
 final class WexPagePopup: NSView {
     private(set) var page: URL?
     private var view: OrcaVisualView?
-    private let panel = NSView()
-    private let header = NSView()
+    private let panel = Flipped()
+    private let header = Flipped()
     private let title = NSTextField(labelWithString: "")
     private lazy var reloadButton = button("arrow.clockwise", "Load the page again", #selector(reloadPage))
     private lazy var closeButton = button("xmark", "Close", #selector(closePage))
@@ -255,6 +259,11 @@ final class WexPagePopup: NSView {
     /// A click on the dimmed canvas closes the page; one on the page goes to it.
     override func mouseDown(with event: NSEvent) {
         if !panel.frame.contains(convert(event.locationInWindow, from: nil)) { closePage() }
+    }
+
+    /// Laid out top-down, as the popup is.
+    private final class Flipped: NSView {
+        override var isFlipped: Bool { true }
     }
 
     private func button(_ symbol: String, _ help: String, _ action: Selector) -> NSButton {
