@@ -44,7 +44,8 @@ final class UsageBreakdownRuntime: ObservableObject {
         let counter = counter
         return Task {
             let code = await counter.count(conversations, since: since)
-            self.uses = code + UsageCounter.uses(of: runs, since: since)
+            let sharpened = await Task.detached(priority: .utility) { SharpenUsage.runs(since: since) }.value
+            self.uses = code + UsageCounter.uses(of: runs + sharpened, since: since)
             self.countedAt = now
             self.isCounting = false
         }
