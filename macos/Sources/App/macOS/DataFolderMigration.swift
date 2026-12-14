@@ -71,9 +71,10 @@ enum DataFolderMigration {
         }
     }
 
+    /// A folder, not a link to one: lstat, as a URL's resource values can
+    /// answer for what a link points to.
     private static func isRealFolder(_ url: URL) -> Bool {
-        guard let values = try? url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey]) else { return false }
-        return values.isSymbolicLink != true && values.isDirectory == true
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.type] as? FileAttributeType == .typeDirectory
     }
 
     /// Anything at `url`, a dangling symlink included.
