@@ -66,19 +66,27 @@ struct OrcaSmoke: View {
     }
 }
 
-/// One shared 15 Hz clock for every working smoke row, instead of a SwiftUI
-/// `TimelineView` per row. Stops its timer when no row is active.
+/// One shared clock for every working smoke row, instead of a SwiftUI
+/// `TimelineView` per row. It ticks 15 times a second while any smoke is on
+/// screen or within a screen of it, and twice a second, only to look again,
+/// while every one is further off, covered or hidden. Stops when no row works.
 @MainActor
 private final class OrcaSmokeClock {
     static let shared = OrcaSmokeClock()
+    static let fast = 1.0 / 15.0
+    static let slow = 0.5
+    /// Every this many fast ticks, the far rows are looked at again.
+    static let sweepEvery: UInt64 = 8
 
     private let views = NSHashTable<OrcaSmokeNSView>.weakObjects()
     private var timer: Timer?
+    private var interval = fast
     private var tickCount: UInt64 = 0
 
     func add(_ view: OrcaSmokeNSView) {
         views.add(view)
-        startIfNeeded()
+        // A new row is looked at on the next tick, at the fast rate.
+        run(every: Self.fast)
     }
 
     func remove(_ view: OrcaSmokeNSView) {
@@ -86,14 +94,17 @@ private final class OrcaSmokeClock {
         stopIfEmpty()
     }
 
-    private func startIfNeeded() {
-        guard timer == nil, views.count > 0 else { return }
-        let timer = Timer(timeInterval: 1.0 / 15.0, repeats: true) { [weak self] _ in
+    private func run(every seconds: Double) {
+        guard views.count > 0 else { return }
+        if timer != nil, interval == seconds { return }
+        timer?.invalidate()
+        interval = seconds
+        let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.tick()
             }
         }
-        timer.tolerance = 0.015
+        timer.tolerance = seconds * 0.2
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -106,18 +117,22 @@ private final class OrcaSmokeClock {
     }
 
     private func tick() {
-        guard !NSApp.isHidden else { return }
+        guard !NSApp.isHidden else { return run(every: Self.slow) }
         let all = views.allObjects
         if all.isEmpty {
             stopIfEmpty()
             return
         }
         tickCount &+= 1
+        // At the slow rate every tick looks at every row.
+        let sweep = interval == Self.slow || tickCount % Self.sweepEvery == 0
         let now = CACurrentMediaTime()
-        for view in all {
-            view.clockTick(now: now, tickCount: tickCount)
+        var near = false
+        for view in all where view.clockTick(now: now, tickCount: tickCount, sweep: sweep) {
+            near = true
         }
         stopIfEmpty()
+        if sweep || near { run(every: near ? Self.fast : Self.slow) }
     }
 }
 
@@ -240,6 +255,9 @@ private final class OrcaSmokeNSView: NSView {
     private var hasConfigured = false
     private var registered = false
     private var clearedForTinyZoom = false
+    /// Where it was last seen against the screen; far rows pause.
+    private var reach = Reach.near
+    private var parked = false
     private lazy var phaseOffset: UInt64 = UInt64(bitPattern: Int64(ObjectIdentifier(self).hashValue)) % 3
 
     override var isFlipped: Bool { true }
@@ -337,11 +355,26 @@ private final class OrcaSmokeNSView: NSView {
         return zoom == 1 ? shape : shape.onScreen(zoom: zoom)
     }
 
-    private var isVisibleOnScreen: Bool {
-        guard let window, window.isVisible, window.occlusionState.contains(.visible) else { return false }
-        guard !isHiddenOrHasHiddenAncestor else { return false }
-        guard bounds.width > 1, bounds.height > 1 else { return false }
-        return !visibleRect.isEmpty
+    private var isVisibleOnScreen: Bool { currentReach() == .shown }
+
+    enum Reach { case shown, near, far }
+
+    /// On screen; within a screen of it (the canvas's view, or the side
+    /// menu's height, all round); or further, covered or hidden. A canvas
+    /// mid-pan counts by where it's drawn.
+    private func currentReach() -> Reach {
+        guard let window, window.isVisible, window.occlusionState.contains(.visible),
+              bounds.width > 1, bounds.height > 1, !isHiddenOrHasHiddenAncestor else { return .far }
+        let shown: CGRect, mine: CGRect
+        if let scroll = enclosingScrollView, let document = scroll.documentView {
+            shown = (scroll as? CanvasScrollView)?.shownRect ?? scroll.documentVisibleRect
+            mine = convert(bounds, to: document)
+        } else {
+            shown = window.contentView?.bounds ?? .zero
+            mine = convert(bounds, to: nil)
+        }
+        if mine.intersects(shown) { return .shown }
+        return mine.intersects(shown.insetBy(dx: -shown.width, dy: -shown.height)) ? .near : .far
     }
 
     private func syncClock() {
@@ -363,42 +396,42 @@ private final class OrcaSmokeNSView: NSView {
         updateShown()
     }
 
-    func clockTick(now: Double, tickCount: UInt64) {
-        if !isVisibleOnScreen {
-            if !working {
-                sim.clear()
-                stopClock()
-            }
-            return
+    /// One tick: a far row only looks again on a sweep; a near one steps its
+    /// wisps; one on screen draws them too. Whether it's near, for the clock.
+    func clockTick(now: Double, tickCount: UInt64, sweep: Bool) -> Bool {
+        if reach == .far && !sweep { return false }
+        reach = currentReach()
+        // The zoom as drawn, mid-pinch too. Below 0.22 a 46 pt row is under
+        // 10 px tall; a card's header hides below 0.45, as wex's does.
+        let zoom = reach == .far ? 1 : CanvasSelectionRing.shownZoom(of: self)
+        if reach == .far || zoom < (shape.full ? 0.45 : 0.22) {
+            park()
+            return false
         }
-
-        // The zoom as drawn, mid-pinch too, as wex checks its view.
-        let zoom = CanvasSelectionRing.shownZoom(of: self)
-        // Below 0.22 zoom a 46 pt row is under 10 px tall and 9 pt glyphs are
-        // subpixel; a card's header hides below 0.45, as wex's does.
-        if zoom < (shape.full ? 0.45 : 0.22) {
-            if !working {
-                sim.clear()
-                stopClock()
-            }
-            if !clearedForTinyZoom {
-                clearedForTinyZoom = true
-                needsDisplay = true
-            }
-            return
+        if parked {
+            parked = false
+            clearedForTinyZoom = false
+            needsDisplay = true
         }
-        clearedForTinyZoom = false
-
         // Zoomed-out overview: tick at 5 Hz (every 3rd shared tick, staggered per view).
-        if zoom < 0.55 && (tickCount &+ phaseOffset) % 3 != 0 {
-            return
-        }
-
+        if zoom < 0.55 && (tickCount &+ phaseOffset) % 3 != 0 { return true }
         sim.step(to: now, emitting: working, drawn)
-        needsDisplay = true
-        if !working && sim.isEmpty {
+        if reach == .shown { needsDisplay = true }
+        if !working && sim.isEmpty { stopClock() }
+        return true
+    }
+
+    /// Off screen and beyond the buffer, too small to see, covered or hidden:
+    /// no stepping, no drawing, and no bitmap kept. Done wisps are dropped.
+    private func park() {
+        if !working {
+            sim.clear()
             stopClock()
         }
+        guard !parked else { return }
+        parked = true
+        clearedForTinyZoom = true
+        layer?.contents = nil
     }
 
     override func draw(_ dirtyRect: NSRect) {
