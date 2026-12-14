@@ -3,8 +3,8 @@ import SwiftUI
 
 /// Puts the bottom bar (Claude's usage, or the apps) below the terminal
 /// content, and between the two the line for a sharpened prompt and, while
-/// the focused pane's Claude has background tasks, their strip; right under
-/// the terminal, the pin with what you asked and how the agent is doing (the
+/// the focused pane's Claude has background tasks, their strip; above it,
+/// the pin with what you asked, and under it what the agent does now (the
 /// window grows for all of them). An open one
 /// covers the terminal content, as an open overlay extension (Skins) does;
 /// an open window extension (Branches) covers everything here, the bottom
@@ -15,15 +15,18 @@ struct ExtensionSidebarLayout<Content: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            TurnPin(model: model)
             VStack(spacing: 0) {
                 content()
                     // Lostty: where a new window's or card's question centers.
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(NewWindowPromptOverlay.space)) } action: {
                         model.terminalsFrame = $0
                     }
+                    .overlay(alignment: .top) { TurnPinMarginRule(model: model) }
                     .overlay(alignment: .bottom) { SharpenedOverlay(model: model) }
             }
-            .overlay { PaneTaskOverlay(model: model) }
+            // An open task starts under the pin's rule.
+            .overlay { PaneTaskOverlay(model: model).padding(.top, model.turnPinHeight > 0 ? TurnPin.overlap : 0) }
             .overlay {
                 if let ext = model.active, ext.presentation == .overlay {
                     ExtensionContentView(ext: ext, model: model)
@@ -34,7 +37,6 @@ struct ExtensionSidebarLayout<Content: View>: View {
             .overlay(alignment: .topTrailing) {
                 if model.showsNotifications { NotificationStackView() }
             }
-            TurnPin(model: model)
             // The Lostty window style (wex) has no Sharpened line for now: its look gets redone later.
             if model.showsSharpenLine { SharpenLine(model: model) }
             if model.showsTasks { PaneTaskStrip(model: model) }
