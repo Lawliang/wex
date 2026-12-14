@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import CryptoKit
 
 /// Lostty's prompt sharpener: a Claude Code mod each pane loads, which
 /// rewrites a sloppy prompt before Claude reads it and logs every prompt
@@ -19,8 +20,21 @@ enum Sharpener {
     /// kept so panes opened while it held the turn view don't run it twice.
     static let modPaths: [String] = ["lostty-sharpener", "lostty-turn-view"].compactMap { name in
         guard let bundled = Bundle.main.resourceURL?.appendingPathComponent("ghostty/lostty-mods/\(name)") else { return nil }
-        let copy = folder.deletingLastPathComponent().appendingPathComponent("mods/\(name)")
+        let copy = modsFolder(forApp: Bundle.main.bundleURL).appendingPathComponent(name)
         return copyMod(from: bundled, to: copy) ? copy.path : nil
+    }
+
+    /// Where an app keeps its copies. An installed app (in /Applications)
+    /// shares one folder, so a new install reaches the panes already open.
+    /// Any other build (a worktree's Debug app, a test host) gets its own:
+    /// its different copy would otherwise swap the shared one at each
+    /// launch, and every Claude terminal would print "changed — reloaded".
+    nonisolated static func modsFolder(forApp app: URL) -> URL {
+        let mods = folder.deletingLastPathComponent().appendingPathComponent("mods")
+        let path = app.standardizedFileURL.path
+        if path.hasPrefix("/Applications/") { return mods }
+        let digest = SHA256.hash(data: Data(path.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        return mods.appendingPathComponent("builds/\(digest)")
     }
 
     /// Replaces `target` with a copy of `source`, unless it holds the same
