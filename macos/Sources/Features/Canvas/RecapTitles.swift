@@ -7,7 +7,8 @@ import Foundation
 /// conversation file once you've been away from an idle session for a few
 /// minutes, so Lostty watches each Claude pane's file and reads what's
 /// added. Each new recap becomes the card's topic, in a few words from
-/// Haiku: rules cut half of them badly.
+/// Haiku: rules cut half of them badly. So does each turn that answers a
+/// new message of yours: its topic, from what you asked and the reply.
 @MainActor
 final class RecapTitles {
     static let shared = RecapTitles(store: RecapTitles.storeURL)
@@ -44,7 +45,7 @@ final class RecapTitles {
         try? JSONEncoder().encode(saved).write(to: store, options: .atomic)
     }
 
-    /// Each pane's title from its conversation's latest recap.
+    /// Each pane's title from its conversation's latest recap or your latest message.
     private(set) var titles: [UUID: String] = [:]
     /// A pane's title changed.
     var changed: (UUID) -> Void = { _ in }
@@ -56,6 +57,9 @@ final class RecapTitles {
         var offset: UInt64?
         /// The recap the title was made from.
         var titled: String?
+        /// The message of yours the title was last made from.
+        var asked: String?
+        var naming = false
         var running = false
         /// The file grew during a look: look once more after it.
         var again = false
@@ -65,11 +69,16 @@ final class RecapTitles {
     private var summarizer: SummarizerKind?
 
     /// A turn ended in `pane`: from then on its conversation file is
-    /// watched for recaps, starting with the latest one already there.
+    /// watched for recaps, starting with the latest one already there, and
+    /// the turn's topic is named if it answered a new message of yours.
     func turnEnded(pane: UUID, path: String) {
         guard let location = TranscriptLocation.allowed(path), location.agent == .claude else { return }
         let path = location.url.path
-        guard watches[pane]?.path != path else { return }
+        if watches[pane]?.path != path { watch(pane, path: path) }
+        name(pane)
+    }
+
+    private func watch(_ pane: UUID, path: String) {
         forget(pane)
         let file = open(path, O_EVTONLY)
         guard file >= 0 else { return }
@@ -79,6 +88,30 @@ final class RecapTitles {
         watches[pane] = Watch(path: path, source: source)
         source.resume()
         check(pane)
+    }
+
+    /// The topic of the turn that answered your latest message, unless it
+    /// was named already. A go-ahead ("yes, continue") is named too: the
+    /// reply says what it started.
+    private func name(_ pane: UUID) {
+        guard let watch = watches[pane], !watch.naming else { return }
+        let (path, asked, current) = (watch.path, watch.asked, titles[pane])
+        watches[pane]?.naming = true
+        Task {
+            let kind = await summarizerKind()
+            let (turn, title) = await Task.detached(priority: .utility) { () -> (LastTurn?, String?) in
+                guard let turn = Self.lastTurn(atPath: path), turn.asked != asked else { return (nil, nil) }
+                return (turn, await Self.title(turn: turn, now: current, kind: kind))
+            }.value
+            guard watches[pane]?.path == path else { return }
+            watches[pane]?.naming = false
+            guard let turn else { return }
+            watches[pane]?.asked = turn.asked
+            guard let title, titles[pane] != title else { return }
+            titles[pane] = title
+            save()
+            changed(pane)
+        }
     }
 
     /// The pane's conversation ended or the pane closed: its recap is old.
@@ -153,6 +186,95 @@ final class RecapTitles {
         }
     }
 
+    /// Haiku (or Codex) names the topic of `turn`, keeping `now` while the work is the same.
+    nonisolated static func title(
+        turn: LastTurn, now: String?, kind: SummarizerKind, ledger: UsageLedger = OrcaUsage.ledger
+    ) async -> String? {
+        switch kind {
+        case .claude, .codex:
+            guard case .success(let answer) = await Summarizer.run(
+                kind, prompt: prompt(turn, now: now), handle: RunHandle(), ledger: ledger, source: .recapTitle) else {
+                return nil
+            }
+            return clean(answer)
+        case .apple, .none:
+            return nil
+        }
+    }
+
+    nonisolated static func prompt(_ turn: LastTurn, now: String?) -> String {
+        let keep = now.map { "Its title now is \"\($0)\". If the work is still about that, reply with it unchanged.\n" } ?? ""
+        return """
+        Title this terminal tab from a developer's latest message to a coding agent and the agent's reply. \
+        Reply with only the title: 2 to 5 words naming what they're working on now, sentence case, \
+        no quotes or period. Leave out status words like done, merged, installed or pending.
+        \(keep)\(OrcaModelCalls.dataLine)
+
+        Developer: \(turn.asked)
+
+        Agent: \(turn.reply)
+        """
+    }
+
+    /// Your latest message in the conversation file, and the agent's words
+    /// after it. Messages from other sessions, commands and hook notes aren't
+    /// yours. A long turn's tool output can bury your message: the file's
+    /// end is read in longer stretches, up to 8 MB, until it's found.
+    nonisolated static func lastTurn(atPath path: String) -> LastTurn? {
+        guard let file = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? file.close() }
+        guard let end = try? file.seekToEnd() else { return nil }
+        for stretch in [tailBytes, 4 * tailBytes, 16 * tailBytes] {
+            let start = end > UInt64(stretch) ? end - UInt64(stretch) : 0
+            try? file.seek(toOffset: start)
+            guard var data = try? file.readToEnd() else { return nil }
+            // Cut mid-file, the first line (maybe mid-character) is partial: from the next.
+            if start > 0 { data = data.drop { $0 != UInt8(ascii: "\n") } }
+            if let text = String(bytes: data, encoding: .utf8), let turn = lastTurn(in: text) { return turn }
+            if start == 0 { return nil }
+        }
+        return nil
+    }
+
+    nonisolated static func lastTurn(in text: String) -> LastTurn? {
+        var reply: [String] = []
+        for line in text.split(whereSeparator: \.isNewline).reversed() {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let message = object["message"] as? [String: Any] else { continue }
+            let words = Self.words(message["content"])
+            switch object["type"] as? String {
+            case "assistant":
+                if !words.isEmpty { reply.insert(words, at: 0) }
+            case "user":
+                guard Self.isYours(object), !words.isEmpty else { continue }
+                let said = reply.joined(separator: "\n")
+                guard !said.isEmpty else { return nil }
+                return LastTurn(asked: String(words.prefix(1500)), reply: String(said.suffix(1500)))
+            default:
+                continue
+            }
+        }
+        return nil
+    }
+
+    /// Typed by you: Claude Code marks it human. Older files have no mark:
+    /// then not a hook's note and not tagged like `<cross-session-message>`.
+    nonisolated static func isYours(_ object: [String: Any]) -> Bool {
+        if let origin = object["origin"] as? [String: Any] { return origin["kind"] as? String == "human" }
+        guard object["isMeta"] as? Bool != true, let message = object["message"] as? [String: Any] else { return false }
+        let words = Self.words(message["content"]).trimmingCharacters(in: .whitespacesAndNewlines)
+        return !words.hasPrefix("<") && !words.hasPrefix("[Request interrupted")
+    }
+
+    /// A message's text: the string, or its text parts. A tool's result has none.
+    nonisolated static func words(_ content: Any?) -> String {
+        if let text = content as? String { return text.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard let parts = content as? [[String: Any]], !parts.contains(where: { $0["type"] as? String == "tool_result" })
+        else { return "" }
+        return parts.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
+            .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     nonisolated static func prompt(_ recap: String) -> String {
         """
         Title this terminal tab from the coding-session recap below. Reply with only the title: 2 to 5 words \
@@ -204,6 +326,12 @@ final class RecapTitles {
         }
         return nil
     }
+}
+
+/// Your latest message and the agent's words after it.
+struct LastTurn: Equatable, Sendable {
+    var asked: String
+    var reply: String
 }
 
 /// One read of a conversation file for recaps.
