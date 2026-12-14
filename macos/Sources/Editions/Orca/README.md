@@ -139,6 +139,10 @@ keeps its own data in `~/Library/Application Support/Lostty/editions/orca/`.
   On a card's header it keeps its screen size at any zoom, as wex draws
   it, and keeps moving while you pan or zoom (wex pauses it; the owner
   chose to keep it running). With Reduce Motion on there is no smoke.
+  Only smoke on screen draws. Smoke within one screen of it (the canvas's
+  view, or the side menu's height) keeps moving unseen, so it's ready when
+  scrolled to; anything further, covered or hidden pauses and drops its
+  bitmap, and is looked at again twice a second.
   When the work ends, no new wisps start and the last ones drift out. It
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).
