@@ -92,6 +92,19 @@ struct SharpenerTests {
         #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("on/\(one.uuidString)").path))
     }
 
+    @MainActor @Test func dictationIsNotedForThePaneOnlyWhileItsSwitchIsOn() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pane = UUID()
+        let file = folder.appendingPathComponent("dictated/\(pane.uuidString)")
+        let sharpens = PaneSharpens(folder: folder)
+        sharpens.noteDictated("so um the dock", in: pane)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        sharpens.setOn(true, for: pane)
+        sharpens.noteDictated("so um the dock", in: pane)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "so um the dock")
+    }
+
     @Test func aSharpenedMessageWithNoIDClearsTheStrip() {
         #expect(ClaudeMessage.sharpenCleared(#"{"v":1,"state":"sharpened"}"#))
         #expect(!ClaudeMessage.sharpenCleared(#"{"v":1,"state":"sharpened","id":"a1"}"#))
