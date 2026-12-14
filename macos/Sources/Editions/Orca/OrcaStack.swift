@@ -922,7 +922,7 @@ struct OrcaStackRowsContent: View {
         if royal, let title = card.titleOverride { return title }
         if let title = titles.rows[pane.id.uuidString]?.title { return title }
         let recap = RecapTitles.shared.titles[pane.id]
-        return CardController.bareTopic(title: pane.title, claim: canvas?.featureClaims[pane.id]?.first, recap: recap)
+        return CardController.bareTopic(title: canvas?.title(of: pane) ?? pane.title, claim: canvas?.featureClaims[pane.id]?.first, recap: recap)
     }
 }
 
