@@ -83,7 +83,7 @@ enum RemoteDebugUI {
     /// Asks which session to open; nil when there are none or on Cancel.
     static func pick(_ sessions: [RemoteSession]) -> RemoteSession? {
         guard !sessions.isEmpty else {
-            show(message: "No Lostty tmux sessions are running on this Mac.")
+            show(message: "No Wex tmux sessions are running on this Mac.")
             return nil
         }
         let alert = NSAlert()
@@ -104,7 +104,7 @@ enum RemoteDebugUI {
 
     static func show(message: String) {
         let alert = NSAlert()
-        alert.messageText = "Lostty Remote"
+        alert.messageText = "Wex Remote"
         alert.informativeText = message
         alert.runModal()
     }

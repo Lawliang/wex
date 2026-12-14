@@ -161,8 +161,8 @@ final class GuardRuntime: ObservableObject {
 
     static func outcomeText(_ id: Int, approved: Bool) -> String {
         approved
-            ? "Approved #\(id) in Lostty. Run it now, exactly as before."
-            : "Denied #\(id) in Lostty. Don't run it, and don't work around it."
+            ? "Approved #\(id) in Wex. Run it now, exactly as before."
+            : "Denied #\(id) in Wex. Don't run it, and don't work around it."
     }
 
     // MARK: Notifications

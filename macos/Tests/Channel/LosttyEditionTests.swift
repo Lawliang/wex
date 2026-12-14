@@ -20,9 +20,9 @@ struct LosttyEditionTests {
     }
 
     @Test func onlyAnEditionNamesItselfAfterTheBeta() {
-        #expect(LosttyChannel.beta.name(edition: .core) == "Lostty Beta")
-        #expect(LosttyChannel.beta.name(edition: LosttyEdition(name: "orca")) == "Lostty Beta · Orca")
-        #expect(LosttyChannel.stable.name(edition: LosttyEdition(name: "orca")) == "Lostty")
+        #expect(LosttyChannel.beta.name(edition: .core) == "Wex Beta")
+        #expect(LosttyChannel.beta.name(edition: LosttyEdition(name: "orca")) == "Wex Beta · Orca")
+        #expect(LosttyChannel.stable.name(edition: LosttyEdition(name: "orca")) == "Wex")
     }
 }
 

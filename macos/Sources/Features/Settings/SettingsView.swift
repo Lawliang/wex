@@ -67,7 +67,7 @@ struct SettingsView: View {
                     Toggle("Install updates automatically", isOn: $updates.installsAutomatically)
                         .disabled(!hasUpdateFeed)
                     Text(hasUpdateFeed
-                         ? "Lostty downloads each update in the background and offers Restart to Update, "
+                         ? "Wex downloads each update in the background and offers Restart to Update, "
                             + "which keeps your terminals open. Off, it asks before downloading. "
                             + "auto-update in the config file, when set, wins."
                          : UpdateFeed.localBuildMessage)
@@ -78,7 +78,7 @@ struct SettingsView: View {
             .formStyle(.grouped)
 
             Text("Terminal settings live in ~/.config/lostty/config "
-                 + "(Lostty → Preferences… opens it).")
+                 + "(Wex → Preferences… opens it).")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 20)

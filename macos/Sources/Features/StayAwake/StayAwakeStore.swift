@@ -201,7 +201,7 @@ final class StayAwakeStore: ObservableObject {
     static func postMacNotification(_ text: String) {
         guard !NotificationPreferences.isMuted else { return }
         let content = UNMutableNotificationContent()
-        content.title = "Lostty"
+        content.title = "Wex"
         content.body = text
         content.userInfo = ["lostty": "stay-awake"]
         UNUserNotificationCenter.current().add(

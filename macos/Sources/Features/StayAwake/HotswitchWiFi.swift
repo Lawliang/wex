@@ -104,7 +104,7 @@ enum HotspotPassword {
         SecItemDelete(match as CFDictionary)
         var item = match
         item[kSecValueData as String] = Data(password.utf8)
-        item[kSecAttrLabel as String] = "Lostty: \(network) hotspot"
+        item[kSecAttrLabel as String] = "Wex: \(network) hotspot"
         return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
     }
 }
