@@ -10,6 +10,8 @@ final class WexPages: ObservableObject {
         var title: String
         /// Not opened since it came or last changed: a dot on its row.
         var fresh: Bool
+        /// When it was first listed; nil for a page listed before this was kept.
+        var made: Date?
         var id: String { path }
         var url: URL { URL(fileURLWithPath: path) }
     }
@@ -17,6 +19,8 @@ final class WexPages: ObservableObject {
     static let shared = WexPages(url: OrcaData.folder.appendingPathComponent("wex-pages.json"))
 
     @Published private(set) var byPane: [UUID: [Page]] = [:]
+    /// When each page last came from `wex +visual` this launch: its row flashes then.
+    @Published private(set) var arrived: [String: Date] = [:]
     private let url: URL
 
     init(url: URL) {
@@ -41,9 +45,10 @@ final class WexPages: ObservableObject {
             pages[index].title = title
             pages[index].fresh = true
         } else {
-            pages.append(Page(path: page.path, title: title, fresh: true))
+            pages.append(Page(path: page.path, title: title, fresh: true, made: Date()))
         }
         byPane[pane] = pages
+        arrived[page.path] = Date()
         save()
     }
 
@@ -70,6 +75,21 @@ final class WexPages: ObservableObject {
         guard let data = try? JSONEncoder().encode(saved) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
+    }
+
+    /// How long ago, in the largest whole unit: "now", "5m", "6h", "2d".
+    nonisolated static func age(since: Date?, now: Date) -> String {
+        guard let since else { return "" }
+        let minutes = Int(now.timeIntervalSince(since) / 60)
+        if minutes < 1 { return "now" }
+        if minutes < 60 { return "\(minutes)m" }
+        if minutes < 24 * 60 { return "\(minutes / 60)h" }
+        return "\(minutes / (24 * 60))d"
+    }
+
+    /// The file's creation date, for a page listed before `made` was kept.
+    nonisolated static func created(_ path: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: path))?[.creationDate] as? Date
     }
 
     /// The page's `<title>`, else its file name.
@@ -99,6 +119,7 @@ final class WexPages: ObservableObject {
 struct WexPageRow: View {
     @ObservedObject var list: WexListModel
     let page: WexPages.Page
+    @ObservedObject private var pages = WexPages.shared
 
     static func key(_ page: WexPages.Page) -> String { "f" + page.path }
 
@@ -114,6 +135,12 @@ struct WexPageRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                Text(WexPages.age(since: page.made ?? WexPages.created(page.path), now: context.date))
+                    .font(.system(size: 11))
+                    .foregroundStyle(WexTheme.textSecondary)
+                    .monospacedDigit()
+            }
             if page.fresh {
                 Circle().fill(WexTheme.accent).frame(width: 6, height: 6).help("New")
             }
@@ -121,6 +148,7 @@ struct WexPageRow: View {
         .modifier(WexRowChrome(list: list, key: Self.key(page), leading: 29, height: 24, label: "Page: \(page.title)") {
             list.openPage(page)
         })
+        .background(WexArrivalFlash(at: pages.arrived[page.path]))
         .help(page.path)
         .contextMenu {
             Button("Remove from List") { WexPages.shared.remove(page.path) }
@@ -275,5 +303,33 @@ final class WexPagePopup: NSView {
         button.toolTip = help
         button.setAccessibilityLabel(help)
         return button
+    }
+}
+
+/// A page row just listed by `wex +visual`: its background flashes three times in the accent,
+/// breathing as the bottom bar's drop places do, then stays still.
+struct WexArrivalFlash: View {
+    let at: Date?
+    @State private var lit = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6, style: .circular)
+            .fill(WexTheme.accent)
+            .opacity(lit ? 0.28 : 0)
+            .allowsHitTesting(false)
+            .onAppear { flash() }
+            .onChange(of: at) { _ in flash() }
+    }
+
+    private func flash() {
+        // Only a page that came in the last few seconds: one already listed stays still.
+        guard let at, Date().timeIntervalSince(at) < 3 else { return }
+        guard !reduceMotion else { return }
+        lit = false
+        withAnimation(.easeInOut(duration: 0.35).repeatCount(5, autoreverses: true)) { lit = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35 * 6) {
+            withAnimation(.easeOut(duration: 0.35)) { lit = false }
+        }
     }
 }

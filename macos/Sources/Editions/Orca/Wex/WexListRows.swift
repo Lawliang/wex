@@ -388,7 +388,7 @@ struct WexZoneBlock: View {
                             WexPaneRow(list: list, snapshot: snapshot, pane: panes[index], rule: rule)
                         }
                         .padding(.top, panes.isEmpty ? 0 : 3)
-                        ForEach(subs.filter { snapshot.hasTerminals($0.id) }) { sub in
+                        ForEach(list.ordered(subs.filter { snapshot.hasTerminals($0.id) })) { sub in
                             WexZoneBlock(list: list, snapshot: snapshot, zone: sub)
                                 .padding(.top, 4)
                         }
@@ -396,13 +396,75 @@ struct WexZoneBlock: View {
                     .padding(.leading, 18)
                 }
             }
+            .background {
+                if let zone {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: WexZoneFrames.self,
+                                               value: [zone.id: geometry.frame(in: .named(WexZoneFrames.space))])
+                    }
+                }
+            }
+            // The dragged zone rides under the pointer, dimmed, over the others.
+            .opacity(dragged ? 0.6 : 1)
+            .offset(y: dragged ? (list.zoneDrag.map { $0.y - $0.start } ?? 0) : 0)
+            .zIndex(dragged ? 1 : 0)
+        }
+    }
+
+    private var dragged: Bool { zone != nil && list.zoneDrag?.zone == zone?.id }
+}
+
+/// Each zone group's frame in the zone list, for the drop places of a dragged zone.
+struct WexZoneFrames: PreferenceKey {
+    static let space = "wexZoneList"
+    static let defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+/// While a zone is dragged, where it can drop: a soft bar in each gap that breathes, as the
+/// bottom bar's drop places do, and the one nearest the pointer lit.
+struct WexZoneDropSlots: View {
+    @ObservedObject var list: WexListModel
+    let snapshot: WexSnapshot
+
+    var body: some View {
+        if let drag = list.zoneDrag {
+            let chosen = list.chosenGap(in: snapshot)
+            ZStack(alignment: .topLeading) {
+                ForEach(list.gaps(for: drag.zone, in: snapshot)) { gap in
+                    WexDropSlot(chosen: gap == chosen)
+                        .frame(width: gap.width, height: 4)
+                        .offset(x: gap.minX, y: gap.y - 2)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }
 
+private struct WexDropSlot: View {
+    let chosen: Bool
+    @State private var high = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(WexTheme.textPrimary)
+            .opacity(chosen ? 0.6 : reduceMotion ? 0.2 : high ? 0.3 : 0.06)
+            .onAppear {
+                guard !reduceMotion else { return }
+                // The bottom bar's breathe: .95s each way.
+                withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) { high = true }
+            }
+    }
+}
+
 /// A zone group's header: the fold chevron, the square, the name, and its counts (waiting, working
-/// with smoke, all), tinted 15% of the zone's color, 24% under the pointer, where › replaces the
-/// counts. A click pans to the zone.
+/// with smoke, idle), tinted 15% of the zone's color, 24% under the pointer, where › replaces the
+/// counts. A click pans to the zone; a drag moves it among the zones beside it.
 struct WexZoneHeader: View {
     @ObservedObject var list: WexListModel
     let snapshot: WexSnapshot
@@ -469,6 +531,11 @@ struct WexZoneHeader: View {
         .backport.pointerStyle(.link)
         .onHover { hovering = $0 }
         .onTapGesture { if let zone { list.activate(zone: zone.id) } }
+        .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(WexZoneFrames.space))
+            .onChanged { value in
+                if let zone { list.dragZone(zone.id, start: value.startLocation.y, at: value.location.y) }
+            }
+            .onEnded { _ in list.dropZone() })
         // "No zone" has nowhere to go: Tab passes it by.
         .focusable(zone != nil)
         .wexNoFocusEffect()
@@ -486,6 +553,8 @@ struct WexZoneHeader: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name)
         .accessibilityAction(.default) { if let zone { list.activate(zone: zone.id) } }
+        .accessibilityAction(named: "Move up") { if let zone { list.nudgeZone(zone.id, by: -1) } }
+        .accessibilityAction(named: "Move down") { if let zone { list.nudgeZone(zone.id, by: 1) } }
         .id(zone.map { "g" + $0.id.uuidString } ?? "gnone")
     }
 }
@@ -529,7 +598,7 @@ struct WexMoreButton: View {
     }
 }
 
-/// A zone's counts: waiting (amber), working (white on the zone's color, smoke inside), all.
+/// A zone's counts: waiting (amber), working (white on the zone's color, smoke inside), idle.
 struct WexCountPills: View {
     let panes: [WexSnapshot.Pane]
     let ink: NSColor
@@ -562,8 +631,11 @@ struct WexCountPills: View {
                     .clipShape(Capsule(style: .circular))
                     .help("\(working) working")
             }
-            pill("\(panes.count)", color: WexTheme.textSecondary, fill: mix(NSColor(losttyHex: 0xF4F1F6), 0.07))
-                .help("\(panes.count) terminals")
+            let idle = panes.count - waiting - working
+            if idle > 0 {
+                pill("\(idle)", color: WexTheme.textSecondary, fill: mix(NSColor(losttyHex: 0xF4F1F6), 0.07))
+                    .help("\(idle) idle")
+            }
         }
     }
 
