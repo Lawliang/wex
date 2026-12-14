@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Writes an iPhone app's over-the-air install page: Lostty's (ship-phone.sh),
+"""Writes an iPhone app's over-the-air install page: Wex's (ship-phone.sh),
 and any other app's (the install-ios-build skill's ship-ios.sh), so every
 app's page looks the same but for its name, accent color and the picture on
-top (Lostty's axolotl, else the app's icon).
+top (Wex's axolotl, else the app's icon).
 
 With --build, records that build (its manifest and info-<build>.json) first.
 Then it drops all but the newest three builds and rewrites index.html and
@@ -42,11 +42,11 @@ def parse_args():
     p.add_argument("--branch", default="")
     p.add_argument("--terminal", default="")
     p.add_argument("--note", action="append", default=[])
-    p.add_argument("--name", default="Lostty", help="the app's name, on the page and in iOS's prompt")
+    p.add_argument("--name", default="Wex", help="the app's name, on the page and in iOS's prompt")
     p.add_argument("--prefix", help="its builds are <prefix>-<build>.ipa (default: the name)")
     p.add_argument("--accent", default="#e5199c", help="#rrggbb")
     p.add_argument("--accent-from", help="an AccentColor.colorset/Contents.json to take it from")
-    p.add_argument("--mascot", action="store_true", help="Lostty's axolotl on top, not the app's icon")
+    p.add_argument("--mascot", action="store_true", help="Wex's axolotl on top, not the app's icon")
     args = p.parse_args()
     args.prefix = args.prefix or args.name
     if args.accent_from:
@@ -247,7 +247,7 @@ def write_page(www, args, builds):
     padding: max(56px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
   }}
   header {{ text-align: center; margin-bottom: 28px; }}
-  /* Lostty's Axolotl in its .ready pose, or the app's icon, and losttyGlow
+  /* Wex's Axolotl in its .ready pose, or the app's icon, and losttyGlow
      behind it. */
   .mascot {{ position: relative; width: 140px; height: 140px; margin: 0 auto 12px; }}
   .mascot::before {{
@@ -480,7 +480,7 @@ STARTED_JS = """  // Tapping Install opens iOS's own prompt; behind it, this pla
 
 
 def hero(args, www):
-    """What sits on top: Lostty's axolotl, else the app's icon, else its
+    """What sits on top: Wex's axolotl, else the app's icon, else its
     initial on the accent."""
     if args.mascot:
         return f'<div class="mascot">{MASCOT}</div>'
