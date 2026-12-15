@@ -8,6 +8,27 @@ import SwiftUI
 /// the cards (CardController, one per split group). Closing the window
 /// hides it; its terminals keep running.
 @MainActor
+/// The canvas's window. While a view is open over everything (Wex's page popup), nothing behind it
+/// takes the keyboard or lights up under the pointer.
+final class CanvasWindow: NSWindow {
+    weak var shield: NSView?
+
+    private func behind(_ responder: NSResponder?) -> Bool {
+        guard let shield else { return false }
+        return !((responder as? NSView)?.isDescendant(of: shield) ?? false)
+    }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        behind(responder) ? false : super.makeFirstResponder(responder)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .mouseEntered || event.type == .mouseExited || event.type == .cursorUpdate,
+           behind(event.trackingArea?.owner as? NSResponder) { return }
+        super.sendEvent(event)
+    }
+}
+
 final class CanvasController: NSWindowController, NSWindowDelegate {
     /// The app's one canvas, made the first time it's opened or restored.
     /// Set only by `show(_:freshCard:)` and `restore(_:state:)`.
@@ -169,7 +190,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
 
     init(_ ghostty: Ghostty.App) {
         self.ghostty = ghostty
-        let window = NSWindow(
+        let window = CanvasWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
