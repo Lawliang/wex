@@ -14,6 +14,7 @@ import AppKit
 ///     scroll X Y DY       a scroll, DY lines (positive is up)
 ///     key SPEC            a key, such as `escape`, `return`, `cmd+k`, `shift+tab`, `a`
 ///     type TEXT           each character of TEXT as a key
+///     areas X Y           lists the tracking areas' owners there (answered as an error line)
 ///
 /// Each command, done, appends `ok <command>` (or `error …`) to `<path>.out`.
 enum TestDoor {
@@ -39,6 +40,7 @@ enum TestDoor {
     static func start() {
         guard let path else { return }
         keepBehind()
+        watchFront()
         lendTrackingAreas()
         if access(path, F_OK) != 0 { mkfifo(path, 0o600) }
         // Read and write, so the FIFO never ends when a writer closes it.
@@ -73,8 +75,9 @@ enum TestDoor {
     /// The pointer moves to `point`: the window server isn't told, so the
     /// door tells each tracking area it enters or leaves, and the views
     /// under it that follow the pointer, itself.
-    private static func hover(_ point: NSPoint, in window: NSWindow) {
-        guard let root = window.contentView?.superview ?? window.contentView else { return }
+    /// The tracking areas under `point`, front to back as the views nest.
+    private static func areas(_ point: NSPoint, in window: NSWindow) -> [NSTrackingArea] {
+        guard let root = window.contentView?.superview ?? window.contentView else { return [] }
         var now: [NSTrackingArea] = []
         func walk(_ view: NSView) {
             guard !view.isHidden else { return }
@@ -86,6 +89,18 @@ enum TestDoor {
             for sub in view.subviews { walk(sub) }
         }
         walk(root)
+        return now
+    }
+
+    private static func hover(_ point: NSPoint, in window: NSWindow) {
+        // AppKit sets tracking areas up as a window comes on screen, which one kept in the back
+        // never quite does: set them up by hand.
+        func refresh(_ view: NSView) {
+            view.updateTrackingAreas()
+            view.subviews.forEach(refresh)
+        }
+        if let root = window.contentView?.superview ?? window.contentView { refresh(root) }
+        let now = areas(point, in: window)
         let time = ProcessInfo.processInfo.systemUptime
         func tell(_ type: NSEvent.EventType, _ area: NSTrackingArea) {
             guard let event = NSEvent.enterExitEvent(
@@ -177,6 +192,31 @@ enum TestDoor {
         }
     }
 
+    /// A backstop for what `keepBehind` can't catch, such as a popover's window and the window it
+    /// opens from: every 50 ms, any of the app's windows above the owner's front window goes back
+    /// under it, parents first.
+    private static func watchFront() {
+        // Straight from the timer, which also fires while a dialog runs modal.
+        let timer = Timer(timeInterval: 0.05, repeats: true) { _ in
+            MainActor.assumeIsolated { pushBack() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private static func pushBack() {
+        guard let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else { return }
+        let me = Int(ProcessInfo.processInfo.processIdentifier)
+        func number(_ entry: [String: Any]) -> Int { entry[kCGWindowNumber as String] as? Int ?? 0 }
+        func pid(_ entry: [String: Any]) -> Int { entry[kCGWindowOwnerPID as String] as? Int ?? 0 }
+        let normal = list.filter { ($0[kCGWindowLayer as String] as? Int) == NSWindow.Level.normal.rawValue }
+        guard let first = normal.firstIndex(where: { pid($0) != me }), first > 0 else { return }
+        let risen = Set(normal.prefix(first).map(number))
+        let windows = NSApp.windows.filter { risen.contains($0.windowNumber) }
+        for window in windows.filter({ $0.parent == nil }) + windows.filter({ $0.parent != nil }) {
+            window.order(.below, relativeTo: number(normal[first]))
+        }
+    }
+
     /// A window just shown goes back behind the owner's, unless it rides
     /// on a parent window.
     private static func sendBack(_ window: NSWindow) {
@@ -240,27 +280,33 @@ enum TestDoor {
             return "no window among \(all.joined(separator: "; "))"
         }
         let number = { (i: Int) in args.count > i ? Double(args[i]) : nil }
-        func point() -> NSPoint? {
+        /// The point, and the window on top there: a popover (a child window) takes its clicks.
+        func point() -> (NSPoint, NSWindow)? {
             guard let x = number(0), let y = number(1) else { return nil }
-            return NSPoint(x: x, y: window.frame.height - y)
+            let screen = NSPoint(x: window.frame.minX + x, y: window.frame.maxY - y)
+            let top = (window.childWindows ?? []).last { $0.isVisible && $0.frame.contains(screen) } ?? window
+            return (NSPoint(x: screen.x - top.frame.minX, y: screen.y - top.frame.minY), top)
         }
         switch verb {
         case "move":
-            guard let p = point() else { return "needs X Y" }
-            hover(p, in: window)
+            guard let (p, at) = point() else { return "needs X Y" }
+            hover(p, in: at)
+        case "areas":
+            guard let (p, at) = point() else { return "needs X Y" }
+            return "areas: " + areas(p, in: at).map { "\(type(of: $0.owner!))" }.joined(separator: ", ")
         case "click":
-            guard let p = point() else { return "needs X Y" }
+            guard let (p, at) = point() else { return "needs X Y" }
             let right = args.count > 2 && args[2] == "right"
             // The release waits in the queue for a control that tracks the
             // press in a loop of its own; the press goes straight in.
-            post(right ? .rightMouseUp : .leftMouseUp, at: p, in: window)
-            press(right ? .rightMouseDown : .leftMouseDown, at: p, in: window)
+            post(right ? .rightMouseUp : .leftMouseUp, at: p, in: at)
+            press(right ? .rightMouseDown : .leftMouseDown, at: p, in: at)
         case "down", "drag", "up":
-            guard let p = point() else { return "needs X Y" }
-            press(verb == "down" ? .leftMouseDown : verb == "up" ? .leftMouseUp : .leftMouseDragged, at: p, in: window)
+            guard let (p, at) = point() else { return "needs X Y" }
+            press(verb == "down" ? .leftMouseDown : verb == "up" ? .leftMouseUp : .leftMouseDragged, at: p, in: at)
         case "scroll":
-            guard let p = point(), let dy = number(2) else { return "needs X Y DY" }
-            scroll(dy, at: p, in: window)
+            guard let (p, at) = point(), let dy = number(2) else { return "needs X Y DY" }
+            scroll(dy, at: p, in: at)
         case "key":
             guard let key = Key(rest) else { return "unknown key" }
             press(key, in: typing ?? window)
