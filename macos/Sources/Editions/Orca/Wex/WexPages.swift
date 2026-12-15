@@ -253,8 +253,10 @@ struct WexPagesToggle: View {
     }
 }
 
-/// A page opened from the side menu: over the whole window, the canvas dimmed behind it. Esc, ×
-/// or a click outside it closes it. The page runs as a visual card's does (OrcaVisualView).
+/// A page opened from the side menu: over the whole window, the canvas dimmed behind it. The Mac's
+/// three window buttons sit at its top left: red and yellow close it, green fills the window with
+/// it and back. Esc or a click outside it closes it too. The page runs as a visual card's does
+/// (OrcaVisualView).
 @MainActor
 final class WexPagePopup: NSView {
     private(set) var page: URL?
@@ -263,7 +265,10 @@ final class WexPagePopup: NSView {
     private let header = Flipped()
     private let title = NSTextField(labelWithString: "")
     private lazy var reloadButton = button("arrow.clockwise", "Load the page again", #selector(reloadPage))
-    private lazy var closeButton = button("xmark", "Close", #selector(closePage))
+    private lazy var lights = NSHostingView(rootView: WexWindowButtons(
+        close: { [weak self] in self?.closePage() }, fill: { [weak self] in self?.toggleFill() }))
+    /// The green button's state: the page fills the window.
+    private var filled = false
     private static let headerHeight: CGFloat = 40
 
     override init(frame: NSRect) {
@@ -281,7 +286,7 @@ final class WexPagePopup: NSView {
         title.lineBreakMode = .byTruncatingMiddle
         header.addSubview(title)
         header.addSubview(reloadButton)
-        header.addSubview(closeButton)
+        header.addSubview(lights)
         panel.addSubview(header)
         addSubview(panel)
         isHidden = true
@@ -337,15 +342,23 @@ final class WexPagePopup: NSView {
 
     @objc private func reloadPage() { view?.reload() }
 
+    /// Green: the page fills the window, or goes back.
+    private func toggleFill() {
+        filled.toggle()
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
-        let width = min(max(bounds.width - 120, 320), 1180)
-        let height = max(bounds.height - 100, 240)
-        panel.frame = NSRect(x: (bounds.width - width) / 2, y: 60, width: width, height: height)
+        let width = filled ? max(bounds.width - 16, 320) : min(max(bounds.width - 120, 320), 1180)
+        // Filled, it stays below the window's own buttons.
+        let height = filled ? max(bounds.height - 48, 240) : max(bounds.height - 100, 240)
+        panel.frame = NSRect(x: (bounds.width - width) / 2, y: filled ? 40 : 60, width: width, height: height)
         header.frame = NSRect(x: 0, y: 0, width: width, height: Self.headerHeight)
-        closeButton.frame = NSRect(x: width - 36, y: 8, width: 24, height: 24)
-        reloadButton.frame = NSRect(x: width - 64, y: 8, width: 24, height: 24)
-        title.frame = NSRect(x: 16, y: 11, width: max(width - 96, 0), height: 18)
+        lights.frame = NSRect(x: 14, y: (Self.headerHeight - WexWindowButtons.height) / 2,
+                              width: WexWindowButtons.width, height: WexWindowButtons.height)
+        reloadButton.frame = NSRect(x: width - 36, y: 8, width: 24, height: 24)
+        title.frame = NSRect(x: lights.frame.maxX + 14, y: 11, width: max(width - lights.frame.maxX - 64, 0), height: 18)
         view?.frame = NSRect(x: 0, y: Self.headerHeight, width: width, height: height - Self.headerHeight)
     }
 
@@ -396,5 +409,45 @@ struct WexArrivalFlash: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35 * 6) {
             withAnimation(.easeOut(duration: 0.35)) { lit = false }
         }
+    }
+}
+
+/// A popup's three window buttons, as a Mac window's look: red, yellow and green 12pt dots 8pt
+/// apart, their marks (×, −, the arrows) shown while the pointer is over any of them. Red and
+/// yellow close, green fills the window.
+struct WexWindowButtons: View {
+    static let width: CGFloat = 12 * 3 + 8 * 2
+    static let height: CGFloat = 12
+
+    let close: () -> Void
+    let fill: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            dot(0xFF5F57, mark: "xmark", help: "Close", action: close)
+            dot(0xFEBC2E, mark: "minus", help: "Close", action: close)
+            dot(0x28C840, mark: "arrow.up.left.and.arrow.down.right", help: "Fill the window", action: fill)
+        }
+        .onHover { hovering = $0 }
+    }
+
+    private func dot(_ hex: UInt32, mark: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Circle()
+                .fill(Color(losttyHex: hex))
+                .overlay(Circle().strokeBorder(.black.opacity(0.15), lineWidth: 0.5))
+                .overlay {
+                    if hovering {
+                        Image(systemName: mark)
+                            .font(.system(size: 7, weight: .bold))
+                            .foregroundStyle(.black.opacity(0.55))
+                    }
+                }
+                .frame(width: 12, height: 12)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
