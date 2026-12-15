@@ -194,6 +194,12 @@ struct WexPageRow: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(WexTheme.textSecondary)
                 .frame(width: 13)
+                // A new page's dot sits left of its icon, which stays where it is.
+                .overlay(alignment: .leading) {
+                    if page.fresh {
+                        Circle().fill(WexTheme.accent).frame(width: 6, height: 6).offset(x: -10).help("New")
+                    }
+                }
             Text(page.title)
                 .font(.system(size: 12))
                 .foregroundStyle(page.fresh ? WexTheme.textPrimary : WexTheme.textSecondary)
@@ -205,9 +211,6 @@ struct WexPageRow: View {
                     .font(.system(size: 11))
                     .foregroundStyle(WexTheme.textSecondary)
                     .monospacedDigit()
-            }
-            if page.fresh {
-                Circle().fill(WexTheme.accent).frame(width: 6, height: 6).help("New")
             }
         }
         .modifier(WexRowChrome(list: list, key: Self.key(page), leading: 29, height: 24, label: "Page: \(page.title)") {
@@ -255,7 +258,7 @@ struct WexPagesToggle: View {
 
 /// A page opened from the side menu: over the whole window, the canvas dimmed behind it. The Mac's
 /// three window buttons sit at its top left: red and yellow close it, green fills the window with
-/// it and back. Esc or a click outside it closes it too. The page runs as a visual card's does
+/// it and back. Its title is centered, and at its right are reload and the Mac's share menu. Esc or a click outside it closes it too. The page runs as a visual card's does
 /// (OrcaVisualView).
 @MainActor
 final class WexPagePopup: NSView {
@@ -265,6 +268,7 @@ final class WexPagePopup: NSView {
     private let header = Flipped()
     private let title = NSTextField(labelWithString: "")
     private lazy var reloadButton = button("arrow.clockwise", "Load the page again", #selector(reloadPage))
+    private lazy var shareButton = button("square.and.arrow.up", "Share", #selector(sharePage))
     private lazy var lights = NSHostingView(rootView: WexWindowButtons(
         close: { [weak self] in self?.closePage() }, fill: { [weak self] in self?.toggleFill() }))
     /// The green button's state: the page fills the window.
@@ -284,8 +288,10 @@ final class WexPagePopup: NSView {
         title.font = .systemFont(ofSize: 13, weight: .semibold)
         title.textColor = NSColor(losttyHex: 0xEFEAF3)
         title.lineBreakMode = .byTruncatingMiddle
+        title.alignment = .center
         header.addSubview(title)
         header.addSubview(reloadButton)
+        header.addSubview(shareButton)
         header.addSubview(lights)
         panel.addSubview(header)
         addSubview(panel)
@@ -312,15 +318,22 @@ final class WexPagePopup: NSView {
         }
         title.stringValue = text
         needsLayout = true
-        guard isHidden else { return }
-        alphaValue = 0
-        isHidden = false
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            animator().alphaValue = 1
+        if isHidden {
+            alphaValue = 0
+            isHidden = false
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.15
+                animator().alphaValue = 1
+            }
         }
+        // The page has the keys, so ⌘+, ⌘− and ⌘0 size it.
         window?.makeFirstResponder(view?.web)
     }
+
+    // While it's open the canvas holds still: a scroll or pinch the page doesn't use stops here.
+    override func scrollWheel(with event: NSEvent) {}
+    override func magnify(with event: NSEvent) {}
+    override func smartMagnify(with event: NSEvent) {}
 
     func reload() { view?.reload() }
 
@@ -342,6 +355,12 @@ final class WexPagePopup: NSView {
 
     @objc private func reloadPage() { view?.reload() }
 
+    /// The Mac's share menu, for the page's file.
+    @objc private func sharePage() {
+        guard let page else { return }
+        NSSharingServicePicker(items: [page]).show(relativeTo: shareButton.bounds, of: shareButton, preferredEdge: .minY)
+    }
+
     /// Green: the page fills the window, or goes back.
     private func toggleFill() {
         filled.toggle()
@@ -357,8 +376,11 @@ final class WexPagePopup: NSView {
         header.frame = NSRect(x: 0, y: 0, width: width, height: Self.headerHeight)
         lights.frame = NSRect(x: 14, y: (Self.headerHeight - WexWindowButtons.height) / 2,
                               width: WexWindowButtons.width, height: WexWindowButtons.height)
-        reloadButton.frame = NSRect(x: width - 36, y: 8, width: 24, height: 24)
-        title.frame = NSRect(x: lights.frame.maxX + 14, y: 11, width: max(width - lights.frame.maxX - 64, 0), height: 18)
+        shareButton.frame = NSRect(x: width - 36, y: 7, width: 24, height: 24)
+        reloadButton.frame = NSRect(x: width - 64, y: 8, width: 24, height: 24)
+        // Centered on the bar, clear of the buttons on both sides.
+        let inset = max(lights.frame.maxX, width - reloadButton.frame.minX) + 14
+        title.frame = NSRect(x: inset, y: 11, width: max(width - inset * 2, 0), height: 18)
         view?.frame = NSRect(x: 0, y: Self.headerHeight, width: width, height: height - Self.headerHeight)
     }
 

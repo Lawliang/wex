@@ -355,7 +355,7 @@ class AppDelegate: NSObject,
 
         case .zig_run, .cli:
             // A test copy stays behind the owner's windows (TestDoor).
-            guard !TestDoor.isOpen else { break }
+            guard !TestDoor.keepsBack else { break }
             // Part of launch services (clicking an app, using `open`, etc.) activates
             // the application and brings it to the front. When using the CLI we don't
             // get this behavior, so we have to do it manually.
@@ -645,6 +645,9 @@ class AppDelegate: NSObject,
 
         // If our app says we don't need to confirm, we can exit now.
         if !ghostty.needsConfirmQuit { return .terminateNow }
+
+        // A test copy or test host quits without asking: the dialog would come over the owner's windows.
+        if TestDoor.keepsBack { return .terminateNow }
 
         // Lostty Mobile: the core counts every pane in a tmux session as
         // busy (tmux draws in the alternate screen); ask each pane.
