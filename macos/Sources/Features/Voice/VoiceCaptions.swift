@@ -163,16 +163,12 @@ struct VoiceCaptionsView: View {
 
     private func words(_ now: Date) -> Text {
         if let note = model.note { return Text(note).foregroundColor(Self.ink.opacity(0.75)) }
-        guard !model.words.words.isEmpty || !model.words.guesses.isEmpty else { return Text(" ") }
+        guard !model.words.words.isEmpty || model.words.pending else { return Text(" ") }
         let set = model.words.words.reduce(Text("")) { line, word in
-            // It was a faint guess until now, or it turns faint and back as it changes.
-            let setting = Self.faint + (1 - Self.faint) * Self.part(of: 0.22, since: word.shows, now)
-            let fixing = word.fixed.map { Self.faint + (1 - Self.faint) * Self.part(of: 0.35, since: $0, now) } ?? 1
-            return line + Text(word.text + " ").foregroundColor(Self.ink.opacity(min(setting, fixing)))
+            line + Text(word.text + " ").foregroundColor(Self.ink.opacity(Self.faint + (1 - Self.faint) * Self.part(of: 0.22, since: word.shows, now)))
         }
-        return model.words.guesses.reduce(set) { line, guess in
-            line + Text(guess.text + " ").foregroundColor(Self.ink.opacity(Self.faint * Self.part(of: 0.22, since: guess.shows, now)))
-        }
+        // More was heard than shows yet: three faint dots, not a guess at the words.
+        return model.words.pending ? set + Text("•••").foregroundColor(Self.ink.opacity(Self.faint)) : set
     }
 
     /// How far into `length` seconds from `start` it is, 0 to 1.
