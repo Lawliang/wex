@@ -19,9 +19,9 @@ your list: branch, head commit, what it adds, hand checks.
 1. Check that the branch has `main` merged in. If not, ask its terminal to merge `main` first.
 2. Merge each ready branch into your install branch as a merge commit. Resolve a small
    conflict yourself, keeping both sides; tell the terminal what you did. Ask about a big one.
-3. If anything outside `macos/` changed, build the engine: `zig build -Demit-macos-app=false`.
-4. Run `macos/install.sh`. It's done when it prints "Installed", not just when it exits 0.
-5. Tell each terminal its change is installed, and tell the owner in one line: what's in, and
+3. Run `macos/install.sh`; it builds the engine itself (`macos/engine.sh --release`). It's
+   done when it prints "Installed", not just when it exits 0.
+4. Tell each terminal its change is installed, and tell the owner in one line: what's in, and
    to Restart to Update when they want it. Never restart or quit their Wex.
 
 Don't ask the owner whether to install.
@@ -33,8 +33,10 @@ Don't ask the owner whether to install.
 3. Push the install branch to `origin`.
 4. Run `gh pr create --repo Lawliang/wex --base main --head <branch>`, with a title in the
    commit title format and a body listing each terminal's change and its hand checks.
-5. Run `gh pr merge --repo Lawliang/wex --merge --delete-branch`.
-6. Update the local `main` from `origin`, without resetting anything.
+5. Run `gh pr merge --repo Lawliang/wex --merge`, then `git push origin --delete <branch>` for
+   the remote copy only. Not `--delete-branch`: it would also switch this worktree off its branch.
+6. Update `main` by fast-forward, never a reset: `git fetch origin main:main`, then
+   `git merge --ff-only main` on the install branch.
 7. Tell every terminal in the zone to merge `main`, and tell the owner the PR link.
 
 Always pass `--repo Lawliang/wex`: this checkout also has Ghostty's repo as `upstream`, and
