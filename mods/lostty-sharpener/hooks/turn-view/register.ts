@@ -1,5 +1,5 @@
 import type { Register } from 'claude-code'
-import { line, lines, mood, past, took, tone, type Call, type Line, type Mood, type Past, type Tone } from './steps.ts'
+import { card, line, lines, mood, past, took, tone, type Call, type Line, type Mood, type Past, type Tone } from './steps.ts'
 
 // Wex's turn view. Between your request and the answer, each step of
 // Claude's shows as one plain line: its own description or the file's name,
@@ -110,7 +110,7 @@ function tick($: any) {
   })
 }
 
-async function draw($: any, e: any, all: Line[], isOpener: boolean) {
+async function draw($: any, e: any, all: Line[], isOpener: boolean, calls: Call[] = []) {
   const { Box, Text } = $.ui.resolve(e)
   const isWriting = all.some(l => l.isPending)
   if (isWriting) {
@@ -149,7 +149,28 @@ async function draw($: any, e: any, all: Line[], isOpener: boolean) {
       ],
     })
   })
-  return Box({ flexDirection: 'column', marginTop: isOpener ? 1 : 0, children: rows })
+  const cards = calls.map(card).filter((c): c is string => Boolean(c)).map(c => drawCard(Box, Text, c))
+  return Box({ flexDirection: 'column', marginTop: isOpener ? 1 : 0, children: [...rows, ...cards] })
+}
+
+// The card's colors: as the pin draws its marks.
+const INK = { accent: '#D97757', done: '#7FD39B', waiting: '#E8C070', idea: '#8FB4FF', grey: '#908A97', faint: '#625C69' }
+const MARK_INK: Record<string, string> = { '✓': INK.done, '◐': INK.waiting, '○': INK.idea }
+
+// card.py's plain lines, colored by what each is: the title, the header,
+// a row (its area bold, its state by its mark), or the closing lines.
+function drawCard(Box: any, Text: any, card: string) {
+  const paint = (row: string, index: number) => {
+    const title = index === 0 ? row.match(/^● (.*?)(  .*)?$/) : null
+    if (title) return [Text({ color: INK.accent, children: '● ' }), Text({ bold: true, children: title[1] }), Text({ color: INK.faint, children: title[2] ?? '' })]
+    if (/^  AREA\b/.test(row)) return [Text({ color: INK.grey, children: row })]
+    const label = row.match(/^(  )(Good fits:|Next:)(.*)$/)
+    if (label) return [label[1], Text({ color: INK.grey, children: label[2] }), label[3]]
+    const item = row.match(/^(  )(\S.*?)(\s{2,})(.*?)(\s{2,})([✓◐○])( .*)$/)
+    if (item) return [item[1], Text({ bold: true, children: item[2] }), item[3], item[4], item[5], Text({ color: MARK_INK[item[6]!], children: item[6]! + item[7]! })]
+    return [row || ' ']
+  }
+  return Box({ flexDirection: 'column', marginTop: 1, marginLeft: 2, children: card.split('\n').map((row, i) => Text({ children: paint(row, i) })) })
 }
 
 const callOf = (p: any): Call => ({
@@ -211,7 +232,7 @@ export const register: Register = on => {
     const call = callOf(e.props)
     if (UNTOUCHED.has(call.tool) || !(await draws($, e, call.id))) return next(e)
     stepped($, [call])
-    return draw($, e, [line(call, before(call.id))], openers.has(call.id))
+    return draw($, e, [line(call, before(call.id))], openers.has(call.id), [call])
   })
   on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
     const { calls } = e.props
@@ -220,7 +241,7 @@ export const register: Register = on => {
     if (!calls.length) return $.ui.resolve(e).Box({})
     const own = calls.map(callOf)
     stepped($, own)
-    return draw($, e, lines(own, before(own[0]!.id)), openers.has(own[0]!.id))
+    return draw($, e, lines(own, before(own[0]!.id)), openers.has(own[0]!.id), own)
   })
   on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
     if (UNTOUCHED.has(e.props.tool) || !(await draws($, e, e.props.tool_use_id))) return next(e)

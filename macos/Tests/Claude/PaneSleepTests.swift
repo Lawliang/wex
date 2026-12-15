@@ -307,5 +307,15 @@ struct ClaudeRuntimeIdleTests {
         runtime.userVarChanged(pane, name: "LOSTTY_CLAUDE", value: #"{"v":1,"state":"exit"}"#)
         #expect(!runtime.pendingWork.contains(pane))
     }
+
+    @Test func theCoverLiftsOnlyOnceTheNewClaudesInputBoxIsDrawn() {
+        let command = "claude --resume 1b2c --name wt-7"
+        let rule = String(repeating: "─", count: 60)
+        // The old Claude's box above the resume: still asleep.
+        #expect(!SleepVeil.hasInputBox("\(rule)\n❯ \n\(rule)\n~ ❯ \(command)\n", after: command))
+        #expect(SleepVeil.hasInputBox("~ ❯ \(command)\n● Resumed.\n\(rule)\n❯ \n\(rule)", after: command))
+        // Claude cleared the screen: its box alone.
+        #expect(SleepVeil.hasInputBox("● Resumed.\n\(rule)\n❯ \n\(rule)", after: command))
+    }
 }
 #endif
