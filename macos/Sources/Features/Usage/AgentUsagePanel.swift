@@ -157,6 +157,7 @@ struct AgentUsagePanel: View {
                     .foregroundStyle(Self.quiet)
             }
             if agent == .claude { claudeExtras }
+            if agent == .codex, let week = pair?.week { codexByModel(week.percent) }
         }
     }
 
@@ -177,13 +178,42 @@ struct AgentUsagePanel: View {
         }
     }
 
+    /// The weekly window shared out by each model's tokens: an estimate, since Codex reports one pool.
+    @ViewBuilder private func codexByModel(_ week: Double) -> some View {
+        let tokens = limits.codexModels
+        let all = tokens.values.reduce(0, +)
+        if all > 0 {
+            let parts = tokens.sorted { $0.value > $1.value }.enumerated().map { index, model in
+                UsageSplit.Part(id: model.key, name: Self.modelName(model.key), points: week * model.value / all,
+                                color: UsageSplit.slot(index))
+            }
+            split("Weekly window by model", parts)
+            Text("Estimated from each model's tokens; Codex reports one shared limit.")
+                .font(.system(size: 10.5))
+                .foregroundStyle(Self.faint)
+        }
+    }
+
+    /// "gpt-6.3-astra" as "GPT-6.3 Astra".
+    static func modelName(_ id: String) -> String {
+        let words = id.split(separator: "-").map(String.init)
+        guard words.count >= 2, words[0].lowercased() == "gpt" else { return id }
+        return (["GPT-" + words[1]] + words.dropFirst(2).map { $0.prefix(1).uppercased() + $0.dropFirst() })
+            .joined(separator: " ")
+    }
+
     @ViewBuilder private var claudeExtras: some View {
         if let split = breakdown.breakdown(.weekly, usage: usage) {
-            let parts = UsageSplit.parts(split)
-            let total = max(parts.reduce(0) { $0 + $1.points }, 0.0001)
-            VStack(alignment: .leading, spacing: 6) {
+            self.split("Where weekly usage went", UsageSplit.parts(split))
+        }
+        modelLimitRows
+    }
+
+    private func split(_ title: String, _ parts: [UsageSplit.Part]) -> some View {
+        let total = max(parts.reduce(0) { $0 + $1.points }, 0.0001)
+        return VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Where weekly usage went").foregroundStyle(Self.quiet)
+                    Text(title).foregroundStyle(Self.quiet)
                     Spacer()
                     Text("Pts").frame(width: 44, alignment: .trailing)
                     Text("Share").frame(width: 40, alignment: .trailing)
@@ -214,7 +244,9 @@ struct AgentUsagePanel: View {
                 }
             }
             .padding(.top, 2)
-        }
+    }
+
+    @ViewBuilder private var modelLimitRows: some View {
         ForEach(modelLimits.limits, id: \.name) { model in
             HStack(spacing: 8) {
                 Text(model.name)
