@@ -269,7 +269,7 @@ final class WexPagePopup: NSView {
     private let title = NSTextField(labelWithString: "")
     private lazy var reloadButton = button("arrow.clockwise", "Load the page again", #selector(reloadPage))
     private lazy var shareButton = button("square.and.arrow.up", "Share", #selector(sharePage))
-    private lazy var lights = NSHostingView(rootView: WexWindowButtons(
+    private lazy var lights = FirstClickHost(rootView: WexWindowButtons(
         close: { [weak self] in self?.closePage() }, fill: { [weak self] in self?.toggleFill() }))
     /// The green button's state: the page fills the window.
     private var filled = false
@@ -374,7 +374,7 @@ final class WexPagePopup: NSView {
         let height = filled ? max(bounds.height - 48, 240) : max(bounds.height - 100, 240)
         panel.frame = NSRect(x: (bounds.width - width) / 2, y: filled ? 40 : 60, width: width, height: height)
         header.frame = NSRect(x: 0, y: 0, width: width, height: Self.headerHeight)
-        lights.frame = NSRect(x: 14, y: (Self.headerHeight - WexWindowButtons.height) / 2,
+        lights.frame = NSRect(x: 10, y: (Self.headerHeight - WexWindowButtons.height) / 2,
                               width: WexWindowButtons.width, height: WexWindowButtons.height)
         shareButton.frame = NSRect(x: width - 36, y: 7, width: 24, height: 24)
         reloadButton.frame = NSRect(x: width - 64, y: 8, width: 24, height: 24)
@@ -387,6 +387,23 @@ final class WexPagePopup: NSView {
     /// A click on the dimmed canvas closes the page; one on the page goes to it.
     override func mouseDown(with event: NSEvent) {
         if !panel.frame.contains(convert(event.locationInWindow, from: nil)) { closePage() }
+    }
+
+    // With Wex in the back, the first click on the popup still lands.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // While it's open, no click goes past it to the canvas.
+    override func mouseUp(with event: NSEvent) {}
+    override func rightMouseDown(with event: NSEvent) {}
+    override func otherMouseDown(with event: NSEvent) {}
+
+    /// Whether the open popup covers `point`, in the window: it takes every click there.
+    func covers(_ point: NSPoint) -> Bool {
+        isOpen && !isHidden && bounds.contains(convert(point, from: nil))
+    }
+
+    private final class FirstClickHost<Content: View>: NSHostingView<Content> {
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     }
 
     /// Laid out top-down, as the popup is.
@@ -438,15 +455,15 @@ struct WexArrivalFlash: View {
 /// apart, their marks (×, −, the arrows) shown while the pointer is over any of them. Red and
 /// yellow close, green fills the window.
 struct WexWindowButtons: View {
-    static let width: CGFloat = 12 * 3 + 8 * 2
-    static let height: CGFloat = 12
+    static let width: CGFloat = 20 * 3
+    static let height: CGFloat = 20
 
     let close: () -> Void
     let fill: () -> Void
     @State private var hovering = false
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 0) {
             dot(0xFF5F57, mark: "xmark", help: "Close", action: close)
             dot(0xFEBC2E, mark: "minus", help: "Close", action: close)
             dot(0x28C840, mark: "arrow.up.left.and.arrow.down.right", help: "Fill the window", action: fill)
@@ -467,6 +484,9 @@ struct WexWindowButtons: View {
                     }
                 }
                 .frame(width: 12, height: 12)
+                // A click a little off the dot still lands on it, as on a window's buttons.
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help(help)

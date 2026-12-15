@@ -306,6 +306,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let events: NSEvent.EventTypeMask = [.magnify, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved]
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
             guard let self, event.window === window else { return event }
+            // Wex's page popup, open over the canvas, keeps its clicks, moves and pinches to itself.
+            if orcaPopupTakes(event) { return event }
             // A click lands where the canvas is drawn: a pan's momentum, a
             // glide or a pinch drawn elsewhere scrolls there first.
             if event.type == .leftMouseDown || event.type == .rightMouseDown, scrollView.drawn != nil {
@@ -464,7 +466,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// Whether a click at `point` (in the window) is on the + menu or a
     /// notification, over the cards.
     func floats(at point: NSPoint) -> Bool {
-        surface.floats(at: point)
+        surface.floats(at: point) || orcaPopupCovers(point)
     }
 
     func card(holding surface: Ghostty.SurfaceView) -> CardController? {
