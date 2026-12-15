@@ -9,7 +9,7 @@ struct WexSideMenu: View {
         VStack(spacing: 0) {
             HStack {
                 Spacer()
-                WexLogoView(height: 17)
+                WexLogoView()
             }
             .padding(.trailing, 14)
             .padding(.bottom, 1)

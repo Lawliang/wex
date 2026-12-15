@@ -1,49 +1,40 @@
 import SwiftUI
 
-/// The wex logo at a given height: the tile logo, or the block WEX once tapped (remembered).
+/// The wex logo: the wordmark, or the block WEX once tapped (remembered).
 struct WexLogoView: View {
-    var height: CGFloat = 17
     @AppStorage("WexLogoBlock") private var block = false
 
+    /// The wordmark's letters stand 11.5pt tall, as the earlier logo's did; the block logo shows at 13pt.
+    static func size(block: Bool) -> CGSize {
+        let box = block ? WexLogoArt.blockBox : WexLogoArt.word.box
+        let height: CGFloat = block ? 13 : 11.5
+        return CGSize(width: height * box.width / box.height, height: height)
+    }
+
     var body: some View {
-        let box = block ? WexLogoArt.blockBox : WexLogoArt.tileBox
-        // The block logo shows at 13pt, as the artifact sets it.
-        let h = block ? 13 : height
+        let size = Self.size(block: block)
         // A button, as the artifact's role="button": a click, Return or Space switches it.
         Button { block.toggle() } label: {
-            art(box: box)
-                .frame(width: h * box.width / box.height, height: h)
+            art
+                .frame(width: size.width, height: size.height)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .backport.pointerStyle(.link)
         // Tab reaches it (the artifact's tabIndex 0): the accent ring, square as the logo's box.
         .modifier(WexKeyFocus(radius: 0) { block.toggle() })
-        .help(block ? "wex, block logo · tap for the tile logo" : "wex · tap for the block logo")
+        .help(block ? "wex, block logo · tap for the wordmark" : "wex · tap for the block logo")
         .accessibilityLabel("wex")
         .accessibilityIdentifier("wexLogo")
     }
 
-    private func art(box: CGRect) -> some View {
+    private var art: some View {
         Canvas { ctx, size in
+            let box = block ? WexLogoArt.blockBox : WexLogoArt.word.box
             let s = size.height / box.height
             ctx.translateBy(x: -box.minX * s, y: -box.minY * s)
             ctx.scaleBy(x: s, y: s)
-            if block {
-                ctx.fill(SVGPath.parse(WexLogoArt.block), with: .color(Color(losttyHex: 0xF4F1F6)))
-            } else {
-                for (index, (fill, d)) in WexLogoArt.tile.enumerated() {
-                    let path = SVGPath.parse(d)
-                    ctx.fill(path, with: .color(Color(losttyHex: fill)))
-                    // The tile: the icon's sheen from the top and its light rim, so it holds on the dark menu.
-                    if index == 0 {
-                        ctx.fill(path, with: .linearGradient(
-                            Gradient(colors: [.white.opacity(0.10), .white.opacity(0)]),
-                            startPoint: CGPoint(x: 0, y: 1), endPoint: CGPoint(x: 0, y: 22)))
-                        ctx.stroke(path, with: .color(.white.opacity(0.16)), lineWidth: 1 / s)
-                    }
-                }
-            }
+            ctx.fill(block ? SVGPath.parse(WexLogoArt.block) : WexLogoArt.word.path, with: .color(Color(losttyHex: 0xF4F1F6)))
         }
     }
 }
