@@ -26,11 +26,8 @@ enum OrcaHarness {
         To tell another agent something, use SendMessage. To hand off work with nothing coming back, \
         use the wex-open-terminal skill. For work that must come back, ask the owner or the \
         project's manager to put it on the board as a ticket. To show the owner a chart, table or diagram, \
-        write it as an HTML file and run `wex +visual --category <kind> <file>`: it's listed under your \
-        terminal in the side menu, grouped by kind, and the owner opens it from there. The kind is \
-        Brainstorm (options to pick from), Verify (built and checked: screenshots, before and after, \
-        a recording), Planning (a proposed change, for an OK), Research (benchmarks, usage, status), \
-        Investigate (how something works, or why it broke) or Marketing (store, landing pages, videos). Iterating on the same thing, rewrite that file and \
+        write it as an HTML file and run `wex +visual <file>`: it's listed under your terminal in the \
+        side menu, and the owner opens it from there. Iterating on the same thing, rewrite that file and \
         run it again: its row is marked new, and it reloads if it's open. A new topic gets a new file, \
         listed as its own row. \
         When you start work, run `wex +job "Feature"`: \
