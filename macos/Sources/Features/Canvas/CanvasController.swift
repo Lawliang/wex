@@ -112,6 +112,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// What each pane outside its project's domains said it works on
     /// (`lostty +ticket working`), kept in its zone folder across launches.
     lazy var featureClaims: [UUID: [String]] = zoneStore.claims()
+    /// Each pane's name as the owner sees it, where an edition shows one (the Orca side menu).
+    var shownNames: [UUID: String] = [:]
     let zoneStore = CanvasZoneStore.standard
     private(set) var tmuxSessions: [TmuxSession] = []
     /// Each tmux session's Claude's name (ClaudeSessionNames).
@@ -293,8 +295,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             }
             .store(in: &cancellables)
         watchForSleep()
-        // A terminal has no use for pinches, so pinching anywhere zooms the
-        // canvas. (Scrolling over a pane, which pans the canvas, is the
+        // A terminal has no use for pinches, so pinching anywhere but over a
+        // visual card's page (which zooms the page) zooms the canvas. (Scrolling over a pane, which pans the canvas, is the
         // pane's to pass on: a scroll-wheel monitor would turn off AppKit's
         // smooth, off-main-thread scrolling.)
         // A click on the tickets panel focuses it first, wherever it lands
@@ -313,6 +315,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             if event.type == .leftMouseDown { scrollView.clickEndsPan() }
             switch event.type {
             case .magnify:
+                if orcaPageZooms(event) { return event }
                 stopGlide(keep: true)
                 scrollView.magnify(with: event)
                 return nil
@@ -984,9 +987,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let panes = membership.panes
         let sessions = paneSessions()
         for (pane, zone) in panes.zones {
-            guard let file = model.zoneFile(
-                zone, pane: pane, panes: panes, sessions: sessions, claims: featureClaims, tickets: tickets).map({ model.orcaZoneFile($0, pane: pane, zone: zone) }),
-                  zoneFiles[pane] != file else { continue }
+            guard var file = model.zoneFile(
+                zone, pane: pane, panes: panes, sessions: sessions, claims: featureClaims, tickets: tickets).map({ model.orcaZoneFile($0, pane: pane, zone: zone) })
+            else { continue }
+            file.shown = file.members.isEmpty ? [:] : sessions.reduce(into: [:]) { shown, entry in
+                if file.members.contains(entry.value), let name = shownNames[entry.key] { shown[entry.value] = name }
+            }
+            guard zoneFiles[pane] != file else { continue }
             zoneStore.writeZone(pane, file)
             if let old = zoneFiles[pane], old.features != file.features {
                 zoneStore.appendSay(pane, "The features in zone \(file.zone) changed.")

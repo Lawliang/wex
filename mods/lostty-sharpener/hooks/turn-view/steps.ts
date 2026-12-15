@@ -235,6 +235,14 @@ function words(call: Call): { label: string; isRaw?: boolean } {
   return is(plain.charAt(0).toUpperCase() + plain.slice(1))
 }
 
+// What `wex +card` printed (the wex-what-i-know and wex-queue skills): its
+// card, shown whole under the row, as the owner asked for it.
+export function card(call: Call): string | undefined {
+  if (call.tool !== 'Bash' || !/(?:\bwex|WEX_BIN\}?"?)\s+\+card\b/.test(String(call.input?.command ?? ''))) return undefined
+  const out = text(call.output).trimEnd()
+  return out.startsWith('● ') ? out : undefined
+}
+
 const text = (output: unknown): string => {
   if (typeof output === 'string') return output
   const o = output as any

@@ -1,8 +1,11 @@
 import AppKit
+import CryptoKit
 import SwiftUI
 
 /// The pages each terminal showed with `wex +visual`, listed under its row in the side menu, in
-/// the order they came. Kept in `editions/orca/wex-pages.json`; a page whose file is gone drops off.
+/// the order they came. Kept in `editions/orca/wex-pages.json`. Agents write pages in folders the
+/// Mac empties (a scratchpad in /tmp), so Wex keeps a copy of each, with the files it links to, in
+/// `editions/orca/pages`: a page lasts while its file or its copy does.
 @MainActor
 final class WexPages: ObservableObject {
     struct Page: Codable, Equatable, Identifiable {
@@ -10,24 +13,47 @@ final class WexPages: ObservableObject {
         var title: String
         /// Not opened since it came or last changed: a dot on its row.
         var fresh: Bool
+        /// When it was first listed; nil for a page listed before this was kept.
+        var made: Date?
+        /// Wex's copy, as it was last shown.
+        var copy: String?
         var id: String { path }
-        var url: URL { URL(fileURLWithPath: path) }
+        /// The page itself while it's there, the freshest; else Wex's copy.
+        var url: URL {
+            if let copy, !FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: copy) }
+            return URL(fileURLWithPath: path)
+        }
+        var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
     }
 
     static let shared = WexPages(url: OrcaData.folder.appendingPathComponent("wex-pages.json"))
 
     @Published private(set) var byPane: [UUID: [Page]] = [:]
+    /// When each page last came from `wex +visual` this launch: its row flashes then.
+    @Published private(set) var arrived: [String: Date] = [:]
     private let url: URL
+    /// Where the copies go: a folder per page, under its terminal's.
+    private let store: URL
 
-    init(url: URL) {
+    init(url: URL, store: URL? = nil) {
         self.url = url
+        self.store = store ?? url.deletingLastPathComponent().appendingPathComponent("pages")
         guard let data = try? Data(contentsOf: url),
               let saved = try? JSONDecoder().decode([String: [Page]].self, from: data) else { return }
         for (key, pages) in saved {
             guard let pane = UUID(uuidString: key) else { continue }
-            let kept = pages.filter { FileManager.default.fileExists(atPath: $0.path) }
+            let kept = pages.filter(\.exists)
             if !kept.isEmpty { byPane[pane] = kept }
         }
+        // Pages listed before Wex kept copies: copied once, while their files are still there.
+        var copied = false
+        for (pane, pages) in byPane {
+            for (index, page) in pages.enumerated() where page.copy == nil {
+                byPane[pane]?[index].copy = keep(page.url, pane: pane)
+                copied = true
+            }
+        }
+        if copied { save() }
     }
 
     func pages(of pane: UUID) -> [Page] { byPane[pane] ?? [] }
@@ -37,13 +63,16 @@ final class WexPages: ObservableObject {
         let title = Self.title(of: page)
         for key in Array(byPane.keys) where key != pane { drop(page.path, from: key) }
         var pages = byPane[pane] ?? []
+        let copy = keep(page, pane: pane)
         if let index = pages.firstIndex(where: { $0.path == page.path }) {
             pages[index].title = title
             pages[index].fresh = true
+            pages[index].copy = copy ?? pages[index].copy
         } else {
-            pages.append(Page(path: page.path, title: title, fresh: true))
+            pages.append(Page(path: page.path, title: title, fresh: true, made: Date(), copy: copy))
         }
         byPane[pane] = pages
+        arrived[page.path] = Date()
         save()
     }
 
@@ -61,6 +90,9 @@ final class WexPages: ObservableObject {
     }
 
     private func drop(_ path: String, from pane: UUID) {
+        for page in byPane[pane] ?? [] where page.path == path {
+            if let copy = page.copy { try? FileManager.default.removeItem(at: URL(fileURLWithPath: copy).deletingLastPathComponent()) }
+        }
         byPane[pane]?.removeAll { $0.path == path }
         if byPane[pane]?.isEmpty == true { byPane[pane] = nil }
     }
@@ -70,6 +102,59 @@ final class WexPages: ObservableObject {
         guard let data = try? JSONEncoder().encode(saved) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
+    }
+
+    /// A copy of `page` and the files beside it that it links to, in a folder of its own named
+    /// for the page's path, the last copy replaced: the copy's path, or nil when it can't be made.
+    private func keep(_ page: URL, pane: UUID) -> String? {
+        let digest = SHA256.hash(data: Data(page.path.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        let folder = store.appendingPathComponent(pane.uuidString).appendingPathComponent(digest)
+        let files = FileManager.default
+        try? files.removeItem(at: folder)
+        guard (try? files.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
+              let html = try? String(contentsOf: page, encoding: .utf8) else { return nil }
+        let home = page.deletingLastPathComponent().standardizedFileURL
+        for link in Self.links(in: html) {
+            let from = home.appendingPathComponent(link).standardizedFileURL
+            // Only files inside the page's folder, as the page reads only its own folder.
+            guard from.path.hasPrefix(home.path + "/"), files.fileExists(atPath: from.path) else { continue }
+            let to = folder.appendingPathComponent(String(from.path.dropFirst(home.path.count + 1)))
+            try? files.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? files.copyItem(at: from, to: to)
+        }
+        let copy = folder.appendingPathComponent(page.lastPathComponent)
+        return (try? files.copyItem(at: page, to: copy)) != nil ? copy.path : nil
+    }
+
+    /// The relative files a page links to: its `src` and `href` values and CSS `url(...)`s.
+    nonisolated static func links(in html: String) -> [String] {
+        let pattern = #"(?:\b(?:src|href)\s*=\s*["']([^"'#?]+)|url\(\s*["']?([^"')#?]+))"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return [] }
+        let text = html as NSString
+        var seen: [String] = []
+        for match in regex.matches(in: html, range: NSRange(location: 0, length: text.length)) {
+            for group in 1...2 where match.range(at: group).location != NSNotFound {
+                let link = text.substring(with: match.range(at: group)).trimmingCharacters(in: .whitespaces)
+                guard !link.isEmpty, !link.contains(":"), !link.hasPrefix("/"), !seen.contains(link) else { continue }
+                seen.append(link.removingPercentEncoding ?? link)
+            }
+        }
+        return seen
+    }
+
+    /// How long ago, in the largest whole unit: "now", "5m", "6h", "2d".
+    nonisolated static func age(since: Date?, now: Date) -> String {
+        guard let since else { return "" }
+        let minutes = Int(now.timeIntervalSince(since) / 60)
+        if minutes < 1 { return "now" }
+        if minutes < 60 { return "\(minutes)m" }
+        if minutes < 24 * 60 { return "\(minutes / 60)h" }
+        return "\(minutes / (24 * 60))d"
+    }
+
+    /// The file's creation date, for a page listed before `made` was kept.
+    nonisolated static func created(_ path: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: path))?[.creationDate] as? Date
     }
 
     /// The page's `<title>`, else its file name.
@@ -99,6 +184,7 @@ final class WexPages: ObservableObject {
 struct WexPageRow: View {
     @ObservedObject var list: WexListModel
     let page: WexPages.Page
+    @ObservedObject private var pages = WexPages.shared
 
     static func key(_ page: WexPages.Page) -> String { "f" + page.path }
 
@@ -114,6 +200,12 @@ struct WexPageRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                Text(WexPages.age(since: page.made ?? WexPages.created(page.path), now: context.date))
+                    .font(.system(size: 11))
+                    .foregroundStyle(WexTheme.textSecondary)
+                    .monospacedDigit()
+            }
             if page.fresh {
                 Circle().fill(WexTheme.accent).frame(width: 6, height: 6).help("New")
             }
@@ -121,6 +213,7 @@ struct WexPageRow: View {
         .modifier(WexRowChrome(list: list, key: Self.key(page), leading: 29, height: 24, label: "Page: \(page.title)") {
             list.openPage(page)
         })
+        .background(WexArrivalFlash(at: pages.arrived[page.path]))
         .help(page.path)
         .contextMenu {
             Button("Remove from List") { WexPages.shared.remove(page.path) }
@@ -160,8 +253,10 @@ struct WexPagesToggle: View {
     }
 }
 
-/// A page opened from the side menu: over the whole window, the canvas dimmed behind it. Esc, ×
-/// or a click outside it closes it. The page runs as a visual card's does (OrcaVisualView).
+/// A page opened from the side menu: over the whole window, the canvas dimmed behind it. The Mac's
+/// three window buttons sit at its top left: red and yellow close it, green fills the window with
+/// it and back. Esc or a click outside it closes it too. The page runs as a visual card's does
+/// (OrcaVisualView).
 @MainActor
 final class WexPagePopup: NSView {
     private(set) var page: URL?
@@ -170,7 +265,10 @@ final class WexPagePopup: NSView {
     private let header = Flipped()
     private let title = NSTextField(labelWithString: "")
     private lazy var reloadButton = button("arrow.clockwise", "Load the page again", #selector(reloadPage))
-    private lazy var closeButton = button("xmark", "Close", #selector(closePage))
+    private lazy var lights = NSHostingView(rootView: WexWindowButtons(
+        close: { [weak self] in self?.closePage() }, fill: { [weak self] in self?.toggleFill() }))
+    /// The green button's state: the page fills the window.
+    private var filled = false
     private static let headerHeight: CGFloat = 40
 
     override init(frame: NSRect) {
@@ -188,7 +286,7 @@ final class WexPagePopup: NSView {
         title.lineBreakMode = .byTruncatingMiddle
         header.addSubview(title)
         header.addSubview(reloadButton)
-        header.addSubview(closeButton)
+        header.addSubview(lights)
         panel.addSubview(header)
         addSubview(panel)
         isHidden = true
@@ -244,15 +342,23 @@ final class WexPagePopup: NSView {
 
     @objc private func reloadPage() { view?.reload() }
 
+    /// Green: the page fills the window, or goes back.
+    private func toggleFill() {
+        filled.toggle()
+        needsLayout = true
+    }
+
     override func layout() {
         super.layout()
-        let width = min(max(bounds.width - 120, 320), 1180)
-        let height = max(bounds.height - 100, 240)
-        panel.frame = NSRect(x: (bounds.width - width) / 2, y: 60, width: width, height: height)
+        let width = filled ? max(bounds.width - 16, 320) : min(max(bounds.width - 120, 320), 1180)
+        // Filled, it stays below the window's own buttons.
+        let height = filled ? max(bounds.height - 48, 240) : max(bounds.height - 100, 240)
+        panel.frame = NSRect(x: (bounds.width - width) / 2, y: filled ? 40 : 60, width: width, height: height)
         header.frame = NSRect(x: 0, y: 0, width: width, height: Self.headerHeight)
-        closeButton.frame = NSRect(x: width - 36, y: 8, width: 24, height: 24)
-        reloadButton.frame = NSRect(x: width - 64, y: 8, width: 24, height: 24)
-        title.frame = NSRect(x: 16, y: 11, width: max(width - 96, 0), height: 18)
+        lights.frame = NSRect(x: 14, y: (Self.headerHeight - WexWindowButtons.height) / 2,
+                              width: WexWindowButtons.width, height: WexWindowButtons.height)
+        reloadButton.frame = NSRect(x: width - 36, y: 8, width: 24, height: 24)
+        title.frame = NSRect(x: lights.frame.maxX + 14, y: 11, width: max(width - lights.frame.maxX - 64, 0), height: 18)
         view?.frame = NSRect(x: 0, y: Self.headerHeight, width: width, height: height - Self.headerHeight)
     }
 
@@ -275,5 +381,73 @@ final class WexPagePopup: NSView {
         button.toolTip = help
         button.setAccessibilityLabel(help)
         return button
+    }
+}
+
+/// A page row just listed by `wex +visual`: its background flashes three times in the accent,
+/// breathing as the bottom bar's drop places do, then stays still.
+struct WexArrivalFlash: View {
+    let at: Date?
+    @State private var lit = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6, style: .circular)
+            .fill(WexTheme.accent)
+            .opacity(lit ? 0.28 : 0)
+            .allowsHitTesting(false)
+            .onAppear { flash() }
+            .onChange(of: at) { _ in flash() }
+    }
+
+    private func flash() {
+        // Only a page that came in the last few seconds: one already listed stays still.
+        guard let at, Date().timeIntervalSince(at) < 3 else { return }
+        guard !reduceMotion else { return }
+        lit = false
+        withAnimation(.easeInOut(duration: 0.35).repeatCount(5, autoreverses: true)) { lit = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35 * 6) {
+            withAnimation(.easeOut(duration: 0.35)) { lit = false }
+        }
+    }
+}
+
+/// A popup's three window buttons, as a Mac window's look: red, yellow and green 12pt dots 8pt
+/// apart, their marks (×, −, the arrows) shown while the pointer is over any of them. Red and
+/// yellow close, green fills the window.
+struct WexWindowButtons: View {
+    static let width: CGFloat = 12 * 3 + 8 * 2
+    static let height: CGFloat = 12
+
+    let close: () -> Void
+    let fill: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            dot(0xFF5F57, mark: "xmark", help: "Close", action: close)
+            dot(0xFEBC2E, mark: "minus", help: "Close", action: close)
+            dot(0x28C840, mark: "arrow.up.left.and.arrow.down.right", help: "Fill the window", action: fill)
+        }
+        .onHover { hovering = $0 }
+    }
+
+    private func dot(_ hex: UInt32, mark: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Circle()
+                .fill(Color(losttyHex: hex))
+                .overlay(Circle().strokeBorder(.black.opacity(0.15), lineWidth: 0.5))
+                .overlay {
+                    if hovering {
+                        Image(systemName: mark)
+                            .font(.system(size: 7, weight: .bold))
+                            .foregroundStyle(.black.opacity(0.55))
+                    }
+                }
+                .frame(width: 12, height: 12)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
     }
 }
