@@ -1,6 +1,6 @@
 ---
 name: wex-canvas-map
-description: Finds which terminals the owner means when they point at them by place on the Wex canvas, such as "the three terminals above this one", "the one to my left", "the card below" or "the top row". Prints this terminal's neighbours by side and distance, with each one's session name and tmux name. Use before acting on, messaging or answering about terminals named by where they sit.
+description: Finds which terminals the owner means when they point at them by place on the Wex canvas, such as "the three terminals above this one", "the one to my left", "the card below" or "the top row". Prints this terminal's neighbours by side and distance, with each one's session name and tmux name. Use when the owner names terminals by where they sit, before acting on, messaging or answering about them. To start a new terminal beside this one, use wex-open-terminal.
 allowed-tools: Bash(python3 -I ~/.claude/skills/wex-canvas-map/canvas-map.py), Bash(python3 -I ~/.codex/skills/wex-canvas-map/canvas-map.py)
 ---
 
