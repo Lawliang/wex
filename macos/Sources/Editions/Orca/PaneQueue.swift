@@ -1,4 +1,5 @@
 #if os(macOS)
+import LosttyRemote
 import SwiftUI
 
 /// The bottom bar's Queue panel: each terminal's last queue card, asked
@@ -135,7 +136,7 @@ struct QueuePanel: View {
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 if asking {
-                    ProgressView().controlSize(.mini)
+                    Circle().fill(QueueCardText.accent).frame(width: 6, height: 6)
                     Text("Asking…")
                 } else if let card {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -160,6 +161,7 @@ struct QueuePanel: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(minWidth: 320, alignment: .leading)
+        .fixedSize()
         .background(Color(red: 0x12 / 255, green: 0x10 / 255, blue: 0x15 / 255))
     }
 }
