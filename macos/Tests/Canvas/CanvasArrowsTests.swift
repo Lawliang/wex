@@ -56,12 +56,12 @@ struct CanvasArrowsTests {
         #expect(CanvasArrows.markers([target(2000, 1300)], shown: wide, zoom: 0.5, size: size).isEmpty)
     }
 
-    @Test func markersThatWouldOverlapMergeOldestFirst() throws {
+    @Test func eachTerminalHasItsOwnTagAndOverlappingTagsStack() throws {
         let first = target(3000, 1300), second = target(3200, 1310), other = target(1400, 4000)
         let markers = CanvasArrows.markers([first, second, other], shown: shown, zoom: 1, size: size)
-        #expect(markers.count == 2)
-        #expect(markers[0].panes == [first.pane, second.pane])
-        #expect(markers[1].panes == [other.pane])
+        #expect(markers.map(\.panes) == [[first.pane], [second.pane], [other.pane]])
+        #expect(abs(markers[1].center.x - markers[0].center.x) < CanvasArrows.tag.width)
+        #expect(abs(abs(markers[1].center.y - markers[0].center.y) - CanvasArrows.stackStep) < 1)
     }
 }
 #endif
