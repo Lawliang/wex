@@ -48,6 +48,36 @@ struct WexPagesTests {
         try? FileManager.default.removeItem(at: root)
     }
 
+    @Test func aCheckIsDoneOnceOpenedAndOtherPagesGoStaleByKind() {
+        let now = Date()
+        func page(_ title: String, _ kind: WexPages.Category?, fresh: Bool = false, starred: Bool? = nil, days: Double) -> WexPages.Page {
+            WexPages.Page(path: "/p/\(title).html", title: title, fresh: fresh, made: now.addingTimeInterval(-days * 86400),
+                          category: kind, starred: starred)
+        }
+        #expect(WexPages.use(page("Pop-up closes on one click", nil, days: 0), now: now) == .done)
+        #expect(WexPages.use(page("Proof", .verify, fresh: true, days: 30), now: now) == .inUse)
+        #expect(WexPages.use(page("Proof", .verify, starred: true, days: 30), now: now) == .inUse)
+        #expect(WexPages.use(page("Options", .brainstorm, days: 3), now: now) == .inUse)
+        #expect(WexPages.use(page("Options", .brainstorm, days: 8), now: now) == .stale)
+        #expect(WexPages.use(page("Usage", .research, days: 8), now: now) == .inUse)
+        #expect(WexPages.use(page("Launch film", .marketing, days: 90), now: now) == .inUse)
+    }
+
+    @MainActor @Test func cleanupArchivesOnlyATerminalsDonePages() throws {
+        let root = try folder()
+        let pane = UUID()
+        let pages = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        for name in ["Menu fixed", "Options"] {
+            let page = root.appendingPathComponent("\(name).html")
+            try "<title>\(name)</title>".write(to: page, atomically: true, encoding: .utf8)
+            pages.add(page, pane: pane)
+            pages.opened(page.path)
+        }
+        #expect(pages.cleanable(pane).map(\.title) == ["Menu fixed"])
+        pages.clean(pane)
+        #expect(pages.pages(of: pane).map(\.title) == ["Options"])
+    }
+
     @MainActor @Test func aStarredPageListsFirst() throws {
         let root = try folder()
         let pane = UUID()
