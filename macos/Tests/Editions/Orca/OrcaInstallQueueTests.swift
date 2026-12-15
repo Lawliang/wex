@@ -15,6 +15,13 @@ struct OrcaInstallQueueTests {
         #expect(OrcaInstallQueueGit.branch(ofMerge: "Merge main into wex-artifact-port") == nil)
     }
 
+    @Test func theFolderIsTmuxsAndElseTheReportedOne() {
+        let listing = "AAA\t/repo/wt-9\nBBB\t/elsewhere\n\t/no-surface\n"
+        #expect(OrcaInstallQueueGit.folder(of: "AAA", in: listing, reported: "/stale") == "/repo/wt-9")
+        #expect(OrcaInstallQueueGit.folder(of: "CCC", in: listing, reported: "/reported") == "/reported")
+        #expect(OrcaInstallQueueGit.folder(of: "CCC", in: listing, reported: nil) == nil)
+    }
+
     @Test func theLastMergedPRLinksToItsPage() throws {
         let merge = try #require(OrcaInstallQueueGit.merge("1765800000\tMerge pull request #12 from Lawliang/wt-9\n",
                                                            remote: "git@github.com:Lawliang/wex.git\n"))
