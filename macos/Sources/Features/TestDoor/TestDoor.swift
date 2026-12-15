@@ -381,9 +381,9 @@ enum TestDoor {
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, characters: key.characters, charactersIgnoringModifiers: key.bare,
                 isARepeat: false, keyCode: key.code) else { continue }
-            // A key equivalent (cmd+…) goes through the menus, as a real one does.
+            // A key equivalent (cmd+…) goes to the window's views, then the menus, as a real one does.
             if type == .keyDown, !key.modifiers.isDisjoint(with: [.command, .control]),
-               NSApp.mainMenu?.performKeyEquivalent(with: event) == true { continue }
+               window.performKeyEquivalent(with: event) || NSApp.mainMenu?.performKeyEquivalent(with: event) == true { continue }
             window.sendEvent(event)
         }
     }
