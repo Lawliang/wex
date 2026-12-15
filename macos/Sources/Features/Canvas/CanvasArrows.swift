@@ -4,8 +4,8 @@ import SwiftUI
 
 /// Arrows at the canvas's edges, as in a top-down game: each card off
 /// screen whose terminal finished and waits on you shows a tag on the
-/// edge nearest it, with its name and title and an arrow pointing its way. Markers that would
-/// overlap become one, with a count. Notifications → Arrows in Lostty Settings.
+/// edge nearest it, with its name and title and an arrow pointing its way. Tags that would
+/// overlap stack. Notifications → Arrows in Lostty Settings.
 enum CanvasArrows {
     /// A waiting pane and its card's frame, in canvas points.
     struct Target: Equatable {
