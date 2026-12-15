@@ -162,11 +162,11 @@ extension CanvasController {
 
     // MARK: Visual cards
 
-    /// A pinch over a page (a visual card's, or the side menu's popup)
-    /// zooms the page, not the canvas.
+    /// A pinch over a page (a visual card's, or anywhere over the side
+    /// menu's popup) is the page's, not the canvas's.
     func orcaPageZooms(_ event: NSEvent) -> Bool {
         var view = window?.contentView?.hitTest(event.locationInWindow)
-        while let next = view, !(next is OrcaVisualView) { view = next.superview }
+        while let next = view, !(next is OrcaVisualView || next is WexPagePopup) { view = next.superview }
         return view != nil
     }
 

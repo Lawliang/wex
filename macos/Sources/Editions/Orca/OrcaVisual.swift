@@ -77,6 +77,9 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
         web.navigationDelegate = self
         web.autoresizingMask = [.width, .height]
         web.allowsMagnification = true
+        // A test copy works behind the owner's windows: its pages keep drawing there.
+        let drawsCovered = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
+        if TestDoor.isOpen, web.responds(to: drawsCovered) { web.perform(drawsCovered, with: nil) }
         // WebKit paints white until the page draws: show nothing behind the splash.
         web.setValue(false, forKey: "drawsBackground")
         web.isHidden = true
