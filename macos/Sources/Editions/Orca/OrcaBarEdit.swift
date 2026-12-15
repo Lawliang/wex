@@ -377,6 +377,7 @@ struct OrcaBarPill: View {
         case .wand: OrcaBarArt.wand
         case .context: OrcaBarArt.context
         case .ram: OrcaBarArt.ram
+        case .queue: OrcaBarArt.queue
         // wex draws usage with the CPU chip (`ART.usage=ART.cpu`).
         case .usage, .cpu: OrcaBarArt.cpu
         }
@@ -392,6 +393,7 @@ struct OrcaBarPill: View {
         case .context: 96
         case .cpu: 52
         case .ram: 70
+        case .queue: 70
         }
     }
 }
@@ -559,6 +561,12 @@ enum OrcaBarArt {
         var path = Path(roundedRect: CGRect(x: 4, y: 4, width: 8, height: 8), cornerRadius: 1.3)
         path.addRoundedRect(in: CGRect(x: 6.5, y: 6.5, width: 3, height: 3), cornerSize: CGSize(width: 0.4, height: 0.4))
         path.addPath(OrcaSVG.path("M6 2v2m4-2v2M6 12v2m4-2v2M2 6h2m-2 4h2m8-4h2m-2 4h2"))
+        return path
+    }()
+    /// Three lines, the first one marked: a queue.
+    static let queue: Path = {
+        var path = Path(ellipseIn: CGRect(x: 2, y: 3.5, width: 2, height: 2))
+        path.addPath(OrcaSVG.path("M6.5 4.5h7.5M2.5 8h11.5M2.5 11.5h11.5"))
         return path
     }()
     static let ram: Path = {
