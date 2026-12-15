@@ -57,5 +57,29 @@ struct WexPagesTests {
         #expect(FileManager.default.fileExists(atPath: copy))
         try? FileManager.default.removeItem(at: root)
     }
+
+    @MainActor @Test func aPageKeepsItsCategory() throws {
+        let root = try folder()
+        let pane = UUID()
+        let pages = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        for (name, category) in [("a", WexPages.Category.verify), ("b", nil), ("c", .verify)] {
+            let page = root.appendingPathComponent("\(name).html")
+            try "<title>Page \(name)</title>".write(to: page, atomically: true, encoding: .utf8)
+            pages.add(page, category: category, pane: pane)
+        }
+        #expect(pages.pages(of: pane).map(\.group) == [.verify, .brainstorm, .verify])
+        let restarted = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        #expect(restarted.pages(of: pane).first?.category == .verify)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    @Test func aPageWithoutACategoryIsGuessedFromItsTitle() {
+        #expect(WexPages.Category.guess("Side menu: wider, with option C") == .brainstorm)
+        #expect(WexPages.Category.guess("Page pop-up: scroll and zoom, recording") == .verify)
+        #expect(WexPages.Category.guess("Side menu tap: render glitch") == .investigate)
+        #expect(WexPages.Category.guess("Mac memory cleanup") == .research)
+        #expect(WexPages.Category.guess("Retire the Orca edition") == .planning)
+        #expect(WexPages.Category.guess("Wex launch video, first cut") == .marketing)
+    }
 }
 #endif

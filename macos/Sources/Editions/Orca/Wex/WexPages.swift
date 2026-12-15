@@ -17,13 +17,47 @@ final class WexPages: ObservableObject {
         var made: Date?
         /// Wex's copy, as it was last shown.
         var copy: String?
+        /// What kind of page it is, as `wex +visual --category` said; nil before it was kept.
+        var category: Category?
         var id: String { path }
+        /// Its group in the side menu: the category it was given, else a guess from its title.
+        var group: Category { category ?? Category.guess(title) }
         /// The page itself while it's there, the freshest; else Wex's copy.
         var url: URL {
             if let copy, !FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: copy) }
             return URL(fileURLWithPath: path)
         }
         var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
+    }
+
+    /// What kind of page it is: its icon's color in the side menu, and the label shown on hover.
+    enum Category: String, Codable, CaseIterable {
+        case brainstorm = "Brainstorm", verify = "Verify", planning = "Planning"
+        case research = "Research", investigate = "Investigate", marketing = "Marketing"
+
+        var color: Color {
+            switch self {
+            case .brainstorm: Color(losttyHex: 0x9B6BF2)
+            case .verify: Color(losttyHex: 0x3FB27F)
+            case .planning: Color(losttyHex: 0x4C8DF6)
+            case .research: Color(losttyHex: 0x2EB6B0)
+            case .investigate: Color(losttyHex: 0xF08A3C)
+            case .marketing: Color(losttyHex: 0xE0C23A)
+            }
+        }
+
+        /// A page listed without one, by its title's words; most pages are options to pick from.
+        static func guess(_ title: String) -> Category {
+            let words = title.lowercased()
+            let kinds: [(Category, [String])] = [
+                (.marketing, ["launch", "landing", "app store", "listing", "video", "website", "ad "]),
+                (.investigate, ["why", "how ", "glitch", "crash", "bug", "cause", "found", "broke", "investigat"]),
+                (.research, ["benchmark", "usage", "memory", "status", "a/b", "monitor", "cost", "data"]),
+                (.planning, ["plan", "proposal", "where it", "spec", "steps", "retire"]),
+                (.verify, ["check", "recording", "before and after", "verified", "fixed", "now fits", "works"]),
+            ]
+            return kinds.first { $0.1.contains(where: words.contains) }?.0 ?? .brainstorm
+        }
     }
 
     static let shared = WexPages(url: OrcaData.folder.appendingPathComponent("wex-pages.json"))
@@ -59,7 +93,7 @@ final class WexPages: ObservableObject {
     func pages(of pane: UUID) -> [Page] { byPane[pane] ?? [] }
 
     /// `wex +visual` from `pane`: the page listed under it (only there), fresh, its title read again.
-    func add(_ page: URL, pane: UUID) {
+    func add(_ page: URL, category: Category? = nil, pane: UUID) {
         let title = Self.title(of: page)
         for key in Array(byPane.keys) where key != pane { drop(page.path, from: key) }
         var pages = byPane[pane] ?? []
@@ -68,8 +102,9 @@ final class WexPages: ObservableObject {
             pages[index].title = title
             pages[index].fresh = true
             pages[index].copy = copy ?? pages[index].copy
+            pages[index].category = category ?? pages[index].category
         } else {
-            pages.append(Page(path: page.path, title: title, fresh: true, made: Date(), copy: copy))
+            pages.append(Page(path: page.path, title: title, fresh: true, made: Date(), copy: copy, category: category))
         }
         byPane[pane] = pages
         arrived[page.path] = Date()
@@ -185,6 +220,7 @@ struct WexPageRow: View {
     @ObservedObject var list: WexListModel
     let page: WexPages.Page
     @ObservedObject private var pages = WexPages.shared
+    @State private var anchor = WexHoverTag.Anchor()
 
     static func key(_ page: WexPages.Page) -> String { "f" + page.path }
 
@@ -192,7 +228,7 @@ struct WexPageRow: View {
         HStack(spacing: 8) {
             Image(systemName: "doc.richtext")
                 .font(.system(size: 10.5))
-                .foregroundStyle(WexTheme.textSecondary)
+                .foregroundStyle(page.group.color)
                 .frame(width: 13)
                 // A new page's dot sits left of its icon, which stays where it is.
                 .overlay(alignment: .leading) {
@@ -213,13 +249,78 @@ struct WexPageRow: View {
                     .monospacedDigit()
             }
         }
-        .modifier(WexRowChrome(list: list, key: Self.key(page), leading: 29, height: 24, label: "Page: \(page.title)") {
+        .modifier(WexRowChrome(list: list, key: Self.key(page), leading: 29, height: 24,
+                               label: "Page: \(page.title), \(page.group.rawValue)") {
+            WexHoverTag.hide()
             list.openPage(page)
         })
         .background(WexArrivalFlash(at: pages.arrived[page.path]))
-        .help(page.path)
+        .background(WexHoverTag.Spot(anchor: anchor))
+        .onHover { inside in
+            if inside { WexHoverTag.show(page.group.rawValue, color: page.group.color, beside: anchor) } else { WexHoverTag.hide() }
+        }
+        .onDisappear { WexHoverTag.hide() }
         .contextMenu {
             Button("Remove from List") { WexPages.shared.remove(page.path) }
+        }
+    }
+}
+
+/// The label that floats right of a side-menu row while the pointer is on it, over the canvas: on
+/// top of the window's content, so the side menu's edge doesn't cut it off.
+@MainActor enum WexHoverTag {
+    /// The row's place, for the label to sit beside.
+    final class Anchor {
+        weak var view: NSView?
+    }
+
+    struct Spot: NSViewRepresentable {
+        let anchor: Anchor
+        func makeNSView(context: Context) -> NSView {
+            let view = NSView()
+            anchor.view = view
+            return view
+        }
+        func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+    }
+
+    /// Clicks go through it.
+    private final class Host: NSHostingView<Label> {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+
+    private static let host: Host = {
+        let host = Host(rootView: Label(text: "", color: .clear))
+        host.wantsLayer = true
+        return host
+    }()
+
+    static func show(_ text: String, color: Color, beside anchor: Anchor) {
+        guard let view = anchor.view, let top = view.window?.contentView else { return }
+        let row = top.convert(view.bounds, from: view)
+        host.rootView = Label(text: text, color: color)
+        let size = host.fittingSize
+        if host.superview !== top { top.addSubview(host) } else { top.addSubview(host, positioned: .above, relativeTo: nil) }
+        host.frame = NSRect(x: row.maxX + 6, y: row.midY - size.height / 2, width: size.width, height: size.height)
+        host.isHidden = false
+    }
+
+    static func hide() { host.isHidden = true }
+
+    struct Label: View {
+        let text: String
+        let color: Color
+
+        var body: some View {
+            HStack(spacing: 6) {
+                Circle().fill(color).frame(width: 6, height: 6)
+                Text(text).font(.system(size: 11.5, weight: .medium)).foregroundStyle(WexTheme.textPrimary)
+            }
+            .padding(.horizontal, 9)
+            .frame(height: 24)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color(losttyHex: 0x221F27)))
+            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
+            .fixedSize()
         }
     }
 }
