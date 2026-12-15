@@ -38,9 +38,31 @@ struct WexPagesTests {
         #expect(FileManager.default.fileExists(atPath: copied.appendingPathComponent("clips/a.mp4").path))
         #expect(!FileManager.default.fileExists(atPath: copied.deletingLastPathComponent().appendingPathComponent("secret.png").path))
 
-        restarted.remove(page.path)
+        restarted.archive(page.path)
         #expect(restarted.pages(of: pane).isEmpty)
         #expect(!FileManager.default.fileExists(atPath: copied.path))
+        let shelved = try FileManager.default.contentsOfDirectory(
+            at: restarted.archive.appendingPathComponent(pane.uuidString), includingPropertiesForKeys: nil)
+        #expect(shelved.count == 1)
+        #expect(FileManager.default.fileExists(atPath: shelved[0].appendingPathComponent("clips/a.mp4").path))
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    @MainActor @Test func aStarredPageListsFirst() throws {
+        let root = try folder()
+        let pane = UUID()
+        let pages = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        for name in ["a", "b", "c"] {
+            let page = root.appendingPathComponent("\(name).html")
+            try "<title>\(name)</title>".write(to: page, atomically: true, encoding: .utf8)
+            pages.add(page, pane: pane)
+        }
+        pages.toggleStar(root.appendingPathComponent("a.html").path)
+        #expect(WexPages.ordered(pages.pages(of: pane)).map(\.title) == ["a", "c", "b"])
+        let restarted = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        #expect(restarted.page(root.appendingPathComponent("a.html").path)?.starred == true)
+        restarted.toggleStar(root.appendingPathComponent("a.html").path)
+        #expect(WexPages.ordered(restarted.pages(of: pane)).map(\.title) == ["c", "b", "a"])
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -56,6 +78,30 @@ struct WexPagesTests {
         let copy = try #require(WexPages(url: list).pages(of: pane).first?.copy)
         #expect(FileManager.default.fileExists(atPath: copy))
         try? FileManager.default.removeItem(at: root)
+    }
+
+    @MainActor @Test func aPageKeepsItsCategory() throws {
+        let root = try folder()
+        let pane = UUID()
+        let pages = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        for (name, category) in [("a", WexPages.Category.verify), ("b", nil), ("c", .verify)] {
+            let page = root.appendingPathComponent("\(name).html")
+            try "<title>Page \(name)</title>".write(to: page, atomically: true, encoding: .utf8)
+            pages.add(page, category: category, pane: pane)
+        }
+        #expect(pages.pages(of: pane).map(\.group) == [.verify, .brainstorm, .verify])
+        let restarted = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        #expect(restarted.pages(of: pane).first?.category == .verify)
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    @Test func aPageWithoutACategoryIsGuessedFromItsTitle() {
+        #expect(WexPages.Category.guess("Side menu: wider, with option C") == .brainstorm)
+        #expect(WexPages.Category.guess("Page pop-up: scroll and zoom, recording") == .verify)
+        #expect(WexPages.Category.guess("Side menu tap: render glitch") == .investigate)
+        #expect(WexPages.Category.guess("Mac memory cleanup") == .research)
+        #expect(WexPages.Category.guess("Retire the Orca edition") == .planning)
+        #expect(WexPages.Category.guess("Wex launch video, first cut") == .marketing)
     }
 }
 #endif

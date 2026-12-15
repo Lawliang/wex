@@ -8,6 +8,33 @@ import SwiftUI
 /// the cards (CardController, one per split group). Closing the window
 /// hides it; its terminals keep running.
 @MainActor
+/// The canvas's window. While a view is open over everything (Wex's page popup), nothing behind it
+/// takes the keyboard or lights up under the pointer.
+final class CanvasWindow: NSWindow {
+    weak var shield: NSView?
+
+    private func behind(_ responder: NSResponder?) -> Bool {
+        guard let shield else { return false }
+        return !((responder as? NSView)?.isDescendant(of: shield) ?? false)
+    }
+
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        behind(responder) ? false : super.makeFirstResponder(responder)
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .mouseEntered || event.type == .mouseExited || event.type == .cursorUpdate,
+           behind(event.trackingArea?.owner as? NSResponder) { return }
+        // A move goes only to what's under the pointer in the shield (a page's own hover), not to
+        // the hover of every view behind it.
+        if event.type == .mouseMoved, let shield {
+            shield.hitTest(shield.superview?.convert(event.locationInWindow, from: nil) ?? .zero)?.mouseMoved(with: event)
+            return
+        }
+        super.sendEvent(event)
+    }
+}
+
 final class CanvasController: NSWindowController, NSWindowDelegate {
     /// The app's one canvas, made the first time it's opened or restored.
     /// Set only by `show(_:freshCard:)` and `restore(_:state:)`.
@@ -169,7 +196,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
 
     init(_ ghostty: Ghostty.App) {
         self.ghostty = ghostty
-        let window = NSWindow(
+        let window = CanvasWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1280, height: 820),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
@@ -313,6 +340,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let events: NSEvent.EventTypeMask = [.magnify, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved]
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
             guard let self, event.window === window else { return event }
+            // Wex's page popup, open over the canvas, keeps its clicks, moves and pinches to itself.
+            if orcaPopupTakes(event) { return event }
             // A click lands where the canvas is drawn: a pan's momentum, a
             // glide or a pinch drawn elsewhere scrolls there first.
             if event.type == .leftMouseDown || event.type == .rightMouseDown, scrollView.drawn != nil {
@@ -471,7 +500,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// Whether a click at `point` (in the window) is on the + menu or a
     /// notification, over the cards.
     func floats(at point: NSPoint) -> Bool {
-        surface.floats(at: point)
+        surface.floats(at: point) || orcaPopupCovers(point)
     }
 
     func card(holding surface: Ghostty.SurfaceView) -> CardController? {
