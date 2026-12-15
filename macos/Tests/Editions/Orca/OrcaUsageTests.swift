@@ -46,7 +46,8 @@ struct OrcaUsageTests {
         let edition = UsageLedger(url: dir.appendingPathComponent("edition.json"))
         core.record(["claude-haiku-5-5": TokenCounts(input: 300)], source: .observer, at: now - 60)
         edition.record(["claude-haiku-5-5": TokenCounts(input: 100)], source: .recapTitle, at: now - 60)
-        let runtime = UsageBreakdownRuntime(ledger: core, editionLedger: edition, counter: UsageCounter(), now: { now })
+        let runtime = UsageBreakdownRuntime(ledger: core, editionLedger: edition, counter: UsageCounter(),
+                                           sharpenLog: dir.appendingPathComponent("sharpen-log.jsonl"), now: { now })
         await runtime.refresh()?.value
         let usage = ClaudeUsageRuntime(defaults: UserDefaults(suiteName: "OrcaUsageTests-\(UUID().uuidString)")!, now: { now })
         let reset = Int(now.timeIntervalSince1970) + 3600
