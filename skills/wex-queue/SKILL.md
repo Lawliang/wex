@@ -37,8 +37,17 @@ The owner reads the card, not prose: they use it to see what's coming and to reo
 3. **Reply in one line**: the `next` sentence, or the owner's waiting question if there is one. In Codex or
    Gemini, whose terminals fold command output, paste the printed card in a code block first.
 
+## For the Queue panel
+
+Wex's bottom bar has a Queue button. Its first tap and its Refresh type `/wex-queue panel`, or "Use the wex-queue
+skill, for the Queue panel." Then the card goes to the panel, not the conversation:
+
+- Gather the same rows, and print with `wex +card --panel` (same JSON). Give the call the description "Send the
+  queue to the Queue panel".
+- Reply with nothing more than "Sent to the Queue panel."
+
 ## Don't
 
-- Don't open a page or an artifact for this: the card in the terminal is the answer.
+- Don't open a page or an artifact for this: the card in the terminal, or in the Queue panel, is the answer.
 - Don't list other terminals' tasks as yours. A task you passed to another terminal leaves this queue: that
   terminal owns it now, and it doesn't come back.
