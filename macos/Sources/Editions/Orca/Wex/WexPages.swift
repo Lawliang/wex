@@ -339,7 +339,9 @@ struct WexPageRow: View {
     }()
 
     static func show(_ text: String, color: Color, beside anchor: Anchor) {
-        guard let view = anchor.view, let top = view.window?.contentView else { return }
+        // Not while something is open over the side menu.
+        guard let view = anchor.view, let top = view.window?.contentView,
+              (view.window as? CanvasWindow)?.shield == nil else { return }
         let row = top.convert(view.bounds, from: view)
         host.rootView = Label(text: text, color: color)
         let size = host.fittingSize
@@ -373,6 +375,7 @@ struct WexPagesToggle: View {
     let count: Int
     let expanded: Bool
     let toggle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Its width, for the room the row leaves it.
     static let width: CGFloat = 20
@@ -382,7 +385,7 @@ struct WexPagesToggle: View {
             HStack(spacing: 4) {
                 WexChevron()
                     .rotationEffect(.degrees(expanded ? 0 : -90))
-                    .animation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.15), value: expanded)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: expanded)
             }
             .frame(height: 20)
             .padding(.horizontal, 4)
