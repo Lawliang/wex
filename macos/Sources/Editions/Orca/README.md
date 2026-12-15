@@ -70,8 +70,11 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   gives its card's right quarter to a list read from git in its folder
   every 5 seconds: Next install (what its branch has past the installed
   app's build) and Installed, not in main. Each row is the change in
-  plain words and the branch it came from, with when the app was last
-  installed at the bottom. The terminal keeps the other three quarters.
+  plain words and the branch it came from. At the bottom: the last pull
+  request merged into main ("✓ Merged into main · PR #12", a link to it)
+  and when the app was last installed. The terminal keeps the other three
+  quarters. `wex +job Installer` also tells the agent to follow the
+  installer skill, `.wex/team/skills/wex-installer/SKILL.md`.
 
 - **Race agents.** + → Race… sends one prompt to 2 to 5 agents. Each works
   on its own copy of the latest code, side by side in a new zone. Each card
@@ -167,7 +170,8 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 - **Your request stays up.** Once you ask an agent something, its card has a
   pin at the top of the terminal: "Task:" and what you asked in a few
   words, with a rule of `─` under it. Hover it for your request as you sent
-  it. Haiku (or Codex) writes the few words, once per request, kept across
+  it. A prompt the sharpener rewrote shows as the agent got it, the words
+  its terminal shows, so it never doubles that row. Haiku (or Codex) writes the few words, once per request, kept across
   restarts (`task-summaries.json`, by a hash of the request); until it
   answers, the request's first line stands in, and a short one-line request
   is its own summary with no call. At the bottom of the terminal, above any

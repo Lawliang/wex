@@ -22,8 +22,9 @@ const usage = "usage: wex +job \"<word>\"\n";
 
 /// The `job` command names what a terminal's agent does, `wex +job
 /// Build`, for its row in a card it shares with its royal (the Orca
-/// edition's stacked cards). It only labels the row: it makes no ticket
-/// and changes nothing the agent may do. The word reaches the app through
+/// edition's stacked cards). It makes no ticket and changes nothing the
+/// agent may do; an Installer is told to follow its routine's skill, and
+/// its card shows the install queue. The word reaches the app through
 /// the LOSTTY_TICKET user var as `["job", "<word>"]`. No word, or more
 /// than one argument, prints usage and exits 2; outside a Wex terminal
 /// it says so and exits 1.
@@ -46,9 +47,16 @@ pub fn run(gpa: Allocator) !u8 {
     }
     var out_buf: [256]u8 = undefined;
     var out = std.fs.File.stdout().writer(&out_buf);
-    try out.interface.writeAll("sent. Your terminal's row shows it.\n");
+    try out.interface.writeAll(reply(word));
     try out.interface.flush();
     return 0;
+}
+
+/// What the agent reads back: an Installer is pointed at its routine.
+fn reply(word: []const u8) []const u8 {
+    if (std.mem.eql(u8, word, "Installer")) return "sent. Your terminal's row shows it, and your card shows the install queue.\n" ++
+        "You're this zone's Installer: read .wex/team/skills/wex-installer/SKILL.md in this repo now and follow it.\n";
+    return "sent. Your terminal's row shows it.\n";
 }
 
 /// The one word after `+job`, when it isn't blank.
@@ -71,6 +79,12 @@ test "job: parse" {
     try t.expect(parse(&.{ "lostty", "+job" }) == null);
     try t.expect(parse(&.{ "lostty", "+job", " " }) == null);
     try t.expect(parse(&.{ "lostty", "+job", "Build", "Verify" }) == null);
+}
+
+test "job: an Installer is pointed at its routine, other jobs aren't" {
+    const t = std.testing;
+    try t.expect(std.mem.indexOf(u8, reply("Installer"), "wex-installer/SKILL.md") != null);
+    try t.expectEqualStrings("sent. Your terminal's row shows it.\n", reply("Feature"));
 }
 
 test "job: the word reaches the app as a job report" {
