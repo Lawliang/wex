@@ -194,6 +194,12 @@ struct WexPageRow: View {
                 .font(.system(size: 10.5))
                 .foregroundStyle(WexTheme.textSecondary)
                 .frame(width: 13)
+                // A new page's dot sits left of its icon, which stays where it is.
+                .overlay(alignment: .leading) {
+                    if page.fresh {
+                        Circle().fill(WexTheme.accent).frame(width: 6, height: 6).offset(x: -10).help("New")
+                    }
+                }
             Text(page.title)
                 .font(.system(size: 12))
                 .foregroundStyle(page.fresh ? WexTheme.textPrimary : WexTheme.textSecondary)
@@ -205,9 +211,6 @@ struct WexPageRow: View {
                     .font(.system(size: 11))
                     .foregroundStyle(WexTheme.textSecondary)
                     .monospacedDigit()
-            }
-            if page.fresh {
-                Circle().fill(WexTheme.accent).frame(width: 6, height: 6).help("New")
             }
         }
         .modifier(WexRowChrome(list: list, key: Self.key(page), leading: 29, height: 24, label: "Page: \(page.title)") {
