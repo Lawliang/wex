@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { heed, judged, mood, tone, line, lines, past, took, type Call } from './steps.ts'
+import { card, heed, judged, mood, tone, line, lines, past, took, type Call } from './steps.ts'
 import { masked } from './mask.ts'
 import { verdict } from './verdict.ts'
 
@@ -210,4 +210,21 @@ test('a call the permission rules denied reads refused, not failed', () => {
   const denied = (output: string): Call => ({ id: '1', tool: 'Bash', input: { command: 'curl -s example.com' }, output, isRunning: false, isErrored: true, isInterrupted: false })
   const m = 'Permission to use Bash with command curl -s example.com has been denied.'
   expect([`Error: ${m}`, `<tool_use_error>${m}</tool_use_error>`].map(o => line(denied(o)).state)).toEqual(['refused', 'refused'])
+})
+
+test('the what-i-know card shows whole; any other command keeps one line', () => {
+  const printed = '● What this terminal knows  wt-7\n\n  AREA  WHAT I DID  STATE\n  Rename  Lostty to Wex  ✓ installed\n'
+  const run = (command: string, stdout: string): Call => ({ id: 'c', tool: 'Bash', input: { command }, output: { stdout, stderr: '' } })
+  expect(card(run("wex +card <<'EOF'\n{}\nEOF", printed))).toBe(printed.trimEnd())
+  expect(card(run('python3 other.py', printed))).toBeUndefined()
+  expect(card(run('wex +card', 'error: the card needs a title'))).toBeUndefined()
+})
+
+test('a card from wex +card shows whole, however wex is called', () => {
+  const printed = '● Queue  wt-7\n\n  TASK        FROM  STATE\n  Drag zones  you   ▸ working\n'
+  const run = (command: string): Call => ({ id: 'q', tool: 'Bash', input: { command }, output: { stdout: printed, stderr: '' } })
+  for (const command of ["wex +card <<'EOF'\n{}\nEOF", '"$WEX_BIN" +card < q.json', '${WEX_BIN} +card < q.json'])
+    expect(card(run(command))).toBe(printed.trimEnd())
+  expect(card(run('wex +cards'))).toBeUndefined()
+  expect(card(run('wex +visual q.html'))).toBeUndefined()
 })

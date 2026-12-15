@@ -451,8 +451,8 @@ enum ClaudeUsageFont {
     }
 }
 
-/// The Usage app's popover: the weekly limit, when it resets, and how much
-/// of it Claude Code and Lostty used; then each model's own weekly limit,
+/// The Usage app's popover: the weekly limit, when it resets, and what the
+/// used part went to (UsageSplit); then each model's own weekly limit,
 /// such as Fable's (`ClaudeModelLimits`).
 struct ClaudeUsageDetails: View {
     @ObservedObject var usage: ClaudeUsageRuntime
@@ -467,7 +467,9 @@ struct ClaudeUsageDetails: View {
             Text(usage.sevenDay?.resetsAt.map { ClaudeUsageFormat.reset($0, now: usage.now()) } ?? " ")
                 .font(ClaudeUsageFont.font(size: 10))
                 .foregroundStyle(.secondary)
-            if let line = breakdown.line(.weekly, usage: usage) {
+            if let split = breakdown.breakdown(.weekly, usage: usage) {
+                UsageSplit(breakdown: split)
+            } else if let line = breakdown.line(.weekly, usage: usage) {
                 Text(line)
                     .font(ClaudeUsageFont.font(size: 10))
                     .foregroundStyle(.secondary)

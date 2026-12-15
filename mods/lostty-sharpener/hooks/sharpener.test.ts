@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing'
+import { spent } from './sharpener'
 
 const SLOPPY = 'the scroll thing is broken again can you look, i think its the gesture code'
 const REWRITE = "The scroll thing is broken again. Can you look? I think it's the gesture code. Repro first, then fix it and show me a recording of it working."
@@ -31,7 +32,7 @@ function engine(on: any, opts: { replies?: unknown[]; env?: Record<string, strin
     seen.prompts.push(e.prompt)
     const r = replies.shift()
     if (r === undefined) return { value: { isAnswered: false, reason: 'api-error' } }
-    return { value: { isAnswered: true, text: typeof r === 'string' ? r : JSON.stringify(r), usage: {} } }
+    return { value: { isAnswered: true, text: typeof r === 'string' ? r : JSON.stringify(r), usage: { inputTokens: 100, outputTokens: 20, cacheReadInputTokens: 5 } } }
   })
   on('process.run', (_: unknown, e: { argv: string[]; init?: { stdin?: string } }) => {
     if (e.argv[1] === '+sharpen-log') {
@@ -269,4 +270,18 @@ test('added asks do not hide a rewrite that cut too much', async ($, on) => {
   await $.prompt.submit(typed(typedText))
   expect(seen.sent).toEqual([typedText])
   expect(seen.logged[0]).toMatchObject({ verdict: 'failed', error: 'rewrite: too short' })
+})
+
+test('each prompt logs what its model calls spent, for the usage tab', async ($, on) => {
+  const seen = engine(on, { replies: [{ slop: true, tells: ['filler'] }, { prompt: REWRITE, cut: ['the scroll thing'] }] })
+  await $.prompt.submit(typed(SLOPPY))
+  expect(seen.logged[0].usage).toEqual([
+    { model: 'claude-haiku-5-5', input: 100, output: 20, cacheRead: 5, cacheWrite: 0 },
+    { model: 'claude-sonnet-5-5', input: 100, output: 20, cacheRead: 5, cacheWrite: 0 },
+  ])
+})
+
+test('usage reads snake_case counts too, and a missing one is 0', () => {
+  expect(spent('haiku', { input_tokens: 7, cache_creation_input_tokens: 3 })).toEqual({ model: 'claude-haiku-5-5', input: 7, output: 0, cacheRead: 0, cacheWrite: 3 })
+  expect(spent('opus', undefined)).toEqual({ model: 'opus', input: 0, output: 0, cacheRead: 0, cacheWrite: 0 })
 })

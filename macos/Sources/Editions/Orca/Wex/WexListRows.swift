@@ -45,8 +45,6 @@ struct WexRowChrome: ViewModifier {
     var rule = false
     var leading: CGFloat = 8
     var height: CGFloat = 28
-    /// A working terminal's smoke, behind the whole row, and its ink (nil outside every zone).
-    var smoke: (working: Bool, ink: NSColor?)?
     let label: String
     let action: () -> Void
     @FocusState private var focused: Bool
@@ -58,7 +56,6 @@ struct WexRowChrome: ViewModifier {
             .padding(.leading, leading)
             .padding(.trailing, 8)
             .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-            .wexRowSmoke(working: smoke?.working ?? false, ink: smoke?.ink)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .circular)
                     .fill(on ? WexTheme.rowSelected : list.hovered == key ? WexTheme.rowHover : .clear))
@@ -126,8 +123,10 @@ struct WexKeyFocus: ViewModifier {
 }
 
 /// A terminal's row: its mark (or the prompt icon for a shell), its name, and what's at the right;
-/// smoke behind it in its zone's color while it works. The pages it showed with `wex +visual`
-/// sit under it, shown or hidden by the button at its right.
+/// smoke behind its name in its zone's color while it works. Under an agent's name, what it does
+/// now, after a tag that says its state.
+/// The pages it showed with `wex +visual` sit under it, newest first, shown or hidden by the button
+/// at its right.
 struct WexPaneRow: View {
     enum Trailing {
         /// Zone mode: "4m" in amber while it waits.
@@ -148,13 +147,17 @@ struct WexPaneRow: View {
 
     static func key(_ pane: WexSnapshot.Pane) -> String { "p" + pane.id.uuidString }
 
+    /// The name's line: the row's 28pt less the room the line under it takes.
+    static let nameLine: CGFloat = 27
+
     var body: some View {
         let mine = pages.pages(of: pane.id)
         let expanded = list.expanded.contains(pane.id)
         VStack(alignment: .leading, spacing: 1) {
             row(mine, expanded: expanded)
             if expanded {
-                ForEach(mine) { page in WexPageRow(list: list, page: page) }
+                // Newest first.
+                ForEach(mine.reversed()) { page in WexPageRow(list: list, page: page) }
             }
         }
     }
@@ -162,6 +165,7 @@ struct WexPaneRow: View {
     private func row(_ mine: [WexPages.Page], expanded: Bool) -> some View {
         let zone = snapshot.zone(pane.zone)
         return
+        VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
             WexTerminalIcon(status: pane.status, isShell: pane.isShell)
                 .offset(y: WexListType.markNudge + (showsZone ? WexListType.statusNudge : 0))
@@ -183,17 +187,22 @@ struct WexPaneRow: View {
                     .help(zone.name)
             }
         }
-        .modifier(WexRowChrome(
-            list: list, key: Self.key(pane), rule: rule,
-            smoke: (pane.status == .working, zone.map { WexTheme.nsZone(snapshot.color(of: $0)) }), label: pane.name
-        ) {
+        .frame(height: Self.nameLine)
+        // The smoke stays behind the name's line, clear of the line under it.
+        .padding(.horizontal, 8)
+        .wexRowSmoke(working: pane.status == .working, ink: zone.map { WexTheme.nsZone(snapshot.color(of: $0)) })
+        .padding(.horizontal, -8)
+        if !pane.isShell { WexNowLine(pane: pane.id).padding(.leading, 21) }
+        }
+        .modifier(WexRowChrome(list: list, key: Self.key(pane), rule: rule, label: pane.name) {
             list.activate(pane: pane.id)
         })
-        .overlay(alignment: .trailing) {
+        .overlay(alignment: .topTrailing) {
             if !mine.isEmpty {
                 WexPagesToggle(count: mine.count, expanded: expanded, fresh: mine.contains(where: \.fresh)) {
                     list.toggleExpand(pane.id)
                 }
+                .frame(height: Self.nameLine)
                 .padding(.trailing, showsZone ? 25 : 4)
             }
         }
@@ -210,6 +219,74 @@ struct WexPaneRow: View {
             WexPill(text: "manager")
         default:
             EmptyView()
+        }
+    }
+}
+
+/// What an agent's terminal does now, as its pin's now line says it: its step while it works,
+/// what it asks you, or how it replied. Nothing before its first turn.
+struct WexNowLine: View {
+    @StateObject private var pin: PanePin
+
+    init(pane: UUID) {
+        _pin = StateObject(wrappedValue: PanePin(pane))
+    }
+
+    var body: some View {
+        let now = pin.now
+        if pin.turn != nil || now.mood != .done {
+            let (tag, text) = Self.parts(now)
+            HStack(spacing: 6) {
+                Text(tag)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Self.ink(now.mood))
+                    .padding(.horizontal, 5)
+                    .frame(height: 15)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Self.fill(now.mood)))
+                    .fixedSize()
+                Text(text)
+                    .font(.system(size: 11))
+                    .foregroundStyle(WexTheme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Now: \(tag), \(text)")
+        }
+    }
+
+    /// The tag, then the words after it: "Asks you: Merge it?" is Asks, then "Merge it?".
+    static func parts(_ now: TurnNow) -> (tag: String, text: String) {
+        func after(_ prefix: String, _ tag: String) -> (String, String)? {
+            guard now.text.hasPrefix(prefix) else { return nil }
+            let rest = now.text.dropFirst(prefix.count).drop { ": .·".contains($0) }
+            return (tag, rest.isEmpty ? now.text : String(rest))
+        }
+        switch now.mood {
+        case .working: return ("Working", now.text)
+        case .failed: return ("Error", now.text)
+        case .waiting: return after("Asks you", "Asks") ?? after("Needs your OK", "Needs OK") ?? ("Asks", now.text)
+        case .done: return after("Replied", "Done") ?? ("Done", now.text)
+        }
+    }
+
+    static func ink(_ mood: TurnNow.Mood) -> Color {
+        switch mood {
+        case .working: Color(losttyHex: 0xA9B8DE)
+        case .waiting: WexTheme.warning
+        case .failed: WexTheme.danger
+        case .done: WexTheme.textSecondary
+        }
+    }
+
+    static func fill(_ mood: TurnNow.Mood) -> Color {
+        switch mood {
+        case .working: Color(losttyHex: 0x2A2F3D)
+        case .waiting: WexTheme.warning.opacity(0.16)
+        case .failed: WexTheme.danger.opacity(0.16)
+        case .done: Color(losttyHex: 0xF4F1F6).opacity(0.07)
         }
     }
 }
@@ -353,7 +430,7 @@ struct WexZoneBlock: View {
                             WexPaneRow(list: list, snapshot: snapshot, pane: panes[index], rule: rule)
                         }
                         .padding(.top, panes.isEmpty ? 0 : 3)
-                        ForEach(subs.filter { snapshot.hasTerminals($0.id) }) { sub in
+                        ForEach(list.ordered(subs.filter { snapshot.hasTerminals($0.id) })) { sub in
                             WexZoneBlock(list: list, snapshot: snapshot, zone: sub)
                                 .padding(.top, 4)
                         }
@@ -361,13 +438,75 @@ struct WexZoneBlock: View {
                     .padding(.leading, 18)
                 }
             }
+            .background {
+                if let zone {
+                    GeometryReader { geometry in
+                        Color.clear.preference(key: WexZoneFrames.self,
+                                               value: [zone.id: geometry.frame(in: .named(WexZoneFrames.space))])
+                    }
+                }
+            }
+            // The dragged zone rides under the pointer, dimmed, over the others.
+            .opacity(dragged ? 0.6 : 1)
+            .offset(y: dragged ? (list.zoneDrag.map { $0.y - $0.start } ?? 0) : 0)
+            .zIndex(dragged ? 1 : 0)
+        }
+    }
+
+    private var dragged: Bool { zone != nil && list.zoneDrag?.zone == zone?.id }
+}
+
+/// Each zone group's frame in the zone list, for the drop places of a dragged zone.
+struct WexZoneFrames: PreferenceKey {
+    static let space = "wexZoneList"
+    static let defaultValue: [UUID: CGRect] = [:]
+    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+        value.merge(nextValue()) { $1 }
+    }
+}
+
+/// While a zone is dragged, where it can drop: a soft bar in each gap that breathes, as the
+/// bottom bar's drop places do, and the one nearest the pointer lit.
+struct WexZoneDropSlots: View {
+    @ObservedObject var list: WexListModel
+    let snapshot: WexSnapshot
+
+    var body: some View {
+        if let drag = list.zoneDrag {
+            let chosen = list.chosenGap(in: snapshot)
+            ZStack(alignment: .topLeading) {
+                ForEach(list.gaps(for: drag.zone, in: snapshot)) { gap in
+                    WexDropSlot(chosen: gap == chosen)
+                        .frame(width: gap.width, height: 4)
+                        .offset(x: gap.minX, y: gap.y - 2)
+                }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }
 
+private struct WexDropSlot: View {
+    let chosen: Bool
+    @State private var high = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 2)
+            .fill(WexTheme.textPrimary)
+            .opacity(chosen ? 0.6 : reduceMotion ? 0.2 : high ? 0.3 : 0.06)
+            .onAppear {
+                guard !reduceMotion else { return }
+                // The bottom bar's breathe: .95s each way.
+                withAnimation(.easeInOut(duration: 0.95).repeatForever(autoreverses: true)) { high = true }
+            }
+    }
+}
+
 /// A zone group's header: the fold chevron, the square, the name, and its counts (waiting, working
-/// with smoke, all), tinted 15% of the zone's color, 24% under the pointer, where › replaces the
-/// counts. A click pans to the zone.
+/// with smoke, idle), tinted 15% of the zone's color, 24% under the pointer, where › replaces the
+/// counts. A click pans to the zone; a drag moves it among the zones beside it.
 struct WexZoneHeader: View {
     @ObservedObject var list: WexListModel
     let snapshot: WexSnapshot
@@ -434,6 +573,11 @@ struct WexZoneHeader: View {
         .backport.pointerStyle(.link)
         .onHover { hovering = $0 }
         .onTapGesture { if let zone { list.activate(zone: zone.id) } }
+        .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(WexZoneFrames.space))
+            .onChanged { value in
+                if let zone { list.dragZone(zone.id, start: value.startLocation.y, at: value.location.y) }
+            }
+            .onEnded { _ in list.dropZone() })
         // "No zone" has nowhere to go: Tab passes it by.
         .focusable(zone != nil)
         .wexNoFocusEffect()
@@ -451,6 +595,8 @@ struct WexZoneHeader: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(name)
         .accessibilityAction(.default) { if let zone { list.activate(zone: zone.id) } }
+        .accessibilityAction(named: "Move up") { if let zone { list.nudgeZone(zone.id, by: -1) } }
+        .accessibilityAction(named: "Move down") { if let zone { list.nudgeZone(zone.id, by: 1) } }
         .id(zone.map { "g" + $0.id.uuidString } ?? "gnone")
     }
 }
@@ -494,7 +640,7 @@ struct WexMoreButton: View {
     }
 }
 
-/// A zone's counts: waiting (amber), working (white on the zone's color, smoke inside), all.
+/// A zone's counts: waiting (amber), working (white on the zone's color, smoke inside), idle.
 struct WexCountPills: View {
     let panes: [WexSnapshot.Pane]
     let ink: NSColor
@@ -527,8 +673,11 @@ struct WexCountPills: View {
                     .clipShape(Capsule(style: .circular))
                     .help("\(working) working")
             }
-            pill("\(panes.count)", color: WexTheme.textSecondary, fill: mix(NSColor(losttyHex: 0xF4F1F6), 0.07))
-                .help("\(panes.count) terminals")
+            let idle = panes.count - waiting - working
+            if idle > 0 {
+                pill("\(idle)", color: WexTheme.textSecondary, fill: mix(NSColor(losttyHex: 0xF4F1F6), 0.07))
+                    .help("\(idle) idle")
+            }
         }
     }
 

@@ -12,6 +12,8 @@ import type { Register } from 'claude-code'
 
 const CHECK_MODEL = 'haiku'
 const REWRITE_MODEL = 'sonnet'
+// The ids Wex's usage tab weighs these by.
+const MODEL_IDS: Record<string, string> = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' }
 const CHECK_MS = 4000
 const REWRITE_MS = 10000
 // A long prompt gets room to come back whole: more tokens and more time.
@@ -193,6 +195,24 @@ function addedAsks(value: unknown, sent: string, original: string): Added[] {
   return asks.slice(0, 4)
 }
 
+// One model call's tokens, as the usage tab counts them.
+type Spent = { model: string; input: number; output: number; cacheRead: number; cacheWrite: number }
+
+export function spent(model: string, usage: unknown): Spent {
+  const u = (usage ?? {}) as Record<string, unknown>
+  const n = (...keys: string[]) => {
+    for (const key of keys) if (typeof u[key] === 'number') return u[key] as number
+    return 0
+  }
+  return {
+    model: MODEL_IDS[model] ?? model,
+    input: n('inputTokens', 'input_tokens', 'input'),
+    output: n('outputTokens', 'output_tokens', 'output'),
+    cacheRead: n('cacheReadInputTokens', 'cache_read_input_tokens', 'cacheRead'),
+    cacheWrite: n('cacheCreationInputTokens', 'cache_creation_input_tokens', 'cacheWrite'),
+  }
+}
+
 export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     // Panes carry WEX_*, and ones from before the rename only LOSTTY_*.
@@ -208,8 +228,10 @@ export const register: Register = on => {
     const original = spoken(e.text, typeof dictated === 'string' ? dictated : undefined)
     // What goes on to Claude when nothing is rewritten: the dictation unwrapped.
     const input = original === e.text ? e : { ...e, text: original }
+    // What this prompt's model calls spent, logged with it for the usage tab.
+    const usage: Spent[] = []
     const log = async (entry: Entry) => {
-      const record = { ...entry, pane, session: await $.session.id(), cwd: await $.session.cwd(), origin: e.origin.kind }
+      const record = { ...entry, ...(usage.length ? { usage } : {}), pane, session: await $.session.id(), cwd: await $.session.cwd(), origin: e.origin.kind }
       await $.process.run([bin, '+sharpen-log'], { stdin: JSON.stringify(record), timeoutMs: 3000 }).catch(() => undefined)
     }
 
@@ -240,6 +262,7 @@ export const register: Register = on => {
     const checkStart = await $.clock.now()
     const check = await $.model.complete({ model: CHECK_MODEL, system: CHECK_SYSTEM, prompt: framed, maxTokens: 200, effort: 'low', timeoutMs: CHECK_MS })
     const checkMs = (await $.clock.now()) - checkStart
+    if (check.isAnswered) usage.push(spent(CHECK_MODEL, check.usage))
     // What became of it must reach the pane after that.
     await told
     if (!check.isAnswered) return fail(`check: ${check.reason}`, { checkMs })
@@ -256,6 +279,7 @@ export const register: Register = on => {
     const timeoutMs = Math.min(REWRITE_MS_MAX, REWRITE_MS + original.length * REWRITE_MS_PER_CHAR)
     const rewrite = await $.model.complete({ model: REWRITE_MODEL, system: REWRITE_SYSTEM, prompt: `${framed}\n\nIts tells: ${tells.join(', ') || 'unclear'}`, maxTokens, effort: 'low', timeoutMs })
     const rewriteMs = (await $.clock.now()) - rewriteStart
+    if (rewrite.isAnswered) usage.push(spent(REWRITE_MODEL, rewrite.usage))
     if (!rewrite.isAnswered) return fail(`rewrite: ${rewrite.reason}`, { tells, checkMs, rewriteMs })
     const result = parseJson(rewrite.text)
     const sent = typeof result?.prompt === 'string' ? result.prompt.trim() : ''

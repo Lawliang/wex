@@ -17,16 +17,20 @@ final class UsageBreakdownRuntime: ObservableObject {
     private let ledger: UsageLedger
     private let editionLedger: UsageLedger
     private let counter: UsageCounter
+    private let sharpenLog: URL
     private let now: () -> Date
     private var countedAt: Date?
 
     init(
         ledger: UsageLedger = .shared, editionLedger: UsageLedger = OrcaUsage.ledger,
-        counter: UsageCounter = UsageCounter(), now: @escaping () -> Date = Date.init
+        counter: UsageCounter = UsageCounter(),
+        sharpenLog: URL = Sharpener.folder.appendingPathComponent("log.jsonl"),
+        now: @escaping () -> Date = Date.init
     ) {
         self.ledger = ledger
         self.editionLedger = editionLedger
         self.counter = counter
+        self.sharpenLog = sharpenLog
         self.now = now
     }
 
@@ -42,9 +46,11 @@ final class UsageBreakdownRuntime: ObservableObject {
         let conversations = ledger.conversations(now: now)
         let runs = ledger.runs(now: now) + editionLedger.runs(now: now)
         let counter = counter
+        let sharpenLog = sharpenLog
         return Task {
             let code = await counter.count(conversations, since: since)
-            self.uses = code + UsageCounter.uses(of: runs, since: since)
+            let sharpened = await Task.detached(priority: .utility) { SharpenUsage.runs(since: since, log: sharpenLog) }.value
+            self.uses = code + UsageCounter.uses(of: runs + sharpened, since: since)
             self.countedAt = now
             self.isCounting = false
         }
