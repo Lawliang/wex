@@ -4,7 +4,7 @@ import SwiftUI
 
 /// Orca: what the bottom bar can show (the Quiet Precision design).
 enum OrcaBarModule: String, Codable, CaseIterable, Identifiable {
-    case usage, model, wand, context, cpu, ram
+    case usage, model, wand, context, cpu, ram, queue
 
     var id: String { rawValue }
 
@@ -16,6 +16,7 @@ enum OrcaBarModule: String, Codable, CaseIterable, Identifiable {
         case .context: "Context window"
         case .cpu: "CPU"
         case .ram: "RAM"
+        case .queue: "Queue"
         }
     }
 }
