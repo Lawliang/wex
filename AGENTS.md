@@ -9,6 +9,11 @@ don't delete engine code or other-platform code (`src/apprt/gtk`,
 more. Project, file and type names, bundle IDs and the tmux socket
 (`-L lostty`) still say Lostty until a later rename.
 
+## Team rules
+
+Read every file in `.wex/team/rules/` and follow them. They apply to every
+agent and every teammate. `.wex/team/` will become the team's shared repo.
+
 ## Commands
 
 - **Build (engine):** `macos/engine.sh` (`--release` for the optimized one)
