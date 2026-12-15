@@ -11,6 +11,8 @@ enum LosttyRunSource: String, Codable, Sendable {
     case taskSummary
     /// Orca edition only too: a question asked in the wex search panel.
     case wexAsk
+    /// Orca edition only too: the Queue panel's card.
+    case queue
     /// The prompt sharpener's check and rewrite, from its own log
     /// (SharpenUsage), not a ledger.
     case sharpen
