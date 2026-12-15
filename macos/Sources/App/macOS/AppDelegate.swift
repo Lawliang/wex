@@ -346,6 +346,7 @@ class AppDelegate: NSObject,
 
         // Setup signal handlers
         setupSignals()
+        TestDoor.start()
 
         switch Ghostty.launchSource {
         case .app:
@@ -353,6 +354,8 @@ class AppDelegate: NSObject,
             break
 
         case .zig_run, .cli:
+            // A test copy stays behind the owner's windows (TestDoor).
+            guard !TestDoor.isOpen else { break }
             // Part of launch services (clicking an app, using `open`, etc.) activates
             // the application and brings it to the front. When using the CLI we don't
             // get this behavior, so we have to do it manually.

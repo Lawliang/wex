@@ -19,17 +19,67 @@ extension View {
 
     /// Smoke across the whole row while its agent works, low under the
     /// words marked with `orcaSmokeText`, in its zone's color (`tint`; nil
-    /// outside every zone). `full`: a card's header, where it runs on to the
-    /// far edge after the gap past the words, and hides below 45% zoom.
-    /// Laid out in the design's 46pt, scaled to the row (a 54pt header's
-    /// wake sits as low as wex's).
+    /// outside every zone). `full`: a card's header, whose glyphs keep their
+    /// size on screen at any zoom, and which hides below 45% zoom. In a
+    /// band as tall as a side menu row (`band`) at the row's bottom, so a
+    /// header's or tab's smoke looks as the side menu's does.
     func orcaSmoke(working: Bool, tint: NSColor?, full: Bool = false) -> some View {
-        backgroundPreferenceValue(OrcaSmokeText.self) { text in
-            GeometryReader { geometry in
-                OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX },
-                          ink: tint ?? OrcaSmokeSim.defaultNSInk, full: full, virtualHeight: 46)
+        modifier(OrcaSmokeMount(working: working, ink: tint, full: full, corner: nil))
+    }
+
+    /// A side menu row's smoke: over the whole row, clipped to its corners.
+    func orcaRowSmoke(working: Bool, ink: NSColor?, corner: CGFloat) -> some View {
+        modifier(OrcaSmokeMount(working: working, ink: ink, full: false, corner: corner))
+    }
+}
+
+/// The smoke is there only while its row works or its last wisps drift
+/// out: an idle row holds no smoke view at all. Smoke that starts after the
+/// row appears drifts in; a row already working when it appears starts full.
+private struct OrcaSmokeMount: ViewModifier {
+    let working: Bool
+    let ink: NSColor?
+    let full: Bool
+    /// A side menu row: the whole row, clipped to these corners. Otherwise a
+    /// side-menu-row-high band at the bottom.
+    let corner: CGFloat?
+    @State private var drifting: Bool
+    @State private var warm: Bool
+
+    init(working: Bool, ink: NSColor?, full: Bool, corner: CGFloat?) {
+        self.working = working
+        self.ink = ink
+        self.full = full
+        self.corner = corner
+        _drifting = State(initialValue: working)
+        _warm = State(initialValue: working)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .backgroundPreferenceValue(OrcaSmokeText.self) { text in
+                if working || drifting {
+                    GeometryReader { geometry in
+                        let smoke = OrcaSmoke(
+                            working: working,
+                            size: CGSize(width: geometry.size.width,
+                                         height: corner == nil ? min(geometry.size.height, OrcaSmokeSim.band) : geometry.size.height),
+                            textRight: text.map { geometry[$0].maxX },
+                            ink: ink ?? OrcaSmokeSim.defaultNSInk, full: full, virtualHeight: 46,
+                            warm: warm, onIdle: { drifting = false })
+                        if let corner {
+                            smoke.clipShape(RoundedRectangle(cornerRadius: corner, style: .circular))
+                        } else {
+                            smoke.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        }
+                    }
+                }
             }
-        }
+            .onChange(of: working) { _, now in
+                guard now else { return }
+                if !drifting { warm = false }
+                drifting = true
+            }
     }
 }
 
@@ -47,6 +97,10 @@ struct OrcaSmoke: View {
     var full = false
     var virtualHeight: CGFloat?
     var fine = false
+    /// Starts with its smoke already across the row, not drifting in.
+    var warm = true
+    /// Its work is over and its last wisps are gone.
+    var onIdle: (() -> Void)?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -56,7 +110,7 @@ struct OrcaSmoke: View {
             OrcaSmokeRepresentable(
                 working: working,
                 shape: OrcaSmokeSim.Shape(size: size, textRight: textRight, virtualHeight: virtualHeight, fine: fine, full: full),
-                ink: ink)
+                ink: ink, warm: warm, onIdle: onIdle)
                 .frame(width: size.width, height: size.height)
                 .clipped()
                 .allowsHitTesting(false)
@@ -65,19 +119,29 @@ struct OrcaSmoke: View {
     }
 }
 
-/// One shared 15 Hz clock for every working smoke row, instead of a SwiftUI
-/// `TimelineView` per row. Stops its timer when no row is active.
+/// One shared clock for every working smoke row, instead of a SwiftUI
+/// `TimelineView` per row. It ticks 15 times a second while any smoke is on
+/// screen or within a screen of it, and twice a second, only to look again,
+/// while every one is further off, covered or hidden. Stops when no row works.
 @MainActor
 private final class OrcaSmokeClock {
     static let shared = OrcaSmokeClock()
+    static let fast = 1.0 / 15.0
+    static let slow = 0.5
+    /// Every this many fast ticks, the far rows are looked at again.
+    static let sweepEvery: UInt64 = 8
 
     private let views = NSHashTable<OrcaSmokeNSView>.weakObjects()
+    /// This tick's rows, kept between ticks so a tick makes no new list.
+    private var ticking: [OrcaSmokeNSView] = []
     private var timer: Timer?
+    private var interval = fast
     private var tickCount: UInt64 = 0
 
     func add(_ view: OrcaSmokeNSView) {
         views.add(view)
-        startIfNeeded()
+        // A new row is looked at on the next tick, at the fast rate.
+        run(every: Self.fast)
     }
 
     func remove(_ view: OrcaSmokeNSView) {
@@ -85,14 +149,17 @@ private final class OrcaSmokeClock {
         stopIfEmpty()
     }
 
-    private func startIfNeeded() {
-        guard timer == nil, views.count > 0 else { return }
-        let timer = Timer(timeInterval: 1.0 / 15.0, repeats: true) { [weak self] _ in
+    private func run(every seconds: Double) {
+        guard views.count > 0 else { return }
+        if timer != nil, interval == seconds { return }
+        timer?.invalidate()
+        interval = seconds
+        let timer = Timer(timeInterval: seconds, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.tick()
             }
         }
-        timer.tolerance = 0.015
+        timer.tolerance = seconds * 0.2
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -105,18 +172,24 @@ private final class OrcaSmokeClock {
     }
 
     private func tick() {
-        guard !NSApp.isHidden else { return }
-        let all = views.allObjects
-        if all.isEmpty {
+        guard !NSApp.isHidden else { return run(every: Self.slow) }
+        ticking.removeAll(keepingCapacity: true)
+        for case let view as OrcaSmokeNSView in views.objectEnumerator() { ticking.append(view) }
+        defer { ticking.removeAll(keepingCapacity: true) }
+        if ticking.isEmpty {
             stopIfEmpty()
             return
         }
         tickCount &+= 1
+        // At the slow rate every tick looks at every row.
+        let sweep = interval == Self.slow || tickCount % Self.sweepEvery == 0
         let now = CACurrentMediaTime()
-        for view in all {
-            view.clockTick(now: now, tickCount: tickCount)
+        var near = false
+        for view in ticking where view.clockTick(now: now, tickCount: tickCount, sweep: sweep) {
+            near = true
         }
         stopIfEmpty()
+        if sweep || near { run(every: near ? Self.fast : Self.slow) }
     }
 }
 
@@ -217,15 +290,19 @@ private struct OrcaSmokeRepresentable: NSViewRepresentable {
     let working: Bool
     let shape: OrcaSmokeSim.Shape
     let ink: NSColor
+    let warm: Bool
+    let onIdle: (() -> Void)?
 
     func makeNSView(context: Context) -> OrcaSmokeNSView {
         let view = OrcaSmokeNSView()
-        view.configure(working: working, shape: shape, ink: ink)
+        view.onIdle = onIdle
+        view.configure(working: working, shape: shape, ink: ink, warm: warm)
         return view
     }
 
     func updateNSView(_ view: OrcaSmokeNSView, context: Context) {
-        view.configure(working: working, shape: shape, ink: ink)
+        view.onIdle = onIdle
+        view.configure(working: working, shape: shape, ink: ink, warm: warm)
     }
 }
 
@@ -235,15 +312,18 @@ private final class OrcaSmokeNSView: NSView {
     private var shape = OrcaSmokeSim.Shape(size: .zero, textRight: nil, full: false)
     private var ink: NSColor = OrcaSmokeSim.defaultNSInk
     private var working = false
-    private var hasWarmedInitial = false
+    /// Fills in on its first tick near the screen, so rows far off cost
+    /// nothing when hundreds of terminals open at once.
+    private var pendingWarm = false
     private var hasConfigured = false
+    /// The glyphs in its color, until the color, shape or screen changes.
+    private var palette: (scale: CGFloat, value: OrcaSmokeGlyphCache.Palette)?
+    var onIdle: (() -> Void)?
     private var registered = false
     private var clearedForTinyZoom = false
-    /// Where the canvas was last seen, and when it last moved: a card's
-    /// header holds its smoke still while the canvas pans or zooms and for
-    /// 180 ms after, as wex's does.
-    private var lastShown: CGRect?
-    private var lastMove: Double = 0
+    /// Where it was last seen against the screen; far rows pause.
+    private var reach = Reach.near
+    private var parked = false
     private lazy var phaseOffset: UInt64 = UInt64(bitPattern: Int64(ObjectIdentifier(self).hashValue)) % 3
 
     override var isFlipped: Bool { true }
@@ -280,12 +360,12 @@ private final class OrcaSmokeNSView: NSView {
     }
 
     /// Never with Reduce Motion on: OrcaSmoke draws no smoke then, as wex.
-    func configure(working: Bool, shape nextShape: OrcaSmokeSim.Shape, ink: NSColor) {
-        let size = CGSize(width: nextShape.width, height: nextShape.height)
+    func configure(working: Bool, shape nextShape: OrcaSmokeSim.Shape, ink: NSColor, warm: Bool = true) {
         let shapeChanged = nextShape != shape
         let inkChanged = ink != self.ink
         let wasWorking = self.working
 
+        if shapeChanged || inkChanged { palette = nil }
         shape = nextShape
         self.ink = ink
         self.working = working
@@ -293,23 +373,12 @@ private final class OrcaSmokeNSView: NSView {
 
         if !hasConfigured {
             hasConfigured = true
-            if working && size.width > 1 && size.height > 1 {
-                sim.warm(drawn)
-                hasWarmedInitial = true
-            }
+            pendingWarm = working && warm
             if working {
                 syncClock()
                 needsDisplay = true
             }
             return
-        }
-
-        // Deferred initial warm if first configure saw a zero-sized GeometryReader.
-        if working && !hasWarmedInitial && !wasWorking {
-            hasWarmedInitial = true
-        } else if working && !hasWarmedInitial && size.width > 1 && size.height > 1 && sim.isEmpty {
-            sim.warm(drawn)
-            hasWarmedInitial = true
         }
 
         if working && !wasWorking {
@@ -341,11 +410,26 @@ private final class OrcaSmokeNSView: NSView {
         return zoom == 1 ? shape : shape.onScreen(zoom: zoom)
     }
 
-    private var isVisibleOnScreen: Bool {
-        guard let window, window.isVisible, window.occlusionState.contains(.visible) else { return false }
-        guard !isHiddenOrHasHiddenAncestor else { return false }
-        guard bounds.width > 1, bounds.height > 1 else { return false }
-        return !visibleRect.isEmpty
+    private var isVisibleOnScreen: Bool { currentReach() == .shown }
+
+    enum Reach { case shown, near, far }
+
+    /// On screen; within a screen of it (the canvas's view, or the side
+    /// menu's height, all round); or further, covered or hidden. A canvas
+    /// mid-pan counts by where it's drawn.
+    private func currentReach() -> Reach {
+        guard let window, TestDoor.showing(window),
+              bounds.width > 1, bounds.height > 1, !isHiddenOrHasHiddenAncestor else { return .far }
+        let shown: CGRect, mine: CGRect
+        if let scroll = enclosingScrollView, let document = scroll.documentView {
+            shown = (scroll as? CanvasScrollView)?.shownRect ?? scroll.documentVisibleRect
+            mine = convert(bounds, to: document)
+        } else {
+            shown = window.contentView?.bounds ?? .zero
+            mine = convert(bounds, to: nil)
+        }
+        if mine.intersects(shown) { return .shown }
+        return mine.intersects(shown.insetBy(dx: -shown.width, dy: -shown.height)) ? .near : .far
     }
 
     private func syncClock() {
@@ -365,59 +449,62 @@ private final class OrcaSmokeNSView: NSView {
             OrcaSmokeClock.shared.remove(self)
         }
         updateShown()
+        if !working && sim.isEmpty, let onIdle {
+            // After this view update: it unmounts the smoke.
+            DispatchQueue.main.async { onIdle() }
+        }
     }
 
-    func clockTick(now: Double, tickCount: UInt64) {
-        if !isVisibleOnScreen {
-            if !working {
-                sim.clear()
-                stopClock()
-            }
-            return
+    /// One tick: a far row only looks again on a sweep; a near one steps its
+    /// wisps; one on screen draws them too. Whether it's near, for the clock.
+    func clockTick(now: Double, tickCount: UInt64, sweep: Bool) -> Bool {
+        if reach == .far && !sweep { return false }
+        reach = currentReach()
+        // The zoom as drawn, mid-pinch too. Below 0.22 a 46 pt row is under
+        // 10 px tall; a card's header hides below 0.45, as wex's does.
+        let zoom = reach == .far ? 1 : CanvasSelectionRing.shownZoom(of: self)
+        if reach == .far || zoom < (shape.full ? 0.45 : 0.22) {
+            park()
+            return false
         }
-
-        // The zoom as drawn, mid-pinch too, as wex checks its view.
-        let zoom = CanvasSelectionRing.shownZoom(of: self)
-        // Below 0.22 zoom a 46 pt row is under 10 px tall and 9 pt glyphs are
-        // subpixel; a card's header hides below 0.45, as wex's does.
-        if zoom < (shape.full ? 0.45 : 0.22) {
-            if !working {
-                sim.clear()
-                stopClock()
-            }
-            if !clearedForTinyZoom {
-                clearedForTinyZoom = true
-                needsDisplay = true
-            }
-            return
+        if parked {
+            parked = false
+            clearedForTinyZoom = false
+            needsDisplay = true
         }
-        clearedForTinyZoom = false
-
-        if shape.full, let shown = (enclosingScrollView as? CanvasScrollView)?.shownRect {
-            if shown != lastShown {
-                lastShown = shown
-                lastMove = now
-            }
-            if now - lastMove <= 0.18 { return }
+        if pendingWarm {
+            pendingWarm = false
+            sim.warm(drawn)
         }
-
         // Zoomed-out overview: tick at 5 Hz (every 3rd shared tick, staggered per view).
-        if zoom < 0.55 && (tickCount &+ phaseOffset) % 3 != 0 {
-            return
-        }
-
+        if zoom < 0.55 && (tickCount &+ phaseOffset) % 3 != 0 { return true }
         sim.step(to: now, emitting: working, drawn)
-        needsDisplay = true
-        if !working && sim.isEmpty {
+        if reach == .shown { needsDisplay = true }
+        if !working && sim.isEmpty { stopClock() }
+        return true
+    }
+
+    /// Off screen and beyond the buffer, too small to see, covered or hidden:
+    /// no stepping, no drawing, and no bitmap kept. Done wisps are dropped.
+    private func park() {
+        if !working {
+            sim.clear()
             stopClock()
         }
+        guard !parked else { return }
+        parked = true
+        clearedForTinyZoom = true
+        layer?.contents = nil
     }
 
     override func draw(_ dirtyRect: NSRect) {
         guard !clearedForTinyZoom, !sim.isEmpty else { return }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let scale = window?.backingScaleFactor ?? 2.0
-        let palette = OrcaSmokeGlyphCache.shared.palette(for: ink, backingScale: scale, fine: shape.fine)
+        if palette?.scale != scale {
+            palette = (scale, OrcaSmokeGlyphCache.shared.palette(for: ink, backingScale: scale, fine: shape.fine))
+        }
+        guard let palette = palette?.value else { return }
         let zoom = screenZoom
         ctx.saveGState()
         ctx.scaleBy(x: 1 / zoom, y: 1 / zoom)
@@ -429,6 +516,9 @@ private final class OrcaSmokeNSView: NSView {
 /// The smoke's wisps and how they draw, ported from the design's
 /// `step`, `draw`, `wakeMask` and `noise`.
 final class OrcaSmokeSim {
+    /// A side menu row's height: every row's smoke stays in a band this tall.
+    static let band: CGFloat = 28
+
     /// The row it fills: wider rows get faster, longer-lived, more frequent
     /// wisps, so they cross it as they cross a 140 point patch.
     struct Shape: Equatable {
@@ -438,7 +528,7 @@ final class OrcaSmokeSim {
         let scale: Double
         let root: Double
         let maxActiveX: Double
-        /// Runs to the far edge past the words, not fading out after them.
+        /// A card's header: keeps its glyphs' size on screen (`screenZoom`).
         let full: Bool
         /// The height the smoke's vertical math is laid out in: the row's own, or the tab's 46pt for a
         /// shorter row that samples it scaled to fit (wex's side menu rows).
@@ -459,7 +549,7 @@ final class OrcaSmokeSim {
             self.textRight = paddedRight
             scale = width / 140
             root = scale.squareRoot()
-            if let right = paddedRight, !full {
+            if let right = paddedRight {
                 maxActiveX = min(width, right + OrcaSmokeSim.reach + (self.virtualHeight * 0.5) * OrcaSmokeSim.lean)
             } else {
                 maxActiveX = width
@@ -692,7 +782,7 @@ final class OrcaSmokeSim {
                     let spatial = Self.mix(rowWake[ri], 1.0, open)
                     if spatial <= 0.01 { continue }
                     let edge: Double
-                    if let right = textRight, !shape.full {
+                    if let right = textRight {
                         let end = right + Self.reach + (halfH - y) * Self.lean
                         edge = min(column, Self.smooth(Self.clamp((end - x) * Self.invOpening)))
                     } else {
@@ -727,7 +817,7 @@ final class OrcaSmokeSim {
 
             // The hairline along the bottom, as bright as the smoke above it.
             let railFade: Double
-            if let right = textRight, !shape.full {
+            if let right = textRight {
                 let end = right + Self.reach + (halfH - (shape.virtualHeight - 1.0)) * Self.lean
                 railFade = min(column, Self.smooth(Self.clamp((end - x) * Self.invOpening)))
             } else {

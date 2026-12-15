@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import SwiftUI
 import WebKit
 
 /// Orca's `::orca-visual`, for the canvas: an agent writes an HTML page and
@@ -56,13 +57,18 @@ enum OrcaVisual {
 }
 
 /// A visual card's page view: loads `page` once the network is blocked,
-/// and refuses every navigation away from it.
+/// and refuses every navigation away from it. Until the page first
+/// finishes loading, or `longest` passes, a splash covers it. A pinch
+/// zooms the page, and ⌘+, ⌘− and ⌘0 size it as a browser does.
 @MainActor
 final class OrcaVisualView: NSView, WKNavigationDelegate {
     let page: URL
     let web: WKWebView
     /// The network blocker is in: until then nothing loads.
     private(set) var isOffline = false
+    /// The splash never stays longer than this.
+    static let longest: TimeInterval = 10
+    private var splash: NSView?
 
     init(page: URL) {
         self.page = page
@@ -70,7 +76,22 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
         super.init(frame: .zero)
         web.navigationDelegate = self
         web.autoresizingMask = [.width, .height]
+        web.allowsMagnification = true
+        // WebKit paints white until the page draws: show nothing behind the splash.
+        web.setValue(false, forKey: "drawsBackground")
+        web.isHidden = true
         addSubview(web)
+        let background = (NSApp.delegate as? AppDelegate)?.ghostty.config.backgroundColor ?? .black
+        let splash = NSHostingView(rootView: PageSplash(
+            name: page.deletingPathExtension().lastPathComponent, background: background
+        ))
+        splash.frame = bounds
+        splash.autoresizingMask = [.width, .height]
+        addSubview(splash)
+        self.splash = splash
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.longest) { [weak self] in
+            MainActor.assumeIsolated { self?.liftSplash() }
+        }
         WKContentRuleListStore.default().compileContentRuleList(
             forIdentifier: "LosttyOrcaVisualOffline", encodedContentRuleList: OrcaVisual.rules
         ) { [weak self] list, _ in
@@ -90,6 +111,40 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
     func reload() {
         guard isOffline else { return }
         web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { liftSplash() }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { liftSplash() }
+
+    func webView(
+        _ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error
+    ) { liftSplash() }
+
+    /// ⌘+, ⌘− and ⌘0 while the page has focus.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard let responder = window?.firstResponder as? NSView, responder.isDescendant(of: web),
+              event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.shift) == .command,
+              let key = event.charactersIgnoringModifiers else { return super.performKeyEquivalent(with: event) }
+        switch key {
+        case "=", "+": web.pageZoom = min(web.pageZoom * 1.1, 5)
+        case "-", "_": web.pageZoom = max(web.pageZoom / 1.1, 0.3)
+        case "0": web.pageZoom = 1; web.magnification = 1
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
+    }
+
+    private func liftSplash() {
+        web.isHidden = false
+        guard let splash else { return }
+        self.splash = nil
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            splash.animator().alphaValue = 0
+        } completionHandler: {
+            splash.removeFromSuperview()
+        }
     }
 
     func webView(

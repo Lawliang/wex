@@ -12,7 +12,6 @@ struct PaneTaskStrip: View {
     @ObservedObject private var tasks = PaneTasks.shared
     @StateObject private var feed = TaskFeedModel()
 
-    private var chrome: NSColor { PaneTaskStrip.ground(model.cardColor ?? model.chromeColor) }
     private var list: [PaneTask] { model.focusedSurfaceID.flatMap { tasks.lists[$0] } ?? [] }
 
     /// What the rows and an open task sit on: in the Lostty window style
@@ -23,7 +22,9 @@ struct PaneTaskStrip: View {
 
     var body: some View {
         let list = list
-        let look = PaneTaskLook(light: chrome.isLight)
+        // On the terminal's own ground, like the pin at its top.
+        let ground = model.paneGround
+        let look = PaneTaskLook(light: ground.isLight)
         PaneTaskRows(
             tasks: PaneTasks.ordered(list, stuck: feed.stuck), entries: feed.entries, changed: feed.stamps,
             openID: model.openTaskID, look: look,
@@ -32,8 +33,7 @@ struct PaneTaskStrip: View {
             .frame(maxWidth: .infinity)
             .frame(height: model.taskStripHeight, alignment: .top)
             .clipped()
-            .background(Color(nsColor: chrome))
-            .overlay(alignment: .top) { look.line.frame(height: 1) }
+            .background(Color(nsColor: ground))
             .task(id: list) { await feed.watch(list, limit: 1) }
     }
 

@@ -1,55 +1,16 @@
 #if os(macOS)
 import AppKit
+import GhosttyKit
 import SwiftUI
 
-/// While an agent is in the terminal: at its top, "Task:" and what you
-/// asked in a few words, a rule of `─` under them (TurnPin); at its bottom,
-/// a rule and what the agent does now (TurnNowLine). Drawn as the
-/// terminal's own rows: its font, its background. One height always, so the
-/// terminal never moves.
-/// Design: the wex artifact (docs/superpowers/specs/2026-12-12-wex-artifact),
-/// its `.pin` and `.pin.pnow`.
+/// While an agent is in the terminal: your last request as Claude Code
+/// draws it (its band, "❯ " and your words), stuck over the terminal's top
+/// once its own rows scroll up out of view, and gone while they show. At
+/// its right, the status mark, the state in a word and how long the turn
+/// has run. It covers the terminal's top rows; the window keeps its size.
 struct TurnPin: View {
-    /// A row of the pin: 20 points in the artifact.
-    @MainActor static var line: CGFloat { LosttyWindowStyle.isMockup ? 20 : (font().pointSize * 1.45).rounded() }
-    @MainActor static var top: CGFloat { LosttyWindowStyle.isMockup ? 12 : 10 }
-    /// Where the words start: a browser sets a 12.5-point line's text a
-    /// point lower in its 20-point row. In the Lostty window style, measured
-    /// against wex, the words and the rule sit a point and a half higher.
-    @MainActor static var wordsTop: CGFloat { top + 1 - mockupRaise }
-    @MainActor static var mockupRaise: CGFloat { LosttyWindowStyle.isMockup ? 1.5 : 0 }
-    static let ruleHeight: CGFloat = 8
-    /// Between the words and the rule under them, or the rule and the words under it.
-    static let ruleGap: CGFloat = 6
-    static let bottom: CGFloat = 4
-
-    /// The Lostty window style leaves the terminal a 16-point top margin:
-    /// the pin's rule goes there, over the terminal, so the shell's first
-    /// row sits as close under it as in the artifact. Ghostty's own 2
-    /// points have no room.
-    static var ruleInMargin: Bool { LosttyWindowStyle.isMockup }
-    static let margin: CGFloat = 16
-    /// What the artifact leaves between the pin and the terminal's first row.
-    static let paneTop: CGFloat = 2
-
-    /// The pin's own height above the terminal.
-    @MainActor static var topHeight: CGFloat {
-        top + line + ruleGap + ruleHeight + bottom - (ruleInMargin ? margin - paneTop : 0)
-    }
-
-    /// Where the rule sits in the terminal's margin, from its top.
-    @MainActor static var ruleOffset: CGFloat { top + line + ruleGap - topHeight }
-
-    /// How far the pin reaches down into the terminal's margin: what
-    /// covers the terminal (a task's output) starts under it.
-    @MainActor static var overlap: CGFloat { ruleInMargin ? ruleOffset + ruleHeight + bottom : 0 }
-
-    /// Everything the pin and the now line take from the window (or card),
-    /// which grows by as much.
-    @MainActor static var height: CGFloat { topHeight + TurnNowLine.height }
-
-    /// The rule: wider than any card, cut at its edge.
-    static let rule = String(repeating: "─", count: 240)
+    /// How often the pane's screen is read for the request's own rows.
+    static let tick: Duration = .milliseconds(150)
 
     /// The terminal's font, at no more than 14 points.
     /// Its default is one the app carries, loaded with the Mac's fonts here.
@@ -67,13 +28,25 @@ struct TurnPin: View {
     @ObservedObject var model: ExtensionSidebarModel
 
     var body: some View {
-        if model.turnPinHeight > 0, let pane = model.focusedSurfaceID {
-            TurnPinLive(pane: pane, light: model.paneGround.isLight)
-                .id(pane)
-                .frame(height: Self.topHeight, alignment: .top)
-                .background(Color(nsColor: model.paneGround))
+        if model.hasTurn, let pane = model.focusedSurfaceID {
+            TurnPinLive(pane: pane, light: model.paneGround.isLight).id(pane)
         }
     }
+
+    /// Whether `screen` shows the request's own first row: a prompt mark
+    /// (Claude's ❯, Codex's ›, Gemini's >), then its first words.
+    static func shows(_ ask: String, on screen: String) -> Bool {
+        let key = String(flat(ask).prefix(24))
+        guard !key.isEmpty else { return true }
+        return screen.split(separator: "\n").contains { row in
+            let start = row.drop { $0 == " " }
+            guard let mark = start.first, "❯›>".contains(mark) else { return false }
+            return flat(String(start.dropFirst())).hasPrefix(key)
+        }
+    }
+
+    /// The words on one line, one space apart.
+    static func flat(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
 }
 
 extension ExtensionSidebarModel {
@@ -85,28 +58,78 @@ extension ExtensionSidebarModel {
     }
 }
 
-/// The pin with its pane's request.
+/// The pin with its pane's request, while the request's own rows are off the screen.
 private struct TurnPinLive: View {
+    let pane: UUID
     let light: Bool
     @StateObject private var pin: PanePin
-    @ObservedObject private var summaries = WexTaskSummaries.shared
+    @State private var onScreen = true
+    @State private var grid: TurnPinGrid?
 
     init(pane: UUID, light: Bool) {
+        self.pane = pane
         self.light = light
         _pin = StateObject(wrappedValue: PanePin(pane))
     }
 
     var body: some View {
-        if let ask = pin.turn?.ask.text {
-            TurnPinRows(task: summaries.line(for: ask), ask: ask, light: light)
-                .task(id: ask) { summaries.request(ask) }
+        if let turn = pin.turn {
+            let ask = turn.ask.text
+            VStack(spacing: 0) {
+                if !onScreen, let grid {
+                    TurnPinRows(ask: ask, light: light, grid: grid,
+                                state: TurnPinState(now: pin.now, started: turn.ask.date, ended: turn.reply?.date ?? pin.now.since, light: light))
+                        .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .top)
+            .animation(.easeOut(duration: 0.12), value: onScreen)
+            .task(id: ask) {
+                while !Task.isCancelled {
+                    if let view = (NSApp.delegate as? AppDelegate)?.findSurface(forUUID: pane) {
+                        let shows = TurnPin.shows(ask, on: TicketDelivery.screen(of: view))
+                        if shows != onScreen { onScreen = shows }
+                        if let now = TurnPinGrid(view), now != grid { grid = now }
+                    }
+                    try? await Task.sleep(for: TurnPin.tick)
+                }
+            }
         }
+    }
+}
+
+/// Where the terminal's rows sit in its view, in points: the pin covers
+/// its first rows exactly, as Claude Code's own band does.
+struct TurnPinGrid: Equatable {
+    var top: CGFloat
+    var left: CGFloat
+    var width: CGFloat
+    var row: CGFloat
+
+    init(top: CGFloat, left: CGFloat, width: CGFloat, row: CGFloat) {
+        (self.top, self.left, self.width, self.row) = (top, left, width, row)
+    }
+
+    @MainActor init?(_ view: Ghostty.SurfaceView) {
+        guard let surface = view.surface, let scale = view.window?.backingScaleFactor else { return nil }
+        let size = ghostty_surface_size(surface)
+        let row = CGFloat(size.cell_height_px) / scale, column = CGFloat(size.cell_width_px) / scale
+        guard row > 0, column > 0 else { return nil }
+        // The cursor's cell, from the view's corner: the top padding is what's
+        // left over whole rows. The left one, wider than a cell in the Lostty
+        // window style, is its setting.
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        ghostty_surface_ime_point(surface, &x, &y, &width, &height)
+        top = CGFloat(y).truncatingRemainder(dividingBy: row)
+        left = LosttyWindowStyle.isMockup ? LosttyWindowStyle.mockupPaddingX : CGFloat(x).truncatingRemainder(dividingBy: column)
+        self.width = CGFloat(size.columns) * column
+        self.row = row
     }
 }
 
 /// The pin's colors: in the dark, those of the artifact.
 struct TurnPinInk {
-    let bright, text, grey, working, waiting, failed: Color
+    let bright, text, grey, faint, band, working, waiting, failed: Color
 
     init(light: Bool) {
         let look = PaneTaskLook(light: light)
@@ -114,166 +137,93 @@ struct TurnPinInk {
             Color(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
         }
         if light {
-            (bright, text, grey) = (look.text, look.text, look.meta)
+            (bright, text, grey, faint) = (look.text, look.text, look.meta, look.dim)
+            band = Color.black.opacity(0.06)
             (working, waiting, failed) = (look.done, look.quiet, look.failed)
         } else {
-            (bright, text, grey) = (.white, hex(0xD9D6DC), hex(0x908A97))
+            (bright, text, grey, faint) = (.white, hex(0xD9D6DC), hex(0x908A97), hex(0x625C69))
+            // Claude Code's request band and words in the Lostty theme (~/.claude/themes/lostty.json).
+            band = hex(0x211E26)
             (working, waiting, failed) = (hex(0x7FD39B), hex(0xE8C070), hex(0xFF8F98))
         }
     }
 }
 
-/// The pin, from plain values: "Task:" and the task's line in bold, and
-/// (where the margin has no room) the rule. Its tooltip has the request
-/// as you sent it.
+/// The pin, from plain values: "❯ " and the request on its band, on two
+/// lines at most, the state at the right.
 struct TurnPinRows: View {
-    let task: String
     let ask: String
     let light: Bool
+    let grid: TurnPinGrid
+    var state: TurnPinState?
 
     var body: some View {
         let ink = TurnPinInk(light: light)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 0) {
-                Text("Task: ").font(Font(TurnPin.font())).foregroundStyle(ink.grey).padding(.trailing, 4)
-                Text(task).font(Font(TurnPin.font(bold: true))).foregroundStyle(ink.bright)
-                    .lineLimit(1).truncationMode(.tail)
-                Spacer(minLength: 0)
-            }
-            .frame(height: TurnPin.line)
-            if !TurnPin.ruleInMargin {
-                TurnPinRule(light: light).padding(.top, TurnPin.ruleGap)
-            }
+        let spacing = max(0, grid.row - Self.natural)
+        HStack(alignment: .top, spacing: 0) {
+            (Text("❯ ").foregroundStyle(ink.grey) + Text(TurnMask.masked(TurnPin.flat(ask))).foregroundStyle(ink.text))
+                .font(Font(TurnPin.font()))
+                .lineLimit(2).truncationMode(.tail)
+                .lineSpacing(spacing)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 16)
+            if let state { state.frame(height: Self.natural).padding(.trailing, 8) }
         }
-        .padding(.horizontal, 14)
-        .padding(.top, TurnPin.wordsTop)
+        .padding(.vertical, spacing / 2)
+        .frame(maxWidth: grid.width, alignment: .leading)
+        .background(ink.band)
+        .padding(.horizontal, grid.left)
+        .padding(.top, grid.top)
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .contentShape(Rectangle())
-        .help("You asked: \(ask.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1200))")
+        .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Task: \(task)")
-        .accessibilityHint("You asked: \(TurnRule.shown(ask))")
+        .accessibilityLabel("You asked: \(TurnRule.shown(ask))" + (state.map { ". \($0.word)" } ?? ""))
     }
+
+    /// A line of the terminal's font as AppKit sets it; lines sit a terminal row apart.
+    @MainActor private static var natural: CGFloat { NSLayoutManager().defaultLineHeight(for: TurnPin.font()) }
 }
 
-/// A rule of `─` in the terminal's font, 8 points tall, across the width it's given.
-struct TurnPinRule: View {
-    let light: Bool
-
-    var body: some View {
-        // An overlay, so the rule's own width never widens the layout.
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .frame(height: TurnPin.ruleHeight)
-            .overlay(alignment: .leading) {
-                Text(TurnPin.rule)
-                    .font(Font(TurnPin.font())).foregroundStyle(TurnPinInk(light: light).grey)
-                    .lineLimit(1).fixedSize()
-                    // Where a browser draws `─` in an 8-point line.
-                    .offset(y: 1)
-            }
-            .clipped()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
-}
-
-/// Over the terminal's top while the pin shows: the pin's rule in its
-/// margin, on the pin's own ground so the two read as one, and under it a
-/// 10-point fade, so the terminal's top row comes in from nothing.
-struct TurnPinMarginRule: View {
-    static let fade: CGFloat = 10
-
-    @ObservedObject var model: ExtensionSidebarModel
-
-    var body: some View {
-        if model.turnPinHeight > 0 {
-            let ground = Color(nsColor: model.paneGround)
-            VStack(spacing: 0) {
-                if TurnPin.ruleInMargin {
-                    ground.frame(height: TurnPin.margin).overlay(alignment: .top) {
-                        TurnPinRule(light: model.paneGround.isLight)
-                            .padding(.horizontal, 14)
-                            .padding(.top, TurnPin.ruleOffset + 1 - TurnPin.mockupRaise)
-                    }
-                }
-                LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: Self.fade)
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-        }
-    }
-}
-
-/// At the bottom of the terminal while the pin shows: a rule, then the
-/// status mark, what the agent does now (what it asks you, how it
-/// replied) and, while it works, how long that step has run.
-struct TurnNowLine: View {
-    @MainActor static var height: CGFloat { TurnPin.ruleHeight + TurnPin.ruleGap + TurnPin.line + 10 }
-
-    @ObservedObject var model: ExtensionSidebarModel
-
-    var body: some View {
-        if model.turnPinHeight > 0, let pane = model.focusedSurfaceID {
-            TurnNowLive(pane: pane, light: model.paneGround.isLight)
-                .id(pane)
-                .frame(height: Self.height, alignment: .top)
-                .background(Color(nsColor: model.paneGround))
-        }
-    }
-}
-
-private struct TurnNowLive: View {
-    let light: Bool
-    @StateObject private var pin: PanePin
-
-    init(pane: UUID, light: Bool) {
-        self.light = light
-        _pin = StateObject(wrappedValue: PanePin(pane))
-    }
-
-    var body: some View {
-        if pin.turn != nil {
-            TurnNowRow(now: pin.now, light: light)
-        }
-    }
-}
-
-/// The now line, from plain values.
-struct TurnNowRow: View {
+/// At the pin's right: the status mark, the state in a word, and after a
+/// gap, in a fainter grey, how long the turn has run (or ran).
+struct TurnPinState: View {
     let now: TurnNow
+    let started: Date?
+    let ended: Date?
+    let light: Bool
     /// Pictures stop the clock.
     var date: Date?
-    let light: Bool
+
+    var word: String {
+        switch now.mood {
+        case .working: now.text == "Thinking" ? "Thinking" : "Working"
+        case .waiting: "Waiting"
+        case .failed: "Failed"
+        case .done: "Done"
+        }
+    }
 
     var body: some View {
         let ink = TurnPinInk(light: light)
-        VStack(alignment: .leading, spacing: 0) {
-            TurnPinRule(light: light)
-            HStack(spacing: 8) {
-                TurnMark().fill(mark(ink)).frame(width: 13, height: 13).offset(y: -1)
-                Text(now.text).foregroundStyle(ink.text).lineLimit(1).truncationMode(.tail)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if now.mood == .working {
-                    TimelineView(.periodic(from: .now, by: 1)) { clock in
-                        let date = date ?? clock.date
-                        if let time = now.time(now: date) {
-                            Text(time).monospacedDigit().foregroundStyle(now.isLong(now: date) ? ink.waiting : ink.text)
-                        }
-                    }
-                    .fixedSize()
-                    .padding(.leading, 4)
+        HStack(spacing: 7) {
+            TurnMark().fill(mark(ink)).frame(width: 13, height: 13)
+            Text(word).foregroundStyle(ink.text)
+            TimelineView(.periodic(from: .now, by: 1)) { clock in
+                if let total = total(at: date ?? clock.date) {
+                    Text(total).monospacedDigit().foregroundStyle(ink.faint).padding(.leading, 3)
                 }
             }
-            .font(Font(TurnPin.font()))
-            .frame(height: TurnPin.line)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(now.text)
-            .padding(.top, TurnPin.ruleGap)
         }
-        .padding(.horizontal, 14)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .font(Font(TurnPin.font()))
+        .fixedSize()
+    }
+
+    /// "31s", "4m 05s", "1h 02m": from your request to now while it works,
+    /// to its end after.
+    private func total(at date: Date) -> String? {
+        guard let started else { return nil }
+        let end = now.mood == .working ? date : ended ?? date
+        return PaneTaskTime.span(end.timeIntervalSince(started))
     }
 
     private func mark(_ ink: TurnPinInk) -> Color {

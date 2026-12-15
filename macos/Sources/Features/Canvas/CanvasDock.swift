@@ -10,6 +10,8 @@ final class CanvasDockState: ObservableObject {
     @Published var shown = false
     /// The pointer's x in the dock's view, while it's over the dock.
     @Published var pointerX: CGFloat?
+    /// The canvas, for Orca's Templates.
+    weak var canvas: CanvasController?
 }
 
 /// The dock at the canvas's bottom left, opposite the + button, and over the cards:
@@ -119,7 +121,7 @@ final class CanvasDockView: NSHostingView<CanvasDock> {
 
 /// The dock's apps.
 enum CanvasDockApp: String, CaseIterable {
-    case settings, usage
+    case settings, usage, templates
 
     /// Where the order the owner dragged them into is kept, and the apps
     /// dragged off.
@@ -130,6 +132,7 @@ enum CanvasDockApp: String, CaseIterable {
         switch self {
         case .settings: "Settings"
         case .usage: "Usage"
+        case .templates: "Templates"
         }
     }
 
@@ -137,6 +140,7 @@ enum CanvasDockApp: String, CaseIterable {
         switch self {
         case .settings: "gearshape.fill"
         case .usage: "gauge.with.dots.needle.67percent"
+        case .templates: "rectangle.3.group"
         }
     }
 
@@ -159,7 +163,9 @@ enum CanvasDockApp: String, CaseIterable {
     static func order(from saved: String, removed: String) -> [Self] {
         let order = apps(saved)
         let gone = apps(removed)
-        return (order + allCases.filter { !order.contains($0) }).filter { !gone.contains($0) }
+        // Templates is Orca's.
+        let offered = allCases.filter { $0 != .templates || !LosttyEdition.current.isCore }
+        return (order + offered.filter { !order.contains($0) }).filter { offered.contains($0) && !gone.contains($0) }
     }
 
     /// `order` with `app` taken out and put back at `slot`.
@@ -196,6 +202,7 @@ struct CanvasDock: View {
     @AppStorage(CanvasDockApp.orderKey, store: .ghostty) private var savedOrder = ""
     @AppStorage(CanvasDockApp.removedKey, store: .ghostty) private var removed = ""
     @State private var showingUsage = false
+    @State private var showingTemplates = false
     /// The icon under a held mouse button, and whether it went past `slop`
     /// before lifting.
     @State private var pressed: CanvasDockApp?
@@ -213,7 +220,9 @@ struct CanvasDock: View {
 
     /// Out, and while an icon is held or Usage is open, though the pointer
     /// has left.
-    private var out: Bool { state.near || state.shown || pressed != nil || lifted != nil || showingUsage }
+    private var out: Bool {
+        state.near || state.shown || pressed != nil || lifted != nil || showingUsage || showingTemplates
+    }
 
     /// The icons' places at rest, from the dock view's left edge.
     private var firstSlot: CGFloat { CanvasDockView.shadowRoom + Self.inset.leading }
@@ -252,6 +261,9 @@ struct CanvasDock: View {
                             ClaudeUsageDetails(usage: .shared, accent: LosttyTheme.accent)
                         }
                     }
+                    .popover(isPresented: app == .templates ? $showingTemplates : .constant(false), arrowEdge: .top) {
+                        WexTemplatesPanel(canvas: state.canvas) { showingTemplates = false }
+                    }
                     .offset(lifted == app ? liftOffset : .zero)
                     .frame(width: lifted == app && liftedOff ? 0 : Self.pitch + CanvasDockIcon.size * (grown - 1))
                     .zIndex(lifted == app ? 1 : 0)
@@ -288,6 +300,7 @@ struct CanvasDock: View {
         switch app {
         case .settings: SettingsUI.show()
         case .usage: showingUsage.toggle()
+        case .templates: showingTemplates.toggle()
         }
     }
 

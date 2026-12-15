@@ -110,6 +110,16 @@ final class WexAskModel: ObservableObject {
     /// A result or source chip: its row selected, the canvas there, the pane flashed.
     var activate: (UUID) -> Void = { _ in }
 
+    /// Backtick dictation into the field: the mic's level, the send bar, a note while it loads.
+    struct Voice: Equatable {
+        var level = 0.0
+        var progress = 0.0
+        var note: String?
+    }
+    @Published private(set) var voice: Voice?
+    /// What was typed before the dictation: the words go after it.
+    private var beforeVoice = ""
+
     /// The scope came from the zone page, not from a pick: it follows the page.
     private var autoScope = false
 
@@ -160,6 +170,14 @@ final class WexAskModel: ObservableObject {
 
     /// The query changed by hand: back to results. A suggestion fills it in as it's asked; that stays.
     func typed() {
+        let head = String(query.dropLast())
+        if query.hasSuffix(" "), let slash = Self.slash(in: head) {
+            let word = head[head.index(after: slash)...]
+            if !word.isEmpty, !word.contains(" "), let first = Self.projects(String(word), in: snapshot().ordered).first {
+                pickTyped(first)
+                return
+            }
+        }
         guard query.trimmingCharacters(in: .whitespacesAndNewlines) != asked else { return }
         stop()
         scopeMenu = false
@@ -175,6 +193,52 @@ final class WexAskModel: ObservableObject {
     }
 
     var scopeName: String { snapshot().zone(scope)?.name ?? "all projects" }
+
+    /// "/name" at the query's end: the project name typed so far, without the slash.
+    var scopeWord: String? {
+        guard let slash = Self.slash(in: query) else { return nil }
+        let word = query[query.index(after: slash)...]
+        return word.contains(" ") ? nil : String(word)
+    }
+
+    /// The last "/" that starts a word: a path's slash ("src/build") isn't a project.
+    static func slash(in text: String) -> String.Index? {
+        guard let slash = text.lastIndex(of: "/") else { return nil }
+        return slash == text.startIndex || text[text.index(before: slash)].isWhitespace ? slash : nil
+    }
+
+    /// The projects the typed word picks, best first: names that start with it, then names that
+    /// hold its letters in order ("losty" finds Lostty).
+    static func projects(_ word: String, in zones: [WexSnapshot.Zone]) -> [WexSnapshot.Zone] {
+        let word = word.lowercased()
+        func inOrder(_ name: String) -> Bool {
+            var rest = word[...]
+            for char in name where rest.first == char { rest = rest.dropFirst() }
+            return rest.isEmpty
+        }
+        let starts = zones.filter { $0.name.lowercased().hasPrefix(word) }
+        let rest = zones.filter { !$0.name.lowercased().hasPrefix(word) && inOrder($0.name.lowercased()) }
+        return starts + rest
+    }
+
+    func typedProjects() -> [WexSnapshot.Zone] {
+        scopeWord.map { Self.projects($0, in: snapshot().ordered) } ?? []
+    }
+
+    /// A project from "/name": it fills the pill and leaves the query.
+    func pickTyped(_ zone: WexSnapshot.Zone) {
+        if let slash = Self.slash(in: query) { query = String(query[..<slash]) }
+        setScope(zone.id)
+    }
+
+    /// Return: the first project while "/name" is typed, else the question.
+    func submit() {
+        if scopeWord != nil {
+            if let first = typedProjects().first { pickTyped(first) }
+        } else {
+            answer(query)
+        }
+    }
 
     func inScope(_ zone: UUID?) -> Bool {
         guard let scope else { return true }
@@ -278,7 +342,7 @@ final class WexAskModel: ObservableObject {
 }
 
 /// The open panel: the query field where the box was, grown to min(640, room), and the dropdown
-/// below it with the scope, the suggestions or results, or the answer.
+/// below it with the suggestions or results, or the answer. The scope is a pill in the field.
 struct WexAskPanel: View {
     @ObservedObject var ask: WexAskModel
     @ObservedObject var model: WexMenuModel
@@ -308,18 +372,20 @@ struct WexAskPanel: View {
     private var field: some View {
         HStack(spacing: 8) {
             WexMagnifier()
+            scopePill
             ZStack(alignment: .leading) {
                 // macOS draws a prompt in its own grey, so the placeholder is a Text in the artifact's.
                 if ask.query.isEmpty {
-                    Text("Search or ask")
+                    Text(ask.voice.map { $0.note ?? "Listening…" } ?? "Search or ask")
                         .font(.system(size: 13))
                         .foregroundStyle(WexTheme.textSecondary)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
-                WexQueryField(text: $ask.query, focused: $ask.focusField) { ask.answer(ask.query) }
+                WexQueryField(text: $ask.query, focused: $ask.focusField) { ask.submit() }
                     .onChange(of: ask.query) { _, _ in ask.typed() }
             }
+            if let voice = ask.voice { WexVoiceMeter(voice: voice) }
         }
         .foregroundStyle(WexTheme.textSecondary)
         .padding(.horizontal, 11)
@@ -330,7 +396,6 @@ struct WexAskPanel: View {
 
     private var dropdown: some View {
         VStack(alignment: .leading, spacing: 0) {
-            scopeRow
             // The list scrolls past 440pt, as the artifact's .ab.
             ScrollView(.vertical) {
                 content
@@ -356,37 +421,31 @@ struct WexAskPanel: View {
         .animation(WexAskStyle.ease(0.3), value: ask.isOpen)
     }
 
-    private var scopeRow: some View {
-        HStack(spacing: 8) {
-            Text("In")
-            Button { ask.scopeMenu.toggle() } label: {
-                HStack(spacing: 6) {
-                    if let zone = snap.zone(ask.scope) {
-                        WexAskSquare(zone: zone, size: 9, snap: snap)
-                        Text(zone.name)
-                    } else {
-                        Text("All projects")
-                    }
-                    Text("▾").font(.system(size: 10)).foregroundStyle(WexTheme.textSecondary)
+    /// The scope, a pill in the query field between the magnifier and the words: it opens the scope menu.
+    private var scopePill: some View {
+        Button { ask.scopeMenu.toggle() } label: {
+            HStack(spacing: 6) {
+                if let zone = snap.zone(ask.scope) {
+                    WexAskSquare(zone: zone, size: 9, snap: snap)
+                    Text(zone.name).lineLimit(1)
+                } else {
+                    Text("All projects")
                 }
-                .font(.system(size: 12))
-                .foregroundStyle(WexTheme.textPrimary)
-                .padding(.horizontal, 9)
-                .frame(height: 22)
-                .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(WexTheme.surfaceRaised))
-                .overlay(RoundedRectangle(cornerRadius: 6, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
-                .contentShape(Rectangle())
+                Text("▾").font(.system(size: 10)).foregroundStyle(WexTheme.textSecondary)
             }
-            .buttonStyle(.plain)
-            .backport.pointerStyle(.link)
-            .accessibilityLabel("In \(snap.zone(ask.scope)?.name ?? "All projects")")
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { ask.scopeRect = $0 }
-            .fixedSize()
-            Spacer(minLength: 0)
+            .font(.system(size: 12))
+            .foregroundStyle(WexTheme.textPrimary)
+            .padding(.horizontal, 8)
+            .frame(height: 22)
+            .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(WexTheme.surfaceRaised))
+            .overlay(RoundedRectangle(cornerRadius: 6, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
+            .contentShape(Rectangle())
         }
-        .font(.system(size: 12))
-        .foregroundStyle(WexTheme.textSecondary)
-        .padding(EdgeInsets(top: 8, leading: 14, bottom: 2, trailing: 14))
+        .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
+        .accessibilityLabel("In \(snap.zone(ask.scope)?.name ?? "All projects")")
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { ask.scopeRect = $0 }
+        .fixedSize()
     }
 
     @ViewBuilder private var content: some View {
@@ -407,7 +466,9 @@ struct WexAskPanel: View {
     }
 
     @ViewBuilder private var results: some View {
-        if ask.query.trimmingCharacters(in: .whitespaces).isEmpty {
+        if ask.scopeWord != nil {
+            projects
+        } else if ask.query.trimmingCharacters(in: .whitespaces).isEmpty {
             ForEach(ask.suggestions, id: \.self) { text in
                 WexAskRow { ask.query = text; ask.answer(text) } label: {
                     WexMagnifier().foregroundStyle(WexTheme.textSecondary).frame(width: 14)
@@ -452,6 +513,36 @@ struct WexAskPanel: View {
                     .padding(.vertical, 1)
                     .overlay(RoundedRectangle(cornerRadius: 4, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
             }
+        }
+    }
+
+    /// "/name": the projects it picks; return takes the first, as the hint says.
+    @ViewBuilder private var projects: some View {
+        let found = ask.typedProjects()
+        Text("Projects")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(WexTheme.textSecondary)
+            .padding(EdgeInsets(top: 8, leading: 14, bottom: 4, trailing: 14))
+        if found.isEmpty {
+            Text("No project called “\(ask.scopeWord ?? "")”")
+                .font(.system(size: 13))
+                .foregroundStyle(WexTheme.textSecondary)
+                .padding(EdgeInsets(top: 4, leading: 14, bottom: 4, trailing: 14))
+        }
+        ForEach(Array(found.enumerated()), id: \.offset) { index, zone in
+            WexAskRow { ask.pickTyped(zone) } label: {
+                WexAskSquare(zone: zone, size: 9, snap: snap).frame(width: 14)
+                Text(zone.name).frame(maxWidth: .infinity, alignment: .leading)
+                if index == 0 {
+                    Text("return")
+                        .font(.system(size: 11))
+                        .foregroundStyle(WexTheme.textSecondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .overlay(RoundedRectangle(cornerRadius: 4, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
+                }
+            }
+            .accessibilityIdentifier("wexAskProject:\(zone.name)")
         }
     }
 
@@ -514,12 +605,13 @@ struct WexAskPanel: View {
 
     @ViewBuilder private var scopeMenu: some View {
         if ask.scopeMenu {
+            // No "All projects" row: with no project picked the scope is all of them, and the
+            // picked one, chosen again, is unpicked.
             VStack(alignment: .leading, spacing: 0) {
-                WexScopeOption(on: ask.scope == nil, indent: false) { ask.setScope(nil) } label: {
-                    Text("All projects")
-                }
                 ForEach(snap.ordered) { zone in
-                    WexScopeOption(on: ask.scope == zone.id, indent: zone.parent != nil) { ask.setScope(zone.id) } label: {
+                    WexScopeOption(on: ask.scope == zone.id, indent: zone.parent != nil) {
+                        ask.setScope(ask.scope == zone.id ? nil : zone.id)
+                    } label: {
                         WexAskSquare(zone: zone, size: 9, snap: snap)
                         Text(zone.name)
                     }
@@ -535,6 +627,39 @@ struct WexAskPanel: View {
             .onDisappear { ask.menuRect = .zero }
             .offset(x: max(8 - 10, ask.scopeRect.minX), y: ask.scopeRect.maxY + 4)
         }
+    }
+}
+
+extension WexAskModel: VoiceField {
+    func voiceBegan(note: String?) {
+        beforeVoice = query
+        voice = Voice(note: note)
+    }
+
+    func voiceHeard(_ words: String) {
+        voice?.note = nil
+        query = spoken(words)
+    }
+
+    func voiceTick(level: Double, progress: Double) {
+        voice?.level = level
+        voice?.progress = progress
+    }
+
+    /// Sent: the words are asked, as Return would. Dropped: the field goes back to what was typed.
+    func voiceEnded(_ words: String?, note: String?) {
+        voice = nil
+        if let words {
+            query = spoken(words)
+            submit()
+        } else {
+            query = beforeVoice
+            if let note { phase = .failed(note) }
+        }
+    }
+
+    private func spoken(_ words: String) -> String {
+        beforeVoice.isEmpty || beforeVoice.hasSuffix(" ") ? beforeVoice + words : beforeVoice + " " + words
     }
 }
 
@@ -568,7 +693,16 @@ struct WexQueryField: NSViewRepresentable {
 
     func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
-        if field.stringValue != text { field.stringValue = text }
+        // While editing, through the editor with the caret at the end: setting the field's value
+        // selects all of it, so words that come in (dictation, a "/" pick) would show selected.
+        if field.stringValue != text {
+            if let editor = field.currentEditor() {
+                editor.string = text
+                editor.selectedRange = NSRange(location: (text as NSString).length, length: 0)
+            } else {
+                field.stringValue = text
+            }
+        }
         // Losing focus needs nothing here: once the panel has closed, the canvas window hands the
         // keys back to the focused terminal (WexCanvasContent.askChanged).
         if focused, field.currentEditor() == nil {
@@ -657,7 +791,11 @@ struct WexScopeOption<Label: View>: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) { label() }
+            HStack(spacing: 7) {
+                label()
+                Spacer(minLength: 12)
+                if on { Text("✓").font(.system(size: 11, weight: .semibold)).accessibilityHidden(true) }
+            }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .font(.system(size: 12.5))
                 .foregroundStyle(on ? WexTheme.accent : WexTheme.textPrimary)
@@ -670,6 +808,7 @@ struct WexScopeOption<Label: View>: View {
         .buttonStyle(.plain)
         .backport.pointerStyle(.link)
         .onHover { hover = $0 }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -833,5 +972,30 @@ struct WexFlow: Layout {
             rows[rows.count - 1] = row
         }
         return rows.filter { !$0.items.isEmpty }
+    }
+}
+
+/// Dictation in the search field, at its right end: the red dot, the mic's level, the send bar
+/// filling while you're quiet, and the key that throws the words away (as the pane's captions).
+struct WexVoiceMeter: View {
+    let voice: WexAskModel.Voice
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Circle().fill(Color(red: 0.94, green: 0.33, blue: 0.36)).frame(width: 7, height: 7)
+                .opacity(0.55 + 0.45 * voice.level)
+            Capsule().fill(WexTheme.hairline)
+                .frame(width: 40, height: 3)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(WexTheme.textPrimary).frame(width: 40 * max(0, min(1, voice.progress)), height: 3)
+                }
+            Text("esc")
+                .font(.system(size: 10.5))
+                .foregroundStyle(WexTheme.textSecondary)
+                .padding(.horizontal, 5)
+                .overlay(RoundedRectangle(cornerRadius: 4, style: .circular).strokeBorder(WexTheme.hairline, lineWidth: 1))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Listening")
     }
 }

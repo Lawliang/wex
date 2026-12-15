@@ -12,6 +12,12 @@ export type Call = {
   isRunning: boolean
   isErrored: boolean
   isInterrupted: boolean
+  // How long it ran, once it ended in this session.
+  ms?: number
+  // When it started, while it runs.
+  since?: number
+  // Claude is still writing it: it hasn't started.
+  isPending?: boolean
 }
 
 export type Line = {
@@ -30,6 +36,12 @@ export type Line = {
   isLoud?: boolean
   // The line that says what went wrong, when it is loud.
   why?: string
+  // How long the step ran, for the time at the row's end.
+  ms?: number
+  // When it started, while it runs: a fidget and the time so far.
+  since?: number
+  // Claude is still writing the command, its words not come yet.
+  isPending?: boolean
 }
 
 const name = (path: unknown) => String(path ?? '').replace(/\/+$/, '').split('/').pop() || ''
@@ -40,7 +52,11 @@ const host = (url: unknown) => String(url ?? '').replace(/^\w+:\/\//, '').split(
 /// from the command alone, so the list is partial: a delete inside a script
 /// it runs isn't seen.
 export function heed(tool: string, input: any): string | undefined {
+  if (tool === 'Agent' || tool === 'Task') return 'starts an agent'
+  if (tool === 'Workflow') return 'starts agents'
+  if (tool === 'Artifact') return !input?.action || input.action === 'publish' ? 'publishes a page' : undefined
   if (tool.startsWith('mcp__')) {
+    if (/artifacts__(?:publish_\w+|edit_version)$/.test(tool)) return 'publishes a page'
     if (/stripe/i.test(tool) && !/list|get|search|fetch|retrieve|read/i.test(tool)) return 'spends money'
     if (/delete|remove/i.test(tool)) return 'deletes'
     if (/(?:slack|gmail|mail).*(?:send|post|reply)/i.test(tool)) return 'sends a message'
@@ -77,11 +93,33 @@ export function heed(tool: string, input: any): string | undefined {
     if (/devicectl device (?:(?:un)?install|process launch|copy to)/.test(rest) || /^(?:ios-deploy|ship-(?:ios|phone)\.sh)$/.test(word)) found.add('your phone')
     if (word === 'install.sh' || /^(?:brew (?:un)?install|brew upgrade|(?:npm|pnpm) (?:i|install|add) (?:-g|--global)|pipx? install)\b/.test(rest)) found.add('installs')
     if (/^(?:fly|flyctl|vercel|wrangler|netlify|supabase)\b.*\b(?:deploy|--prod|db push|secrets set|publish)\b|^(?:npm|pnpm) (?:publish|run deploy)|^gh (?:release|repo|pr|issue) (?:create|edit|merge|delete)/.test(rest)) found.add('publishes')
-    if ((word === 'open' && !/ -\w*g\b|--background/.test(rest)) || (word === 'osascript' && /activate|keystroke|key code|click/.test(rest)) || ((word === 'wex' || word === 'lostty') && /\+(?:visual|open)/.test(rest))) found.add('opens a window')
+    if ((word === 'open' && !/ -\w*g\b|--background/.test(rest)) || (word === 'osascript' && /activate|keystroke|key code|click/.test(rest)) || ((word === 'wex' || word === 'lostty') && /\+(?:visual|open)(?!-terminal)/.test(rest))) found.add('opens a window')
+    if ((word === 'wex' || word === 'lostty') && /\+open-terminal\b/.test(rest)) found.add('starts an agent')
     if (/^security (?:find-\w+-password|dump-keychain|export|add-|delete-)|^op (?:read|item)|^(?:gh|fly|vercel|stripe|npm|gcloud|supabase) (?:auth )?login\b/.test(rest) || (/^(?:cat|head|tail|sed|less|source|grep|awk|\.)$/.test(word) && SECRETS.test(rest))) found.add('reads a key')
     if (/^stripe (?:\w+ (?:create|update|delete|cancel|refund|capture|confirm|pay)|post|delete)\b/.test(rest)) found.add('spends money')
   }
   return found.size ? [...found].join(', ') : undefined
+}
+
+/// A tag's color: red for what can't be undone, yellow for what opens on
+/// your screen, purple for more agents, blue for what is made or put out.
+export type Tone = 'risky' | 'window' | 'agent' | 'made'
+export function tone(heed: string): Tone {
+  if (/deletes|force-pushes|spends money|reads a key|stops /.test(heed)) return 'risky'
+  if (/opens a window/.test(heed)) return 'window'
+  if (/starts (?:an )?agents?/.test(heed)) return 'agent'
+  return 'made'
+}
+
+/// How a step ended, as a color: red broke, amber someone said no, orange cut
+/// off, teal still going.
+export type Mood = 'broke' | 'refused' | 'cut' | 'live'
+export function mood(state: string): Mood | undefined {
+  if (state === 'failed' || /^exit \d/.test(state)) return 'broke'
+  if (state === 'refused') return 'refused'
+  if (state === 'stopped') return 'cut'
+  if (state === 'started' || state === 'running') return 'live'
+  return undefined
 }
 
 /// "pushes my-branch": worth a word, but not an alarm, as Claude does it a
@@ -197,6 +235,14 @@ function words(call: Call): { label: string; isRaw?: boolean } {
   return is(plain.charAt(0).toUpperCase() + plain.slice(1))
 }
 
+// What `wex +card` printed (the wex-what-i-know and wex-queue skills): its
+// card, shown whole under the row, as the owner asked for it.
+export function card(call: Call): string | undefined {
+  if (call.tool !== 'Bash' || !/(?:\bwex|WEX_BIN\}?"?)\s+\+card\b/.test(String(call.input?.command ?? ''))) return undefined
+  const out = text(call.output).trimEnd()
+  return out.startsWith('● ') ? out : undefined
+}
+
 const text = (output: unknown): string => {
   if (typeof output === 'string') return output
   const o = output as any
@@ -235,8 +281,10 @@ export const past = (call: Call): Past => ({ kind: kindOf(call), isFailed: judge
 
 /// `before`: the turn's calls so far, oldest first.
 export function line(call: Call, before: Past[] = []): Line {
+  // The command comes before its words: until they do, no "$ command".
+  if (call.isPending && call.output === undefined && words(call).isRaw) return { label: '', isPending: true }
   const v = judged(call)
-  const base: Line = { ...words(call), heed: heed(call.tool, call.input), aside: pushed(call) }
+  const base: Line = { ...words(call), heed: heed(call.tool, call.input), aside: pushed(call), ms: call.ms, since: call.since }
   const isAgent = call.tool === 'Agent' || call.tool === 'Task'
   switch (v.state) {
     case 'running': return { ...base, state: call.isRunning ? 'running' : 'started' }
@@ -266,6 +314,8 @@ export function lines(calls: Call[], before: Past[] = []): Line[] {
     if (isRead && last?.reads) {
       const file = name(call.input?.file_path)
       if (!last.reads.includes(file)) last.reads.push(file)
+      if (call.ms !== undefined) last.ms = (last.ms ?? 0) + call.ms
+      if (call.since !== undefined) last.since = Math.min(last.since ?? call.since, call.since)
       const more = last.reads.length - READS
       last.label = `Read ${last.reads.slice(0, READS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
     } else out.push(isRead ? { ...l, reads: [name(call.input?.file_path)] } : l)
@@ -281,11 +331,8 @@ export function duration(ms: number): string {
   return m < 60 ? `${m}m ${String(s % 60).padStart(2, '0')}s` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
 
-/// The turn's closing line. Your eye should land on the answer's last line,
-/// so it says only how long and when. It can't change once it scrolls off,
-/// so it never says the work is done; and whether a failure on the way was
-/// settled can't be told from text (right 7 times in 20 when tried).
-export const closing = (ms: number, at: string) => `${duration(ms)}, replied ${at}`
+/// A step's time at its row's end: "0.4s", "12s", "4m 32s".
+export const took = (ms: number) => (ms < 9950 ? `${(ms / 1000).toFixed(1)}s` : duration(ms))
 
 /// "Build the app, to try it on a copy" → "Build the app". The reason is what
 /// the live line in the pin shows while the step runs; kept in the terminal it

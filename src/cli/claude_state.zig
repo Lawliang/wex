@@ -12,6 +12,7 @@ const zone = @import("claude/zone.zig");
 const peers = @import("peers.zig");
 const wire = @import("guard/wire.zig");
 const orca = @import("editions/orca/state.zig");
+const helpers = @import("editions/orca/helpers.zig");
 const outbox = @import("claude/outbox.zig");
 const agent_usage = @import("claude/agent_usage.zig");
 
@@ -95,7 +96,9 @@ pub fn run(gpa: Allocator) !u8 {
             detail.ask = keepAsk(alloc, pane, .you, asks.prompt(kind, raw), raw);
             const note = take(alloc, pane, .zone_say);
             const others = if (note != null) othersLine(alloc, pane, input) else null;
-            speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input) });
+            // With the owner's prompt: the helpers this terminal is done with.
+            const finished = helpers.finishedNote(alloc, helpers.read(alloc, pane), null) catch null;
+            speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input), finished });
             stopped = sayEnded(alloc, input, tmux);
         },
         // After a tool call: speak the handoff's directive (Claude's own
@@ -422,7 +425,7 @@ fn zoneAgents(alloc: Allocator, pane: []const u8, input: std.json.Value) ?[]cons
     const file = zoneFile(alloc, pane) orelse return null;
     const title = file.zone orelse return null;
     const members = file.members orelse return null;
-    const list = zone.others(alloc, members, file.features, agents(alloc), zone.sessionId(input), std.posix.getenv("TMUX_PANE")) catch return null;
+    const list = zone.others(alloc, members, file.features, file.shown, agents(alloc), zone.sessionId(input), std.posix.getenv("TMUX_PANE")) catch return null;
     return zone.listAgentsNote(alloc, title, list) catch null;
 }
 
@@ -431,7 +434,7 @@ fn zoneAgents(alloc: Allocator, pane: []const u8, input: std.json.Value) ?[]cons
 fn othersLine(alloc: Allocator, pane: []const u8, input: std.json.Value) ?[]const u8 {
     const file = zoneFile(alloc, pane) orelse return null;
     const members = file.members orelse return null;
-    const list = zone.others(alloc, members, file.features, agents(alloc), zone.sessionId(input), std.posix.getenv("TMUX_PANE")) catch return null;
+    const list = zone.others(alloc, members, file.features, file.shown, agents(alloc), zone.sessionId(input), std.posix.getenv("TMUX_PANE")) catch return null;
     return zone.othersLine(alloc, list) catch null;
 }
 
