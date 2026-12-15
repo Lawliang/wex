@@ -46,8 +46,8 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                     .disabled(notifications.muted)
                     Text(notifications.style == .arrows
-                         ? "On the canvas, a card off screen that finished shows an avatar at the edge, "
-                            + "with an arrow pointing its way. Click it to go there."
+                         ? "On the canvas, a terminal off screen that waits on you shows an edge pill: its name "
+                            + "at the screen's edge, with an arrow pointing its way. Click it to go there."
                          : "A bubble at the top right says which terminal finished.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -58,7 +58,7 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Toggle("Mute notifications", isOn: $notifications.muted)
-                    Text("No bubbles, arrows or Mac banners, and no sounds. "
+                    Text("No bubbles, edge pills or Mac banners, and no sounds. "
                          + "An agent asking for approval still shows.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
