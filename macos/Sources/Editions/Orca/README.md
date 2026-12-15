@@ -381,6 +381,15 @@ Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-we
     the toast is 33pt and wraps, flashes shrink into the edge, and the
     title-bar plate fits the logo.
 
+- **Templates in the dock.** A third dock icon, Templates, lays out the
+  canvas for you: Rows (a zone per row, terminals left to right), Columns
+  (a zone per column, terminals top to bottom) or Grid. The popup shows
+  your own canvas as it will look before anything moves. "This zone"
+  arranges only the zone you're in, and says so when it can't grow
+  without covering another. Zones go by name and terminals in side-menu
+  order; only places and zone sizes change. ⌘Z puts it all back, and the
+  canvas glides to show the result.
+
 ### Gemini (from Core)
 
 - Gemini terminals (the Antigravity CLI, `agy`) show when Gemini works, its

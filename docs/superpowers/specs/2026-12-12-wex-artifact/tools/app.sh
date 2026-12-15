@@ -33,12 +33,13 @@ start)
   cd $R/home
   # WEX_TEST_DOOR: it stays behind the owner's windows and takes `door` input (TestDoor.swift).
   rm -f $R/door.out
-  env -i WEX_TEST_DOOR=$R/door HOME=$R/home CFFIXED_USER_HOME=$R/home CLAUDE_CONFIG_DIR=$R/home/.claude ZDOTDIR=$R/home TMUX_TMPDIR=$R/tmux USER=$USER LOGNAME=$LOGNAME SHELL=/bin/zsh TERM=xterm-256color \
+  # LLVM_PROFILE_FILE: Debug builds have coverage on; without this each terminal writes a default.profraw.
+  env -i LLVM_PROFILE_FILE=/dev/null WEX_TEST_DOOR=$R/door HOME=$R/home CFFIXED_USER_HOME=$R/home CLAUDE_CONFIG_DIR=$R/home/.claude ZDOTDIR=$R/home TMUX_TMPDIR=$R/tmux USER=$USER LOGNAME=$LOGNAME SHELL=/bin/zsh TERM=xterm-256color \
     PATH=/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin LANG=en_US.UTF-8 \
     $A/Contents/MacOS/wex$NAME > $R/app.log 2>&1 &
   echo $! > $S/pid
-  # The "Continue your last session?" prompt: press Continue.
-  for i in {1..20}; do sleep 0.5; [ "$($S/../ax $(cat $S/pid) press Continue 2>/dev/null)" = pressed ] && break; done
+  # With the door open it continues the last session without asking (SessionRestore.swift).
+  sleep 3
   # Every pane runs its fake agent or shell from the home's .zshrc (fixture.py): nothing is typed into them.
   sleep 3
   echo "started $(cat $S/pid) ($BID); tmux: env -u TMUX tmux -S $SOCK ...";;
