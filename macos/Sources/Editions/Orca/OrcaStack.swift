@@ -196,10 +196,10 @@ final class OrcaRowTitles: ObservableObject {
         try? JSONEncoder().encode(rows).write(to: url, options: .atomic)
     }
 
-    /// The job a row shows: every job reads "Feature" for now, the word as named kept for when
-    /// jobs do something of their own.
+    /// The job a row shows: "Installer", the one job that does something of its own (its card shows
+    /// the install queue), and "Feature" for every other, the word as named kept for when they do.
     nonisolated static func shown(_ job: String?) -> String? {
-        job == nil ? nil : "Feature"
+        job.map { $0 == "Installer" ? $0 : "Feature" }
     }
 
     /// A `lostty +job` report's word, from its user var's JSON; nil for
