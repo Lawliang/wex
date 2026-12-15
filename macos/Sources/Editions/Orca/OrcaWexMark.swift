@@ -1,19 +1,17 @@
 #if os(macOS)
 import SwiftUI
 
-/// The wex logo's tile (the squircle with its X), drawn from `WexLogoArt`.
+/// The wex tile (the squircle with its X), drawn from `WexLogoArt`.
 struct OrcaWexMark: View {
     let size: CGFloat
 
-    /// The tile's paths: the logo's first three, before the "wex" letters.
-    private static let tile = WexLogoArt.tile.prefix(3)
     private static let box = CGRect(x: 0, y: 0, width: 44, height: 44)
 
     var body: some View {
         Canvas { ctx, area in
             let scale = area.height / Self.box.height
             ctx.scaleBy(x: scale, y: scale)
-            for (fill, d) in Self.tile {
+            for (fill, d) in WexLogoArt.tile {
                 ctx.fill(SVGPath.parse(d), with: .color(Color(losttyHex: fill)))
             }
         }
