@@ -60,7 +60,9 @@ for cid, x, y, w, h, ps in cards:
     views = []
     for key, title, rel, job in ps:
         pid = U(); P[key] = pid; names[pid] = (cid, title)
-        views.append({'view': {'title': title, 'isUserSetTitle': True, 'pwd': d(rel) if rel else home, 'uuid': pid}})
+        # WEX_FREE_TITLE=<key>: that pane's title follows its terminal, as a real one does.
+        fixed = key != os.environ.get('WEX_FREE_TITLE')
+        views.append({'view': {'title': title, 'isUserSetTitle': fixed, 'pwd': d(rel) if rel else home, 'uuid': pid}})
     if len(views) == 1:
         tree = {'version': 1, 'root': views[0]}
     elif cid == 'c3':

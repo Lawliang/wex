@@ -126,7 +126,8 @@ struct WexKeyFocus: ViewModifier {
 }
 
 /// A terminal's row: its mark (or the prompt icon for a shell), its name, and what's at the right;
-/// smoke behind it in its zone's color while it works.
+/// smoke behind it in its zone's color while it works. The pages it showed with `wex +visual`
+/// sit under it, shown or hidden by the button at its right.
 struct WexPaneRow: View {
     enum Trailing {
         /// Zone mode: "4m" in amber while it waits.
@@ -143,11 +144,24 @@ struct WexPaneRow: View {
     var rule = false
     var trailing = Trailing.age
     var showsZone = false
+    @ObservedObject private var pages = WexPages.shared
 
     static func key(_ pane: WexSnapshot.Pane) -> String { "p" + pane.id.uuidString }
 
     var body: some View {
+        let mine = pages.pages(of: pane.id)
+        let expanded = list.expanded.contains(pane.id)
+        VStack(alignment: .leading, spacing: 1) {
+            row(mine, expanded: expanded)
+            if expanded {
+                ForEach(mine) { page in WexPageRow(list: list, page: page) }
+            }
+        }
+    }
+
+    private func row(_ mine: [WexPages.Page], expanded: Bool) -> some View {
         let zone = snapshot.zone(pane.zone)
+        return
         HStack(spacing: 8) {
             WexTerminalIcon(status: pane.status, isShell: pane.isShell)
                 .offset(y: WexListType.markNudge + (showsZone ? WexListType.statusNudge : 0))
@@ -161,6 +175,8 @@ struct WexPaneRow: View {
                 .orcaSmokeText()
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailingView
+            // Room for the pages button, which sits over the row as a button of its own.
+            if !mine.isEmpty { Color.clear.frame(width: WexPagesToggle.width(mine.count), height: 1) }
             if showsZone, let zone {
                 WexZoneSquare(color: snapshot.color(of: zone), sub: zone.parent != nil, size: 9)
                     .offset(y: WexListType.statusNudge / 2)
@@ -173,6 +189,14 @@ struct WexPaneRow: View {
         ) {
             list.activate(pane: pane.id)
         })
+        .overlay(alignment: .trailing) {
+            if !mine.isEmpty {
+                WexPagesToggle(count: mine.count, expanded: expanded, fresh: mine.contains(where: \.fresh)) {
+                    list.toggleExpand(pane.id)
+                }
+                .padding(.trailing, showsZone ? 25 : 4)
+            }
+        }
     }
 
     @ViewBuilder private var trailingView: some View {
@@ -206,13 +230,7 @@ extension View {
     /// A side menu row's smoke: Orca's, on the tab's 46pt rows scaled to fit, under the words
     /// marked with `orcaSmokeText`, clipped to the row's corners.
     func wexRowSmoke(working: Bool, ink: NSColor?) -> some View {
-        backgroundPreferenceValue(OrcaSmokeText.self) { text in
-            GeometryReader { geometry in
-                OrcaSmoke(working: working, size: geometry.size, textRight: text.map { geometry[$0].maxX },
-                          ink: ink ?? OrcaSmokeSim.defaultNSInk, virtualHeight: 46)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .circular))
-            }
-        }
+        orcaRowSmoke(working: working, ink: ink, corner: 6)
     }
 }
 

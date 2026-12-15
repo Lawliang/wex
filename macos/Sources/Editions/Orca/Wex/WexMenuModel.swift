@@ -168,10 +168,11 @@ final class WexMenuModel: ObservableObject {
                     if index == 0, let title = card.titleOverride, !title.isEmpty { return title }
                     if let title = titles.rows[pane.id.uuidString]?.title, !title.isEmpty { return title }
                     let claim = canvas.featureClaims[pane.id]?.first, recap = RecapTitles.shared.titles[pane.id]
-                    if let name = WexNewAgentName.shown(pane: pane.id, title: pane.title, claim: claim, recap: recap) {
+                    let title = canvas.title(of: pane)
+                    if let name = WexNewAgentName.shown(pane: pane.id, title: title, claim: claim, recap: recap) {
                         return name
                     }
-                    let topic = CardController.bareTopic(title: pane.title, claim: claim, recap: recap)
+                    let topic = CardController.bareTopic(title: title, claim: claim, recap: recap)
                     // No title yet: the agent's own name, as its card header shows it.
                     return topic.isEmpty ? agent?.name ?? "zsh" : topic
                 }()
@@ -180,7 +181,7 @@ final class WexMenuModel: ObservableObject {
                     isShell: agent == nil, agent: agent,
                     // The card's clock, so the row's age and the card's chip agree.
                     waitingSince: status == .waiting ? CanvasAttention.shared.waitingSince(pane.id) : nil,
-                    job: titles.rows[pane.id.uuidString]?.job, zone: zone))
+                    job: OrcaRowTitles.shown(titles.rows[pane.id.uuidString]?.job), zone: zone))
             }
             out.cards.append(WexSnapshot.Card(id: card.id, frame: frame, panes: panes))
             if card === canvas.focusedCard {

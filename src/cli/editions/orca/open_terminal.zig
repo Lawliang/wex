@@ -3,6 +3,7 @@ const Allocator = std.mem.Allocator;
 const session = @import("../../tmux/session.zig");
 const launch = @import("../../tmux_launch.zig");
 const wex = @import("../../wex.zig");
+const helpers = @import("helpers.zig");
 
 pub const usage =
     \\usage: wex +open-terminal <folder> [--branch <name>] [--agent claude|codex|agy|none]
@@ -182,7 +183,9 @@ pub fn run(alloc: Allocator, argv: []const []const u8, out: *std.Io.Writer, err:
             const pane = parts.next() orelse "";
             try out.print("opened {s} {s} pane {s}\n", .{ id_of_session, name, pane });
             if (whereItWent(parts.next() orelse "")) |where| try out.writeAll(where);
-            try out.print("Next: it works on its own. Read its screen with `tmux -L lostty capture-pane -p -t '{s}'`.\n", .{id_of_session});
+            try out.print("Next: it works on its own. Read its screen with `tmux -L lostty capture-pane -p -t '{s}'`. Once you've read its answer, close it with `wex +close-terminal '{s}'`.\n", .{ id_of_session, id_of_session });
+            // Opening one: the helpers this terminal is done with.
+            if (helpers.note(alloc, id_of_session)) |text| try out.writeAll(text);
             return 0;
         },
     }

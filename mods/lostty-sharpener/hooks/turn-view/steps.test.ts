@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { closing, heed, judged, line, lines, past, type Call } from './steps.ts'
+import { heed, judged, mood, tone, line, lines, past, took, type Call } from './steps.ts'
 import { masked } from './mask.ts'
 import { verdict } from './verdict.ts'
 
@@ -9,7 +9,8 @@ const bash = (command: string, stdout = '', description?: string, more: Partial<
   call('Bash', { command, description }, { output: { stdout, stderr: '' }, ...more })
 
 test('a step shows its description, and nothing when it went fine', () => {
-  expect(line(bash('ls -la', 'a\nb', 'List the files'))).toEqual({ label: 'List the files', heed: undefined })
+  const listed = line(bash('ls -la', 'a\nb', 'List the files'))
+  expect([listed.label, listed.heed, listed.state]).toEqual(['List the files', undefined, undefined])
 })
 
 test('a command with no description shows itself', () => {
@@ -19,7 +20,8 @@ test('a command with no description shows itself', () => {
 test('a failed build behind a pipe is failed, quietly once and with its reason the second time', () => {
   const out = 'CompileSwift A.swift\n/r/Bar.swift:5:1: error: cannot find \'edge\' in scope\n** BUILD FAILED **'
   const build = bash('xcodebuild build 2>&1 | tail -20', out, 'Build the app, to see the edge')
-  expect(line(build)).toEqual({ label: 'Build the app', heed: undefined, state: 'failed' })
+  const built = line(build)
+  expect([built.label, built.heed, built.state, built.isLoud]).toEqual(['Build the app', undefined, 'failed', undefined])
   // Twice in a row is worth red; a pass between starts over.
   const again = line(bash('xcodebuild build | tail', out, 'Build it again'), [build, bash('ls', '', 'List')].map(past))
   expect(again).toMatchObject({ state: 'failed', isLoud: true, why: "Bar.swift:5:1: error: cannot find 'edge' in scope" })
@@ -174,7 +176,38 @@ test('-h names a host unless it ends the command', () => {
   expect(of('npm publish --dry-run 2>&1 | tail')).toBe(undefined)
 })
 
-test('the closing line says how long and when', () => {
-  expect(closing(272000, '2:41 PM')).toBe('4m 32s, replied 2:41 PM')
-  expect(closing(900, '2:41 PM')).toBe('1s, replied 2:41 PM')
+test('a step carries its time, and reads that share a line add theirs up', () => {
+  expect(line(bash('ls', '', 'List the files', { ms: 420 })).ms).toBe(420)
+  const [reads] = lines([call('Read', { file_path: '/a/one.ts' }, { ms: 200 }), call('Read', { file_path: '/a/two.ts' }, { ms: 300 })])
+  expect(reads!.ms).toBe(500)
+  expect([took(420), took(12_000), took(272_000)]).toEqual(['0.4s', '12s', '4m 32s'])
+})
+
+
+test('a command still being written waits for its words, and shows itself only when none come', () => {
+  expect(line(bash('ls -la', '', undefined, { output: undefined, isPending: true }))).toEqual({ label: '', isPending: true })
+  expect(line(bash('ls -la', '', 'List the files', { output: undefined, isPending: true })).label).toBe('List the files')
+  expect(line(bash('ls -la', 'a')).label).toBe('ls -la')
+})
+
+test('a tag gets a color by what it does', () => {
+  expect(heed('Agent', { description: 'Review it' })).toBe('starts an agent')
+  expect(heed('Workflow', {})).toBe('starts agents')
+  expect(heed('Artifact', { action: 'publish' })).toBe('publishes a page')
+  expect(heed('mcp__claude-artifacts__publish_version', {})).toBe('publishes a page')
+  expect(heed('Bash', { command: 'lostty +open-terminal "$PWD" --title Review' })).toBe('starts an agent')
+  expect(heed('Bash', { command: 'lostty +visual page.html' })).toBe('opens a window')
+  expect(['opens a window', 'starts an agent', 'publishes a page', 'installs', 'deletes', 'opens a window, deletes'].map(tone))
+    .toEqual(['window', 'agent', 'made', 'made', 'risky', 'risky'])
+})
+
+test('a step\'s ending gets a color by how it ended', () => {
+  expect(['failed', 'exit 3', 'refused', 'stopped', 'started', 'running', 'found nothing'].map(mood))
+    .toEqual(['broke', 'broke', 'refused', 'cut', 'live', 'live', undefined])
+})
+
+test('a call the permission rules denied reads refused, not failed', () => {
+  const denied = (output: string): Call => ({ id: '1', tool: 'Bash', input: { command: 'curl -s example.com' }, output, isRunning: false, isErrored: true, isInterrupted: false })
+  const m = 'Permission to use Bash with command curl -s example.com has been denied.'
+  expect([`Error: ${m}`, `<tool_use_error>${m}</tool_use_error>`].map(o => line(denied(o)).state)).toEqual(['refused', 'refused'])
 })

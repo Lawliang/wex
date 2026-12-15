@@ -58,6 +58,21 @@ struct SharpenerTests {
         #expect(!FileManager.default.fileExists(atPath: target.appendingPathComponent("hooks/gone.ts").path))
     }
 
+    @Test func leavesAnUnchangedCopyAloneSoClaudeCodeDoesNotReloadIt() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("bundle/lostty-sharpener")
+        let target = root.appendingPathComponent("support/mods/lostty-sharpener")
+        try FileManager.default.createDirectory(at: source.appendingPathComponent("hooks"), withIntermediateDirectories: true)
+        try Data("same".utf8).write(to: source.appendingPathComponent("hooks/register.ts"))
+        #expect(Sharpener.copyMod(from: source, to: target))
+        let mark = target.appendingPathComponent(".claude-plugin-types")
+        try Data("claude's".utf8).write(to: mark)
+
+        #expect(Sharpener.copyMod(from: source, to: target))
+        #expect(FileManager.default.fileExists(atPath: mark.path))
+    }
+
     @MainActor @Test func eachTerminalHasItsOwnSwitchOffByDefault() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -75,6 +90,19 @@ struct SharpenerTests {
         sharpens.setOn(false, for: one)
         #expect(!sharpens.isOn(one))
         #expect(!FileManager.default.fileExists(atPath: folder.appendingPathComponent("on/\(one.uuidString)").path))
+    }
+
+    @MainActor @Test func dictationIsNotedForThePaneOnlyWhileItsSwitchIsOn() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pane = UUID()
+        let file = folder.appendingPathComponent("dictated/\(pane.uuidString)")
+        let sharpens = PaneSharpens(folder: folder)
+        sharpens.noteDictated("so um the dock", in: pane)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        sharpens.setOn(true, for: pane)
+        sharpens.noteDictated("so um the dock", in: pane)
+        #expect(try String(contentsOf: file, encoding: .utf8) == "so um the dock")
     }
 
     @Test func aSharpenedMessageWithNoIDClearsTheStrip() {

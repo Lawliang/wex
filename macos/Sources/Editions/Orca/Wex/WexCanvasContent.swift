@@ -11,6 +11,8 @@ final class WexCanvasContent: NSView {
     private let chromeHost: WexChromeHost
     private let askHost: WexAskHost
     private let toastHost: WexToastHost
+    /// A page from the side menu, over everything.
+    let pagePopup = WexPagePopup()
     private let grip = WexGrip()
     private var keys: Any?
     private var clicks: Any?
@@ -42,6 +44,7 @@ final class WexCanvasContent: NSView {
         addSubview(chromeHost)
         addSubview(toastHost)
         addSubview(askHost)
+        addSubview(pagePopup)
         grip.resized = { [weak self] dx, began in self?.resize(by: dx, began: began) }
         let ask = sideMenu.ask
         askHost.ask = ask
@@ -56,6 +59,12 @@ final class WexCanvasContent: NSView {
             list?.reveal = "p" + pane.uuidString
         }
         list.closeAsk = { [weak ask] in ask?.close() }
+        list.openPage = { [weak self] page in
+            guard let self else { return }
+            ask.close()
+            WexPages.shared.opened(page.path)
+            self.pagePopup.show(page.url, title: page.title)
+        }
         let toast = sideMenu.toast
         list.toast = { [weak toast] text in toast?.show(text) }
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -63,6 +72,10 @@ final class WexCanvasContent: NSView {
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             if mods == [.control, .command], event.charactersIgnoringModifiers?.lowercased() == "s" {
                 self.toggleMenu()
+                return nil
+            }
+            if event.keyCode == 53, self.pagePopup.isOpen {
+                self.pagePopup.closePage()
                 return nil
             }
             if event.keyCode == 53, list.recipesOpen {
@@ -141,6 +154,7 @@ final class WexCanvasContent: NSView {
         grip.isHidden = menuHidden
         chromeHost.frame = NSRect(x: 0, y: 0, width: 240, height: 40)
         toastHost.frame = surface.frame
+        pagePopup.frame = bounds
         let ask = sideMenu.ask
         // The box: 10 in from the menu's left and from its 1pt right border.
         let box = menuWidth - 21
@@ -150,6 +164,23 @@ final class WexCanvasContent: NSView {
         askHost.frame = NSRect(x: 10, y: 40, width: full + 40, height: max(bounds.height - 40, 0))
         askHost.isHidden = !ask.visible
         sideMenu.viewport.update(from: sideMenu.canvas)
+    }
+
+    /// `wex +visual` from `pane`: the page goes under its terminal's row in the side menu (a
+    /// helper's, under its card's main terminal), shown, and scrolled to. Open already, it reloads.
+    func listPage(_ page: URL, from pane: UUID) {
+        let card = sideMenu.canvas?.cards.first { $0.surfaceTree.contains { $0.id == pane } }
+        let rows = card.map { WexSnapshot.mainPanes(of: $0).map(\.id) } ?? []
+        let row = rows.contains(pane) ? pane : rows.first ?? pane
+        sideMenu.model.refresh()
+        WexPages.shared.add(page, pane: row)
+        let list = sideMenu.list
+        list.expand(row)
+        list.reveal = "f" + page.path
+        if pagePopup.page?.path == page.path {
+            WexPages.shared.opened(page.path)
+            pagePopup.show(page, title: WexPages.shared.pages(of: row).first { $0.path == page.path }?.title ?? page.lastPathComponent)
+        }
     }
 
     /// ⌃⌘S and the title bar button: the menu's width goes to 0 over .2s, the canvas takes the room.
@@ -208,7 +239,12 @@ final class WexGrip: NSView {
 @MainActor
 final class WexSideMenuState: ObservableObject {
     weak var canvas: CanvasController? {
-        didSet { model.canvas = canvas; model.refresh() }
+        didSet {
+            model.canvas = canvas
+            model.refresh()
+            // Backtick dictation fills the search field while it has the keys.
+            VoiceDictation.shared.field = { [weak ask] in ask?.isOpen == true && ask?.focusField == true ? ask : nil }
+        }
     }
     let model = WexMenuModel(canvas: nil)
     let ask = WexAskModel()
