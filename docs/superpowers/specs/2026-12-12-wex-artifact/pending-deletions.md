@@ -11,6 +11,5 @@ Done with the owner's yes (2026-12-12): the pin, canvas, list and top builders' 
 
 Done with the owner's yes (2026-12-12, second batch): every lane's test copy, the cards builder's caches,
 the stray turn-view files and link, and the stray --help shots folder (about 36 GB). Queue is empty.
-| wexkit finalB | `rm -rf /private/tmp/claude-501/s/928343410144/scratchpad/wexkit/finalB` | Test copies of the 'finalB' builder: app copies, scratch homes, tmux sockets | Frees disk; AGENTS.md asks test copies to be cleaned | None: nothing in it is used after the run; the scratchpad is temporary anyway | yes |
-| wexkit scaleB | `rm -rf /private/tmp/claude-501/s/928343410144/scratchpad/wexkit/scaleB` | Test copies of the 'scaleB' builder: app copies, scratch homes, tmux sockets | Frees disk; AGENTS.md asks test copies to be cleaned | None: nothing in it is used after the run; the scratchpad is temporary anyway | yes |
-| Old Beta app icon | `rm -r /Users/lawliang/projectrepos/lostty/.claude/worktrees/wex-artifact-port/macos/Assets.xcassets/LosttyMacBetaIcon.appiconset` (then commit) | Wex Beta now uses the Wex icon; nothing names this set any more | Removes the old axolotl Beta art from the app | None: install.sh and release.sh no longer use it | yes |
+
+Done with the owner's yes (2026-12-14): the finalB and scaleB test copies, the icon check copy and the old Beta icon set. Queue is empty.
