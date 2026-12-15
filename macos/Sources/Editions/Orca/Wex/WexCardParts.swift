@@ -72,22 +72,21 @@ struct WexPrompt: Shape {
     }
 }
 
-/// A card header's first line (the artifact's `metaLine`): the job, the
-/// tier's crown or cap, the terminal's name a little faded, and the key of
-/// a ticket working in it.
+/// A card header's first line (the artifact's `metaLine`): the job, and
+/// the key of a ticket working in it. No tier mark and no terminal name:
+/// the owner found them no help.
 struct WexMetaLine: View {
     let job: String?
-    let royal: Bool
-    let name: String?
     var ticket: String?
 
     static let ink = Color(losttyHex: 0xA39BA9)
 
+    /// Nothing to say: the title stands alone.
+    var isEmpty: Bool { job == nil && ticket == nil }
+
     var body: some View {
         HStack(spacing: 7) {
             if let job { Text(job) }
-            OrcaTierGlyph(royal: royal).frame(width: 12, height: 11)
-            if let name { Text(name).opacity(0.76) }
             if let ticket {
                 Text(ticket)
                     .font(PaneFont.mono(10, .semibold))
@@ -146,29 +145,33 @@ struct WexStatusChip: View {
     }
 }
 
-/// The round button that hides a card's helper rows (`.ch .fold`): a
-/// chevron up, whether they're shown or hidden, as wex draws it.
+/// The round button that folds a card's helper rows into one row side by
+/// side, and back (`.ch .fold`): up while they are stacked, down once folded.
 struct WexFoldButton: View {
+    /// Folded (or Tab Mode): the arrow points down, to open them again.
     let folded: Bool
     let lit: Bool
-    /// Pointing down: Tab Mode's way back to the rows.
-    var down = false
+
+    /// The old 7% and 12% white over the header, as solid colors.
+    private static let fill = Color(losttyHex: 0x26242A)
+    private static let litFill = Color(losttyHex: 0x312F35)
 
     var body: some View {
         Path { path in
-            path.move(to: CGPoint(x: 2, y: 6.5))
-            path.addLine(to: CGPoint(x: 5, y: 3.5))
-            path.addLine(to: CGPoint(x: 8, y: 6.5))
+            path.move(to: CGPoint(x: 2.5, y: 9))
+            path.addLine(to: CGPoint(x: 7, y: 4.5))
+            path.addLine(to: CGPoint(x: 11.5, y: 9))
         }
         .stroke(lit ? WexTheme.textPrimary : WexTheme.textSecondary,
-                style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
-        .frame(width: 10, height: 10)
-        .rotationEffect(.degrees(down ? 180 : 0))
+                style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round))
+        .frame(width: 14, height: 14)
+        .rotationEffect(.degrees(folded ? 180 : 0))
         .frame(width: 26, height: 26)
-        .background(Circle().fill(WexTheme.textPrimary.opacity(lit ? 0.12 : 0.07)))
+        .background(Circle().fill(lit ? Self.litFill : Self.fill))
         .animation(OrcaLook.quick, value: lit)
+        .animation(OrcaLook.quick, value: folded)
         .accessibilityElement()
-        .accessibilityLabel(folded ? "Show helpers" : "Hide helpers")
+        .accessibilityLabel(folded ? "Stack the helpers" : "Line up the helpers")
         .accessibilityAddTraits(.isButton)
     }
 }

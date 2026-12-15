@@ -162,21 +162,20 @@ struct ExtensionSidebarModelTests {
         #expect(grown == 0)
     }
 
-    /// The pin takes its height once, as the first thing is asked, and the
-    /// terminal keeps its size.
-    @Test func theWindowGrowsForThePinAndItsOpenViewGoesWithIt() {
+    /// The pin sits over the terminal's top: the window keeps its size.
+    @Test func thePinComesWithTheFirstAskAndNeverGrowsTheWindow() {
         let model = ExtensionSidebarModel(notifications: false), pane = UUID()
         var grown: CGFloat = 0
         model.resizeForTasks = { grown += $0; return true }
         model.focusedSurfaceID = pane
         let turn = TurnAsk(ask: .init(text: "fix the bar", date: Date()))
         PaneTurns.shared.show(turn, on: pane)
-        #expect(model.turnPinHeight == TurnPin.height && grown == TurnPin.height)
+        #expect(model.hasTurn && grown == 0)
         model.showsTurn = true
         PaneTurns.shared.show(TurnAsk(ask: turn.ask, since: [.added(turn.ask)]), on: pane)
-        #expect(model.showsTurn && grown == TurnPin.height)
+        #expect(model.showsTurn && grown == 0)
         PaneTurns.shared.clear(pane)
-        #expect(!model.showsTurn && model.turnPinHeight == 0 && grown == 0)
+        #expect(!model.showsTurn && !model.hasTurn && grown == 0)
     }
 }
 #endif

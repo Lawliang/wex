@@ -7,6 +7,7 @@ const protocol = @import("claude/protocol.zig");
 const wex = @import("wex.zig");
 const speak = @import("claude/speak.zig");
 const zone = @import("claude/zone.zig");
+const helpers = @import("editions/orca/helpers.zig");
 
 pub const Options = struct {
     pub fn deinit(self: Options) void {
@@ -131,6 +132,8 @@ pub fn run(gpa: Allocator) !u8 {
     if (outside > 0) try out.print("{d} more outside your zone, all clear (`+peers --all` lists them).\n", .{outside});
 
     try printInstalled(alloc, out, root);
+    // Before an install or merge: the helpers this terminal is done with.
+    if (helpers.note(alloc, null)) |text| try out.print("\n{s}", .{text});
     return 0;
 }
 

@@ -922,6 +922,23 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         return sessions.first?.name
     }
 
+    /// `pane`'s title: its own; when that is only its folder, the one tmux
+    /// holds, else its agent's own name. Reattaching after a restart reports
+    /// the folder first and counts on tmux to push the title after, which
+    /// can get lost.
+    func title(of pane: Ghostty.SurfaceView) -> String {
+        guard Self.isFolderTitle(pane.title, pwd: pane.pwd) else { return pane.title }
+        let held = TmuxOwnership.showing(pane.id, ownedBy: ProcessInfo.processInfo.processIdentifier, in: tmuxSessions)
+            .lazy.compactMap(\.paneTitle).first { !Self.isFolderTitle($0, pwd: pane.pwd) && $0 != ProcessInfo.processInfo.hostName }
+        return held ?? agentName(of: pane.id) ?? pane.title
+    }
+
+    /// A title that says no more than the folder: empty, the folder, or a path.
+    nonisolated static func isFolderTitle(_ title: String, pwd: String?) -> Bool {
+        let title = title.trimmingCharacters(in: .whitespaces)
+        return title.isEmpty || title == pwd || title.hasPrefix("/") || title.hasPrefix("~")
+    }
+
     /// Reads Claude's session names again, off the main thread; the cards
     /// show the ones that changed.
     private func readAgentNames() {
@@ -1394,8 +1411,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// Which cards draw: only those near the view, and none while the
     /// canvas is hidden or covered.
     func updateVisibility() {
-        let shown = window?.isVisible == true && window?.occlusionState.contains(.visible) == true
-            && !MacStrainWatch.shared.lidShut
+        let shown = TestDoor.showing(window) && !MacStrainWatch.shared.lidShut
         let inView = model.cardsInView(scrollView.shownRect)
         for card in cards {
             views[card.id]?.mode = shown && inView.contains(card.id) ? .live : .hidden

@@ -32,17 +32,22 @@ struct TmuxSession: Equatable, Sendable {
     var owner: Int32?
     /// Its Claude is kept awake (`TmuxConstants.keepAwakeOption`).
     var keepAwake = false
+    /// Its pane's title as tmux holds it: there even when the attach's push
+    /// of it to the app got lost. Nil when tmux has none.
+    var paneTitle: String?
 
-    static let listFormat = "#{session_id}\t#{session_name}\t#{@lostty_surface}\t#{@lostty_owner}\t#{@lostty_keep_awake}"
+    static let listFormat = "#{session_id}\t#{session_name}\t#{@lostty_surface}\t#{@lostty_owner}\t#{@lostty_keep_awake}\t#{pane_title}"
 
     /// Parses `list-sessions -F listFormat`; malformed lines are skipped.
     static func parseList(_ output: String) -> [TmuxSession] {
         output.split(whereSeparator: \.isNewline).compactMap { line in
             let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-            guard f.count == 4 || f.count == 5, f[0].hasPrefix("$"), !f[1].isEmpty else { return nil }
+            guard f.count >= 4, f[0].hasPrefix("$"), !f[1].isEmpty else { return nil }
+            // The title is last, so a tab in it stays in it.
+            let title = f.count > 5 ? f[5...].joined(separator: "\t") : ""
             return TmuxSession(
                 id: f[0], name: f[1], surface: f[2].isEmpty ? nil : f[2], owner: Int32(f[3]),
-                keepAwake: f.count == 5 && f[4] == "1")
+                keepAwake: f.count >= 5 && f[4] == "1", paneTitle: title.isEmpty ? nil : title)
         }
     }
 }
