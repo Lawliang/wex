@@ -26,7 +26,7 @@ final class WexCanvasContent: NSView {
     init(surface: NSView, canvas: CanvasController) {
         self.surface = surface
         let saved = UserDefaults.standard.double(forKey: Self.widthKey)
-        menuWidth = saved > 0 ? CGFloat(saved) : WexTheme.sideMenuWidth
+        menuWidth = saved > 0 && CGFloat(saved) != WexTheme.oldSideMenuWidth ? CGFloat(saved) : WexTheme.sideMenuWidth
         menuHidden = UserDefaults.standard.bool(forKey: Self.hiddenKey)
         sideMenu.canvas = canvas
         menuHost = NSHostingView(rootView: WexSideMenu(state: sideMenu))

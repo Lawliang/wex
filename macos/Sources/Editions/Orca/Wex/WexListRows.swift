@@ -45,8 +45,6 @@ struct WexRowChrome: ViewModifier {
     var rule = false
     var leading: CGFloat = 8
     var height: CGFloat = 28
-    /// A working terminal's smoke, behind the whole row, and its ink (nil outside every zone).
-    var smoke: (working: Bool, ink: NSColor?)?
     let label: String
     let action: () -> Void
     @FocusState private var focused: Bool
@@ -58,7 +56,6 @@ struct WexRowChrome: ViewModifier {
             .padding(.leading, leading)
             .padding(.trailing, 8)
             .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
-            .wexRowSmoke(working: smoke?.working ?? false, ink: smoke?.ink)
             .background(
                 RoundedRectangle(cornerRadius: 6, style: .circular)
                     .fill(on ? WexTheme.rowSelected : list.hovered == key ? WexTheme.rowHover : .clear))
@@ -126,7 +123,8 @@ struct WexKeyFocus: ViewModifier {
 }
 
 /// A terminal's row: its mark (or the prompt icon for a shell), its name, and what's at the right;
-/// smoke behind it in its zone's color while it works. Under an agent's name, what it does now.
+/// smoke behind its name in its zone's color while it works. Under an agent's name, what it does
+/// now, after a tag that says its state.
 /// The pages it showed with `wex +visual` sit under it, shown or hidden by the button at its right.
 struct WexPaneRow: View {
     enum Trailing {
@@ -147,6 +145,9 @@ struct WexPaneRow: View {
     @ObservedObject private var pages = WexPages.shared
 
     static func key(_ pane: WexSnapshot.Pane) -> String { "p" + pane.id.uuidString }
+
+    /// The name's line: the row's 28pt less the room the line under it takes.
+    static let nameLine: CGFloat = 27
 
     var body: some View {
         let mine = pages.pages(of: pane.id)
@@ -184,19 +185,22 @@ struct WexPaneRow: View {
                     .help(zone.name)
             }
         }
+        .frame(height: Self.nameLine)
+        // The smoke stays behind the name's line, clear of the line under it.
+        .padding(.horizontal, 8)
+        .wexRowSmoke(working: pane.status == .working, ink: zone.map { WexTheme.nsZone(snapshot.color(of: $0)) })
+        .padding(.horizontal, -8)
         if !pane.isShell { WexNowLine(pane: pane.id).padding(.leading, 21) }
         }
-        .modifier(WexRowChrome(
-            list: list, key: Self.key(pane), rule: rule,
-            smoke: (pane.status == .working, zone.map { WexTheme.nsZone(snapshot.color(of: $0)) }), label: pane.name
-        ) {
+        .modifier(WexRowChrome(list: list, key: Self.key(pane), rule: rule, label: pane.name) {
             list.activate(pane: pane.id)
         })
-        .overlay(alignment: .trailing) {
+        .overlay(alignment: .topTrailing) {
             if !mine.isEmpty {
                 WexPagesToggle(count: mine.count, expanded: expanded, fresh: mine.contains(where: \.fresh)) {
                     list.toggleExpand(pane.id)
                 }
+                .frame(height: Self.nameLine)
                 .padding(.trailing, showsZone ? 25 : 4)
             }
         }
@@ -229,22 +233,58 @@ struct WexNowLine: View {
     var body: some View {
         let now = pin.now
         if pin.turn != nil || now.mood != .done {
-            Text(now.mood == .working ? "▸ " + now.text : now.text)
-                .font(.system(size: 11))
-                .foregroundStyle(Self.ink(now.mood))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .padding(.bottom, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("Now: \(now.text)")
+            let (tag, text) = Self.parts(now)
+            HStack(spacing: 6) {
+                Text(tag)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Self.ink(now.mood))
+                    .padding(.horizontal, 5)
+                    .frame(height: 15)
+                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Self.fill(now.mood)))
+                    .fixedSize()
+                Text(text)
+                    .font(.system(size: 11))
+                    .foregroundStyle(WexTheme.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Now: \(tag), \(text)")
+        }
+    }
+
+    /// The tag, then the words after it: "Asks you: Merge it?" is Asks, then "Merge it?".
+    static func parts(_ now: TurnNow) -> (tag: String, text: String) {
+        func after(_ prefix: String, _ tag: String) -> (String, String)? {
+            guard now.text.hasPrefix(prefix) else { return nil }
+            let rest = now.text.dropFirst(prefix.count).drop { ": .·".contains($0) }
+            return (tag, rest.isEmpty ? now.text : String(rest))
+        }
+        switch now.mood {
+        case .working: return ("Working", now.text)
+        case .failed: return ("Error", now.text)
+        case .waiting: return after("Asks you", "Asks") ?? after("Needs your OK", "Needs OK") ?? ("Asks", now.text)
+        case .done: return after("Replied", "Done") ?? ("Done", now.text)
         }
     }
 
     static func ink(_ mood: TurnNow.Mood) -> Color {
         switch mood {
+        case .working: Color(losttyHex: 0xA9B8DE)
         case .waiting: WexTheme.warning
         case .failed: WexTheme.danger
-        case .working, .done: WexTheme.textSecondary
+        case .done: WexTheme.textSecondary
+        }
+    }
+
+    static func fill(_ mood: TurnNow.Mood) -> Color {
+        switch mood {
+        case .working: Color(losttyHex: 0x2A2F3D)
+        case .waiting: WexTheme.warning.opacity(0.16)
+        case .failed: WexTheme.danger.opacity(0.16)
+        case .done: Color(losttyHex: 0xF4F1F6).opacity(0.07)
         }
     }
 }
