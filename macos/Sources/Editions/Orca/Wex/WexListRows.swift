@@ -205,6 +205,12 @@ struct WexPaneRow: View {
         .modifier(WexRowChrome(list: list, key: Self.key(pane), rule: rule, label: pane.name) {
             list.activate(pane: pane.id)
         })
+        .contextMenu {
+            let done = pages.cleanable(pane.id).count
+            if done > 0 {
+                Button("Archive \(done) done page\(done == 1 ? "" : "s")") { WexPages.shared.clean(pane.id) }
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if !mine.isEmpty {
                 WexPagesToggle(count: mine.count, expanded: expanded) {
