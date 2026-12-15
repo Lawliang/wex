@@ -157,7 +157,7 @@ struct WexPaneRow: View {
             row(mine, expanded: expanded)
             if expanded {
                 // Newest first.
-                ForEach(mine.reversed()) { page in WexPageRow(list: list, page: page) }
+                ForEach(WexPages.ordered(mine)) { page in WexPageRow(list: list, page: page) }
             }
         }
     }
