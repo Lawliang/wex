@@ -1,6 +1,6 @@
 ---
 name: wex-queue
-description: Shows the owner, as a card in the terminal, this session's queue of tasks, in order: what it's working on now, what's next, what waits on the owner, and what it finished today. Use when the owner asks "what's in your queue", "what are you working on", "how many tasks do you have" or "what's left". Only this terminal's own tasks; for the work it knows overall, use wex-what-i-know.
+description: Shows the owner, as a card in the terminal, this session's queue of tasks in order (what it's working on now, what's next, what waits on the owner, and what it finished today). Use when the owner asks "what's in your queue", "what are you working on", "how many tasks do you have" or "what's left". Only this terminal's own tasks; for the work it knows overall, use wex-what-i-know.
 ---
 
 # This terminal's queue
