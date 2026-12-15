@@ -91,9 +91,24 @@ struct WexSnapshot: Equatable {
     /// The zone and its sub-zones.
     func deep(_ id: UUID) -> [UUID] { [id] + zones.filter { $0.parent == id }.map(\.id) }
 
-    /// A zone's terminals in reading order: top to bottom, left to right, then pane order.
+    /// A zone's terminals, the busiest first: waiting on you, working, an agent that stopped, then
+    /// asleep terminals and plain shells. Each group keeps reading order: top to bottom, left to
+    /// right, then pane order.
     func panes(in zone: UUID?) -> [Pane] {
-        reading.filter { $0.zone == zone }
+        let mine = reading.filter { $0.zone == zone }
+        return mine.indices.sorted { a, b in
+            let (ra, rb) = (Self.rank(mine[a]), Self.rank(mine[b]))
+            return ra != rb ? ra < rb : a < b
+        }.map { mine[$0] }
+    }
+
+    static func rank(_ pane: Pane) -> Int {
+        switch pane.status {
+        case .waiting: 0
+        case .working: 1
+        case .idle: pane.isShell ? 3 : 2
+        case .asleep: 3
+        }
     }
 
     func card(_ id: UUID) -> Card? { cards.first { $0.id == id } }
