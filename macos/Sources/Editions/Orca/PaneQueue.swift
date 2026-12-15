@@ -3,14 +3,14 @@ import LosttyRemote
 import SwiftUI
 
 /// The bottom bar's Queue panel: each terminal's last queue card, asked
-/// for only on a tap. The first tap and Refresh ask the agent, through the
-/// wex-queue skill, which answers with `wex +card --panel`; the card comes
-/// back as the LOSTTY_CARD user var. Every other tap shows the last card.
+/// for only on a tap. The first tap and Refresh ask in the background
+/// (QueueAsk), never typing into the terminal. Every other tap shows the
+/// last card. A card the agent sends itself (`wex +card --panel`, the
+/// LOSTTY_CARD user var) lands here too.
 @MainActor
 final class PaneQueue: ObservableObject {
     static let shared = PaneQueue()
     static let userVar = "LOSTTY_CARD"
-    static let skill = "wex-queue"
 
     struct Card: Equatable {
         let text: String
@@ -20,15 +20,15 @@ final class PaneQueue: ObservableObject {
     @Published private(set) var cards: [UUID: Card] = [:]
     @Published private(set) var asking: Set<UUID> = []
 
-    /// Asks `pane`'s agent for its queue, for the panel.
+    /// Asks for `pane`'s queue, for the panel, out of the terminal's sight.
     func ask(_ pane: UUID, agent: TerminalAgent?) {
-        asking.insert(pane)
-        PaneTyping.type(pane, [.text(Self.prompt(for: agent)), .enter])
-    }
-
-    /// What's typed into the agent's prompt to ask for the panel's card.
-    static func prompt(for agent: TerminalAgent?) -> String {
-        agent == .claude ? "/\(skill) panel" : "Use the \(skill) skill, for the Queue panel."
+        guard asking.insert(pane).inserted else { return }
+        Task {
+            switch await QueueAsk.card(for: pane, agent: agent) {
+            case .success(let card): received(card, from: pane)
+            case .failure(let error): received("● Queue\n\n  Couldn't get it: \(error == .timedOut ? "no answer in time." : error.message)", from: pane)
+            }
+        }
     }
 
     func received(_ text: String, from pane: UUID, at now: Date = Date()) {

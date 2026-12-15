@@ -144,6 +144,7 @@ struct WexPaneRow: View {
     var trailing = Trailing.age
     var showsZone = false
     @ObservedObject private var pages = WexPages.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static func key(_ pane: WexSnapshot.Pane) -> String { "p" + pane.id.uuidString }
 
@@ -153,12 +154,19 @@ struct WexPaneRow: View {
     var body: some View {
         let mine = pages.pages(of: pane.id)
         let expanded = list.expanded.contains(pane.id)
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 0) {
             row(mine, expanded: expanded)
-            if expanded {
-                // Newest first.
-                ForEach(mine.reversed()) { page in WexPageRow(list: list, page: page) }
+            VStack(alignment: .leading, spacing: 0) {
+                if expanded, !mine.isEmpty {
+                    VStack(alignment: .leading, spacing: 1) {
+                        // Newest first.
+                        ForEach(WexPages.ordered(mine)) { page in WexPageRow(list: list, page: page) }
+                    }
+                    .padding(.top, 1)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
+            .clipped()
         }
     }
 
@@ -180,7 +188,7 @@ struct WexPaneRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailingView
             // Room for the pages button, which sits over the row as a button of its own.
-            if !mine.isEmpty { Color.clear.frame(width: WexPagesToggle.width(mine.count), height: 1) }
+            if !mine.isEmpty { Color.clear.frame(width: WexPagesToggle.width, height: 1) }
             if showsZone, let zone {
                 WexZoneSquare(color: snapshot.color(of: zone), sub: zone.parent != nil, size: 9)
                     .offset(y: WexListType.statusNudge / 2)
@@ -199,8 +207,14 @@ struct WexPaneRow: View {
         })
         .overlay(alignment: .topTrailing) {
             if !mine.isEmpty {
-                WexPagesToggle(count: mine.count, expanded: expanded, fresh: mine.contains(where: \.fresh)) {
-                    list.toggleExpand(pane.id)
+                WexPagesToggle(count: mine.count, expanded: expanded) {
+                    if reduceMotion {
+                        list.toggleExpand(pane.id)
+                    } else {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            list.toggleExpand(pane.id)
+                        }
+                    }
                 }
                 .frame(height: Self.nameLine)
                 .padding(.trailing, showsZone ? 25 : 4)

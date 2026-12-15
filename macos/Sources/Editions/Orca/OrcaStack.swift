@@ -196,10 +196,10 @@ final class OrcaRowTitles: ObservableObject {
         try? JSONEncoder().encode(rows).write(to: url, options: .atomic)
     }
 
-    /// The job a row shows: every job reads "Feature" for now, the word as named kept for when
-    /// jobs do something of their own.
+    /// The job a row shows: "Installer", the one job that does something of its own (its card shows
+    /// the install queue), and "Feature" for every other, the word as named kept for when they do.
     nonisolated static func shown(_ job: String?) -> String? {
-        job == nil ? nil : "Feature"
+        job.map { $0 == "Installer" ? $0 : "Feature" }
     }
 
     /// A `lostty +job` report's word, from its user var's JSON; nil for
@@ -913,18 +913,29 @@ struct OrcaStackRowsContent: View {
         return max(1, Int(Date().timeIntervalSince(since) / 60))
     }
 
-    /// The row's title: the one its royal gave it, else its terminal's;
-    /// never empty.
     private func title(of pane: Ghostty.SurfaceView, royal: Bool, agent: TerminalAgent?) -> String {
-        let topic = topic(of: pane, royal: royal)
-        return topic.isEmpty ? agent?.name ?? "zsh" : topic
+        OrcaStack.title(of: pane, royal: royal, in: card, canvas: canvas, rows: titles.rows)
     }
+}
 
-    private func topic(of pane: Ghostty.SurfaceView, royal: Bool) -> String {
-        if royal, let title = card.titleOverride { return title }
-        if let title = titles.rows[pane.id.uuidString]?.title { return title }
-        let recap = RecapTitles.shared.titles[pane.id]
-        return CardController.bareTopic(title: canvas?.title(of: pane) ?? pane.title, claim: canvas?.featureClaims[pane.id]?.first, recap: recap)
+extension OrcaStack {
+    /// The title a terminal's row shows in its card's header, and its arrow at the canvas's edge: the
+    /// card's own title for its first row (`royal`), else the one its opener gave it, else its
+    /// terminal's topic; its agent's name, or zsh, when that's empty.
+    @MainActor
+    static func title(of pane: Ghostty.SurfaceView, royal: Bool, in card: CardController,
+                      canvas: CanvasController?, rows: [String: OrcaRowTitles.Row]? = nil) -> String {
+        let rows = rows ?? OrcaRowTitles.shared.rows
+        let topic: String
+        if royal, let title = card.titleOverride {
+            topic = title
+        } else if let title = rows[pane.id.uuidString]?.title {
+            topic = title
+        } else {
+            topic = CardController.bareTopic(title: canvas?.title(of: pane) ?? pane.title,
+                                              claim: canvas?.featureClaims[pane.id]?.first, recap: RecapTitles.shared.titles[pane.id])
+        }
+        return topic.isEmpty ? agent(in: pane)?.name ?? "zsh" : topic
     }
 }
 

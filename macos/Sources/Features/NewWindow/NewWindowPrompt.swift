@@ -117,9 +117,9 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
 
     static func name(_ choice: TerminalAgent?) -> String { choice?.name ?? "Shell" }
 
-    /// The jobs a terminal starts on, as its row names them (`lostty +job`). One for now: the
-    /// owner wants each job to do something before there are more.
-    static let jobs = ["Feature"]
+    /// The jobs a terminal starts on, as its row names them (`lostty +job`). Each does something:
+    /// an Installer's card shows the install queue.
+    static let jobs = ["Feature", "Installer"]
 
     /// A Finder panel for a folder the list doesn't show; the folder picked
     /// starts like one clicked in the list.

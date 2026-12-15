@@ -45,6 +45,9 @@ final class CardView: NSView, CanvasStacked {
     private var chrome: AnyCancellable?
     /// A wash of the card's zone's color over its bars and panes.
     private let tint = CardTintView()
+    /// Orca: an Installer terminal's install queue, in its card's right quarter.
+    private var installQueue: OrcaInstallQueuePanel?
+    private var jobs: AnyCancellable?
     /// The color of the zone the card is in; nil outside every zone.
     var zoneTint: NSColor? {
         didSet {
@@ -87,6 +90,8 @@ final class CardView: NSView, CanvasStacked {
             addSubview(handle)
         }
         addSubview(tier)
+        jobs = OrcaRowTitles.shared.$rows.map { [weak card] rows in card.map { OrcaInstallQueuePanel.isInstaller($0, rows: rows) } ?? false }
+            .removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.needsLayout = true }
         // wex shows the tier in the header's first line, where the corner
         // badge would cover the status chip.
         tier.isHidden = LosttyWindowStyle.isMockup
@@ -213,8 +218,8 @@ final class CardView: NSView, CanvasStacked {
         // the design's border is, not drawn over their first point.
         let inner = LosttyWindowStyle.isMockup ? bounds.insetBy(dx: LosttyWindowStyle.mockupEdgeWidth, dy: LosttyWindowStyle.mockupEdgeWidth) : bounds
         header.frame = NSRect(x: inner.minX, y: inner.minY, width: inner.width, height: headerHeight)
-        terminal.frame = NSRect(
-            x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight))
+        terminal.frame = OrcaInstallQueuePanel.layOut(&installQueue, card: card, in: content, area: NSRect(
+            x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight)))
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
         tier.frame = OrcaTierBadge.frame(in: bounds)
         rename?.frame = bounds

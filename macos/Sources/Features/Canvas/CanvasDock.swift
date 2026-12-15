@@ -258,7 +258,7 @@ struct CanvasDock: View {
                     app: app, lifted: lifted == app, grown: grown, label: label(app, slot), action: { open(app) })
                     .popover(isPresented: app == .usage ? $showingUsage : .constant(false), arrowEdge: .top) {
                         TimelineView(.everyMinute) { _ in
-                            ClaudeUsageDetails(usage: .shared, accent: LosttyTheme.accent)
+                            AgentUsagePanel(usage: .shared)
                         }
                     }
                     .popover(isPresented: app == .templates ? $showingTemplates : .constant(false), arrowEdge: .top) {
