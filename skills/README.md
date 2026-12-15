@@ -8,7 +8,7 @@ It only touches folders named `wex-*`, and retires the `lostty-*` ones it instal
 | --- | --- |
 | [wex-close-check](wex-close-check/SKILL.md) | Wex asks it when you close terminals from the canvas, or you ask a terminal whether its work is done: the agent checks for unfinished work and answers `wex +close-check done`, so Wex closes the terminal, or replies with what's left. |
 | [wex-open-terminal](wex-open-terminal/SKILL.md) | Opens a visible Wex terminal in a folder (`wex +open-terminal`) and starts Claude or Codex there with a directive, instead of a hidden subagent. |
-| [wex-what-i-know](wex-what-i-know/SKILL.md) | You ask a terminal what it's loaded with: it prints a card of the work it knows (each area, what's done, its state), what it fits and its next step. `card.py` draws it; in Wex, Claude's terminals show it in color. |
+| [wex-what-i-know](wex-what-i-know/SKILL.md) | You ask a terminal what it's loaded with: it prints a card of the work it knows (each area, what's done, its state), what it fits and its next step. `wex +card` draws it; in Wex, Claude's terminals show it in color. |
 | [wex-queue](wex-queue/SKILL.md) | You ask a terminal what's in its queue: it prints a card of its tasks in order (working, next, waiting on you, done today) and who asked for each. `wex +card` draws it; in Wex, Claude's terminals show it in color. |
 
 Each skill is a folder named `wex-<name>` with a `SKILL.md` and any scripts it runs.

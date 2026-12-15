@@ -18,9 +18,9 @@ The owner reads the card, not prose: they use it to pick this session's next job
 
    At most 8 rows, most recent first. Then `fits`: the kinds of work you could pick up fast, as a short list. And
    `next`: the one step you'd suggest, as a question.
-2. **Print the card** with `card.py` from this skill's folder, the JSON as its input:
+2. **Print the card** with `wex +card`, the JSON as its input:
 
-       python3 <this skill's folder>/card.py <<'EOF'
+       wex +card <<'EOF'
        {"title": "What this terminal knows", "where": "<worktree> · <branch>",
         "rows": [{"area": "...", "did": "...", "state": "done", "note": "installed"}],
         "fits": "...", "next": "..."}
