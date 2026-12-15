@@ -1,5 +1,7 @@
 # Installs
 
+If your job is Installer (`wex +job Installer`), follow `.wex/team/skills/wex-installer/SKILL.md`.
+
 - **Mac installs go through the Central installer terminal.** Don't run `macos/install.sh`
   yourself, and don't ask the owner whether to install. When work is done: merge `main` into
   your branch, commit, then message "Central installer terminal" that the branch is ready,
