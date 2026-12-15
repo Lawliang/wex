@@ -127,6 +127,12 @@ final class WexMenuModel: ObservableObject {
         guard let canvas else { return }
         let next = Self.snapshot(of: canvas)
         if next != snapshot { snapshot = next }
+        // The agents call each other by the names you see here (the zone files' `shown`).
+        let names = Dictionary(next.panes.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        if names != canvas.shownNames {
+            canvas.shownNames = names
+            canvas.writeZoneFiles()
+        }
     }
 
     /// The status the side menu shows for a pane: asleep, else its attention.
