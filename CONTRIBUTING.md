@@ -168,7 +168,8 @@ Both are `/Applications/Wex.app` with the same settings, terminals and phone pai
 
 Wex Beta also comes in editions. **Core** is `main`: the owner's own Wex. Each other edition is Core with one agent harness integrated, built from its own branch, `edition/<name>`. Editions stay local; only `main` is pushed, and releases are built from `main`, so what people download is always Core.
 
-- Start an edition from main: `git branch edition/orca main`. Build it from that branch, or from a worktree branched from it, with `macos/install.sh` (the name comes from the branch) or `macos/install.sh --edition orca`.
+- Orca was promoted: its code is in `main` and `macos/install.sh` builds Wex Beta as Orca by default (`--edition core` for plain Wex), so it has no branch. Releases (`--stable`) are still Core.
+- Start an edition from main: `git branch edition/<name> main`. Build it from that branch, or from a worktree branched from it, with `macos/install.sh` (the name comes from the branch) or `macos/install.sh --edition <name>`.
 - A build carries its edition in its Info.plist (`LosttyEdition`, read by `LosttyEdition.current`). An edition's About window says "Wex Beta · Orca"; Core's is unchanged.
 - `install.sh` keeps every beta edition it installs in `~/Library/Application Support/Wex/Editions/<name>.app`. The first install that uses this keeps the Core build it replaces there too. Once the library holds more than one edition, the menu bar shows **Edition** to switch between them; switching restarts into the other edition, keeping every terminal.
 - An edition's code goes in `macos/Sources/Editions/<Name>/` and `src/cli/editions/<name>/`, and its data in `Application Support/Wex/editions/<name>/`, never in Core's files. `macos/edition-core-diff.sh <name>` shows what an edition changes outside its folders.
