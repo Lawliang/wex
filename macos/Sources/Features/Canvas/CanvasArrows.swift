@@ -65,19 +65,23 @@ enum CanvasArrows {
             let scale = min(way.dx == 0 ? .infinity : reach.width / abs(way.dx),
                             way.dy == 0 ? .infinity : reach.height / abs(way.dy))
             guard scale.isFinite else { continue }
-            let center = CGPoint(x: middle.x + way.dx * scale, y: middle.y + way.dy * scale)
-            // Tags that would overlap become one.
-            if let near = markers.firstIndex(where: {
-                abs($0.center.x - center.x) < tag.width && abs($0.center.y - center.y) < tag.height + 6
+            var center = CGPoint(x: middle.x + way.dx * scale, y: middle.y + way.dy * scale)
+            // Each terminal has its own tag; one that would overlap another stacks under it (over it
+            // in the lower half), with room for its arrow between them.
+            let step = (center.y > middle.y ? -1 : 1) * stackStep
+            while let near = markers.first(where: {
+                abs($0.center.x - center.x) < tag.width && abs($0.center.y - center.y) < stackStep - 0.5
             }) {
-                markers[near].panes.append(target.pane)
-            } else {
-                markers.append(Marker(panes: [target.pane], center: center, angle: atan2(way.dy, way.dx),
-                                      name: target.name, title: target.title, tint: target.tint))
+                center = CGPoint(x: near.center.x, y: near.center.y + step)
             }
+            markers.append(Marker(panes: [target.pane], center: center, angle: atan2(way.dy, way.dx),
+                                  name: target.name, title: target.title, tint: target.tint))
         }
         return markers
     }
+
+    /// From one stacked tag's center to the next.
+    static let stackStep = tag.height + arrowRoom + 8
 
     /// The panes whose arrows went between `before` and `after` because
     /// their cards came into `shown`; not those no longer waiting.
@@ -148,7 +152,7 @@ struct CanvasArrowsMarkers: View {
 
 /// A tag like the message trail's "Sent to …": the terminal's name and
 /// title on a dark pill with an edge and glow in its zone's color, an arrow pointing at
-/// the card, and a count when it stands for more than one.
+/// the card.
 struct CanvasArrowMarker: View {
     let marker: CanvasArrows.Marker
     /// Its card's zone color, cyan outside every zone.
@@ -168,14 +172,6 @@ struct CanvasArrowMarker: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if marker.panes.count > 1 {
-                Text("\(marker.panes.count)")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(.black)
-                    .padding(.horizontal, 5)
-                    .frame(minWidth: 18, minHeight: 18)
-                    .background(Capsule().fill(ink))
-            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 12)
