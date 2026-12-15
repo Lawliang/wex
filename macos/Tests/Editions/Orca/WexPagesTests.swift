@@ -38,9 +38,31 @@ struct WexPagesTests {
         #expect(FileManager.default.fileExists(atPath: copied.appendingPathComponent("clips/a.mp4").path))
         #expect(!FileManager.default.fileExists(atPath: copied.deletingLastPathComponent().appendingPathComponent("secret.png").path))
 
-        restarted.remove(page.path)
+        restarted.archive(page.path)
         #expect(restarted.pages(of: pane).isEmpty)
         #expect(!FileManager.default.fileExists(atPath: copied.path))
+        let shelved = try FileManager.default.contentsOfDirectory(
+            at: restarted.archive.appendingPathComponent(pane.uuidString), includingPropertiesForKeys: nil)
+        #expect(shelved.count == 1)
+        #expect(FileManager.default.fileExists(atPath: shelved[0].appendingPathComponent("clips/a.mp4").path))
+        try? FileManager.default.removeItem(at: root)
+    }
+
+    @MainActor @Test func aStarredPageListsFirst() throws {
+        let root = try folder()
+        let pane = UUID()
+        let pages = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        for name in ["a", "b", "c"] {
+            let page = root.appendingPathComponent("\(name).html")
+            try "<title>\(name)</title>".write(to: page, atomically: true, encoding: .utf8)
+            pages.add(page, pane: pane)
+        }
+        pages.toggleStar(root.appendingPathComponent("a.html").path)
+        #expect(WexPages.ordered(pages.pages(of: pane)).map(\.title) == ["a", "c", "b"])
+        let restarted = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        #expect(restarted.page(root.appendingPathComponent("a.html").path)?.starred == true)
+        restarted.toggleStar(root.appendingPathComponent("a.html").path)
+        #expect(WexPages.ordered(restarted.pages(of: pane)).map(\.title) == ["c", "b", "a"])
         try? FileManager.default.removeItem(at: root)
     }
 

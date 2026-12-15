@@ -63,7 +63,7 @@ final class WexCanvasContent: NSView {
             guard let self else { return }
             ask.close()
             WexPages.shared.opened(page.path)
-            self.pagePopup.show(page.url, title: page.title)
+            self.pagePopup.show(page.url, title: page.title, listed: page.path)
         }
         let toast = sideMenu.toast
         list.toast = { [weak toast] text in toast?.show(text) }
@@ -179,7 +179,8 @@ final class WexCanvasContent: NSView {
         list.reveal = "f" + page.path
         if pagePopup.page?.path == page.path {
             WexPages.shared.opened(page.path)
-            pagePopup.show(page, title: WexPages.shared.pages(of: row).first { $0.path == page.path }?.title ?? page.lastPathComponent)
+            pagePopup.show(page, title: WexPages.shared.pages(of: row).first { $0.path == page.path }?.title ?? page.lastPathComponent,
+                           listed: page.path)
         }
     }
 
