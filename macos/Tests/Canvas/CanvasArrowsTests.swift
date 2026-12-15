@@ -21,32 +21,38 @@ struct CanvasArrowsTests {
         #expect(CanvasArrows.reached(before: before, after: [], targets: [moved], shown: shown) == [far.pane])
     }
 
-    @Test func theArrowSitsJustOutsideThePillTheWayTheCardIs() {
-        let right = CanvasArrows.arrowOffset(0)
-        #expect(right.width > CanvasArrows.tag.width / 2 && abs(right.height) < 0.001)
-        let up = CanvasArrows.arrowOffset(-.pi / 2)
-        #expect(up.height < -CanvasArrows.tag.height / 2 && abs(up.width) < 0.001)
-    }
-
     @Test func aCardOnScreenGetsNoArrow() {
         #expect(CanvasArrows.markers([target(1400, 1300)], shown: shown, zoom: 1, size: size).isEmpty)
     }
 
-    @Test func aCardOffToTheRightGetsAnArrowOnTheRightEdgePointingRight() throws {
+    @Test func aCardOffToTheRightGetsATabFlushOnTheRightEdgePointingRight() throws {
         let marker = try #require(CanvasArrows.markers([target(3000, 1300)], shown: shown, zoom: 1, size: size).first)
-        #expect(marker.center == CGPoint(x: 800 - CanvasArrows.inset.width, y: 300))
-        #expect(abs(marker.angle) < 0.001)
+        #expect(marker.dock == .right)
+        #expect(marker.frame.maxX == 800)
+        #expect(abs(marker.frame.midY - 300) < 0.001)
         #expect(marker.name == "Ada")
         #expect(marker.title == "Fix login")
     }
 
-    @Test func aCardAboveAndLeftSitsOnTheEdgeItsDirectionCrosses() throws {
-        let marker = try #require(CanvasArrows.markers([target(1400, 0)], shown: shown, zoom: 1, size: size).first)
-        #expect(marker.center.y == CanvasArrows.inset.height)
-        #expect(abs(marker.angle + .pi / 2) < 0.001)
+    @Test func aTabDocksToTheEdgeItsDirectionCrossesOrToTheCornerNearIt() throws {
+        let above = try #require(CanvasArrows.markers([target(1400, 0)], shown: shown, zoom: 1, size: size).first)
+        #expect(above.dock == .top && above.frame.minY == 0)
         let corner = try #require(CanvasArrows.markers([target(-2000, -2000)], shown: shown, zoom: 1, size: size).first)
-        #expect(corner.center.x >= CanvasArrows.inset.width - 0.001 && corner.center.y >= CanvasArrows.inset.height - 0.001)
-        #expect(corner.angle < -.pi / 2)
+        #expect(corner.dock == .topLeft && corner.frame.origin == .zero)
+        let below = try #require(CanvasArrows.markers([target(1400, 4000)], shown: shown, zoom: 1, size: size).first)
+        #expect(below.dock == .bottom && below.frame.maxY == 600)
+    }
+
+    @Test func aTabPushedOutOfACornerLooksLikeItsEdgesAndKeepsTheCornersArrow() throws {
+        let markers = CanvasArrows.markers([target(-2000, -2000), target(-2100, -2000)], shown: shown, zoom: 1, size: size)
+        #expect(markers.map(\.arrow) == [.topLeft, .topLeft])
+        #expect(markers.map(\.dock) == [.topLeft, .top])
+        #expect(markers[1].frame.minY == 0 && markers[1].frame.minX > markers[0].frame.maxX)
+    }
+
+    @Test func aTabIsAsWideAsItsWordsUpToItsLimit() {
+        #expect(CanvasArrows.width(name: "Ada", title: nil) < CanvasArrows.width(name: "Ada", title: "Fix login"))
+        #expect(CanvasArrows.width(name: "Ada", title: String(repeating: "long ", count: 40)) == CanvasArrows.maxWidth)
     }
 
     @Test func zoomScalesWhereTheCardIsFromTheMiddle() throws {
@@ -56,12 +62,14 @@ struct CanvasArrowsTests {
         #expect(CanvasArrows.markers([target(2000, 1300)], shown: wide, zoom: 0.5, size: size).isEmpty)
     }
 
-    @Test func eachTerminalHasItsOwnTagAndOverlappingTagsStack() throws {
+    @Test func eachTerminalHasItsOwnTabAndOverlappingTabsLineUpAlongTheEdge() throws {
         let first = target(3000, 1300), second = target(3200, 1310), other = target(1400, 4000)
         let markers = CanvasArrows.markers([first, second, other], shown: shown, zoom: 1, size: size)
         #expect(markers.map(\.panes) == [[first.pane], [second.pane], [other.pane]])
-        #expect(abs(markers[1].center.x - markers[0].center.x) < CanvasArrows.tag.width)
-        #expect(abs(abs(markers[1].center.y - markers[0].center.y) - CanvasArrows.stackStep) < 1)
+        #expect(markers[1].dock == .right && markers[1].frame.maxX == 800)
+        #expect(!markers[1].frame.intersects(markers[0].frame))
+        let between = max(markers[1].frame.minY - markers[0].frame.maxY, markers[0].frame.minY - markers[1].frame.maxY)
+        #expect(abs(between - CanvasArrows.gap) < 0.001)
     }
 }
 #endif
