@@ -235,10 +235,10 @@ function words(call: Call): { label: string; isRaw?: boolean } {
   return is(plain.charAt(0).toUpperCase() + plain.slice(1))
 }
 
-// What the wex-what-i-know skill printed: its card, shown whole under the
-// row, as the owner asked for it.
+// What `wex +card` printed (the wex-what-i-know and wex-queue skills): its
+// card, shown whole under the row, as the owner asked for it.
 export function card(call: Call): string | undefined {
-  if (call.tool !== 'Bash' || !/wex-what-i-know\/card\.py/.test(String(call.input?.command ?? ''))) return undefined
+  if (call.tool !== 'Bash' || !/(?:\bwex|WEX_BIN\}?"?)\s+\+card\b|wex-what-i-know\/card\.py/.test(String(call.input?.command ?? ''))) return undefined
   const out = text(call.output).trimEnd()
   return out.startsWith('● ') ? out : undefined
 }

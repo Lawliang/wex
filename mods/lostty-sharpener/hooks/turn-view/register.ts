@@ -155,18 +155,19 @@ async function draw($: any, e: any, all: Line[], isOpener: boolean, calls: Call[
 
 // The card's colors: as the pin draws its marks.
 const INK = { accent: '#D97757', done: '#7FD39B', waiting: '#E8C070', idea: '#8FB4FF', grey: '#908A97', faint: '#625C69' }
-const MARK_INK: Record<string, string> = { '✓': INK.done, '◐': INK.waiting, '○': INK.idea }
+// The queue's marks too: working ▸, next ◦, waiting on you !.
+const MARK_INK: Record<string, string> = { '✓': INK.done, '◐': INK.waiting, '○': INK.idea, '▸': INK.accent, '◦': INK.grey, '!': INK.waiting }
 
-// card.py's plain lines, colored by what each is: the title, the header,
+// `wex +card`'s plain lines, colored by what each is: the title, the header,
 // a row (its area bold, its state by its mark), or the closing lines.
 function drawCard(Box: any, Text: any, card: string) {
   const paint = (row: string, index: number) => {
     const title = index === 0 ? row.match(/^● (.*?)(  .*)?$/) : null
     if (title) return [Text({ color: INK.accent, children: '● ' }), Text({ bold: true, children: title[1] }), Text({ color: INK.faint, children: title[2] ?? '' })]
-    if (/^  AREA\b/.test(row)) return [Text({ color: INK.grey, children: row })]
+    if (index === 2) return [Text({ color: INK.grey, children: row })]
     const label = row.match(/^(  )(Good fits:|Next:)(.*)$/)
     if (label) return [label[1], Text({ color: INK.grey, children: label[2] }), label[3]]
-    const item = row.match(/^(  )(\S.*?)(\s{2,})(.*?)(\s{2,})([✓◐○])( .*)$/)
+    const item = row.match(/^(  )(\S.*?)(\s{2,})(.*?)(\s{2,})([✓◐○▸◦!])( .*)$/)
     if (item) return [item[1], Text({ bold: true, children: item[2] }), item[3], item[4], item[5], Text({ color: MARK_INK[item[6]!], children: item[6]! + item[7]! })]
     return [row || ' ']
   }
