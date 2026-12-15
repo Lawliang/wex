@@ -168,12 +168,12 @@ final class WexCanvasContent: NSView {
 
     /// `wex +visual` from `pane`: the page goes under its terminal's row in the side menu (a
     /// helper's, under its card's main terminal), shown, and scrolled to. Open already, it reloads.
-    func listPage(_ page: URL, from pane: UUID) {
+    func listPage(_ page: URL, category: WexPages.Category?, from pane: UUID) {
         let card = sideMenu.canvas?.cards.first { $0.surfaceTree.contains { $0.id == pane } }
         let rows = card.map { WexSnapshot.mainPanes(of: $0).map(\.id) } ?? []
         let row = rows.contains(pane) ? pane : rows.first ?? pane
         sideMenu.model.refresh()
-        WexPages.shared.add(page, pane: row)
+        WexPages.shared.add(page, category: category, pane: row)
         let list = sideMenu.list
         list.expand(row)
         list.reveal = "f" + page.path
