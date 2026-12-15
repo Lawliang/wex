@@ -19,7 +19,7 @@ pub const Options = struct {
     }
 };
 
-const usage = "usage: wex +visual [--category Brainstorm|Verify|Planning|Research|Investigate|Marketing] <page.html>\n";
+const usage = "usage: wex +visual [--category Brainstorm|Verify|Planning|Research|Investigate|Marketing] <page.html>\n       wex +visual --list\n";
 
 /// The kinds of page the side menu groups them by.
 const categories = [_][]const u8{ "Brainstorm", "Verify", "Planning", "Research", "Investigate", "Marketing" };
@@ -41,6 +41,7 @@ pub fn run(gpa: Allocator) !u8 {
 
     const stderr = std.fs.File.stderr();
     const argv = try std.process.argsAlloc(alloc);
+    if (argv.len == 3 and std.mem.eql(u8, argv[2], "--list")) return list(alloc);
     const args = parse(argv) orelse {
         try stderr.writeAll(usage);
         return 2;
@@ -60,6 +61,57 @@ pub fn run(gpa: Allocator) !u8 {
     try out.interface.print("listed {s} under this terminal in Wex's side menu\n", .{absolute});
     try out.interface.flush();
     return 0;
+}
+
+/// `--list`: this terminal's pages as the side menu keeps them, one a line: kind, title, file.
+/// Agents read it to decide between a new page and a new version of one.
+fn list(alloc: Allocator) !u8 {
+    const stderr = std.fs.File.stderr();
+    const surface = wex.env("SURFACE") orelse {
+        try stderr.writeAll("Not in a Wex terminal\n");
+        return 1;
+    };
+    const home = std.posix.getenv("HOME") orelse return 1;
+    const file = try std.fs.path.join(alloc, &.{ home, wex.support(home), "editions/orca/wex-pages.json" });
+    const text = std.fs.cwd().readFileAlloc(alloc, file, 16 << 20) catch "{}";
+    var out_buf: [4096]u8 = undefined;
+    var out = std.fs.File.stdout().writer(&out_buf);
+    try printPages(alloc, text, surface, &out.interface);
+    try out.interface.flush();
+    return 0;
+}
+
+fn printPages(alloc: Allocator, text: []const u8, surface: []const u8, out: *std.Io.Writer) !void {
+    const parsed = std.json.parseFromSlice(std.json.Value, alloc, text, .{}) catch return;
+    if (parsed.value != .object) return;
+    const pages = parsed.value.object.get(surface) orelse {
+        try out.writeAll("No pages under this terminal yet.\n");
+        return;
+    };
+    if (pages != .array) return;
+    for (pages.array.items) |page| {
+        if (page != .object) continue;
+        const field = struct {
+            fn get(o: std.json.ObjectMap, key: []const u8) []const u8 {
+                const v = o.get(key) orelse return "";
+                return if (v == .string) v.string else "";
+            }
+        }.get;
+        const kind = field(page.object, "category");
+        try out.print("{s}\t{s}\t{s}\n", .{ if (kind.len == 0) "-" else kind, field(page.object, "title"), field(page.object, "path") });
+    }
+}
+
+test "visual: list prints one terminal's pages" {
+    const t = std.testing;
+    var arena = std.heap.ArenaAllocator.init(t.allocator);
+    defer arena.deinit();
+    var buf: [512]u8 = undefined;
+    var w: std.Io.Writer = .fixed(&buf);
+    try printPages(arena.allocator(),
+        \\{"A":[{"path":"/p/a.html","title":"Usage","category":"Research"},{"path":"/p/b.html","title":"Old"}],"B":[]}
+    , "A", &w);
+    try t.expectEqualStrings("Research\tUsage\t/p/a.html\n-\tOld\t/p/b.html\n", w.buffered());
 }
 
 const Args = struct { path: []const u8, category: ?[]const u8 = null };
