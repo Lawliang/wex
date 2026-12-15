@@ -311,7 +311,7 @@ struct NewWindowPromptTests {
         }
     }
 
-    @Test func theOneJobIsFeatureTabKeepsItAndItGoesWithTheTerminal() throws {
+    @Test func featureComesFirstTabMovesToInstallerAndItGoesWithTheTerminal() throws {
         try withProjects(["lostty"]) { dir in
             let window = makeWindow()
             let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: window) { _, _ in }
@@ -319,11 +319,11 @@ struct NewWindowPromptTests {
             #expect(prompt.take(NSEvent.keyEvent(
                 with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
                 context: nil, characters: "\t", charactersIgnoringModifiers: "\t", isARepeat: false, keyCode: 48)!))
-            #expect(NewWindowPrompt.jobs[prompt.jobIndex] == "Feature")
+            #expect(NewWindowPrompt.jobs[prompt.jobIndex] == "Installer")
             prompt.pickJob(5)
             #expect(prompt.job == nil)
             prompt.chooseSelected()
-            #expect(prompt.job == "Feature")
+            #expect(prompt.job == "Installer")
         }
     }
 

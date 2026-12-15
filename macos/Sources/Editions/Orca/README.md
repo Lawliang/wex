@@ -65,6 +65,14 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 
 ### Starting and racing agents
 
+- **Installer terminals show the install queue.** A terminal whose job is
+  Installer (`wex +job Installer`, or Installer in the new-card popup)
+  gives its card's right quarter to a list read from git in its folder
+  every 5 seconds: Next install (what its branch has past the installed
+  app's build) and Installed, not in main. Each row is the change in
+  plain words and the branch it came from, with when the app was last
+  installed at the bottom. The terminal keeps the other three quarters.
+
 - **Race agents.** + → Race… sends one prompt to 2 to 5 agents. Each works
   on its own copy of the latest code, side by side in a new zone. Each card
   shows how many lines it added and removed. Right-click the best one and
@@ -123,11 +131,10 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   The command says whether it made a tab or a card. The card keeps the
   royal's header, and under it a row per helper, in the order they
   opened: the agent's logo, its job over its title. Every job reads
-  "Feature" for now, whatever word the agent named, until jobs do
-  something of their own. An agent names its job with `wex +job "Feature"`: the
+  "Feature", whatever word the agent named, except Installer, the one
+  job that does something of its own (below). An agent names its job with `wex +job "Feature"`: the
   royal when it starts, each helper as its first step, as the
-  open-terminal skill tells it. The job only labels the row; it changes
-  nothing the agent may do. Click a helper to show its terminal in the
+  open-terminal skill tells it. The job changes nothing the agent may do. Click a helper to show its terminal in the
   card (it lights up); click it again to go back to the royal. The round
   button at the header's right folds the rows into one row of helpers
   side by side, each on one line (logo, job, title), which scrolls
