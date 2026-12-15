@@ -514,6 +514,7 @@ final class WexPagePopup: NSView {
         guard let listed else { return }
         WexPages.shared.toggleStar(listed)
         showStar()
+        starButton.pop()
     }
 
     @objc private func archivePage() {
@@ -526,7 +527,7 @@ final class WexPagePopup: NSView {
         let starred = listed.flatMap { WexPages.shared.page($0)?.starred } == true
         starButton.image = NSImage(systemSymbolName: starred ? "star.fill" : "star", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
-        starButton.contentTintColor = starred ? NSColor(WexPagePopup.starColor) : NSColor(losttyHex: 0xA39DAB)
+        starButton.rest = starred ? NSColor(WexPagePopup.starColor) : NSColor(losttyHex: 0xA39DAB)
         starButton.setAccessibilityLabel(starred ? "Unstar" : "Star")
         let usable = listed.flatMap { WexPages.shared.page($0) } != nil
         starButton.isHidden = !usable
@@ -554,10 +555,10 @@ final class WexPagePopup: NSView {
         header.frame = NSRect(x: 0, y: 0, width: width, height: Self.headerHeight)
         lights.frame = NSRect(x: 10, y: (Self.headerHeight - WexWindowButtons.height) / 2,
                               width: WexWindowButtons.width, height: WexWindowButtons.height)
-        shareButton.frame = NSRect(x: width - 36, y: 7, width: 24, height: 24)
-        reloadButton.frame = NSRect(x: width - 64, y: 8, width: 24, height: 24)
-        archiveButton.frame = NSRect(x: width - 100, y: 8, width: 24, height: 24)
-        starButton.frame = NSRect(x: width - 128, y: 8, width: 24, height: 24)
+        shareButton.frame = NSRect(x: width - 38, y: 6, width: 28, height: 28)
+        reloadButton.frame = NSRect(x: width - 68, y: 6, width: 28, height: 28)
+        archiveButton.frame = NSRect(x: width - 104, y: 6, width: 28, height: 28)
+        starButton.frame = NSRect(x: width - 134, y: 6, width: 28, height: 28)
         // Centered on the bar, clear of the buttons on both sides.
         let inset = max(lights.frame.maxX, width - starButton.frame.minX) + 14
         title.frame = NSRect(x: inset, y: 11, width: max(width - inset * 2, 0), height: 18)
@@ -591,15 +592,80 @@ final class WexPagePopup: NSView {
         override var isFlipped: Bool { true }
     }
 
-    private func button(_ symbol: String, _ help: String, _ action: Selector) -> NSButton {
+    private func button(_ symbol: String, _ help: String, _ action: Selector) -> BarButton {
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: help)?
             .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
-        let button = NSButton(image: image ?? NSImage(), target: self, action: action)
+        let button = BarButton(image: image ?? NSImage(), target: self, action: action)
         button.isBordered = false
-        button.contentTintColor = NSColor(losttyHex: 0xA39DAB)
+        button.imagePosition = .imageOnly
+        button.rest = NSColor(losttyHex: 0xA39DAB)
         button.toolTip = help
         button.setAccessibilityLabel(help)
         return button
+    }
+
+    /// A button in the pop-up's bar: a soft tile and a brighter mark under the pointer, the
+    /// pointing hand, a deeper tile while pressed, and a tap on the trackpad when it acts.
+    final class BarButton: NSButton {
+        /// Its mark's color at rest; under the pointer it brightens.
+        var rest = NSColor.secondaryLabelColor { didSet { paint() } }
+        private var inside = false { didSet { paint() } }
+        private var down = false { didSet { paint() } }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            wantsLayer = true
+            layer?.cornerRadius = 6
+            paint()
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            for area in trackingAreas { removeTrackingArea(area) }
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
+
+        override func mouseEntered(with event: NSEvent) { inside = true }
+        override func mouseExited(with event: NSEvent) { inside = false }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with event: NSEvent) {
+            down = true
+            super.mouseDown(with: event)
+            down = false
+        }
+
+        override func sendAction(_ action: Selector?, to target: Any?) -> Bool {
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            return super.sendAction(action, to: target)
+        }
+
+        /// A quick swell and settle, for a button whose state just changed.
+        func pop() {
+            guard let layer, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+            let mid = CGPoint(x: bounds.midX, y: bounds.midY)
+            let animation = CAKeyframeAnimation(keyPath: "transform")
+            animation.values = [1, 1.28, 0.94, 1].map { (scale: CGFloat) in
+                var transform = CATransform3DMakeTranslation(mid.x, mid.y, 0)
+                transform = CATransform3DScale(transform, scale, scale, 1)
+                return NSValue(caTransform3D: CATransform3DTranslate(transform, -mid.x, -mid.y, 0))
+            }
+            animation.keyTimes = [0, 0.35, 0.7, 1]
+            animation.duration = 0.3
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(animation, forKey: "pop")
+        }
+
+        private func paint() {
+            let tile = down ? 0.16 : inside ? 0.09 : 0
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                context.allowsImplicitAnimation = true
+                layer?.backgroundColor = NSColor.white.withAlphaComponent(tile).cgColor
+            }
+            contentTintColor = inside ? rest.blended(withFraction: 0.45, of: .white) : rest
+        }
     }
 }
 
