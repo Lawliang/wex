@@ -1,6 +1,7 @@
 //! The helper terminals an agent opened with `+open-terminal`, and which of
-//! them are finished, so the agent closes them instead of leaving them to
-//! pile up and hold memory. Wex lists them at three checkpoints: when the
+//! them are idle. A helper stays open while its feature is being worked on,
+//! so follow-ups reach an agent that remembers it, and is closed when the
+//! feature is done, so it doesn't pile up and hold memory. Wex lists them at three checkpoints: when the
 //! agent opens another helper, with the owner's next prompt, and in
 //! `+peers` before an install or merge. `+close-terminal` closes one.
 
@@ -25,8 +26,8 @@ pub const Helper = struct {
     /// Seconds since its screen last changed.
     still_s: i64,
 
-    /// Not working and still a while: done, or waiting on whoever reads
-    /// it, which a helper whose answer was read has no more need of.
+    /// Not working and still a while: done with its turn, or waiting on
+    /// whoever reads it. Its feature may still be going.
     pub fn isFinished(self: Helper) bool {
         return !std.mem.eql(u8, self.state, "working") and self.still_s >= settle_s;
     }
@@ -71,6 +72,9 @@ fn title(rows: std.json.Value, surface: []const u8) []const u8 {
     return if (value == .string) value.string else "";
 }
 
+/// When to close a helper, said wherever Wex names one.
+pub const keep_open = "Keep it open while you're still working on its feature, and send follow-ups to the same terminal. Close it only when the feature is done, with `wex +close-terminal '";
+
 /// What to tell the opener about its finished helpers; null with none.
 pub fn finishedNote(alloc: Allocator, helpers: []const Helper, skip: ?[]const u8) !?[]const u8 {
     var out: std.Io.Writer.Allocating = .init(alloc);
@@ -78,7 +82,7 @@ pub fn finishedNote(alloc: Allocator, helpers: []const Helper, skip: ?[]const u8
     for (helpers) |helper| {
         if (!helper.isFinished()) continue;
         if (skip) |id| if (std.mem.eql(u8, id, helper.id)) continue;
-        if (count == 0) try out.writer.writeAll("Finished helpers you opened (their agent stopped). Once you've read each one's answer, close it with `wex +close-terminal '<id>'`:\n");
+        if (count == 0) try out.writer.writeAll("Idle helpers you opened (their agent finished its turn). " ++ keep_open ++ "<id>'`:\n");
         count += 1;
         try out.writer.print("- {s} {s}", .{ helper.id, helper.name });
         if (helper.title.len > 0) try out.writer.print(" · {s}", .{helper.title});
@@ -174,6 +178,7 @@ test "helpers: the ones a pane opened, and which are finished" {
     try testing.expect(std.mem.indexOf(u8, text, "- $1 help-1 · Gemini: probe · idle 16m\n") != null);
     try testing.expect(std.mem.indexOf(u8, text, "- $6 help-4 · waiting 16m\n") != null);
     try testing.expect(std.mem.indexOf(u8, text, "$2") == null);
+    try testing.expect(std.mem.indexOf(u8, text, "Close it only when the feature is done, with `wex +close-terminal '<id>'`:\n") != null);
     try testing.expect(std.mem.indexOf(u8, (try finishedNote(a, helpers, "$1")).?, "$1") == null);
 }
 
