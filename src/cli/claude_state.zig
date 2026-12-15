@@ -425,7 +425,7 @@ fn zoneAgents(alloc: Allocator, pane: []const u8, input: std.json.Value) ?[]cons
     const file = zoneFile(alloc, pane) orelse return null;
     const title = file.zone orelse return null;
     const members = file.members orelse return null;
-    const list = zone.others(alloc, members, file.features, agents(alloc), zone.sessionId(input), std.posix.getenv("TMUX_PANE")) catch return null;
+    const list = zone.others(alloc, members, file.features, file.shown, agents(alloc), zone.sessionId(input), std.posix.getenv("TMUX_PANE")) catch return null;
     return zone.listAgentsNote(alloc, title, list) catch null;
 }
 
@@ -434,7 +434,7 @@ fn zoneAgents(alloc: Allocator, pane: []const u8, input: std.json.Value) ?[]cons
 fn othersLine(alloc: Allocator, pane: []const u8, input: std.json.Value) ?[]const u8 {
     const file = zoneFile(alloc, pane) orelse return null;
     const members = file.members orelse return null;
-    const list = zone.others(alloc, members, file.features, agents(alloc), zone.sessionId(input), std.posix.getenv("TMUX_PANE")) catch return null;
+    const list = zone.others(alloc, members, file.features, file.shown, agents(alloc), zone.sessionId(input), std.posix.getenv("TMUX_PANE")) catch return null;
     return zone.othersLine(alloc, list) catch null;
 }
 

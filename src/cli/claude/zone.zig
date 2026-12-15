@@ -35,6 +35,10 @@ pub const File = struct {
     board: ?[]const u8 = null,
     /// The feature (domain) each member in one works on, by tmux session.
     features: ?std.json.ArrayHashMap([]const u8) = null,
+    /// Each member's name as the owner sees it in Wex's side menu, by tmux
+    /// session: agents call each other by their session names, which the
+    /// owner never sees.
+    shown: ?std.json.ArrayHashMap([]const u8) = null,
     /// How an agent outside the project's domains says what it works on:
     /// told once a conversation, at its start or with its next prompt.
     claim: ?[]const u8 = null,
@@ -165,11 +169,36 @@ pub const Held = struct {
     message: []const u8,
 };
 
-/// Another agent in the zone, and the feature it works on, if it's in one.
+/// Another agent in the zone, the feature it works on, if it's in one,
+/// and its name in the owner's side menu, where Wex wrote it.
 pub const Peer = struct {
     name: []const u8,
     feature: ?[]const u8 = null,
+    shown: ?[]const u8 = null,
+
+    /// Whether the owner knows it by another name than its session's.
+    fn renamed(self: Peer) bool {
+        const shown = self.shown orelse return false;
+        return !std.mem.eql(u8, shown, self.name);
+    }
+
+    /// How the brief names it: the owner's name for it, the session name
+    /// SendMessage takes in brackets when that differs, then its feature
+    /// when that says more.
+    fn label(self: Peer, alloc: Allocator) Allocator.Error![]const u8 {
+        const head = if (self.renamed())
+            try std.fmt.allocPrint(alloc, "{s} [message: {s}]", .{ self.shown.?, self.name })
+        else
+            self.name;
+        const feature = self.feature orelse return head;
+        if (self.shown) |s| if (std.mem.eql(u8, s, feature)) return head;
+        return std.fmt.allocPrint(alloc, "{s} ({s})", .{ head, feature });
+    }
 };
+
+/// Said after the names when one goes by another name in the side menu.
+const by_shown_name = "With the owner, call each agent by the name before its brackets: their side menu shows that name. " ++
+    "SendMessage takes the name in brackets.";
 
 /// The zone's other agents, sorted by name, each once: sessions in a
 /// member tmux session that aren't `session_id` or in tmux pane `pane`
@@ -178,6 +207,7 @@ pub fn others(
     alloc: Allocator,
     members: []const []const u8,
     features: ?std.json.ArrayHashMap([]const u8),
+    shown: ?std.json.ArrayHashMap([]const u8),
     agents: []const Agent,
     session_id: ?[]const u8,
     pane: ?[]const u8,
@@ -192,7 +222,11 @@ pub fn others(
         } else {
             const tmux = agent.tmux.?;
             const session = tmux[0 .. std.mem.indexOfScalar(u8, tmux, ':') orelse tmux.len];
-            try list.append(alloc, .{ .name = agent.name, .feature = if (features) |f| f.map.get(session) else null });
+            try list.append(alloc, .{
+                .name = agent.name,
+                .feature = if (features) |f| f.map.get(session) else null,
+                .shown = if (shown) |n| n.map.get(session) else null,
+            });
         }
     }
     std.mem.sort(Peer, list.items, {}, struct {
@@ -209,13 +243,14 @@ pub fn othersLine(alloc: Allocator, list: []const Peer) Allocator.Error!?[]const
     if (list.len == 0) return null;
     var names: std.ArrayList([]const u8) = .empty;
     var any_feature = false;
+    var any_renamed = false;
     for (list) |peer| {
-        if (peer.feature) |f| {
-            any_feature = true;
-            try names.append(alloc, try std.fmt.allocPrint(alloc, "{s} ({s})", .{ peer.name, f }));
-        } else try names.append(alloc, peer.name);
+        any_feature = any_feature or peer.feature != null;
+        any_renamed = any_renamed or peer.renamed();
+        try names.append(alloc, try peer.label(alloc));
     }
-    const line = try std.fmt.allocPrint(alloc, "Other agents in this zone: {s}.", .{try std.mem.join(alloc, ", ", names.items)});
+    const named = try std.fmt.allocPrint(alloc, "Other agents in this zone: {s}.", .{try std.mem.join(alloc, ", ", names.items)});
+    const line = if (any_renamed) try std.fmt.allocPrint(alloc, "{s} {s}", .{ named, by_shown_name }) else named;
     if (!any_feature) return line;
     return try std.fmt.allocPrint(alloc, "{s}\nIf the owner asks for another agent's feature, don't start it: " ++
         "send the request, word for word, to that agent with SendMessage, then tell the owner whose it is. " ++
@@ -231,14 +266,17 @@ pub fn isListAgents(root: std.json.Value) bool {
 /// lists every session on the Mac, so this names the zone's.
 pub fn listAgentsNote(alloc: Allocator, title: []const u8, list: []const Peer) Allocator.Error![]const u8 {
     var names: std.ArrayList([]const u8) = .empty;
-    for (list) |peer| try names.append(alloc, if (peer.feature) |f|
-        try std.fmt.allocPrint(alloc, "{s} ({s})", .{ peer.name, f })
-    else
-        peer.name);
+    var any_renamed = false;
+    for (list) |peer| {
+        any_renamed = any_renamed or peer.renamed();
+        try names.append(alloc, try peer.label(alloc));
+    }
     const zone_agents = if (names.items.len == 0) "none besides you" else try std.mem.join(alloc, ", ", names.items);
     return std.fmt.allocPrint(alloc, "Your zone is {s}. ListAgents lists every Claude session on this Mac; " ++
         "the other agents in your zone are: {s}. When the owner asks about the other terminals or agents, " ++
-        "answer about these, and mention the rest of that list only if asked.", .{ title, zone_agents });
+        "answer about these, and mention the rest of that list only if asked.{s}{s}", .{
+        title, zone_agents, if (any_renamed) " " else "", if (any_renamed) by_shown_name else "",
+    });
 }
 
 /// Said at every start, in a zone or not: an agent that isn't told opens
@@ -423,10 +461,10 @@ test "claude zone: the brief names the zone's other agents" {
         .{ .name = "tb-a", .tmux = "tb-3:@5.%5", .sessionId = "s4" },
         .{ .name = "outside", .tmux = "lostty:@2.%2", .sessionId = "s5" },
     };
-    const names = try others(a, &members, null, &agents, "s1", "%3");
+    const names = try others(a, &members, null, null, &agents, "s1", "%3");
     try testing.expectEqualStrings("Other agents in this zone: tb-a, tb-b.", (try othersLine(a, names)).?);
-    try testing.expectEqual(@as(usize, 3), (try others(a, &members, null, &agents, "s1", null)).len);
-    try testing.expect(try othersLine(a, try others(a, &.{"tb-1"}, null, &agents, "s1", "%3")) == null);
+    try testing.expectEqual(@as(usize, 3), (try others(a, &members, null, null, &agents, "s1", null)).len);
+    try testing.expect(try othersLine(a, try others(a, &.{"tb-1"}, null, null, &agents, "s1", "%3")) == null);
 }
 
 test "claude zone: the brief names each other agent's feature and how to pass a request on" {
@@ -441,7 +479,7 @@ test "claude zone: the brief names each other agent's feature and how to pass a 
         .{ .name = "media-fix-02", .tmux = "media-fix:@2.%2", .sessionId = "s2" },
         .{ .name = "notes-4", .tmux = "notes:@3.%3", .sessionId = "s3" },
     };
-    const line = (try othersLine(a, try others(a, file.members.?, file.features, &agents, "s1", "%1"))).?;
+    const line = (try othersLine(a, try others(a, file.members.?, file.features, file.shown, &agents, "s1", "%1"))).?;
     try testing.expectEqualStrings("Other agents in this zone: media-fix-02 (Karaoke), notes-4.\n" ++
         "If the owner asks for another agent's feature, don't start it: " ++
         "send the request, word for word, to that agent with SendMessage, then tell the owner whose it is. " ++
@@ -468,4 +506,25 @@ test "zone: ListAgents names the zone's agents" {
     try std.testing.expect(std.mem.indexOf(u8, note, "Your zone is Lostty.") != null);
     try std.testing.expect(std.mem.indexOf(u8, note, "are: zones-7e, media-fix-02 (Karaoke).") != null);
     try std.testing.expect(std.mem.indexOf(u8, try listAgentsNote(a, "Lostty", &.{}), "none besides you") != null);
+}
+
+test "claude zone: an agent the owner knows by another name goes by it, with its session name to message" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const file = parse(a,
+        \\{"start":"Wex zone: Lostty.","members":["wt-8","wt-9"],"features":{"wt-8":"session data"},
+        \\ "shown":{"wt-8":"Memory audit","wt-9":"Central installer terminal"}}
+    ).?;
+    const agents = [_]Agent{
+        .{ .name = "Mac memory cleanup audit", .tmux = "wt-8:@1.%1", .sessionId = "s1" },
+        .{ .name = "Central installer terminal", .tmux = "wt-9:@2.%2", .sessionId = "s2" },
+    };
+    const list = try others(a, file.members.?, file.features, file.shown, &agents, "s0", "%0");
+    const line = (try othersLine(a, list)).?;
+    try testing.expect(std.mem.startsWith(u8, line, "Other agents in this zone: Central installer terminal, " ++
+        "Memory audit [message: Mac memory cleanup audit] (session data). With the owner, call each agent"));
+    const note = try listAgentsNote(a, "Lostty", list);
+    try testing.expect(std.mem.indexOf(u8, note, "Memory audit [message: Mac memory cleanup audit] (session data)") != null);
+    try testing.expect(std.mem.endsWith(u8, note, "SendMessage takes the name in brackets."));
 }
