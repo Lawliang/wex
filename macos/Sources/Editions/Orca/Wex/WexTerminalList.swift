@@ -168,7 +168,8 @@ final class WexListModel: ObservableObject {
         // A click on the card already focused changes no focus, and still selects its row.
         clicks = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             guard let self, let canvas = self.canvas, event.window === canvas.window,
-                  let surface = (canvas.window?.contentView as? WexCanvasContent)?.surface,
+                  let content = canvas.window?.contentView as? WexCanvasContent, !content.pagePopup.covers(event.locationInWindow),
+                  let surface = Optional(content.surface),
                   surface.bounds.contains(surface.convert(event.locationInWindow, from: nil)) else { return event }
             DispatchQueue.main.async {
                 self.recipesOpen = false
