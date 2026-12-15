@@ -52,6 +52,13 @@ worktree, and they share one installed app.
 - If `+peers` says an install would drop work the installed build has,
   don't install until that work is merged into your branch, or the user
   says to go ahead.
+- **Installs go through the Central installer terminal.** Don't run
+  `macos/install.sh` yourself, and don't ask the owner whether to
+  install. When work is done: merge `main` into your branch, commit,
+  then SendMessage "Central installer terminal" that the branch is
+  ready, and tell the owner it's queued. The installer merges the ready
+  branches, builds and installs without asking, then tells the owner to
+  Restart to Update when they want it.
 
 ## Editions
 
@@ -78,8 +85,8 @@ Wex is an edition: a branch `edition/<name>` from `main`
   (a merge commit) and build it. Fix what breaks on the edition, not
   in `main`. If a worktree has that branch checked out, tell its
   terminal instead.
-- Don't push `edition/*` branches. Installing an edition follows Other
-  Terminals and asks the owner first, like any install.
+- Don't push `edition/*` branches. Installing an edition goes through
+  the Central installer terminal, like any install.
 
 ## Validate before you report
 
@@ -133,8 +140,9 @@ GitHub team workflow. In this repo these rules win over them:
   Restart to Update, merging into `main` or `UI-improvements`), follow
   Other Terminals.
 - **Ask the user first**, whatever a playbook says about not blocking on
-  the human: installs, Restart to Update, installs on the iPhone,
-  `macos/ship-phone.sh`, and benchmarks. Never quit or kill the user's
+  the human: Restart to Update, installs on the iPhone,
+  `macos/ship-phone.sh`, and benchmarks. Mac installs don't ask: they
+  go through the Central installer terminal (Other Terminals). Never quit or kill the user's
   Wex (`/Applications/Wex.app`): quitting ends every terminal
   session it owns.
 - **Flaky tests:** `BranchesModelTests` and `NotesFolderTests` can fail
