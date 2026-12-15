@@ -237,6 +237,7 @@ struct WexNowLine: View {
         if pin.turn != nil || now.mood != .done {
             let line = Self.short(now)
             HStack(spacing: 6) {
+                if now.mood == .working { WexFidget().orcaSmokeText() }
                 if let tag = line.tag {
                     Text(tag)
                         .font(.system(size: 10, weight: .semibold))
@@ -316,6 +317,23 @@ struct WexNowLine: View {
         case .failed: WexTheme.danger.opacity(0.16)
         case .done: Color(losttyHex: 0xF4F1F6).opacity(0.07)
         }
+    }
+}
+
+/// The dots that turn beside a working step's time in the terminal (the turn-view mod's FIDGET),
+/// beside a working row's now line.
+struct WexFidget: View {
+    static let frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 0.1)) { context in
+            let tick = Int(context.date.timeIntervalSinceReferenceDate * 10)
+            Text(Self.frames[tick % Self.frames.count])
+                .font(.system(size: 13, design: .monospaced))
+                .foregroundStyle(WexTheme.textSecondary)
+        }
+        .frame(width: 9, height: 13)
+        .accessibilityHidden(true)
     }
 }
 

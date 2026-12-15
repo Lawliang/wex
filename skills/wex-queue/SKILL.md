@@ -15,7 +15,7 @@ The owner reads the card, not prose: they use it to see what's coming and to reo
    - `next`: queued, in the order you'll do them. Start each with its number, `1 `, `2 `, so the owner can say
      "do 3 first".
    - `you`: waiting on the owner: a pick, an OK, an answer. Its note is the question, in a few words.
-   - `done`: finished today, with where it went as its note ("installed", "to installer", "in main").
+   - `done`: finished today in this terminal. Its note is "installed" or "waiting to install", nothing else.
 
    Each row's `cells` are the task in a few plain words, then who asked: "you", or "you, via <terminal>" for a
    relayed request. No commit hashes, paths or flags. At most 10 rows. Then `next`: what you'll do next and how
@@ -37,7 +37,17 @@ The owner reads the card, not prose: they use it to see what's coming and to reo
 3. **Reply in one line**: the `next` sentence, or the owner's waiting question if there is one. In Codex or
    Gemini, whose terminals fold command output, paste the printed card in a code block first.
 
+## For the Queue panel
+
+Wex's bottom bar has a Queue button. Its first tap and its Refresh type `/wex-queue panel`, or "Use the wex-queue
+skill, for the Queue panel." Then the card goes to the panel, not the conversation:
+
+- Gather the same rows, and print with `wex +card --panel` (same JSON). Give the call the description "Send the
+  queue to the Queue panel".
+- Reply with nothing more than "Sent to the Queue panel."
+
 ## Don't
 
-- Don't open a page or an artifact for this: the card in the terminal is the answer.
-- Don't list other terminals' tasks as yours. A task you handed off is `done`, with "to <terminal>" as its note.
+- Don't open a page or an artifact for this: the card in the terminal, or in the Queue panel, is the answer.
+- Don't list other terminals' tasks as yours. A task you passed to another terminal leaves this queue: that
+  terminal owns it now, and it doesn't come back.
