@@ -268,10 +268,12 @@ struct CanvasZoneFile: Equatable, Encodable {
     let folder: String?
     var members: [String] = []
     var features: [String: String] = [:]
+    /// Each member's name as the owner sees it, by tmux session.
+    var shown: [String: String] = [:]
     var board: String?
     var claim: String?
 
-    private enum CodingKeys: String, CodingKey { case start, zone, folder, members, features, board, claim }
+    private enum CodingKeys: String, CodingKey { case start, zone, folder, members, features, shown, board, claim }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -280,6 +282,7 @@ struct CanvasZoneFile: Equatable, Encodable {
         try container.encode(folder, forKey: .folder)
         try container.encode(members, forKey: .members)
         if !features.isEmpty { try container.encode(features, forKey: .features) }
+        if !shown.isEmpty { try container.encode(shown, forKey: .shown) }
         try container.encodeIfPresent(board, forKey: .board)
         try container.encodeIfPresent(claim, forKey: .claim)
     }
