@@ -63,6 +63,7 @@ final class OrcaInstallQueueModel: ObservableObject {
     @Published private(set) var inApp: [OrcaInstallQueueItem] = []
     @Published private(set) var installed: Date?
     @Published private(set) var problem: String?
+    @Published private(set) var merged: OrcaInstallQueueGit.Merge?
 
     private weak var card: CardController?
     private var timer: AnyCancellable?
@@ -75,10 +76,14 @@ final class OrcaInstallQueueModel: ObservableObject {
     }
 
     private func read() {
-        guard !reading, let folder = card.flatMap(OrcaInstallQueuePanel.main(of:))?.pwd else { return }
+        guard !reading, let pane = card.flatMap(OrcaInstallQueuePanel.main(of:)) else { return }
         reading = true
+        let surface = pane.id.uuidString, reported = pane.pwd
         DispatchQueue.global(qos: .utility).async {
-            let read = OrcaInstallQueueGit.read(folder: folder, app: URL(fileURLWithPath: "/Applications/Wex.app"))
+            let listing = TmuxClient().run(["list-panes", "-a", "-F", "#{@lostty_surface}\t#{pane_current_path}"])
+            let read = OrcaInstallQueueGit.folder(of: surface, in: listing ?? "", reported: reported).map {
+                OrcaInstallQueueGit.read(folder: $0, app: URL(fileURLWithPath: "/Applications/Wex.app"))
+            } ?? OrcaInstallQueueGit.Read(problem: "Can't tell this terminal's folder yet.")
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 reading = false
@@ -86,6 +91,7 @@ final class OrcaInstallQueueModel: ObservableObject {
                 if inApp != read.inApp { inApp = read.inApp }
                 if installed != read.installed { installed = read.installed }
                 if problem != read.problem { problem = read.problem }
+                if merged != read.merged { merged = read.merged }
             }
         }
     }
@@ -99,10 +105,29 @@ enum OrcaInstallQueueGit {
         var inApp: [OrcaInstallQueueItem] = []
         var installed: Date?
         var problem: String?
+        var merged: Merge?
+    }
+
+    /// The last pull request merged into `main`, as GitHub's merge commit names it.
+    struct Merge: Equatable {
+        let number: Int
+        let url: URL?
+        let date: Date
+    }
+
+    /// The pane's folder: where tmux says its program runs (an agent may never report it), else the one its
+    /// shell reported.
+    static func folder(of surface: String, in listing: String, reported: String?) -> String? {
+        for line in listing.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: "\t", maxSplits: 1).map(String.init)
+            if fields.count == 2, fields[0] == surface, fields[1].hasPrefix("/") { return fields[1] }
+        }
+        return reported.flatMap { $0.hasPrefix("/") ? $0 : nil }
     }
 
     static func read(folder: String, app: URL) -> Read {
         var read = Read()
+        read.merged = lastMerge(folder)
         let plist = app.appendingPathComponent("Contents/Info.plist")
         read.installed = (try? FileManager.default.attributesOfItem(atPath: plist.path))?[.modificationDate] as? Date
         guard let built = NSDictionary(contentsOf: plist)?["LosttyBuildCommit"] as? String, !built.isEmpty,
@@ -134,8 +159,36 @@ enum OrcaInstallQueueGit {
                 items.append(OrcaInstallQueueItem(id: fields[0], title: plain(fields[2]), from: nil))
             }
         }
+        // A merge's side can reach past the range (a PR merge brings back what was installed): keep only
+        // the range's own changes.
+        let own = Set((git(folder, ["log", "--no-merges", "--format=%H", range]) ?? "").split(separator: "\n").map(String.init))
         var seen = Set<String>()
-        return items.filter { seen.insert($0.id).inserted }
+        return items.filter { own.contains($0.id) && seen.insert($0.id).inserted }
+    }
+
+    static func lastMerge(_ folder: String) -> Merge? {
+        guard let line = git(folder, ["log", "-1", "--first-parent", "-E", "--grep=^Merge pull request #[0-9]+",
+                                      "--format=%ct%x09%s", "main"]),
+              let merge = merge(line, remote: git(folder, ["remote", "get-url", "origin"])) else { return nil }
+        return merge
+    }
+
+    /// "1765800000\tMerge pull request #12 from Lawliang/wt-9" and origin's URL → PR 12 and its page.
+    static func merge(_ line: String, remote: String?) -> Merge? {
+        let fields = line.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "\t", maxSplits: 1)
+        guard fields.count == 2, let seconds = TimeInterval(fields[0]),
+              let hash = fields[1].range(of: "#") else { return nil }
+        guard let number = Int(fields[1][hash.upperBound...].prefix { $0.isNumber }) else { return nil }
+        return Merge(number: number, url: repoPage(remote).flatMap { URL(string: "\($0)/pull/\(number)") },
+                     date: Date(timeIntervalSince1970: seconds))
+    }
+
+    /// "git@github.com:Lawliang/wex.git" or "https://github.com/Lawliang/wex.git" → "https://github.com/Lawliang/wex".
+    static func repoPage(_ remote: String?) -> String? {
+        guard var path = remote?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
+        if path.hasSuffix(".git") { path.removeLast(4) }
+        if path.hasPrefix("git@github.com:") { return "https://github.com/" + path.dropFirst("git@github.com:".count) }
+        return path.hasPrefix("https://github.com/") ? path : nil
     }
 
     /// "Merge branch 'wex-card' into wt-9" → "wex-card".
@@ -170,23 +223,53 @@ enum OrcaInstallQueueGit {
     }
 }
 
+/// The merged PR's link: a soft tile on hover, a deeper one while pressed (no fade with Reduce Motion),
+/// and the focus ring from the keyboard.
+struct OrcaInstallQueueLinkStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        LinkBody(configuration: configuration)
+    }
+
+    private struct LinkBody: View {
+        let configuration: Configuration
+        @State private var hovered = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .brightness(hovered ? 0.12 : 0)
+                .background(RoundedRectangle(cornerRadius: 6).fill(
+                    configuration.isPressed ? WexTheme.rowSelected : hovered ? WexTheme.rowHover : .clear))
+                .contentShape(RoundedRectangle(cornerRadius: 6))
+                .onHover { hovered = $0 }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.08), value: configuration.isPressed)
+        }
+    }
+}
+
 struct OrcaInstallQueueList: View {
     @ObservedObject var model: OrcaInstallQueueModel
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                if let problem = model.problem {
-                    Text(problem).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
-                } else {
-                    section("NEXT INSTALL", model.next, tint: WexTheme.accent, empty: "Nothing new since the last install.")
-                    section("INSTALLED, NOT IN MAIN", model.inApp, tint: WexTheme.success, empty: "Main has everything installed.")
+                if let merged = model.merged {
+                    mergedLine(merged)
                 }
                 if let installed = model.installed {
                     Text("Installed \(installed.formatted(.relative(presentation: .named)))")
                         .font(.system(size: 11))
                         .foregroundStyle(WexTheme.success)
-                        .padding(.top, 4)
+                }
+                if let problem = model.problem {
+                    Text(problem).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
+                } else {
+                    section("NEXT INSTALL", model.next, tint: WexTheme.accent, empty: "Nothing new since the last install.")
+                    section("INSTALLED, NOT IN MAIN", model.inApp, tint: WexTheme.success, empty: "Main has everything installed.")
                 }
             }
             .padding(10)
@@ -194,6 +277,29 @@ struct OrcaInstallQueueList: View {
         }
         .background(WexTheme.terminalBackground)
         .overlay(alignment: .leading) { Rectangle().fill(WexTheme.rowRule).frame(width: 1) }
+    }
+
+    private func mergedLine(_ merged: OrcaInstallQueueGit.Merge) -> some View {
+        Button {
+            guard let url = merged.url else { return }
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            NSWorkspace.shared.open(url)
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                (Text("✓ Merged into main · ").foregroundColor(WexTheme.textSecondary)
+                    + Text("PR #\(merged.number)").foregroundColor(WexTheme.accent).underline())
+                    .font(.system(size: 11.5, weight: .medium))
+                Text(merged.date.formatted(.relative(presentation: .named)))
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(WexTheme.textSecondary)
+            }
+        }
+        .buttonStyle(OrcaInstallQueueLinkStyle())
+        .disabled(merged.url == nil)
+        .backport.pointerStyle(.link)
+        .help(merged.url?.absoluteString ?? "")
+        .accessibilityLabel("Open pull request \(merged.number) on GitHub")
+        .padding(.horizontal, -6)
     }
 
     @ViewBuilder

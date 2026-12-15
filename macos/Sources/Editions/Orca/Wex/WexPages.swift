@@ -425,6 +425,8 @@ final class WexPagePopup: NSView {
 
     override init(frame: NSRect) {
         super.init(frame: frame)
+        // Over the dim and the bar, the arrow, whatever cursor the canvas behind had set.
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.cursorUpdate, .activeAlways, .inVisibleRect], owner: self))
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.withAlphaComponent(0.5).cgColor
         panel.wantsLayer = true
@@ -480,6 +482,9 @@ final class WexPagePopup: NSView {
         }
         // The page has the keys, so ⌘+, ⌘− and ⌘0 size it; nothing behind it takes them or the pointer.
         (window as? CanvasWindow)?.shield = self
+        // It opens under the pointer, which may still wear a terminal's I-beam or a resize arrow.
+        NSCursor.arrow.set()
+        window?.invalidateCursorRects(for: self)
         window?.makeFirstResponder(view?.web)
     }
 
@@ -502,6 +507,8 @@ final class WexPagePopup: NSView {
             MainActor.assumeIsolated {
                 guard let self, self.page == nil else { return }
                 self.isHidden = true
+                // The canvas's own cursor comes back at the pointer's next move.
+                self.window?.invalidateCursorRects(for: self)
                 self.view?.removeFromSuperview()
                 self.view = nil
             }
@@ -572,6 +579,8 @@ final class WexPagePopup: NSView {
 
     // With Wex in the back, the first click on the popup still lands.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func cursorUpdate(with event: NSEvent) { NSCursor.arrow.set() }
 
     // While it's open, no click goes past it to the canvas.
     override func mouseUp(with event: NSEvent) {}

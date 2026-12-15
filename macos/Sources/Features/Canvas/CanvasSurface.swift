@@ -632,9 +632,10 @@ final class CanvasSurfaceView: NSView {
 
     /// Whether a click at `point` (in the window) is on what floats over
     /// the cards: the + menu, the selection's bar, the dock, a
-    /// notification, or a zone's label no card covers there.
+    /// notification, or a zone's label no card covers there. Off the canvas
+    /// counts too: a card scrolled under the side menu takes no click there.
     func floats(at point: NSPoint) -> Bool {
-        addMenu.covers(point) || selectionBar.covers(point) || dock.covers(point)
+        !bounds.contains(convert(point, from: nil)) || addMenu.covers(point) || selectionBar.covers(point) || dock.covers(point)
             || arrows.hitTest(convert(point, from: nil)) != nil
             || trail.hitTest(convert(point, from: nil)) != nil
             || notifications.hitTest(convert(point, from: nil)) != nil
