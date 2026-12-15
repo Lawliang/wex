@@ -120,12 +120,12 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
   it never snowballs.
-- **Finished helpers get closed.** An agent is told which helpers it
-  opened are finished (their agent idle a minute or more) at three points:
+- **Helpers stay open until their feature is done.** An agent is told which
+  helpers it opened are idle (a minute or more) at three points:
   when it opens another helper, with your next message, and in
-  `wex +peers` before an install or merge. It closes each one, once it has
-  read the answer, with `wex +close-terminal '<id>'`; the tab goes with
-  it. The command only closes the caller's own helpers, and not while one
+  `wex +peers` before an install or merge. It sends follow-ups to the same
+  helper, and closes it only when the feature is done, with
+  `wex +close-terminal '<id>'`; the tab goes with it. The command only closes the caller's own helpers, and not while one
   is still working.
 - **Helpers share their royal's card.** When an agent opens a helper for
   its own work, the helper doesn't get a card of its own: it joins the

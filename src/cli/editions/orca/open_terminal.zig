@@ -183,8 +183,8 @@ pub fn run(alloc: Allocator, argv: []const []const u8, out: *std.Io.Writer, err:
             const pane = parts.next() orelse "";
             try out.print("opened {s} {s} pane {s}\n", .{ id_of_session, name, pane });
             if (whereItWent(parts.next() orelse "")) |where| try out.writeAll(where);
-            try out.print("Next: it works on its own. Read its screen with `tmux -L lostty capture-pane -p -t '{s}'`. Once you've read its answer, close it with `wex +close-terminal '{s}'`.\n", .{ id_of_session, id_of_session });
-            // Opening one: the helpers this terminal is done with.
+            try out.print("Next: it works on its own. Read its screen with `tmux -L lostty capture-pane -p -t '{s}'`. " ++ helpers.keep_open ++ "{s}'`.\n", .{ id_of_session, id_of_session });
+            // Opening one: the helpers this terminal already has idle.
             if (helpers.note(alloc, id_of_session)) |text| try out.writeAll(text);
             return 0;
         },
