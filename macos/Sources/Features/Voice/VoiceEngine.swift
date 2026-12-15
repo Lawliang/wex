@@ -14,6 +14,10 @@ actor VoiceEngine {
     static let words = ["Wex", "Claude", "Codex", "Gemini", "backtick", "worktree", "tmux", "Ghostty", "GitHub"]
     /// Under half a second of sound has no words yet.
     static let shortest = 8000
+    static let sampleRate: Double = 16000
+    /// How far behind the end of the recording a word must end before it
+    /// shows: the model has heard past it, so it won't take it back.
+    static let behind: TimeInterval = 0.7
 
     private struct Loaded {
         let models: AsrModels
@@ -22,7 +26,7 @@ actor VoiceEngine {
     }
 
     private var loading: Task<Loaded, Error>?
-    private var last: Task<String, Error>?
+    private var last: Task<VoiceHeard, Error>?
 
     /// The models are on this Mac, so loading them downloads nothing.
     static var isDownloaded: Bool {
@@ -37,7 +41,13 @@ actor VoiceEngine {
     /// The words in `samples` (16 kHz mono). One pass at a time: FluidAudio
     /// lets go of its models when a pass ends, under any other still going.
     func text(of samples: [Float]) async throws -> String {
-        guard samples.count >= Self.shortest else { return "" }
+        try await heard(samples).text
+    }
+
+    /// The words in `samples`, and how many of them, from the first, end
+    /// `behind` the end of the recording.
+    func heard(_ samples: [Float]) async throws -> VoiceHeard {
+        guard samples.count >= Self.shortest else { return VoiceHeard(text: "", settled: 0) }
         let before = last
         let pass = Task {
             _ = try? await before?.value
@@ -47,13 +57,43 @@ actor VoiceEngine {
         return try await pass.value
     }
 
-    private func pass(over samples: [Float]) async throws -> String {
+    private func pass(over samples: [Float]) async throws -> VoiceHeard {
         let loaded = try await loaded()
         try await loaded.manager.loadModels(loaded.models)
         var state = TdtDecoderState.make(decoderLayers: await loaded.manager.decoderLayerCount)
         let result = try await loaded.manager.transcribe(samples, decoderState: &state)
-        guard let words = loaded.words, let timings = result.tokenTimings else { return result.text }
-        return await words.rescore(text: result.text, tokenTimings: timings, audioSamples: samples)?.text ?? result.text
+        var text = result.text
+        if let words = loaded.words, let timings = result.tokenTimings {
+            text = await words.rescore(text: result.text, tokenTimings: timings, audioSamples: samples)?.text ?? result.text
+        }
+        let count = text.split(whereSeparator: \.isWhitespace).count
+        let duration = Double(samples.count) / Self.sampleRate
+        let settled = result.tokenTimings.map {
+            Self.settled(Self.wordEnds($0.map { ($0.token, $0.endTime) }), duration: duration)
+        } ?? max(0, count - 1)
+        return VoiceHeard(text: text, settled: min(settled, count))
+    }
+
+    /// When each word ends: a token that starts with a space or "▁", or
+    /// follows one that is only that, starts a word.
+    static func wordEnds(_ tokens: [(token: String, end: TimeInterval)]) -> [TimeInterval] {
+        var ends: [TimeInterval] = []
+        var starts = true
+        for (token, end) in tokens {
+            let gap = token.hasPrefix(" ") || token.hasPrefix("\u{2581}")
+            guard !token.trimmingCharacters(in: CharacterSet(charactersIn: " \u{2581}")).isEmpty else {
+                starts = starts || gap
+                continue
+            }
+            if ends.isEmpty || starts || gap { ends.append(end) } else { ends[ends.count - 1] = end }
+            starts = false
+        }
+        return ends
+    }
+
+    /// How many words, from the first, end `behind` the end of the recording.
+    static func settled(_ ends: [TimeInterval], duration: TimeInterval) -> Int {
+        ends.prefix { $0 <= duration - behind }.count
     }
 
     private func loaded() async throws -> Loaded {
@@ -139,5 +179,11 @@ final class VoiceRecorder: @unchecked Sendable {
             self.rms = rms
         }
     }
+}
+/// What one pass heard: its words, and how many of them, from the first,
+/// are far enough behind the end of the recording to show.
+struct VoiceHeard: Equatable, Sendable {
+    let text: String
+    let settled: Int
 }
 #endif

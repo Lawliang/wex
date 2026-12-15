@@ -170,14 +170,14 @@ final class VoiceDictation {
         let heard = take.recorder.heard
         take.listening = true
         Task {
-            let words = try? await VoiceEngine.shared.text(of: heard.samples)
+            let words = try? await VoiceEngine.shared.heard(heard.samples)
             take.listening = false
             guard self.take === take else { return }
             let model = take.captions.model
             let now = Date()
             if let words {
                 model.note = nil
-                model.words.heard(words, now: now)
+                model.words.heard(words.text, settled: words.settled, now: now)
                 take.field?.voiceHeard(model.words.text)
             }
             let step = take.watch.update(VoiceFrame(words: model.words.text, level: heard.level), now: now)
