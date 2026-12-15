@@ -270,8 +270,7 @@ struct WexChrome: View {
 
     /// The plate hugs the logo shown (the artifact's flex box): its padding 8 and 1pt border after it.
     static func plateWidth(block: Bool) -> CGFloat {
-        let box = block ? WexLogoArt.blockBox : WexLogoArt.tileBox
-        return logoX + (block ? 13 : 17) * box.width / box.height + 8 + 1
+        logoX + WexLogoView.size(block: block).width + 8 + 1
     }
 
     @AppStorage("WexLogoBlock") private var block = false
@@ -300,7 +299,7 @@ struct WexChrome: View {
             .offset(x: Self.buttonX, y: 8)
             ZStack(alignment: .topLeading) {
                 if state.hidden {
-                    WexLogoView(height: 17)
+                    WexLogoView()
                         .frame(height: 40)
                         // Centered it lands 0.5pt below the artifact's.
                         .offset(y: -0.5)
