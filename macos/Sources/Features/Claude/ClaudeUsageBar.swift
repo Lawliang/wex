@@ -451,57 +451,6 @@ enum ClaudeUsageFont {
     }
 }
 
-/// The Usage app's popover: the weekly limit, when it resets, and what the
-/// used part went to (UsageSplit); then each model's own weekly limit,
-/// such as Fable's (`ClaudeModelLimits`).
-struct ClaudeUsageDetails: View {
-    @ObservedObject var usage: ClaudeUsageRuntime
-    let accent: Color
-    @ObservedObject var breakdown: UsageBreakdownRuntime = .shared
-    @ObservedObject var modelLimits: ClaudeModelLimits = .shared
-
-    var body: some View {
-        let percent = usage.percent(.weekly) ?? 0
-        VStack(alignment: .leading, spacing: 3) {
-            meter(ClaudeUsageMetric.weekly.title, percent)
-            Text(usage.sevenDay?.resetsAt.map { ClaudeUsageFormat.reset($0, now: usage.now()) } ?? " ")
-                .font(ClaudeUsageFont.font(size: 10))
-                .foregroundStyle(.secondary)
-            if let split = breakdown.breakdown(.weekly, usage: usage) {
-                UsageSplit(breakdown: split)
-            } else if let line = breakdown.line(.weekly, usage: usage) {
-                Text(line)
-                    .font(ClaudeUsageFont.font(size: 10))
-                    .foregroundStyle(.secondary)
-            }
-            ForEach(modelLimits.limits, id: \.name) { limit in
-                meter(limit.name, limit.percent).padding(.top, 8)
-                Text(limit.reset.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? " ")
-                    .font(ClaudeUsageFont.font(size: 10))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .font(ClaudeUsageFont.font(size: 12))
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-        .frame(width: 320)
-        .onAppear {
-            breakdown.refresh()
-            modelLimits.refresh()
-        }
-    }
-
-    private func meter(_ title: String, _ percent: Double) -> some View {
-        HStack(spacing: 0) {
-            Text(title)
-            Spacer(minLength: 10)
-            (ClaudeUsageBlocks.text(percent, accent: accent, empty: Color.primary.opacity(0.25))
-                + Text(" " + ClaudeUsageFormat.percent(percent)))
-                .fixedSize()
-        }
-    }
-}
-
 extension NSColor {
     /// Relative luminance above the midpoint: dark ink reads better on it.
     var isLight: Bool {
