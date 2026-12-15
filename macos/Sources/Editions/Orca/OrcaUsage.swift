@@ -18,6 +18,7 @@ enum OrcaUsage {
         case .branchSummary: "branch summaries"
         case .recapTitle: "terminal names"
         case .wexAsk: "questions"
+        case .queue: "queue cards"
         case .taskSummary: "task lines"
         case .sharpen: "sharpening"
         }

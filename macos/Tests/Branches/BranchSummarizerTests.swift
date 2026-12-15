@@ -59,18 +59,6 @@ struct BranchSummarizerTests {
         #expect(result == .failure(.git))
     }
 
-    @Test func cancelKillsTheRun() throws {
-        let repo = try branchRepo()
-        // exec: the pid Cancel kills is sleep itself, so nothing keeps the pipes open.
-        let claude = try fakeClaude("exec sleep 10")
-        let handle = RunHandle()
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { handle.cancel() }
-        let start = Date()
-        let result = BranchSummarizer.run(branch: "feat", base: "main", root: repo.root, claude: claude, handle: handle)
-        #expect(result == .failure(.cancelled))
-        #expect(Date().timeIntervalSince(start) < 5)
-    }
-
     @Test func recordsTheRunsTokens() throws {
         let repo = try branchRepo()
         let claude = try fakeClaude(

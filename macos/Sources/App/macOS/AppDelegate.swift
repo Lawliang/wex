@@ -244,6 +244,8 @@ class AppDelegate: NSObject,
 
         // Initial config loading
         ghosttyConfigDidChange(config: ghostty.config)
+        // Wex: the fonts it can draw now, to tell later whether a new terminal font needs a restart.
+        TerminalFontRestart.start()
 
         // Start our update checker.
         updateController.startUpdater()
@@ -938,6 +940,8 @@ class AppDelegate: NSObject,
         ] as? Ghostty.Config else { return }
 
         ghosttyConfigDidChange(config: config)
+        // Wex: a new terminal font that only shows after a restart asks for one.
+        DispatchQueue.main.async { TerminalFontRestart.configReloaded() }
     }
 
     @objc private func ghosttyBellDidRing(_ notification: Notification) {

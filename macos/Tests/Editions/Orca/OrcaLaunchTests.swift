@@ -101,6 +101,7 @@ struct OrcaLaunchTests {
         #expect(OrcaRowTitles.job(json: "not json") == nil)
         #expect(OrcaRowTitles.shown("Build") == "Feature")
         #expect(OrcaRowTitles.shown("Bug fix") == "Feature")
+        #expect(OrcaRowTitles.shown("Installer") == "Installer")
         #expect(OrcaRowTitles.shown(nil) == nil)
     }
 

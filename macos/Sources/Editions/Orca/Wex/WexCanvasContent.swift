@@ -63,7 +63,7 @@ final class WexCanvasContent: NSView {
             guard let self else { return }
             ask.close()
             WexPages.shared.opened(page.path)
-            self.pagePopup.show(page.url, title: page.title)
+            self.pagePopup.show(page.url, title: page.title, listed: page.path)
         }
         let toast = sideMenu.toast
         list.toast = { [weak toast] text in toast?.show(text) }
@@ -168,18 +168,19 @@ final class WexCanvasContent: NSView {
 
     /// `wex +visual` from `pane`: the page goes under its terminal's row in the side menu (a
     /// helper's, under its card's main terminal), shown, and scrolled to. Open already, it reloads.
-    func listPage(_ page: URL, from pane: UUID) {
+    func listPage(_ page: URL, category: WexPages.Category?, from pane: UUID) {
         let card = sideMenu.canvas?.cards.first { $0.surfaceTree.contains { $0.id == pane } }
         let rows = card.map { WexSnapshot.mainPanes(of: $0).map(\.id) } ?? []
         let row = rows.contains(pane) ? pane : rows.first ?? pane
         sideMenu.model.refresh()
-        WexPages.shared.add(page, pane: row)
+        WexPages.shared.add(page, category: category, pane: row)
         let list = sideMenu.list
         list.expand(row)
         list.reveal = "f" + page.path
         if pagePopup.page?.path == page.path {
             WexPages.shared.opened(page.path)
-            pagePopup.show(page, title: WexPages.shared.pages(of: row).first { $0.path == page.path }?.title ?? page.lastPathComponent)
+            pagePopup.show(page, title: WexPages.shared.pages(of: row).first { $0.path == page.path }?.title ?? page.lastPathComponent,
+                           listed: page.path)
         }
     }
 
@@ -270,8 +271,7 @@ struct WexChrome: View {
 
     /// The plate hugs the logo shown (the artifact's flex box): its padding 8 and 1pt border after it.
     static func plateWidth(block: Bool) -> CGFloat {
-        let box = block ? WexLogoArt.blockBox : WexLogoArt.tileBox
-        return logoX + (block ? 13 : 17) * box.width / box.height + 8 + 1
+        logoX + WexLogoView.size(block: block).width + 8 + 1
     }
 
     @AppStorage("WexLogoBlock") private var block = false
@@ -300,7 +300,7 @@ struct WexChrome: View {
             .offset(x: Self.buttonX, y: 8)
             ZStack(alignment: .topLeading) {
                 if state.hidden {
-                    WexLogoView(height: 17)
+                    WexLogoView()
                         .frame(height: 40)
                         // Centered it lands 0.5pt below the artifact's.
                         .offset(y: -0.5)
