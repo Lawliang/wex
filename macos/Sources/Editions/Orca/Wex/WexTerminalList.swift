@@ -214,13 +214,13 @@ final class WexListModel: ObservableObject {
         }
     }
 
-    /// A terminal's row: selects it, pans to its card, and flashes the pane.
+    /// A terminal's row: selects it, pans to its card, and flashes the whole card.
     func activate(pane id: UUID) {
         selection = .pane(id)
         recipesOpen = false
         guard let canvas, let card = model.snapshot.panes.first(where: { $0.id == id })?.card else { return }
         canvas.wexPan(toCard: card)
-        canvas.wexFlash(pane: id)
+        canvas.wexFlash(card: card)
     }
 
     /// A zone's header or row: selects it, pans to the zone and flashes its edge.
