@@ -57,13 +57,6 @@ worktree, and they share one installed app.
 - If `+peers` says an install would drop work the installed build has,
   don't install until that work is merged into your branch, or the user
   says to go ahead.
-- **Installs go through the Central installer terminal.** Don't run
-  `macos/install.sh` yourself, and don't ask the owner whether to
-  install. When work is done: merge `main` into your branch, commit,
-  then SendMessage "Central installer terminal" that the branch is
-  ready, and tell the owner it's queued. The installer merges the ready
-  branches, builds and installs without asking, then tells the owner to
-  Restart to Update when they want it.
 
 ## Editions
 
@@ -128,18 +121,9 @@ below are for any other edition.
 
 [pstack](https://github.com/cursor/plugins/tree/main/pstack) runs here as
 a Claude Code plugin (`/pstack:poteto-mode`). Its playbooks assume a
-GitHub team workflow. In this repo these rules win over them:
+GitHub team workflow. In this repo these rules, and the team rules in
+`.wex/team/rules/` (git, installs, deleting files), win over them:
 
-- **No PRs.** The "Opening a PR" step ends at small, ordered commits on
-  your branch. Skip PR, babysit, shipping and autopilot-full steps with
-  pstack's one-line note (`Skipped here: <step>. AGENTS.md: no PRs.`).
-- **`main` is the base.** Finished work merges into `main` as a merge
-  commit when the user says, after `+peers` and the full test suites.
-  Then push `main` to `origin`. The repo is public: push nothing else
-  unless the user asks, and never force-push.
-- **Commit titles follow this repo**, not Conventional Commits:
-  `lostty: <area>: <what is now true>`, such as
-  `lostty: canvas: the + button opens one tickets panel`.
 - **Worktrees** go in `.claude/worktrees/<name>`, branched from the branch
   the user names (usually `main`). Never switch
   the main checkout's branch, and never `git reset --hard` a branch that
@@ -166,14 +150,6 @@ GitHub team workflow. In this repo these rules win over them:
 - **Upstream code.** no-comments, unslop and the comment rule apply only
   to code Wex writes. Never remove or reformat upstream Ghostty
   comments or code.
-- **Git.** Commit often on your own branch: `wip:` and repro-first
-  commits are fine. Rebase, amend or move only your own branch, before
-  anything has merged it. Never main, UI-improvements, or a branch
-  another worktree has checked out or merged from. Never `reset --hard`
-  such a branch, and never reset from `origin`: pass work between
-  subagents with local merges. Merge into main or UI-improvements only
-  when the user says, after Other Terminals, as a merge commit, not a
-  squash.
 - **Worktree cleanup** runs only when the user asks, and shows the list
   first. It never deletes simulators, caches (DerivedData, DeviceSupport,
   brew, pnpm), `~/Library/Caches/LosttyBench`, the orca workspace, or a
