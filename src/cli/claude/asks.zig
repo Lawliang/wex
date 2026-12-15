@@ -5,8 +5,8 @@
 //! what a message holds, and when it first shows the pane after a launch.
 //! Only the owner can read it. Once the agent leaves, it waits as `.gone`,
 //! in case the same conversation is opened again, or the agent was only
-//! suspended. A prompt the sharpener rewrote is kept as it was typed:
-//! `+sharpen-log` leaves both beside it, as `.typed`, just before.
+//! suspended. A prompt the sharpener rewrote is kept as the agent got it,
+//! the words its terminal shows.
 //! See docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md.
 
 const std = @import("std");
@@ -28,7 +28,6 @@ const file_max = 256 << 10;
 const kept_lines = 10;
 /// `PaneTurns` (macOS) gives it the same one when a shell takes the pane back.
 const gone_suffix = ".gone";
-const typed_suffix = ".typed";
 
 /// The words of the prompt a hook's input names, unless another agent or a
 /// finished task sent them: `raw` is as the agent sent it, as only Claude's
@@ -78,33 +77,13 @@ pub fn keep(alloc: Allocator, file: []const u8, by: By, text: []const u8, id: []
         const gone = beside(alloc, file, gone_suffix) catch return false;
         if (isFrom(alloc, gone, id)) std.fs.renameAbsolute(gone, file) catch {};
     }
-    const own = if (by == .you) takeTyped(alloc, file, text) orelse text else text;
-    const line = entry(alloc, by, own, id, at_ms) catch return false;
+    const line = entry(alloc, by, text, id, at_ms) catch return false;
     append(alloc, file, line) catch return false;
     return true;
 }
 
 fn beside(alloc: Allocator, file: []const u8, suffix: []const u8) Allocator.Error![]u8 {
     return std.mem.concat(alloc, u8, &.{ file, suffix });
-}
-
-/// The sharpener is about to send `sent` in place of `original`.
-pub fn rewritten(alloc: Allocator, file: []const u8, original: []const u8, sent: []const u8) void {
-    const json = std.json.Stringify.valueAlloc(alloc, .{ .original = original, .sent = sent }, .{}) catch return;
-    const typed = beside(alloc, file, typed_suffix) catch return;
-    if (std.fs.path.dirname(file)) |dir| std.fs.cwd().makePath(dir) catch return;
-    const f = std.fs.createFileAbsolute(typed, .{ .mode = 0o600 }) catch return;
-    defer f.close();
-    f.writeAll(json) catch {};
-}
-
-/// What was typed, when the sharpener sent `text` in its place.
-fn takeTyped(alloc: Allocator, file: []const u8, text: []const u8) ?[]const u8 {
-    const typed = beside(alloc, file, typed_suffix) catch return null;
-    const json = std.fs.cwd().readFileAlloc(alloc, typed, 4 << 20) catch return null;
-    std.fs.deleteFileAbsolute(typed) catch {};
-    const value = std.json.parseFromSliceLeaky(Value, alloc, json, .{}) catch return null;
-    return if (std.mem.eql(u8, field(value, "sent") orelse return null, text)) field(value, "original") else null;
 }
 
 /// The agent left the pane.
@@ -306,19 +285,4 @@ test "asks: a full file keeps your request, however many replies ago" {
     try testing.expect(std.mem.indexOf(u8, text, "make the cards wider") != null);
     var lines = std.mem.splitScalar(u8, std.mem.trimRight(u8, text, "\n"), '\n');
     while (lines.next()) |line| _ = try std.json.parseFromSliceLeaky(Value, a, line, .{});
-}
-
-test "asks: a prompt the sharpener rewrote is kept as you typed it" {
-    var tmp = testing.tmpDir(.{});
-    defer tmp.cleanup();
-    var arena = std.heap.ArenaAllocator.init(testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const file = try std.fs.path.join(a, &.{ try tmp.dir.realpathAlloc(a, "."), "p.jsonl" });
-    rewritten(a, file, "ok so fix the bar", "Fix the bottom bar.");
-    try testing.expect(keep(a, file, .you, "Fix the bottom bar.", "s1", 1));
-    rewritten(a, file, "never sent", "Not this one.");
-    try testing.expect(keep(a, file, .you, "yes", "s1", 2));
-    const text = try tmp.dir.readFileAlloc(a, "p.jsonl", 1 << 16);
-    try testing.expect(std.mem.indexOf(u8, text, "ok so fix the bar") != null and std.mem.indexOf(u8, text, "never sent") == null);
 }
