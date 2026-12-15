@@ -15,6 +15,15 @@ struct OrcaInstallQueueTests {
         #expect(OrcaInstallQueueGit.branch(ofMerge: "Merge main into wex-artifact-port") == nil)
     }
 
+    @Test func theLastMergedPRLinksToItsPage() throws {
+        let merge = try #require(OrcaInstallQueueGit.merge("1765800000\tMerge pull request #12 from Lawliang/wt-9\n",
+                                                           remote: "git@github.com:Lawliang/wex.git\n"))
+        #expect(merge.number == 12)
+        #expect(merge.url?.absoluteString == "https://github.com/Lawliang/wex/pull/12")
+        #expect(OrcaInstallQueueGit.repoPage("https://github.com/Lawliang/wex.git") == "https://github.com/Lawliang/wex")
+        #expect(OrcaInstallQueueGit.merge("1765800000\tMerge main into wt-9", remote: nil) == nil)
+    }
+
     @Test func theQueueListsWhatABranchAddsPastTheInstalledBuild() throws {
         let repo = FileManager.default.temporaryDirectory.appendingPathComponent("queue-\(UUID().uuidString)").path
         func git(_ args: String...) throws {
@@ -37,6 +46,14 @@ struct OrcaInstallQueueTests {
         let items = OrcaInstallQueueGit.items(repo, "main..HEAD")
         #expect(items.map(\.title) == ["The panel shows", "Pills stack"])
         #expect(items.map(\.from) == [nil, "side"])
+        // A PR merge into main past what was installed lists only what's new.
+        try git("tag", "installed")
+        try git("checkout", "-q", "main")
+        try git("merge", "-q", "--no-ff", "wt", "-m", "Merge pull request #3 from o/wt")
+        try git("checkout", "-q", "wt")
+        try git("merge", "-q", "--ff-only", "main")
+        try git("commit", "-q", "--allow-empty", "-m", "lostty: queue: a new change")
+        #expect(OrcaInstallQueueGit.items(repo, "installed..HEAD").map(\.title) == ["A new change"])
     }
 }
 #endif
