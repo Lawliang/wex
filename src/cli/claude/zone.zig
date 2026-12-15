@@ -218,7 +218,8 @@ pub fn othersLine(alloc: Allocator, list: []const Peer) Allocator.Error!?[]const
     const line = try std.fmt.allocPrint(alloc, "Other agents in this zone: {s}.", .{try std.mem.join(alloc, ", ", names.items)});
     if (!any_feature) return line;
     return try std.fmt.allocPrint(alloc, "{s}\nIf the owner asks for another agent's feature, don't start it: " ++
-        "say whose it is, and on a yes send the request, word for word, to that agent with SendMessage.", .{line});
+        "send the request, word for word, to that agent with SendMessage, then tell the owner whose it is. " ++
+        "If it's unclear whose it is, ask the owner.", .{line});
 }
 
 /// Whether a hook's input is for Claude Code's ListAgents.
@@ -442,8 +443,9 @@ test "claude zone: the brief names each other agent's feature and how to pass a 
     };
     const line = (try othersLine(a, try others(a, file.members.?, file.features, &agents, "s1", "%1"))).?;
     try testing.expectEqualStrings("Other agents in this zone: media-fix-02 (Karaoke), notes-4.\n" ++
-        "If the owner asks for another agent's feature, don't start it: say whose it is, " ++
-        "and on a yes send the request, word for word, to that agent with SendMessage.", line);
+        "If the owner asks for another agent's feature, don't start it: " ++
+        "send the request, word for word, to that agent with SendMessage, then tell the owner whose it is. " ++
+        "If it's unclear whose it is, ask the owner.", line);
 }
 
 test "claude zone: a hook's session id" {
