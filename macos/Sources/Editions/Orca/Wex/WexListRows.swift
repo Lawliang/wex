@@ -188,12 +188,12 @@ struct WexPaneRow: View {
             }
         }
         .frame(height: Self.nameLine)
-        // The smoke stays behind the name's line, clear of the line under it.
+        if !pane.isShell { WexNowLine(pane: pane.id).padding(.leading, 21) }
+        }
+        // The smoke fills the whole row, from where its words end.
         .padding(.horizontal, 8)
         .wexRowSmoke(working: pane.status == .working, ink: zone.map { WexTheme.nsZone(snapshot.color(of: $0)) })
         .padding(.horizontal, -8)
-        if !pane.isShell { WexNowLine(pane: pane.id).padding(.leading, 21) }
-        }
         .modifier(WexRowChrome(list: list, key: Self.key(pane), rule: rule, label: pane.name) {
             list.activate(pane: pane.id)
         })
@@ -235,41 +235,69 @@ struct WexNowLine: View {
     var body: some View {
         let now = pin.now
         if pin.turn != nil || now.mood != .done {
-            let (tag, text) = Self.parts(now)
+            let line = Self.short(now)
             HStack(spacing: 6) {
-                Text(tag)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Self.ink(now.mood))
-                    .padding(.horizontal, 5)
-                    .frame(height: 15)
-                    .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Self.fill(now.mood)))
-                    .fixedSize()
-                Text(text)
-                    .font(.system(size: 11))
-                    .foregroundStyle(WexTheme.textSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                if let tag = line.tag {
+                    Text(tag)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Self.ink(now.mood))
+                        .padding(.horizontal, 5)
+                        .frame(height: 15)
+                        .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Self.fill(now.mood)))
+                        .fixedSize()
+                }
+                if let words = line.words {
+                    Text(words)
+                        .font(.system(size: 11))
+                        .foregroundStyle(WexTheme.textSecondary.opacity(now.mood == .done ? 0.7 : 1))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .orcaSmokeText()
+                }
             }
             .padding(.bottom, 6)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .help(now.text)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Now: \(tag), \(text)")
+            .accessibilityLabel("Now: \(now.text)")
         }
     }
 
-    /// The tag, then the words after it: "Asks you: Merge it?" is Asks, then "Merge it?".
-    static func parts(_ now: TurnNow) -> (tag: String, text: String) {
-        func after(_ prefix: String, _ tag: String) -> (String, String)? {
-            guard now.text.hasPrefix(prefix) else { return nil }
-            let rest = now.text.dropFirst(prefix.count).drop { ": .·".contains($0) }
-            return (tag, rest.isEmpty ? now.text : String(rest))
-        }
+    /// The line in one to three words, from a few kinds, so it reads at a glance in the side menu:
+    /// what it's doing while it works ("Editing WexPages", "Testing"), a tag when it needs you
+    /// ("Asks you", "Needs OK", "Error"), "Replied" when it's done. The whole line shows on hover.
+    static func short(_ now: TurnNow) -> (tag: String?, words: String?) {
         switch now.mood {
-        case .working: return ("Working", now.text)
-        case .failed: return ("Error", now.text)
-        case .waiting: return after("Asks you", "Asks") ?? after("Needs your OK", "Needs OK") ?? ("Asks", now.text)
-        case .done: return after("Replied", "Done") ?? ("Done", now.text)
+        case .waiting: return (now.text.hasPrefix("Needs your OK") ? "Needs OK" : "Asks you", nil)
+        case .failed: return ("Error", nil)
+        case .done: return (nil, now.text.hasPrefix("Turn ended") ? "Turn ended" : "Replied")
+        case .working: return (nil, doing(now.text))
         }
+    }
+
+    /// A working step as one to three words.
+    static func doing(_ step: String) -> String {
+        // A file's step keeps its file, without the extension: "Editing WexPages".
+        for (verb, kind) in [("Edit ", "Editing "), ("Editing ", "Editing "), ("Read ", "Reading "), ("Reading ", "Reading ")]
+        where step.hasPrefix(verb) && !step.dropFirst(verb.count).contains(" ") {
+            return kind + (String(step.dropFirst(verb.count)) as NSString).deletingPathExtension
+        }
+        if step.hasPrefix("Search") { return "Searching" }
+        if step.hasPrefix("Waiting for") || step.hasPrefix("Agent:") { return "Helpers working" }
+        if step == "Thinking" { return "Thinking" }
+        let lower = step.lowercased()
+        let kinds: [(String, [String])] = [
+            ("Testing", ["test"]),
+            ("Building", ["build", "compile"]),
+            ("Committing", ["commit"]),
+            ("Merging", ["merge"]),
+            ("Installing", ["install"]),
+            ("Checking", ["lint", "check", "verify", "screenshot", "shoot"]),
+            ("Reading", ["read ", "look at", "list ", "find ", "show ", "search", "grep"]),
+            ("Writing", ["write ", "edit ", "fix ", "rename", "draw "]),
+        ]
+        for (kind, words) in kinds where words.contains(where: lower.contains) { return kind }
+        return "Running a command"
     }
 
     static func ink(_ mood: TurnNow.Mood) -> Color {
