@@ -70,8 +70,11 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   gives its card's right quarter to a list read from git in its folder
   every 5 seconds: Next install (what its branch has past the installed
   app's build) and Installed, not in main. Each row is the change in
-  plain words and the branch it came from, with when the app was last
-  installed at the bottom. The terminal keeps the other three quarters.
+  plain words and the branch it came from. At the bottom: the last pull
+  request merged into main ("✓ Merged into main · PR #12", a link to it)
+  and when the app was last installed. The terminal keeps the other three
+  quarters. `wex +job Installer` also tells the agent to follow the
+  installer skill, `.wex/team/skills/wex-installer/SKILL.md`.
 
 - **Race agents.** + → Race… sends one prompt to 2 to 5 agents. Each works
   on its own copy of the latest code, side by side in a new zone. Each card
