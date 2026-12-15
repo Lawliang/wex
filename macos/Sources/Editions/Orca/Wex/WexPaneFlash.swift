@@ -8,19 +8,12 @@ extension CanvasController {
             guard let self, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
                   let card = cards.first(where: { $0.surfaceTree.contains { $0.id == id } }),
                   let surface = card.surfaceTree.first(where: { $0.id == id }),
-                  let cardView = view(card.id), surface.isDescendant(of: cardView), !surface.isHiddenOrHasHiddenAncestor,
-                  let host = cardView.layer else { return nil }
-            var rect = surface.convert(surface.bounds, to: cardView)
-            if cardView.isFlipped != host.isGeometryFlipped { rect.origin.y = cardView.bounds.height - rect.maxY }
-            let ring = CAShapeLayer()
-            ring.frame = host.bounds
-            ring.zPosition = 1_001
-            host.addSublayer(ring)
-            // 2pt of the canvas, as the artifact's ring inside its zoomed world: 1.2pt on screen at 60%.
-            WexFlashBand.play(ring, around: rect, radius: 0, .flashin) {
-                ring.removeFromSuperlayer()
-            }
-            return { ring.removeFromSuperlayer() }
+                  let cardView = view(card.id), surface.isDescendant(of: cardView), !surface.isHiddenOrHasHiddenAncestor
+            else { return nil }
+            // Around the scroll view that shows the pane: the surface inside it is laid out off
+            // where it draws, so a ring at the surface's frame missed the terminal by a header.
+            let shown = surface.enclosingScrollView ?? surface
+            return WexFlashRing.show(inside: shown.convert(shown.bounds, to: cardView), in: cardView)
         }
     }
 
@@ -126,6 +119,18 @@ final class WexFlashRing: NSView {
         parent.addSubview(ring, positioned: .below, relativeTo: sibling)
         let edge = CGRect(origin: CGPoint(x: 4, y: 4), size: rect.size)
         WexFlashBand.play(ring.band, around: edge, radius: radius, .flash) { [weak ring] in
+            ring?.removeFromSuperview()
+        }
+        return { [weak ring] in ring?.removeFromSuperview() }
+    }
+
+    /// A pane's flash: the 2pt band inside `rect`, a view of `parent` above its others.
+    static func show(inside rect: CGRect, in parent: NSView) -> (() -> Void)? {
+        let ring = WexFlashRing(frame: rect)
+        ring.layer?.zPosition = 1_001
+        parent.addSubview(ring)
+        // 2pt of the canvas, as the artifact's ring inside its zoomed world: 1.2pt on screen at 60%.
+        WexFlashBand.play(ring.band, around: ring.bounds, radius: 0, .flashin) { [weak ring] in
             ring?.removeFromSuperview()
         }
         return { [weak ring] in ring?.removeFromSuperview() }
