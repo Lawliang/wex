@@ -219,3 +219,12 @@ test('the what-i-know card shows whole; any other command keeps one line', () =>
   expect(card(run('python3 other.py', printed))).toBeUndefined()
   expect(card(run('python3 ~/.claude/skills/wex-what-i-know/card.py', 'Traceback (most recent call last)'))).toBeUndefined()
 })
+
+test('a card from wex +card shows whole, however wex is called', () => {
+  const printed = '● Queue  wt-7\n\n  TASK        FROM  STATE\n  Drag zones  you   ▸ working\n'
+  const run = (command: string): Call => ({ id: 'q', tool: 'Bash', input: { command }, output: { stdout: printed, stderr: '' } })
+  for (const command of ["wex +card <<'EOF'\n{}\nEOF", '"$WEX_BIN" +card < q.json', '${WEX_BIN} +card < q.json'])
+    expect(card(run(command))).toBe(printed.trimEnd())
+  expect(card(run('wex +cards'))).toBeUndefined()
+  expect(card(run('wex +visual q.html'))).toBeUndefined()
+})
