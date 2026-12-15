@@ -23,6 +23,8 @@ final class AgentLimits: ObservableObject {
 
     @Published private(set) var codex: Pair?
     @Published private(set) var gemini: Pair?
+    /// Codex's weekly tokens by model, weighted like a bill: cached input counts a tenth.
+    @Published private(set) var codexModels: [String: Double] = [:]
     private var reading = false
     private var lastRead: Date?
 
@@ -34,7 +36,10 @@ final class AgentLimits: ObservableObject {
             async let codex = Task.detached(priority: .utility) { Self.readCodex() }.value
             async let gemini = Task.detached(priority: .utility) { Self.readGemini() }.value
             let (readCodex, readGemini) = await (codex, gemini)
+            let since = (readCodex?.week?.resetsAt ?? Date().addingTimeInterval(Self.week)).addingTimeInterval(-Self.week)
+            let models = await Task.detached(priority: .utility) { Self.readCodexModels(since: since) }.value
             reading = false
+            if models != codexModels { codexModels = models }
             if let readCodex, readCodex != self.codex { self.codex = readCodex }
             if let readGemini, readGemini != self.gemini { self.gemini = readGemini }
         }
@@ -70,6 +75,49 @@ final class AgentLimits: ObservableObject {
             if let pair = codex(line: String(line)) { return pair }
         }
         return nil
+    }
+
+    nonisolated static let week: TimeInterval = 7 * 24 * 3600
+
+    /// Every session file written since the week began, added up by model.
+    nonisolated static func readCodexModels(since: Date,
+                                            home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String: Double] {
+        let files = FileManager.default
+        guard let walk = files.enumerator(at: home.appendingPathComponent(".codex/sessions"),
+                                          includingPropertiesForKeys: [.contentModificationDateKey]) else { return [:] }
+        var totals: [String: Double] = [:]
+        for case let url as URL in walk where url.pathExtension == "jsonl" && modified(url) >= since {
+            guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
+            for (model, tokens) in codexModels(lines: text.split(whereSeparator: \.isNewline), since: since) {
+                totals[model, default: 0] += tokens
+            }
+        }
+        return totals
+    }
+
+    /// A session's turns: each `turn_context` names the model, and each `token_count` after it adds
+    /// its last call's tokens, from `since` on.
+    nonisolated static func codexModels(lines: [Substring], since: Date) -> [String: Double] {
+        let dates = ISO8601DateFormatter()
+        dates.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var model: String?
+        var totals: [String: Double] = [:]
+        for line in lines {
+            let context = line.contains("\"turn_context\"")
+            guard context || line.contains("\"last_token_usage\""),
+                  let entry = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let payload = entry["payload"] as? [String: Any] else { continue }
+            if context {
+                model = payload["model"] as? String ?? model
+                continue
+            }
+            guard let model, let stamp = (entry["timestamp"] as? String).flatMap(dates.date(from:)), stamp >= since,
+                  let last = (payload["info"] as? [String: Any])?["last_token_usage"] as? [String: Any] else { continue }
+            func count(_ key: String) -> Double { (last[key] as? NSNumber)?.doubleValue ?? 0 }
+            let cached = count("cached_input_tokens")
+            totals[model, default: 0] += count("input_tokens") - cached + cached / 10 + count("output_tokens")
+        }
+        return totals
     }
 
     private nonisolated static func modified(_ url: URL) -> Date {
