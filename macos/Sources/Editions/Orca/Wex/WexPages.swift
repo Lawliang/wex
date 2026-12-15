@@ -325,22 +325,18 @@ struct WexPageRow: View {
     }
 }
 
-/// The button at a terminal row's right while it has pages: their count and the chevron that
-/// shows or hides them; a dot while one is fresh and they're hidden.
+/// The chevron at a terminal row's right while it has pages, that shows or hides them.
 struct WexPagesToggle: View {
     let count: Int
     let expanded: Bool
-    let fresh: Bool
     let toggle: () -> Void
 
     /// Its width, for the room the row leaves it.
-    static func width(_ count: Int) -> CGFloat { 36 + CGFloat(String(count).count - 1) * 7 }
+    static let width: CGFloat = 20
 
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 4) {
-                if fresh && !expanded { Circle().fill(WexTheme.accent).frame(width: 6, height: 6) }
-                Text("\(count)").font(.system(size: 11)).foregroundStyle(WexTheme.textSecondary)
                 WexChevron()
                     .rotationEffect(.degrees(expanded ? 0 : -90))
                     .animation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.15), value: expanded)
