@@ -144,6 +144,7 @@ struct WexPaneRow: View {
     var trailing = Trailing.age
     var showsZone = false
     @ObservedObject private var pages = WexPages.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static func key(_ pane: WexSnapshot.Pane) -> String { "p" + pane.id.uuidString }
 
@@ -153,12 +154,19 @@ struct WexPaneRow: View {
     var body: some View {
         let mine = pages.pages(of: pane.id)
         let expanded = list.expanded.contains(pane.id)
-        VStack(alignment: .leading, spacing: 1) {
+        VStack(alignment: .leading, spacing: 0) {
             row(mine, expanded: expanded)
-            if expanded {
-                // Newest first.
-                ForEach(WexPages.ordered(mine)) { page in WexPageRow(list: list, page: page) }
+            VStack(alignment: .leading, spacing: 0) {
+                if expanded, !mine.isEmpty {
+                    VStack(alignment: .leading, spacing: 1) {
+                        // Newest first.
+                        ForEach(WexPages.ordered(mine)) { page in WexPageRow(list: list, page: page) }
+                    }
+                    .padding(.top, 1)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                }
             }
+            .clipped()
         }
     }
 
@@ -200,7 +208,13 @@ struct WexPaneRow: View {
         .overlay(alignment: .topTrailing) {
             if !mine.isEmpty {
                 WexPagesToggle(count: mine.count, expanded: expanded) {
-                    list.toggleExpand(pane.id)
+                    if reduceMotion {
+                        list.toggleExpand(pane.id)
+                    } else {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            list.toggleExpand(pane.id)
+                        }
+                    }
                 }
                 .frame(height: Self.nameLine)
                 .padding(.trailing, showsZone ? 25 : 4)

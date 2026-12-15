@@ -25,6 +25,12 @@ final class CanvasWindow: NSWindow {
     override func sendEvent(_ event: NSEvent) {
         if event.type == .mouseEntered || event.type == .mouseExited || event.type == .cursorUpdate,
            behind(event.trackingArea?.owner as? NSResponder) { return }
+        // A move goes only to what's under the pointer in the shield (a page's own hover), not to
+        // the hover of every view behind it.
+        if event.type == .mouseMoved, let shield {
+            shield.hitTest(shield.superview?.convert(event.locationInWindow, from: nil) ?? .zero)?.mouseMoved(with: event)
+            return
+        }
         super.sendEvent(event)
     }
 }
