@@ -192,6 +192,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         observe()
         // A window dragged onto the title bar moves onto the canvas.
         CanvasDrop.shared.start()
+        surface.dockState.canvas = self
         orcaStartBoard()
     }
 
@@ -765,6 +766,23 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         manager.registerUndo(withTarget: self, expiresAfter: timeout == .zero ? .zero : max(timeout, .seconds(60))) { canvas in
             canvas.restoreZones(before, action)
         }
+    }
+
+    /// Orca's Templates: the zones and cards as `after` lays them out, one Undo, and the canvas
+    /// glides to show what moved.
+    func applyArrangement(_ after: CanvasZoneSnapshot, _ action: String) {
+        let before = model.zoneSnapshot(cards: Set(after.frames.keys))
+        registerZoneUndo(action, before)
+        model.restore(after)
+        for card in after.frames.keys { if let frame = model.card(card)?.frame { view(card)?.frame = frame } }
+        zonesDidChange()
+        updateSelectionOutline()
+        cardFrameDidSettle()
+        let moved = after.zones.filter { zone in before.zones.first { $0.id == zone.id }?.frame != zone.frame }.map(\.frame)
+            + Array(after.frames.values)
+        guard let first = moved.first else { return }
+        let rect = moved.dropFirst().reduce(first) { $0.union($1) }
+        zoomToFit(rect.insetBy(dx: -CanvasModel.fitMargin, dy: -CanvasModel.fitMargin), atMost: 1)
     }
 
     private func restoreZones(_ snapshot: CanvasZoneSnapshot, _ action: String) {
