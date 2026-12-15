@@ -310,6 +310,19 @@ enum TestDoor {
             // press in a loop of its own; the press goes straight in.
             post(right ? .rightMouseUp : .leftMouseUp, at: p, in: at)
             press(right ? .rightMouseDown : .leftMouseDown, at: p, in: at)
+        case "appclick":
+            // A click as the app takes it from the mouse: its event monitors
+            // see it, and a view that takes no first click doesn't get it.
+            guard let (p, at) = point() else { return "needs X Y" }
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                eventNumber += 1
+                guard let event = NSEvent.mouseEvent(
+                    with: type, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: at.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
+                    pressure: type == .leftMouseUp ? 0 : 1) else { continue }
+                NSApp.preventWindowOrdering()
+                NSApp.sendEvent(event)
+            }
         case "down", "drag", "up":
             guard let (p, at) = point() else { return "needs X Y" }
             press(verb == "down" ? .leftMouseDown : verb == "up" ? .leftMouseUp : .leftMouseDragged, at: p, in: at)
