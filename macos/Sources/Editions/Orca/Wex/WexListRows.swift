@@ -125,7 +125,8 @@ struct WexKeyFocus: ViewModifier {
 /// A terminal's row: its mark (or the prompt icon for a shell), its name, and what's at the right;
 /// smoke behind its name in its zone's color while it works. Under an agent's name, what it does
 /// now, after a tag that says its state.
-/// The pages it showed with `wex +visual` sit under it, shown or hidden by the button at its right.
+/// The pages it showed with `wex +visual` sit under it, newest first, shown or hidden by the button
+/// at its right.
 struct WexPaneRow: View {
     enum Trailing {
         /// Zone mode: "4m" in amber while it waits.
@@ -155,7 +156,8 @@ struct WexPaneRow: View {
         VStack(alignment: .leading, spacing: 1) {
             row(mine, expanded: expanded)
             if expanded {
-                ForEach(mine) { page in WexPageRow(list: list, page: page) }
+                // Newest first.
+                ForEach(mine.reversed()) { page in WexPageRow(list: list, page: page) }
             }
         }
     }
