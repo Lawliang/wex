@@ -27,7 +27,9 @@ enum WexTheme {
     static let cardHeader: CGFloat = 54
     static let cardBar: CGFloat = 46
 
-    static let sideMenuWidth: CGFloat = 270
+    static let sideMenuWidth: CGFloat = 304
+    /// The width before, kept by every drag: a menu left at it widens to the new one.
+    static let oldSideMenuWidth: CGFloat = 270
     static let sideMenuMinWidth: CGFloat = 200
     static let sideMenuMaxWidth: CGFloat = 440
 
