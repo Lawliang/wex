@@ -149,8 +149,7 @@ build_dmg() {
   if [ "$CH" = beta ]; then
     DMG=Wex-Beta.dmg; FEED_FILE=appcast-beta.xml; VOLUME="Wex Beta"
     CH_FEED=$BETA_FEED; CH_TAG=$BETA_TAG; CH_NAME="Wex $VERSION beta $BETA"; WANT=beta
-    set -- LOSTTY_CHANNEL=beta LOSTTY_BETA_NUMBER="$BETA" "INFOPLIST_KEY_CFBundleDisplayName=Wex Beta" \
-      ASSETCATALOG_COMPILER_APPICON_NAME=LosttyMacBetaIcon
+    set -- LOSTTY_CHANNEL=beta LOSTTY_BETA_NUMBER="$BETA" "INFOPLIST_KEY_CFBundleDisplayName=Wex Beta"
   else
     DMG=Wex.dmg; FEED_FILE=appcast.xml; VOLUME=Wex
     CH_FEED=$FEED; CH_TAG=$TAG; CH_NAME="Wex $VERSION"; WANT=""

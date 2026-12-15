@@ -112,6 +112,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// What each pane outside its project's domains said it works on
     /// (`lostty +ticket working`), kept in its zone folder across launches.
     lazy var featureClaims: [UUID: [String]] = zoneStore.claims()
+    /// Each pane's name as the owner sees it, where an edition shows one (the Orca side menu).
+    var shownNames: [UUID: String] = [:]
     let zoneStore = CanvasZoneStore.standard
     private(set) var tmuxSessions: [TmuxSession] = []
     /// Each tmux session's Claude's name (ClaudeSessionNames).
@@ -192,6 +194,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         observe()
         // A window dragged onto the title bar moves onto the canvas.
         CanvasDrop.shared.start()
+        surface.dockState.canvas = self
         orcaStartBoard()
     }
 
@@ -292,8 +295,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             }
             .store(in: &cancellables)
         watchForSleep()
-        // A terminal has no use for pinches, so pinching anywhere zooms the
-        // canvas. (Scrolling over a pane, which pans the canvas, is the
+        // A terminal has no use for pinches, so pinching anywhere but over a
+        // visual card's page (which zooms the page) zooms the canvas. (Scrolling over a pane, which pans the canvas, is the
         // pane's to pass on: a scroll-wheel monitor would turn off AppKit's
         // smooth, off-main-thread scrolling.)
         // A click on the tickets panel focuses it first, wherever it lands
@@ -312,6 +315,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             if event.type == .leftMouseDown { scrollView.clickEndsPan() }
             switch event.type {
             case .magnify:
+                if orcaPageZooms(event) { return event }
                 stopGlide(keep: true)
                 scrollView.magnify(with: event)
                 return nil
@@ -767,6 +771,23 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    /// Orca's Templates: the zones and cards as `after` lays them out, one Undo, and the canvas
+    /// glides to show what moved.
+    func applyArrangement(_ after: CanvasZoneSnapshot, _ action: String) {
+        let before = model.zoneSnapshot(cards: Set(after.frames.keys))
+        registerZoneUndo(action, before)
+        model.restore(after)
+        for card in after.frames.keys { if let frame = model.card(card)?.frame { view(card)?.frame = frame } }
+        zonesDidChange()
+        updateSelectionOutline()
+        cardFrameDidSettle()
+        let moved = after.zones.filter { zone in before.zones.first { $0.id == zone.id }?.frame != zone.frame }.map(\.frame)
+            + Array(after.frames.values)
+        guard let first = moved.first else { return }
+        let rect = moved.dropFirst().reduce(first) { $0.union($1) }
+        zoomToFit(rect.insetBy(dx: -CanvasModel.fitMargin, dy: -CanvasModel.fitMargin), atMost: 1)
+    }
+
     private func restoreZones(_ snapshot: CanvasZoneSnapshot, _ action: String) {
         let now = model.zoneSnapshot(
             cards: Set(snapshot.frames.keys), tickets: tickets.filter { $0.key.map(snapshot.ticketZones.keys.contains) == true })
@@ -922,6 +943,23 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         return sessions.first?.name
     }
 
+    /// `pane`'s title: its own; when that is only its folder, the one tmux
+    /// holds, else its agent's own name. Reattaching after a restart reports
+    /// the folder first and counts on tmux to push the title after, which
+    /// can get lost.
+    func title(of pane: Ghostty.SurfaceView) -> String {
+        guard Self.isFolderTitle(pane.title, pwd: pane.pwd) else { return pane.title }
+        let held = TmuxOwnership.showing(pane.id, ownedBy: ProcessInfo.processInfo.processIdentifier, in: tmuxSessions)
+            .lazy.compactMap(\.paneTitle).first { !Self.isFolderTitle($0, pwd: pane.pwd) && $0 != ProcessInfo.processInfo.hostName }
+        return held ?? agentName(of: pane.id) ?? pane.title
+    }
+
+    /// A title that says no more than the folder: empty, the folder, or a path.
+    nonisolated static func isFolderTitle(_ title: String, pwd: String?) -> Bool {
+        let title = title.trimmingCharacters(in: .whitespaces)
+        return title.isEmpty || title == pwd || title.hasPrefix("/") || title.hasPrefix("~")
+    }
+
     /// Reads Claude's session names again, off the main thread; the cards
     /// show the ones that changed.
     private func readAgentNames() {
@@ -949,9 +987,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let panes = membership.panes
         let sessions = paneSessions()
         for (pane, zone) in panes.zones {
-            guard let file = model.zoneFile(
-                zone, pane: pane, panes: panes, sessions: sessions, claims: featureClaims, tickets: tickets).map({ model.orcaZoneFile($0, pane: pane, zone: zone) }),
-                  zoneFiles[pane] != file else { continue }
+            guard var file = model.zoneFile(
+                zone, pane: pane, panes: panes, sessions: sessions, claims: featureClaims, tickets: tickets).map({ model.orcaZoneFile($0, pane: pane, zone: zone) })
+            else { continue }
+            file.shown = file.members.isEmpty ? [:] : sessions.reduce(into: [:]) { shown, entry in
+                if file.members.contains(entry.value), let name = shownNames[entry.key] { shown[entry.value] = name }
+            }
+            guard zoneFiles[pane] != file else { continue }
             zoneStore.writeZone(pane, file)
             if let old = zoneFiles[pane], old.features != file.features {
                 zoneStore.appendSay(pane, "The features in zone \(file.zone) changed.")
@@ -1394,8 +1436,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// Which cards draw: only those near the view, and none while the
     /// canvas is hidden or covered.
     func updateVisibility() {
-        let shown = window?.isVisible == true && window?.occlusionState.contains(.visible) == true
-            && !MacStrainWatch.shared.lidShut
+        let shown = TestDoor.showing(window) && !MacStrainWatch.shared.lidShut
         let inView = model.cardsInView(scrollView.shownRect)
         for card in cards {
             views[card.id]?.mode = shown && inView.contains(card.id) ? .live : .hidden

@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import CryptoKit
 
 /// Lostty's prompt sharpener: a Claude Code mod each pane loads, which
 /// rewrites a sloppy prompt before Claude reads it and logs every prompt
@@ -10,20 +11,39 @@ import AppKit
 enum Sharpener {
     static let pluginDirsKey = "CLAUDE_CODE_PLUGIN_DIRS"
 
-    /// The mods for panes to load, the sharpener and the turn view: copies
-    /// of the bundled ones (`zig-out/share/ghostty/lostty-mods`), made once
-    /// per launch, because Claude Code writes type files into a mod's
-    /// folder, which would break the app's signature.
+    /// The mods for panes to load: copies of the bundled ones
+    /// (`zig-out/share/ghostty/lostty-mods`), made once per launch, because
+    /// Claude Code writes type files into a mod's folder, which would break
+    /// the app's signature. lostty-sharpener holds every part, the turn view
+    /// too, since a pane keeps the folders it was opened with: a part added
+    /// there reaches panes opened before it. lostty-turn-view is now empty,
+    /// kept so panes opened while it held the turn view don't run it twice.
     static let modPaths: [String] = ["lostty-sharpener", "lostty-turn-view"].compactMap { name in
         guard let bundled = Bundle.main.resourceURL?.appendingPathComponent("ghostty/lostty-mods/\(name)") else { return nil }
-        let copy = folder.deletingLastPathComponent().appendingPathComponent("mods/\(name)")
+        let copy = modsFolder(forApp: Bundle.main.bundleURL).appendingPathComponent(name)
         return copyMod(from: bundled, to: copy) ? copy.path : nil
     }
 
-    /// Replaces `target` with a copy of `source`.
+    /// Where an app keeps its copies. An installed app (in /Applications)
+    /// shares one folder, so a new install reaches the panes already open.
+    /// Any other build (a worktree's Debug app, a test host) gets its own:
+    /// its different copy would otherwise swap the shared one at each
+    /// launch, and every Claude terminal would print "changed — reloaded".
+    nonisolated static func modsFolder(forApp app: URL) -> URL {
+        let mods = folder.deletingLastPathComponent().appendingPathComponent("mods")
+        let path = app.standardizedFileURL.path
+        if path.hasPrefix("/Applications/") { return mods }
+        let digest = SHA256.hash(data: Data(path.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        return mods.appendingPathComponent("builds/\(digest)")
+    }
+
+    /// Replaces `target` with a copy of `source`, unless it holds the same
+    /// already: Claude Code reloads a mod whose folder changes, and says so in
+    /// every terminal.
     nonisolated static func copyMod(from source: URL, to target: URL) -> Bool {
         let files = FileManager.default
         guard files.fileExists(atPath: source.path) else { return false }
+        if holds(target, source) { return true }
         try? files.removeItem(at: target)
         do {
             try files.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -32,6 +52,18 @@ enum Sharpener {
         } catch {
             return false
         }
+    }
+
+    /// Whether every file of `source` is in `target` as it is. What Claude
+    /// Code adds there (its type files) doesn't count.
+    nonisolated static func holds(_ target: URL, _ source: URL) -> Bool {
+        guard let walk = FileManager.default.enumerator(at: source, includingPropertiesForKeys: [.isRegularFileKey]) else { return false }
+        for case let file as URL in walk where (try? file.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true {
+            let name = String(file.standardizedFileURL.path.dropFirst(source.standardizedFileURL.path.count))
+            guard let mine = try? Data(contentsOf: file), let theirs = try? Data(contentsOf: target.appendingPathComponent(name)),
+                  mine == theirs else { return false }
+        }
+        return true
     }
 
     /// `existing` with `mods` added, so a pane keeps the owner's own folders.
@@ -195,14 +227,24 @@ final class PaneSharpens: ObservableObject {
     /// `on/`, so a switch holds across Restart to Update.
     @Published private(set) var on: Set<UUID>
     private let onFolder: URL
+    private let dictatedFolder: URL
 
     init(folder: URL) {
         onFolder = folder.appendingPathComponent("on")
+        dictatedFolder = folder.appendingPathComponent("dictated")
         let names = (try? FileManager.default.contentsOfDirectory(atPath: onFolder.path)) ?? []
         on = Set(names.compactMap(UUID.init(uuidString:)))
     }
 
     func isOn(_ pane: UUID) -> Bool { on.contains(pane) }
+
+    /// What voice types into `pane`, for the mod: Claude Code takes long
+    /// dictation as a paste, and the mod sharpens a paste that is exactly this.
+    func noteDictated(_ text: String, in pane: UUID) {
+        guard isOn(pane) else { return }
+        try? FileManager.default.createDirectory(at: dictatedFolder, withIntermediateDirectories: true)
+        try? Data(text.utf8).write(to: dictatedFolder.appendingPathComponent(pane.uuidString), options: .atomic)
+    }
 
     func setOn(_ isOn: Bool, for pane: UUID) {
         let file = onFolder.appendingPathComponent(pane.uuidString)

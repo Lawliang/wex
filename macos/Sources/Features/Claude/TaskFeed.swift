@@ -26,6 +26,8 @@ struct FeedLine: Equatable, Identifiable, Sendable {
 struct TaskFeedEntry: Equatable, Sendable {
     var lines: [FeedLine] = []
     var caption: String?
+    /// The tokens a subagent has written, as Claude Code counts them (↓).
+    var tokens: Int?
 }
 
 /// A subagent's transcript or a shell's output file, as lines. The
@@ -50,7 +52,7 @@ enum TaskFeed {
             return nil
         case .subagent:
             let lines = data.split(separator: UInt8(ascii: "\n")).map { Data($0) }
-            return TaskFeedEntry(lines: numbered(subagent(lines).suffix(limit)), caption: caption(path))
+            return TaskFeedEntry(lines: numbered(subagent(lines).suffix(limit)), caption: caption(path), tokens: tokens(lines))
         case .shell, .watch:
             // A row has one line: what the command said, not how it ended,
             // which its mark shows.
@@ -94,6 +96,37 @@ enum TaskFeed {
         let finished = started.filter { done.contains($0.id) }.count
         let count = started.isEmpty ? "starting" : "\(finished) of \(started.count) agents done"
         return started.map { done.contains($0.id) ? ("✓ " + $0.label, .done) : ("▸ " + $0.label, .action) } + [(count, .words)]
+    }
+
+    /// Whether a subagent that stopped still waits on a command it put in
+    /// the background: Claude Code wakes it when that ends, and it carries on.
+    static func waitsOnBackground(_ task: PaneTask) -> Bool {
+        guard task.kind == .subagent, let path = task.readablePath(), let data = tailData(path) else { return false }
+        return waitsOnBackground(String(decoding: data, as: UTF8.self))
+    }
+
+    /// Whether `transcript` starts a background command that no task
+    /// notification has reported since.
+    static func waitsOnBackground(_ transcript: String) -> Bool {
+        func ids(after marker: String) -> Set<Substring> {
+            Set(transcript.components(separatedBy: marker).dropFirst().map { $0.prefix { $0.isLetter || $0.isNumber } })
+        }
+        return !ids(after: "Command running in background with ID: ").subtracting(ids(after: "<task-id>")).isEmpty
+    }
+
+    /// The output tokens in a subagent's transcript lines: each reply once,
+    /// though Claude Code writes a line for each of its parts.
+    static func tokens(_ lines: [Data]) -> Int? {
+        var replies: [String: Int] = [:]
+        for line in lines {
+            guard let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  object["type"] as? String == "assistant",
+                  let message = object["message"] as? [String: Any],
+                  let id = message["id"] as? String,
+                  let count = (message["usage"] as? [String: Any])?["output_tokens"] as? Int else { continue }
+            replies[id] = max(replies[id] ?? 0, count)
+        }
+        return replies.isEmpty ? nil : replies.values.reduce(0, +)
     }
 
     /// A subagent's transcript lines, oldest first, as feed lines.

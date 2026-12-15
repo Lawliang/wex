@@ -4,12 +4,14 @@ import Testing
 @testable import Lostty
 
 struct RecapTitlesTests {
-    @MainActor @Test func aRecapsTitleStandsInForClaudesOwnUnlessTheCardClaimsSomething() {
+    @MainActor @Test func aNamedTopicStandsInForClaudesOwnAndForAnOlderClaim() {
         #expect(CardController.topic(title: "✳ Handoff open question", claim: nil, recap: "Canvas dock glass restyle")
             == "✳ Canvas dock glass restyle")
         #expect(CardController.topic(title: "◐ Handoff open question", claim: nil, recap: "Canvas dock glass restyle")
             == "◐ Canvas dock glass restyle")
         #expect(CardController.topic(title: "✳ Handoff open question", claim: "recap titles", recap: "Canvas dock")
+            == "✳ Canvas dock")
+        #expect(CardController.topic(title: "✳ Handoff open question", claim: "recap titles", recap: nil)
             == "✳ recap titles")
         // Claude quit: its recap no longer says what the pane does.
         #expect(CardController.topic(title: "zsh", claim: nil, recap: "Canvas dock glass restyle") == "zsh")
@@ -20,6 +22,46 @@ struct RecapTitlesTests {
         #expect(CardController.renameText(title: "✳ Claude Code", claim: "terminal reskin", recap: nil) == "terminal reskin")
         #expect(CardController.renameText(title: "zsh", claim: nil, recap: "Voice auto-send") == "zsh")
         #expect(CardController.renameText(title: "~/projects", claim: nil) == "~/projects")
+    }
+
+    @Test func theLastTurnIsYourLatestMessageAndTheAgentsWordsAfterIt() {
+        let file = """
+        {"type":"user","origin":{"kind":"human"},"message":{"content":"Fix the pan flash"}}
+        {"type":"assistant","message":{"content":[{"type":"text","text":"Fixed."}]}}
+        {"type":"user","origin":{"kind":"human"},"message":{"content":"Now look at terminal names"}}
+        {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}
+        {"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}
+        {"type":"assistant","message":{"content":[{"type":"text","text":"Names come from 7 places."}]}}
+        {"type":"user","isMeta":true,"origin":{"kind":"peer"},"message":{"content":"Another Claude session sent a message"}}
+        {"type":"assistant","message":{"content":[{"type":"text","text":"Replied to the peer."}]}}
+        """
+        #expect(RecapTitles.lastTurn(in: file) == LastTurn(
+            asked: "Now look at terminal names", reply: "Names come from 7 places.\nReplied to the peer."))
+    }
+
+    @Test func aMessageWithoutAMarkIsYoursUnlessItsAHookNoteOrTagged() {
+        #expect(RecapTitles.isYours(["type": "user", "message": ["content": "Make the menu wider"]]))
+        #expect(!RecapTitles.isYours(["type": "user", "isMeta": true, "message": ["content": "Make the menu wider"]]))
+        #expect(!RecapTitles.isYours(["type": "user", "message": ["content": "<cross-session-message from=x>hi"]]))
+        #expect(!RecapTitles.isYours(["type": "user", "origin": ["kind": "peer"], "message": ["content": "hi"]]))
+    }
+
+    @Test func yourMessageBuriedUnderALongTurnsOutputIsStillFound() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).jsonl")
+        defer { try? FileManager.default.removeItem(at: file) }
+        let filler = "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"content\":\"\(String(repeating: "x", count: 1000))\"}]}}\n"
+        let text = "{\"type\":\"user\",\"origin\":{\"kind\":\"human\"},\"message\":{\"content\":\"Rename the zones\"}}\n"
+            + String(repeating: filler, count: 1200)
+            + "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Renamed.\"}]}}\n"
+        try Data(text.utf8).write(to: file)
+        #expect(RecapTitles.lastTurn(atPath: file.path) == LastTurn(asked: "Rename the zones", reply: "Renamed."))
+    }
+
+    @Test func aTurnsPromptKeepsTheCurrentTitleInView() {
+        let prompt = RecapTitles.prompt(LastTurn(asked: "Add a usage split", reply: "Drawn."), now: "Terminal names")
+        #expect(prompt.contains("Its title now is \"Terminal names\""))
+        #expect(prompt.contains("Developer: Add a usage split"))
+        #expect(!RecapTitles.prompt(LastTurn(asked: "a", reply: "b"), now: nil).contains("Its title now"))
     }
 
     @Test func theLatestRecapIsReadWithoutItsConfigHint() {
@@ -163,6 +205,22 @@ struct RecapTitlesTests {
         #expect(PaneAgentModels.shared.agents[pane] == .codex)
         PaneAgentModels.shared.forget(pane)
         #expect(PaneAgentModels.shared.agents[pane] == nil)
+    }
+
+    @Test func aTurnWorksWhenItChangesFilesOrBuildsNotWhenItOnlyLooks() {
+        func turn(_ parts: String) -> Bool {
+            let text = """
+            {"type":"user","origin":{"kind":"human"},"message":{"content":"Where did the audit terminal go?"}}
+            {"type":"assistant","message":{"content":[\(parts)]}}
+            {"type":"assistant","message":{"content":[{"type":"text","text":"It's right of the installer."}]}}
+            """
+            return RecapTitles.lastTurn(in: text)?.worked ?? false
+        }
+        #expect(!turn(#"{"type":"tool_use","name":"Bash","input":{"command":"ps -p 45221; tmux ls"}}"#))
+        #expect(!turn(#"{"type":"tool_use","name":"Read","input":{"file_path":"/a"}}"#))
+        #expect(turn(#"{"type":"tool_use","name":"Edit","input":{"file_path":"/a"}}"#))
+        #expect(turn(#"{"type":"tool_use","name":"Bash","input":{"command":"git add a && git commit -m x"}}"#))
+        #expect(turn(#"{"type":"tool_use","name":"Bash","input":{"command":"cd macos && xcodebuild build"}}"#))
     }
 }
 #endif

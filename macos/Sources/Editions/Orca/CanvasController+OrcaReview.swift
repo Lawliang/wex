@@ -30,13 +30,18 @@ extension CanvasController {
         zoom(toCard: id)
     }
 
-    /// The LOSTTY_VISUAL user var from pane `pane`. A page already open
-    /// comes forward reloaded, in its tab. Each terminal keeps one visual
-    /// card: a new page from it opens as a tab there, so rounds on one
-    /// topic don't leave stale cards behind. A terminal's first page opens
-    /// in a card beside it.
+    /// The LOSTTY_VISUAL user var from pane `pane`. In wex the page is listed
+    /// under its terminal in the side menu, and opens over the window from
+    /// there. Elsewhere a page already open comes forward reloaded, in its
+    /// tab. Each terminal keeps one visual card: a new page from it opens as
+    /// a tab there, so rounds on one topic don't leave stale cards behind. A
+    /// terminal's first page opens in a card beside it.
     func orcaOpenVisual(_ path: String, from pane: UUID) {
         guard let page = OrcaVisual.page(path) else { return }
+        if let wex = window?.contentView as? WexCanvasContent {
+            wex.listPage(page, from: pane)
+            return
+        }
         let open = editionItems.values.compactMap { view in
             (view as? OrcaCardView).flatMap { card in (card.contents as? OrcaVisualTabs).map { (card, $0) } }
         }
@@ -156,6 +161,14 @@ extension CanvasController {
     }
 
     // MARK: Visual cards
+
+    /// A pinch over a page (a visual card's, or the side menu's popup)
+    /// zooms the page, not the canvas.
+    func orcaPageZooms(_ event: NSEvent) -> Bool {
+        var view = window?.contentView?.hitTest(event.locationInWindow)
+        while let next = view, !(next is OrcaVisualView) { view = next.superview }
+        return view != nil
+    }
 
     private func orcaAddVisual(_ item: OrcaCanvasItem) {
         guard case .visual(let file, let saved, let pane) = item.kind else { return }

@@ -1,9 +1,10 @@
 #!/bin/sh
 # Builds Wex (ReleaseLocal) and installs /Applications/Wex.app.
-#   macos/install.sh             Wex Beta (this Mac runs the beta features)
+#   macos/install.sh             Wex Beta, with Orca (this Mac runs the beta features)
 #   macos/install.sh --stable    stable, what people download
 #   macos/install.sh --previous  back to the build this one replaced
-#   macos/install.sh --edition orca  an edition of Wex Beta (AGENTS.md → Editions);
+#   macos/install.sh --edition core  Wex Beta without Orca
+#   macos/install.sh --edition <name>  another edition of Wex Beta (AGENTS.md → Editions);
 #                                    on an edition/<name> branch the name is implied
 # Wex was Lostty: the first install over /Applications/Lostty.app keeps it as
 # the previous build and leaves Lostty.app as a link to Wex.app.
@@ -66,7 +67,8 @@ done
 # edition, so a worktree branched from edition/orca can't install as Core.
 BRANCH=$(git branch --show-current)
 case "$BRANCH" in edition/*) [ -n "$EDITION" ] || EDITION=${BRANCH#edition/} ;; esac
-[ -n "$EDITION" ] || EDITION=core
+# Orca's code is in main, so the beta is the Orca edition unless told otherwise.
+[ -n "$EDITION" ] || { [ "$CHANNEL" = beta ] && EDITION=orca || EDITION=core; }
 case "$EDITION" in *[!a-z0-9-]* | -*)
   echo "An edition's name is lowercase letters, digits and dashes, like its branch: edition/$EDITION." >&2; exit 1 ;;
 esac
@@ -79,12 +81,12 @@ for REF in $(git for-each-ref --format='%(refname:short)' refs/heads/edition/); 
 done
 if [ "$EDITION" != core ]; then
   [ "$CHANNEL" = beta ] || { echo "Editions are Wex Beta only; drop --stable." >&2; exit 1; }
-  git rev-parse -q --verify "refs/heads/edition/$EDITION" >/dev/null && git merge-base --is-ancestor "edition/$EDITION" HEAD \
+  # Orca lives in main; any other edition needs its branch under this one.
+  [ "$EDITION" = orca ] || { git rev-parse -q --verify "refs/heads/edition/$EDITION" >/dev/null && git merge-base --is-ancestor "edition/$EDITION" HEAD; } \
     || { echo "There's no edition/$EDITION branch under this one. Start an edition from main: git branch edition/$EDITION main" >&2; exit 1; }
 fi
 if [ "$CHANNEL" = beta ]; then
-  set -- LOSTTY_CHANNEL=beta LOSTTY_EDITION="$EDITION" "INFOPLIST_KEY_CFBundleDisplayName=Wex Beta" \
-    ASSETCATALOG_COMPILER_APPICON_NAME=LosttyMacBetaIcon
+  set -- LOSTTY_CHANNEL=beta LOSTTY_EDITION="$EDITION" "INFOPLIST_KEY_CFBundleDisplayName=Wex Beta"
 else
   set --
 fi

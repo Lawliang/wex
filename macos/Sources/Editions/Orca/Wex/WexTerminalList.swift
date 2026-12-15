@@ -19,6 +19,14 @@ final class WexListModel: ObservableObject {
     @Published private(set) var page: UUID?
     @Published var selection: Selection?
     @Published private(set) var folded: Set<String>
+    /// The terminals whose pages show under their rows.
+    @Published private(set) var expanded: Set<UUID>
+    /// The order zones are listed in, as dragged by their headers; a zone not in it follows by name.
+    @Published private(set) var zoneOrder: [UUID]
+    /// A zone header being dragged: which, and where the pointer started and is, in the zone list.
+    @Published var zoneDrag: ZoneDrag?
+    /// Each zone group's frame in the zone list, as last laid out.
+    var zoneFrames: [UUID: CGRect] = [:]
     /// The row under the pointer: its fill, and the hairlines beside it hidden.
     @Published var hovered: String?
     /// The row the keyboard is on: the hairlines beside it hidden, as beside a hovered row.
@@ -42,10 +50,108 @@ final class WexListModel: ObservableObject {
     private var watch: AnyCancellable?
     private var clicks: Any?
     private static let foldedKey = "WexListFolded"
+    private static let expandedKey = "WexListExpanded"
+    private static let zoneOrderKey = "WexListZoneOrder"
+    /// A page row clicked: it opens over the window.
+    var openPage: (WexPages.Page) -> Void = { _ in }
 
     init(model: WexMenuModel) {
         self.model = model
         folded = Set(UserDefaults.standard.stringArray(forKey: Self.foldedKey) ?? [])
+        expanded = Set((UserDefaults.standard.stringArray(forKey: Self.expandedKey) ?? []).compactMap(UUID.init(uuidString:)))
+        zoneOrder = (UserDefaults.standard.stringArray(forKey: Self.zoneOrderKey) ?? []).compactMap(UUID.init(uuidString:))
+    }
+
+    struct ZoneDrag: Equatable {
+        let zone: UUID
+        let start: CGFloat
+        var y: CGFloat
+    }
+
+    /// A place a dragged zone can drop: before the `index`th of its siblings, at `y` in the list.
+    struct ZoneGap: Equatable, Identifiable {
+        let index: Int
+        let y: CGFloat
+        let minX: CGFloat
+        let width: CGFloat
+        var id: Int { index }
+    }
+
+    /// `zones` in the dragged order, the ones never dragged after them by name.
+    static func ordered(_ zones: [WexSnapshot.Zone], by order: [UUID]) -> [WexSnapshot.Zone] {
+        let rank = Dictionary(order.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return zones.sorted { a, b in
+            switch (rank[a.id], rank[b.id]) {
+            case let (x?, y?): x < y
+            case (.some, nil): true
+            case (nil, .some): false
+            case (nil, nil): WexSnapshot.byName(a, b)
+            }
+        }
+    }
+
+    func ordered(_ zones: [WexSnapshot.Zone]) -> [WexSnapshot.Zone] { Self.ordered(zones, by: zoneOrder) }
+
+    /// The zones listed beside `zone`, itself included, in their order: the top ones, or its
+    /// parent's sub-zones. Only zones with terminals are listed.
+    func siblings(of zone: UUID, in snapshot: WexSnapshot) -> [UUID] {
+        let parent = snapshot.zone(zone)?.parent
+        return ordered(snapshot.zones.filter { $0.parent == parent && snapshot.hasTerminals($0.id) }).map(\.id)
+    }
+
+    /// `order` with `zone` moved to `index` among `siblings` (counted without it).
+    static func moved(_ zone: UUID, to index: Int, among siblings: [UUID], order: [UUID]) -> [UUID] {
+        var placed = siblings.filter { $0 != zone }
+        placed.insert(zone, at: min(max(index, 0), placed.count))
+        let set = Set(siblings)
+        return order.filter { !set.contains($0) } + placed
+    }
+
+    /// Where `zone` can drop: the gaps around its siblings, but not the two beside it.
+    func gaps(for zone: UUID, in snapshot: WexSnapshot) -> [ZoneGap] {
+        let ids = siblings(of: zone, in: snapshot)
+        let frames = ids.compactMap { zoneFrames[$0] }
+        guard frames.count == ids.count, let first = frames.first, let last = frames.last,
+              let own = ids.firstIndex(of: zone) else { return [] }
+        return (0...ids.count).compactMap { index in
+            guard index != own, index != own + 1 else { return nil }
+            let y = index == 0 ? first.minY - 3 : index == ids.count ? last.maxY + 3
+                : (frames[index - 1].maxY + frames[index].minY) / 2
+            return ZoneGap(index: index, y: y, minX: first.minX, width: first.width)
+        }
+    }
+
+    /// The gap nearest the pointer while `zone` is dragged.
+    func chosenGap(in snapshot: WexSnapshot) -> ZoneGap? {
+        guard let drag = zoneDrag else { return nil }
+        return gaps(for: drag.zone, in: snapshot).min { abs($0.y - drag.y) < abs($1.y - drag.y) }
+    }
+
+    func dragZone(_ zone: UUID, start: CGFloat, at y: CGFloat) {
+        if zoneDrag?.zone == zone { zoneDrag?.y = y } else { zoneDrag = ZoneDrag(zone: zone, start: start, y: y) }
+    }
+
+    /// The drag ended: the zone moves to the gap nearest the pointer.
+    func dropZone() {
+        let snapshot = model.snapshot
+        defer { zoneDrag = nil }
+        guard let drag = zoneDrag, let gap = chosenGap(in: snapshot),
+              let own = siblings(of: drag.zone, in: snapshot).firstIndex(of: drag.zone) else { return }
+        moveZone(drag.zone, to: gap.index > own ? gap.index - 1 : gap.index)
+    }
+
+    /// Zone `zone` to `index` among its siblings (counted without it), as the list keeps it.
+    func moveZone(_ zone: UUID, to index: Int) {
+        let siblings = siblings(of: zone, in: model.snapshot)
+        zoneOrder = Self.moved(zone, to: index, among: siblings, order: zoneOrder)
+        UserDefaults.standard.set(zoneOrder.map(\.uuidString), forKey: Self.zoneOrderKey)
+    }
+
+    /// One place up (-1) or down (+1), for VoiceOver and the keyboard.
+    func nudgeZone(_ zone: UUID, by step: Int) {
+        let siblings = siblings(of: zone, in: model.snapshot)
+        guard let own = siblings.firstIndex(of: zone) else { return }
+        moveZone(zone, to: own + step)
     }
 
     deinit { if let clicks { NSEvent.removeMonitor(clicks) } }
@@ -93,13 +199,28 @@ final class WexListModel: ObservableObject {
         UserDefaults.standard.set(Array(folded), forKey: Self.foldedKey)
     }
 
-    /// A terminal's row: selects it, pans to its card, and flashes the pane.
+    func toggleExpand(_ pane: UUID) {
+        if expanded.contains(pane) { expanded.remove(pane) } else { expanded.insert(pane) }
+        UserDefaults.standard.set(expanded.map(\.uuidString), forKey: Self.expandedKey)
+    }
+
+    /// A terminal showed a page: its pages show, with the zone that holds it unfolded.
+    func expand(_ pane: UUID) {
+        if !expanded.contains(pane) { toggleExpand(pane) }
+        let snapshot = model.snapshot
+        let zone = snapshot.panes.first { $0.id == pane }?.zone
+        for id in [zone, snapshot.zone(zone)?.parent].compactMap({ $0 }) where folded.contains(id.uuidString) {
+            toggleFold(id.uuidString)
+        }
+    }
+
+    /// A terminal's row: selects it, pans to its card, and flashes the whole card.
     func activate(pane id: UUID) {
         selection = .pane(id)
         recipesOpen = false
         guard let canvas, let card = model.snapshot.panes.first(where: { $0.id == id })?.card else { return }
         canvas.wexPan(toCard: card)
-        canvas.wexFlash(pane: id)
+        canvas.wexFlash(card: card)
     }
 
     /// A zone's header or row: selects it, pans to the zone and flashes its edge.
@@ -275,20 +396,27 @@ private struct WexGroupBySwitch: View {
     }
 }
 
-/// Zone mode: each project with its terminals and its sub-zones nested inside, then "No zone".
+/// Zone mode: each project with its terminals and its sub-zones nested inside, then the
+/// terminals in no zone as plain rows, with no group of their own.
 private struct WexZoneList: View {
     @ObservedObject var list: WexListModel
     let snapshot: WexSnapshot
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(snapshot.zones.filter { $0.parent == nil && snapshot.hasTerminals($0.id) }.sorted(by: WexSnapshot.byName)) { zone in
+            ForEach(list.ordered(snapshot.zones.filter { $0.parent == nil && snapshot.hasTerminals($0.id) })) { zone in
                 WexZoneBlock(list: list, snapshot: snapshot, zone: zone)
             }
-            if snapshot.panes.contains(where: { $0.zone == nil }) {
-                WexZoneBlock(list: list, snapshot: snapshot, zone: nil)
+            let loose = snapshot.panes(in: nil)
+            if !loose.isEmpty {
+                WexRowRun(list: list, keys: loose.map(WexPaneRow.key)) { index, rule in
+                    WexPaneRow(list: list, snapshot: snapshot, pane: loose[index], rule: rule)
+                }
             }
         }
+        .coordinateSpace(name: WexZoneFrames.space)
+        .onPreferenceChange(WexZoneFrames.self) { list.zoneFrames = $0 }
+        .overlay(alignment: .topLeading) { WexZoneDropSlots(list: list, snapshot: snapshot) }
         // The first group's 4pt margin and the last one's 6pt (the list adds 4 and 16 to both).
         .padding(.top, 4)
         .padding(.bottom, 6)

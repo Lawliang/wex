@@ -1,0 +1,453 @@
+import AppKit
+import CryptoKit
+import SwiftUI
+
+/// The pages each terminal showed with `wex +visual`, listed under its row in the side menu, in
+/// the order they came. Kept in `editions/orca/wex-pages.json`. Agents write pages in folders the
+/// Mac empties (a scratchpad in /tmp), so Wex keeps a copy of each, with the files it links to, in
+/// `editions/orca/pages`: a page lasts while its file or its copy does.
+@MainActor
+final class WexPages: ObservableObject {
+    struct Page: Codable, Equatable, Identifiable {
+        let path: String
+        var title: String
+        /// Not opened since it came or last changed: a dot on its row.
+        var fresh: Bool
+        /// When it was first listed; nil for a page listed before this was kept.
+        var made: Date?
+        /// Wex's copy, as it was last shown.
+        var copy: String?
+        var id: String { path }
+        /// The page itself while it's there, the freshest; else Wex's copy.
+        var url: URL {
+            if let copy, !FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: copy) }
+            return URL(fileURLWithPath: path)
+        }
+        var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
+    }
+
+    static let shared = WexPages(url: OrcaData.folder.appendingPathComponent("wex-pages.json"))
+
+    @Published private(set) var byPane: [UUID: [Page]] = [:]
+    /// When each page last came from `wex +visual` this launch: its row flashes then.
+    @Published private(set) var arrived: [String: Date] = [:]
+    private let url: URL
+    /// Where the copies go: a folder per page, under its terminal's.
+    private let store: URL
+
+    init(url: URL, store: URL? = nil) {
+        self.url = url
+        self.store = store ?? url.deletingLastPathComponent().appendingPathComponent("pages")
+        guard let data = try? Data(contentsOf: url),
+              let saved = try? JSONDecoder().decode([String: [Page]].self, from: data) else { return }
+        for (key, pages) in saved {
+            guard let pane = UUID(uuidString: key) else { continue }
+            let kept = pages.filter(\.exists)
+            if !kept.isEmpty { byPane[pane] = kept }
+        }
+        // Pages listed before Wex kept copies: copied once, while their files are still there.
+        var copied = false
+        for (pane, pages) in byPane {
+            for (index, page) in pages.enumerated() where page.copy == nil {
+                byPane[pane]?[index].copy = keep(page.url, pane: pane)
+                copied = true
+            }
+        }
+        if copied { save() }
+    }
+
+    func pages(of pane: UUID) -> [Page] { byPane[pane] ?? [] }
+
+    /// `wex +visual` from `pane`: the page listed under it (only there), fresh, its title read again.
+    func add(_ page: URL, pane: UUID) {
+        let title = Self.title(of: page)
+        for key in Array(byPane.keys) where key != pane { drop(page.path, from: key) }
+        var pages = byPane[pane] ?? []
+        let copy = keep(page, pane: pane)
+        if let index = pages.firstIndex(where: { $0.path == page.path }) {
+            pages[index].title = title
+            pages[index].fresh = true
+            pages[index].copy = copy ?? pages[index].copy
+        } else {
+            pages.append(Page(path: page.path, title: title, fresh: true, made: Date(), copy: copy))
+        }
+        byPane[pane] = pages
+        arrived[page.path] = Date()
+        save()
+    }
+
+    func opened(_ path: String) {
+        for (pane, pages) in byPane {
+            guard let index = pages.firstIndex(where: { $0.path == path }), pages[index].fresh else { continue }
+            byPane[pane]?[index].fresh = false
+        }
+        save()
+    }
+
+    func remove(_ path: String) {
+        for pane in Array(byPane.keys) { drop(path, from: pane) }
+        save()
+    }
+
+    private func drop(_ path: String, from pane: UUID) {
+        for page in byPane[pane] ?? [] where page.path == path {
+            if let copy = page.copy { try? FileManager.default.removeItem(at: URL(fileURLWithPath: copy).deletingLastPathComponent()) }
+        }
+        byPane[pane]?.removeAll { $0.path == path }
+        if byPane[pane]?.isEmpty == true { byPane[pane] = nil }
+    }
+
+    private func save() {
+        let saved = Dictionary(uniqueKeysWithValues: byPane.map { ($0.key.uuidString, $0.value) })
+        guard let data = try? JSONEncoder().encode(saved) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
+    }
+
+    /// A copy of `page` and the files beside it that it links to, in a folder of its own named
+    /// for the page's path, the last copy replaced: the copy's path, or nil when it can't be made.
+    private func keep(_ page: URL, pane: UUID) -> String? {
+        let digest = SHA256.hash(data: Data(page.path.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        let folder = store.appendingPathComponent(pane.uuidString).appendingPathComponent(digest)
+        let files = FileManager.default
+        try? files.removeItem(at: folder)
+        guard (try? files.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
+              let html = try? String(contentsOf: page, encoding: .utf8) else { return nil }
+        let home = page.deletingLastPathComponent().standardizedFileURL
+        for link in Self.links(in: html) {
+            let from = home.appendingPathComponent(link).standardizedFileURL
+            // Only files inside the page's folder, as the page reads only its own folder.
+            guard from.path.hasPrefix(home.path + "/"), files.fileExists(atPath: from.path) else { continue }
+            let to = folder.appendingPathComponent(String(from.path.dropFirst(home.path.count + 1)))
+            try? files.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? files.copyItem(at: from, to: to)
+        }
+        let copy = folder.appendingPathComponent(page.lastPathComponent)
+        return (try? files.copyItem(at: page, to: copy)) != nil ? copy.path : nil
+    }
+
+    /// The relative files a page links to: its `src` and `href` values and CSS `url(...)`s.
+    nonisolated static func links(in html: String) -> [String] {
+        let pattern = #"(?:\b(?:src|href)\s*=\s*["']([^"'#?]+)|url\(\s*["']?([^"')#?]+))"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return [] }
+        let text = html as NSString
+        var seen: [String] = []
+        for match in regex.matches(in: html, range: NSRange(location: 0, length: text.length)) {
+            for group in 1...2 where match.range(at: group).location != NSNotFound {
+                let link = text.substring(with: match.range(at: group)).trimmingCharacters(in: .whitespaces)
+                guard !link.isEmpty, !link.contains(":"), !link.hasPrefix("/"), !seen.contains(link) else { continue }
+                seen.append(link.removingPercentEncoding ?? link)
+            }
+        }
+        return seen
+    }
+
+    /// How long ago, in the largest whole unit: "now", "5m", "6h", "2d".
+    nonisolated static func age(since: Date?, now: Date) -> String {
+        guard let since else { return "" }
+        let minutes = Int(now.timeIntervalSince(since) / 60)
+        if minutes < 1 { return "now" }
+        if minutes < 60 { return "\(minutes)m" }
+        if minutes < 24 * 60 { return "\(minutes / 60)h" }
+        return "\(minutes / (24 * 60))d"
+    }
+
+    /// The file's creation date, for a page listed before `made` was kept.
+    nonisolated static func created(_ path: String) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: path))?[.creationDate] as? Date
+    }
+
+    /// The page's `<title>`, else its file name.
+    nonisolated static func title(of page: URL) -> String {
+        let fallback = page.deletingPathExtension().lastPathComponent
+        guard let handle = try? FileHandle(forReadingFrom: page) else { return fallback }
+        defer { try? handle.close() }
+        // The first 64 KB, a cut character at its end dropped.
+        var data = (try? handle.read(upToCount: 64 * 1024)) ?? Data()
+        var head = String(bytes: data, encoding: .utf8)
+        for _ in 0..<3 where head == nil && !data.isEmpty {
+            data.removeLast()
+            head = String(bytes: data, encoding: .utf8)
+        }
+        guard let head, let match = head.range(of: "(?is)<title[^>]*>(.*?)</title>", options: .regularExpression) else { return fallback }
+        let title = head[match]
+            .replacingOccurrences(of: "(?is)</?title[^>]*>", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "&amp;", with: "&")
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+        return title.isEmpty ? fallback : title
+    }
+}
+
+/// A page's row under its terminal: the page icon, its title, and a dot while it's fresh. A click
+/// opens it in the popup over the window.
+struct WexPageRow: View {
+    @ObservedObject var list: WexListModel
+    let page: WexPages.Page
+    @ObservedObject private var pages = WexPages.shared
+
+    static func key(_ page: WexPages.Page) -> String { "f" + page.path }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "doc.richtext")
+                .font(.system(size: 10.5))
+                .foregroundStyle(WexTheme.textSecondary)
+                .frame(width: 13)
+            Text(page.title)
+                .font(.system(size: 12))
+                .foregroundStyle(page.fresh ? WexTheme.textPrimary : WexTheme.textSecondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                Text(WexPages.age(since: page.made ?? WexPages.created(page.path), now: context.date))
+                    .font(.system(size: 11))
+                    .foregroundStyle(WexTheme.textSecondary)
+                    .monospacedDigit()
+            }
+            if page.fresh {
+                Circle().fill(WexTheme.accent).frame(width: 6, height: 6).help("New")
+            }
+        }
+        .modifier(WexRowChrome(list: list, key: Self.key(page), leading: 29, height: 24, label: "Page: \(page.title)") {
+            list.openPage(page)
+        })
+        .background(WexArrivalFlash(at: pages.arrived[page.path]))
+        .help(page.path)
+        .contextMenu {
+            Button("Remove from List") { WexPages.shared.remove(page.path) }
+        }
+    }
+}
+
+/// The button at a terminal row's right while it has pages: their count and the chevron that
+/// shows or hides them; a dot while one is fresh and they're hidden.
+struct WexPagesToggle: View {
+    let count: Int
+    let expanded: Bool
+    let fresh: Bool
+    let toggle: () -> Void
+
+    /// Its width, for the room the row leaves it.
+    static func width(_ count: Int) -> CGFloat { 36 + CGFloat(String(count).count - 1) * 7 }
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 4) {
+                if fresh && !expanded { Circle().fill(WexTheme.accent).frame(width: 6, height: 6) }
+                Text("\(count)").font(.system(size: 11)).foregroundStyle(WexTheme.textSecondary)
+                WexChevron()
+                    .rotationEffect(.degrees(expanded ? 0 : -90))
+                    .animation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.15), value: expanded)
+            }
+            .frame(height: 20)
+            .padding(.horizontal, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .backport.pointerStyle(.link)
+        .modifier(WexKeyFocus(radius: 4, action: toggle))
+        .help(expanded ? "Hide this terminal's pages" : "Show this terminal's pages")
+        .accessibilityLabel(expanded ? "Hide pages" : "Show \(count) pages")
+    }
+}
+
+/// A page opened from the side menu: over the whole window, the canvas dimmed behind it. The Mac's
+/// three window buttons sit at its top left: red and yellow close it, green fills the window with
+/// it and back. Esc or a click outside it closes it too. The page runs as a visual card's does
+/// (OrcaVisualView).
+@MainActor
+final class WexPagePopup: NSView {
+    private(set) var page: URL?
+    private var view: OrcaVisualView?
+    private let panel = Flipped()
+    private let header = Flipped()
+    private let title = NSTextField(labelWithString: "")
+    private lazy var reloadButton = button("arrow.clockwise", "Load the page again", #selector(reloadPage))
+    private lazy var lights = NSHostingView(rootView: WexWindowButtons(
+        close: { [weak self] in self?.closePage() }, fill: { [weak self] in self?.toggleFill() }))
+    /// The green button's state: the page fills the window.
+    private var filled = false
+    private static let headerHeight: CGFloat = 40
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = NSColor.black.withAlphaComponent(0.5).cgColor
+        panel.wantsLayer = true
+        panel.layer?.backgroundColor = NSColor(losttyHex: 0x17151B).cgColor
+        panel.layer?.cornerRadius = WexTheme.cardRadius
+        panel.layer?.masksToBounds = true
+        panel.layer?.borderWidth = 1
+        panel.layer?.borderColor = NSColor(losttyHex: 0x2C2833).cgColor
+        title.font = .systemFont(ofSize: 13, weight: .semibold)
+        title.textColor = NSColor(losttyHex: 0xEFEAF3)
+        title.lineBreakMode = .byTruncatingMiddle
+        header.addSubview(title)
+        header.addSubview(reloadButton)
+        header.addSubview(lights)
+        panel.addSubview(header)
+        addSubview(panel)
+        isHidden = true
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("Page")
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var isFlipped: Bool { true }
+    var isOpen: Bool { page != nil }
+
+    func show(_ page: URL, title text: String) {
+        if self.page?.path == page.path {
+            view?.reload()
+        } else {
+            view?.removeFromSuperview()
+            let fresh = OrcaVisualView(page: page)
+            panel.addSubview(fresh)
+            view = fresh
+            self.page = page
+        }
+        title.stringValue = text
+        needsLayout = true
+        guard isHidden else { return }
+        alphaValue = 0
+        isHidden = false
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            animator().alphaValue = 1
+        }
+        window?.makeFirstResponder(view?.web)
+    }
+
+    func reload() { view?.reload() }
+
+    @objc func closePage() {
+        guard isOpen else { return }
+        page = nil
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.12
+            animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.page == nil else { return }
+                self.isHidden = true
+                self.view?.removeFromSuperview()
+                self.view = nil
+            }
+        })
+    }
+
+    @objc private func reloadPage() { view?.reload() }
+
+    /// Green: the page fills the window, or goes back.
+    private func toggleFill() {
+        filled.toggle()
+        needsLayout = true
+    }
+
+    override func layout() {
+        super.layout()
+        let width = filled ? max(bounds.width - 16, 320) : min(max(bounds.width - 120, 320), 1180)
+        // Filled, it stays below the window's own buttons.
+        let height = filled ? max(bounds.height - 48, 240) : max(bounds.height - 100, 240)
+        panel.frame = NSRect(x: (bounds.width - width) / 2, y: filled ? 40 : 60, width: width, height: height)
+        header.frame = NSRect(x: 0, y: 0, width: width, height: Self.headerHeight)
+        lights.frame = NSRect(x: 14, y: (Self.headerHeight - WexWindowButtons.height) / 2,
+                              width: WexWindowButtons.width, height: WexWindowButtons.height)
+        reloadButton.frame = NSRect(x: width - 36, y: 8, width: 24, height: 24)
+        title.frame = NSRect(x: lights.frame.maxX + 14, y: 11, width: max(width - lights.frame.maxX - 64, 0), height: 18)
+        view?.frame = NSRect(x: 0, y: Self.headerHeight, width: width, height: height - Self.headerHeight)
+    }
+
+    /// A click on the dimmed canvas closes the page; one on the page goes to it.
+    override func mouseDown(with event: NSEvent) {
+        if !panel.frame.contains(convert(event.locationInWindow, from: nil)) { closePage() }
+    }
+
+    /// Laid out top-down, as the popup is.
+    private final class Flipped: NSView {
+        override var isFlipped: Bool { true }
+    }
+
+    private func button(_ symbol: String, _ help: String, _ action: Selector) -> NSButton {
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: help)?
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+        let button = NSButton(image: image ?? NSImage(), target: self, action: action)
+        button.isBordered = false
+        button.contentTintColor = NSColor(losttyHex: 0xA39DAB)
+        button.toolTip = help
+        button.setAccessibilityLabel(help)
+        return button
+    }
+}
+
+/// A page row just listed by `wex +visual`: its background flashes three times in the accent,
+/// breathing as the bottom bar's drop places do, then stays still.
+struct WexArrivalFlash: View {
+    let at: Date?
+    @State private var lit = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6, style: .circular)
+            .fill(WexTheme.accent)
+            .opacity(lit ? 0.28 : 0)
+            .allowsHitTesting(false)
+            .onAppear { flash() }
+            .onChange(of: at) { _ in flash() }
+    }
+
+    private func flash() {
+        // Only a page that came in the last few seconds: one already listed stays still.
+        guard let at, Date().timeIntervalSince(at) < 3 else { return }
+        guard !reduceMotion else { return }
+        lit = false
+        withAnimation(.easeInOut(duration: 0.35).repeatCount(5, autoreverses: true)) { lit = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35 * 6) {
+            withAnimation(.easeOut(duration: 0.35)) { lit = false }
+        }
+    }
+}
+
+/// A popup's three window buttons, as a Mac window's look: red, yellow and green 12pt dots 8pt
+/// apart, their marks (×, −, the arrows) shown while the pointer is over any of them. Red and
+/// yellow close, green fills the window.
+struct WexWindowButtons: View {
+    static let width: CGFloat = 12 * 3 + 8 * 2
+    static let height: CGFloat = 12
+
+    let close: () -> Void
+    let fill: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            dot(0xFF5F57, mark: "xmark", help: "Close", action: close)
+            dot(0xFEBC2E, mark: "minus", help: "Close", action: close)
+            dot(0x28C840, mark: "arrow.up.left.and.arrow.down.right", help: "Fill the window", action: fill)
+        }
+        .onHover { hovering = $0 }
+    }
+
+    private func dot(_ hex: UInt32, mark: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Circle()
+                .fill(Color(losttyHex: hex))
+                .overlay(Circle().strokeBorder(.black.opacity(0.15), lineWidth: 0.5))
+                .overlay {
+                    if hovering {
+                        Image(systemName: mark)
+                            .font(.system(size: 7, weight: .bold))
+                            .foregroundStyle(.black.opacity(0.55))
+                    }
+                }
+                .frame(width: 12, height: 12)
+        }
+        .buttonStyle(.plain)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+}

@@ -31,10 +31,12 @@ const tmux_rename = @import("tmux_rename.zig");
 const peers = @import("peers.zig");
 const ticket = @import("ticket.zig");
 const open_terminal = @import("open_terminal.zig");
+const close_terminal = @import("close_terminal.zig");
 const agent = @import("agent.zig");
 const agent_watch = @import("agent_watch.zig");
 const visual = @import("editions/orca/visual.zig");
 const job = @import("editions/orca/job.zig");
+const card = @import("editions/orca/card.zig");
 
 /// Special commands that can be invoked via CLI flags. These are all
 /// invoked by using `+<action>` as a CLI flag. The only exception is
@@ -125,6 +127,8 @@ pub const Action = enum {
     // Lostty Orca: open a terminal with an agent in it, from a script or
     // another agent.
     @"open-terminal",
+    // Wex Orca: close a helper terminal this one opened.
+    @"close-terminal",
     // Lostty: a coordinator opens an agent on the canvas, and an agent
     // reports to the one that opened it.
     agent,
@@ -137,6 +141,9 @@ pub const Action = enum {
 
     // Lostty Orca edition: name a terminal's job on its row.
     job,
+
+    // Lostty Orca edition: print a card an agent fills (what it knows, its queue).
+    card,
 
     pub fn detectSpecialCase(arg: []const u8) ?SpecialCase(Action) {
         // If we see a "-e" and we haven't seen a command yet, then
@@ -228,10 +235,12 @@ pub const Action = enum {
             .peers => try peers.run(alloc),
             .ticket => try ticket.run(alloc),
             .@"open-terminal" => try open_terminal.run(alloc),
+            .@"close-terminal" => try close_terminal.run(alloc),
             .agent => try agent.run(alloc),
             .@"agent-watch" => try agent_watch.run(alloc),
             .visual => try visual.run(alloc),
             .job => try job.run(alloc),
+            .card => try card.run(alloc),
         };
     }
 
@@ -243,6 +252,7 @@ pub const Action = enum {
             @setEvalBranchQuota(10_000);
             if (self == .visual) return "cli/editions/orca/visual.zig";
             if (self == .job) return "cli/editions/orca/job.zig";
+            if (self == .card) return "cli/editions/orca/card.zig";
             const filename = filename: {
                 const tag = @tagName(self);
                 var filename: [tag.len]u8 = undefined;
@@ -287,10 +297,12 @@ pub const Action = enum {
                 .peers => peers.Options,
                 .ticket => ticket.Options,
                 .@"open-terminal" => open_terminal.Options,
+                .@"close-terminal" => close_terminal.Options,
                 .agent => agent.Options,
                 .@"agent-watch" => agent_watch.Options,
                 .visual => visual.Options,
                 .job => job.Options,
+                .card => card.Options,
             };
         }
     }
@@ -420,10 +432,12 @@ test {
     _ = peers;
     _ = ticket;
     _ = @import("editions/orca/open_terminal.zig");
+    _ = @import("editions/orca/helpers.zig");
     _ = agent;
     _ = agent_watch;
     _ = visual;
     _ = job;
+    _ = card;
     _ = @import("tmux/naming.zig");
     _ = @import("tmux/session.zig");
     _ = @import("tmux/snippet_test.zig");

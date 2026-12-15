@@ -1,29 +1,6 @@
 import AppKit
 
 extension CanvasController {
-    /// The side menu took you to pane `id`: once the glide has nearly landed (.38s) the pane shows
-    /// a 2pt ring inside its edge, white at 60%, that holds, then shrinks into the edge as it fades.
-    func wexFlash(pane id: UUID) {
-        WexFlash.flash("p" + id.uuidString) { [weak self] in
-            guard let self, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-                  let card = cards.first(where: { $0.surfaceTree.contains { $0.id == id } }),
-                  let surface = card.surfaceTree.first(where: { $0.id == id }),
-                  let cardView = view(card.id), surface.isDescendant(of: cardView), !surface.isHiddenOrHasHiddenAncestor,
-                  let host = cardView.layer else { return nil }
-            var rect = surface.convert(surface.bounds, to: cardView)
-            if cardView.isFlipped != host.isGeometryFlipped { rect.origin.y = cardView.bounds.height - rect.maxY }
-            let ring = CAShapeLayer()
-            ring.frame = host.bounds
-            ring.zPosition = 1_001
-            host.addSublayer(ring)
-            // 2pt of the canvas, as the artifact's ring inside its zoomed world: 1.2pt on screen at 60%.
-            WexFlashBand.play(ring, around: rect, radius: 0, .flashin) {
-                ring.removeFromSuperlayer()
-            }
-            return { ring.removeFromSuperlayer() }
-        }
-    }
-
     /// The side menu took you to zone `id`: the artifact's `.flash`, a 4pt ring outside the zone's
     /// edge, white at 50%, after .38s, holding, then shrinking into the edge as it fades.
     func wexFlash(zone id: UUID) {
@@ -34,7 +11,7 @@ extension CanvasController {
         }
     }
 
-    /// A new agent's card: the same ring outside its edge (radius 12).
+    /// A card the side menu took you to, or a new agent's: the same ring outside its edge (radius 12).
     func wexFlash(card id: UUID) {
         WexFlash.flash("c" + id.uuidString) { [weak self] in
             guard let cardView = self?.view(id), let parent = cardView.superview else { return nil }
@@ -63,25 +40,17 @@ enum WexFlash {
     }
 }
 
-/// The artifact's `@keyframes flash` / `flashin` on a CAShapeLayer: `box-shadow: 0 0 0 <spread>`
-/// (inset for a pane) in rgba(232,226,238,alpha), held to 60%, then spread and alpha both to 0,
-/// with CSS's `ease` on that stretch; 1s.
+/// The artifact's `@keyframes flash` on a CAShapeLayer: `box-shadow: 0 0 0 4px` in
+/// rgba(232,226,238,.5), held to 60%, then spread and alpha both to 0, with CSS's `ease` on that
+/// stretch; 1s.
 enum WexFlashBand {
-    /// `flash`: 4pt outside the edge at 50% (zones, cards); `flashin`: 2pt inside it at 60% (panes).
-    enum Keyframes {
-        case flash, flashin
-
-        var spread: CGFloat { self == .flash ? 4 : 2 }
-        var alpha: CGFloat { self == .flash ? 0.5 : 0.6 }
-    }
-
-    static func play(_ band: CAShapeLayer, around rect: CGRect, radius: CGFloat, _ frames: Keyframes, done: @escaping () -> Void) {
-        let spread = frames.spread, inside = frames == .flashin
+    static func play(_ band: CAShapeLayer, around rect: CGRect, radius: CGFloat, done: @escaping () -> Void) {
+        let spread: CGFloat = 4
         band.fillColor = nil
-        band.strokeColor = NSColor(srgbRed: 232 / 255, green: 226 / 255, blue: 238 / 255, alpha: frames.alpha).cgColor
+        band.strokeColor = NSColor(srgbRed: 232 / 255, green: 226 / 255, blue: 238 / 255, alpha: 0.5).cgColor
         band.opacity = 0
-        let full = path(around: rect, radius: radius, spread: spread, inside: inside)
-        let none = path(around: rect, radius: radius, spread: 0, inside: inside)
+        let full = path(around: rect, radius: radius, spread: spread)
+        let none = path(around: rect, radius: radius, spread: 0)
         let times: [NSNumber] = [0, 0.6, 1]
         let ease = CAMediaTimingFunction(controlPoints: 0.25, 0.1, 0.25, 1)
         func keys(_ path: String, _ values: [Any]) -> CAKeyframeAnimation {
@@ -104,11 +73,10 @@ enum WexFlashBand {
         CATransaction.commit()
     }
 
-    /// The band's middle line: `spread / 2` outside the edge (corners radius + spread / 2), or inside it.
-    private static func path(around rect: CGRect, radius: CGFloat, spread: CGFloat, inside: Bool) -> CGPath {
-        let out = inside ? -spread / 2 : spread / 2
-        let corner = radius + out
-        let box = rect.insetBy(dx: -out, dy: -out)
+    /// The band's middle line: `spread / 2` outside the edge, its corners radius + spread / 2.
+    private static func path(around rect: CGRect, radius: CGFloat, spread: CGFloat) -> CGPath {
+        let corner = radius + spread / 2
+        let box = rect.insetBy(dx: -spread / 2, dy: -spread / 2)
         guard corner > 0 else { return CGPath(rect: box, transform: nil) }
         return CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil)
     }
@@ -125,7 +93,7 @@ final class WexFlashRing: NSView {
         let ring = WexFlashRing(frame: rect.insetBy(dx: -4, dy: -4))
         parent.addSubview(ring, positioned: .below, relativeTo: sibling)
         let edge = CGRect(origin: CGPoint(x: 4, y: 4), size: rect.size)
-        WexFlashBand.play(ring.band, around: edge, radius: radius, .flash) { [weak ring] in
+        WexFlashBand.play(ring.band, around: edge, radius: radius) { [weak ring] in
             ring?.removeFromSuperview()
         }
         return { [weak ring] in ring?.removeFromSuperview() }

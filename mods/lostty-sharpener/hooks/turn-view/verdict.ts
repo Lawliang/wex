@@ -76,7 +76,7 @@ const FAIL = {
 // Wrong whatever the command was: the shell or a tool could not read what it was given.
 const BROKEN = /^(?:sed|awk|perl|jq|rg|grep|ugrep): .*(?:unterminated|unmatched|invalid|error\b|illegal)|^(?:\(eval\)|zsh|bash|\S+\.sh): ?(?:line )?\d*:? ?(?:command not found: \S+|parse error|syntax error|bad substitution)|^usage: git /
 const PASS = /\*\* (?:TEST |BUILD |ARCHIVE |TEST BUILD )?SUCCEEDED|Test run with .* passed|\b\d+ passed\b(?!.*\b[1-9]\d* failed)|^\s*Tests\s+\d+ passed|^\s*# fail 0|^OK\b|Build complete!|All \w+ passed|\/\d+ steps succeeded(?!;.*failed)/
-const REFUSED = /This (?:agent|session|command) is isolated|^Permission (?:for|to) |<tool_use_error>(?:Blocked|Refused)|^Relay gate|denied by (?:a|the|your)|requires (?:explicit )?approval|doesn't want to (?:proceed|take)|user rejected|^[\w:]+ hook (?:error|blocked)|this message was kept inside|(?:Wex|Lostty) refused|hook (?:blocked|denied)|was blocked by|"verdict":"deny"/m
+const REFUSED = /This (?:agent|session|command) is isolated|^(?:<tool_use_error>)?(?:Error: )?Permission (?:for|to) |<tool_use_error>(?:Blocked|Refused)|^Relay gate|denied by (?:a|the|your)|requires (?:explicit )?approval|doesn't want to (?:proceed|take)|user rejected|^[\w:]+ hook (?:error|blocked)|this message was kept inside|(?:Wex|Lostty) refused|hook (?:blocked|denied)|was blocked by|"verdict":"deny"/m
 const SHELL_BROKE = /^Traceback \(most recent call last\)|SyntaxError|parse error near|command not found|bad substitution|Permission denied|execution error: |^fatal: |^error: |^\w*Error\b.*: |unmatched|syntax error|illegal option|unrecognized option|FAILED\b|^Node\.js v\d|\bfailed[.:]?$/m
 const NOT_THERE = /no matches found|No such file or directory|does not exist|cannot access|not found/i
 

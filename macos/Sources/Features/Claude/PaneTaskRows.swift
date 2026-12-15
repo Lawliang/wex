@@ -2,10 +2,14 @@
 import AppKit
 import SwiftUI
 
-/// The strip's rows (PaneTaskStrip), from plain values: a row a task. Past
-/// `cap` they scroll, with half a row showing that there are more.
+/// The strip's rows (PaneTaskStrip), from plain values: a row a task, each
+/// drawn like the pinned request (TurnPin): its band and the terminal's
+/// font, in line with the terminal's text. Past `cap` they scroll, with half
+/// a row showing that there are more.
 struct PaneTaskRows: View {
     static let rowHeight: CGFloat = 26
+    /// The terminal's own left margin, so the bands line up with its text.
+    static var inset: CGFloat { LosttyWindowStyle.isMockup ? LosttyWindowStyle.mockupPaddingX : 6 }
     static let cap = 8
     static let peek: CGFloat = 14
 
@@ -49,8 +53,10 @@ struct PaneTaskRows: View {
 struct PaneTaskLook {
     let text, meta, dim, line, rowLine, hover, open, track: Color
     let done, failed, quiet: Color
+    let light: Bool
 
     init(light: Bool) {
+        self.light = light
         func hex(_ value: UInt32) -> Color {
             Color(red: Double(value >> 16 & 0xFF) / 255, green: Double(value >> 8 & 0xFF) / 255, blue: Double(value & 0xFF) / 255)
         }
@@ -68,8 +74,9 @@ struct PaneTaskLook {
     }
 }
 
-/// One task: how it's doing, what kind it is, its name, its latest output,
-/// and how long it has run (a timer: how long until it fires).
+/// One task: its name at the left; at the right, a subagent's tokens where
+/// the pin has its state, then how long it has run (a timer: how long until
+/// it fires).
 private struct PaneTaskRow: View {
     static let fade: TimeInterval = 0.4
 
@@ -98,25 +105,26 @@ private struct PaneTaskRow: View {
 
     private func row(now: Date) -> some View {
         let stuck = task.stuckFor(changed: changed, now: now)
-        return PaneTaskRowLayout {
-            mark(stuck: stuck != nil).frame(width: 16, height: 16)
-                .accessibilityLabel(markName(stuck: stuck != nil))
-                .modifier(MarkHelp(name: markName(stuck: stuck != nil)))
-            PaneTaskIcon(kind: task.kind)
-                .stroke(look.meta, style: StrokeStyle(lineWidth: 1.1, lineCap: .round, lineJoin: .round))
-                .frame(width: 12, height: 12)
-                .frame(width: 16, height: 16)
-                .accessibilityLabel(Self.kindName(task.kind))
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(look.text).lineLimit(1)
-            Text(latest).font(.system(size: 11, design: .monospaced)).foregroundStyle(look.dim).lineLimit(1)
-            trailing(now: now, stuck: stuck).font(.system(size: 11.5).monospacedDigit()).lineLimit(1)
+        let ink = TurnPinInk(light: look.light)
+        return HStack(spacing: 0) {
+            Text(title).foregroundStyle(ink.text).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 16)
+            if task.kind == .subagent, let tokens = entry?.tokens {
+                Text(PaneTaskTime.tokens(tokens)).foregroundStyle(ink.grey).lineLimit(1)
+            }
+            trailing(now: now, stuck: stuck, ink: ink).lineLimit(1).padding(.leading, 12)
         }
-        .padding(.horizontal, 12)
+        .font(Font(TurnPin.font()))
+        // The name starts under the request's words, past the pin's "❯ ".
+        .padding(.leading, ("❯ " as NSString).size(withAttributes: [.font: TurnPin.font()]).width)
+        .padding(.trailing, 8)
+        .frame(maxHeight: .infinity)
+        .background(band(ink, stuck: stuck != nil))
+        .overlay(alignment: .leading) { if open { ink.text.frame(width: 2) } }
+        .padding(.vertical, 1)
+        .padding(.horizontal, PaneTaskRows.inset)
         .frame(height: PaneTaskRows.rowHeight)
         .opacity(isOver ? (faded ? 0 : 0.6) : 1)
-        .background(background(stuck: stuck != nil))
-        .overlay(alignment: .leading) { if open { look.text.frame(width: 2) } }
-        .overlay(alignment: .bottom) { if ruled { look.rowLine.frame(height: 1) } }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .help(help(now: now))
@@ -131,24 +139,17 @@ private struct PaneTaskRow: View {
         }
     }
 
-    /// The open row's shade, else the pointer's; a maybe-stuck row's amber
-    /// tint shows under the pointer too in the Lostty window style, as in wex.
-    private func background(stuck: Bool) -> Color {
-        if open { return look.open }
-        let tint = look.quiet.opacity(0.07)
-        if stuck, LosttyWindowStyle.isMockup { return tint }
-        if hovering, task.kind != .timer { return look.hover }
-        return stuck ? tint : .clear
+    /// The pin's band, a shade lighter open or under the pointer, amber
+    /// tinted when it may be stuck.
+    private func band(_ ink: TurnPinInk, stuck: Bool) -> some View {
+        let lift = open ? 0.07 : hovering && task.kind != .timer ? 0.04 : 0
+        return ink.band
+            .overlay(look.text.opacity(lift))
+            .overlay(look.quiet.opacity(stuck ? 0.08 : 0))
     }
 
     /// What Claude asked for.
     private var title: String { task.kind == .subagent ? entry?.caption ?? task.title : task.title }
-
-    private var latest: String {
-        guard task.kind == .timer else { return entry?.lines.last?.text ?? "" }
-        guard let every = task.every else { return "wakes by itself" }
-        return every.prefix(1).lowercased() + every.dropFirst()
-    }
 
     private func help(now: Date) -> String {
         guard task.kind == .timer else { return "\(title)\nShow its full output in the terminal's place" }
@@ -156,68 +157,21 @@ private struct PaneTaskRow: View {
         return "\(title)\nAt \(due.formatted(date: Calendar.current.isDateInToday(due) ? .omitted : .abbreviated, time: .shortened))"
     }
 
-    private static func kindName(_ kind: PaneTask.Kind) -> String {
-        switch kind {
-        case .shell: "Shell"
-        case .subagent: "Subagent"
-        case .watch: "Watcher"
-        case .timer: "Timer"
-        case .team: "Agent team"
-        }
-    }
-
-    /// What the mark says, read aloud and, in the Lostty window style (wex), as its tooltip.
-    private func markName(stuck: Bool) -> String {
-        switch task.status {
-        case .running where stuck: "Maybe stuck"
-        case .running where task.kind == .timer: "Waiting"
-        case .running: "Working"
-        case .done: "Done"
-        case .failed: "Failed"
-        case .stopped: "Stopped"
-        }
-    }
-
-    private struct MarkHelp: ViewModifier {
-        let name: String
-
-        func body(content: Content) -> some View {
-            if LosttyWindowStyle.isMockup { content.help(name) } else { content }
-        }
-    }
-
-    @ViewBuilder private func mark(stuck: Bool) -> some View {
-        switch task.status {
-        case .running where stuck:
-            Text("!").font(.system(size: 12, weight: .bold)).foregroundStyle(look.quiet)
-        case .running where task.kind == .timer:
-            Circle().strokeBorder(look.track, lineWidth: 1.5).frame(width: 12, height: 12)
-        case .running:
-            TaskSpinner(track: look.track, arc: look.meta).frame(width: 12, height: 12)
-        case .done:
-            Text("✓").font(.system(size: 12, weight: .bold)).foregroundStyle(look.done)
-        case .failed:
-            Text("✕").font(.system(size: 12, weight: .bold)).foregroundStyle(look.failed)
-        case .stopped:
-            RoundedRectangle(cornerRadius: 1.5).fill(look.meta).frame(width: 9, height: 9)
-        }
-    }
-
-    @ViewBuilder private func trailing(now: Date, stuck: TimeInterval?) -> some View {
+    @ViewBuilder private func trailing(now: Date, stuck: TimeInterval?, ink: TurnPinInk) -> some View {
         switch task.status {
         case .running where task.kind == .timer:
-            Text(task.nextDue(now: now).map { PaneTaskTime.until($0.timeIntervalSince(now)) } ?? "").foregroundStyle(look.meta)
+            Text(task.nextDue(now: now).map { PaneTaskTime.until($0.timeIntervalSince(now)) } ?? "").foregroundStyle(ink.grey)
         case .running:
-            let time = PaneTaskTime.clock(now.timeIntervalSince(task.started ?? now))
-            Text(stuck.map { "\(PaneTaskTime.quiet($0)) · \(time)" } ?? time).foregroundStyle(stuck == nil ? look.meta : look.quiet)
+            let time = PaneTaskTime.span(now.timeIntervalSince(task.started ?? now))
+            Text(stuck.map { "\(PaneTaskTime.quiet($0)) · \(time)" } ?? time).foregroundStyle(stuck == nil ? ink.faint : ink.waiting)
         case .done, .stopped:
-            Text(took).foregroundStyle(look.meta)
+            Text(took).foregroundStyle(ink.faint)
         case .failed:
-            HStack(spacing: 8) {
-                Text(took).foregroundStyle(look.meta)
+            HStack(spacing: 10) {
+                Text("Failed").foregroundStyle(ink.failed)
+                Text(took).foregroundStyle(ink.faint)
                 Button(action: dismiss) {
-                    Text("×").font(.system(size: 12)).foregroundStyle(hoveringX ? look.text : look.dim)
-                        .padding(.leading, 2)
+                    Text("×").foregroundStyle(hoveringX ? ink.text : ink.grey)
                         .frame(height: PaneTaskRows.rowHeight)
                         .contentShape(Rectangle())
                 }
@@ -231,7 +185,7 @@ private struct PaneTaskRow: View {
 
     private var took: String {
         guard task.kind != .timer, let started = task.started, let ended = task.ended else { return "" }
-        return PaneTaskTime.clock(ended.timeIntervalSince(started))
+        return PaneTaskTime.span(ended.timeIntervalSince(started))
     }
 }
 
@@ -280,11 +234,18 @@ struct PaneTaskIcon: Shape {
 
 /// How the rows word times.
 enum PaneTaskTime {
-    /// "0:42", "12:05", "1:02:05".
-    static func clock(_ seconds: TimeInterval) -> String {
+    /// "31s", "4m 05s", "1h 02m", as the pin words a turn's time.
+    static func span(_ seconds: TimeInterval) -> String {
         let total = max(0, Int(seconds))
-        let (hours, minutes, rest) = (total / 3600, total % 3600 / 60, total % 60)
-        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, rest) : String(format: "%d:%02d", minutes, rest)
+        return total < 60 ? "\(total)s" : total < 3600
+            ? String(format: "%dm %02ds", total / 60, total % 60) : String(format: "%dh %02dm", total / 3600, total / 60 % 60)
+    }
+
+    /// "830 tokens", "6.6k tokens", "128k tokens".
+    static func tokens(_ count: Int) -> String {
+        if count < 1000 { return "\(count) tokens" }
+        if count < 100_000 { return String(format: "%.1fk tokens", Double(count) / 1000) }
+        return "\(count / 1000)k tokens"
     }
 
     /// "quiet 6m", "quiet 2h".
@@ -301,104 +262,6 @@ enum PaneTaskTime {
         if minutes < 60 { return "in \(minutes)m" }
         if minutes < 24 * 60 { return minutes % 60 == 0 ? "in \(minutes / 60)h" : "in \(minutes / 60)h \(minutes % 60)m" }
         return "in \(minutes / (24 * 60))d"
-    }
-}
-
-/// Mark, kind, name, output, time. The name takes what it needs up to 40%
-/// of the row, the time what it needs, and the output the rest.
-private struct PaneTaskRowLayout: Layout {
-    private static let gap: CGFloat = 8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        CGSize(width: proposal.replacingUnspecifiedDimensions().width, height: PaneTaskRows.rowHeight)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        guard subviews.count == 5 else { return }
-        let mark = subviews[0].sizeThatFits(.unspecified).width
-        let kind = subviews[1].sizeThatFits(.unspecified).width
-        let name = min(subviews[2].sizeThatFits(.unspecified).width, bounds.width * 0.4)
-        let time = subviews[4].sizeThatFits(.unspecified).width
-        let widths = [mark, kind, name, max(0, bounds.width - mark - kind - name - time - 4 * Self.gap), time]
-        var x = bounds.minX
-        for (view, width) in zip(subviews, widths) {
-            view.place(at: CGPoint(x: x, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: width, height: nil))
-            x += width + Self.gap
-        }
-    }
-}
-
-/// A thin ring turning once a second. Core Animation turns it, so a working
-/// row costs the app nothing between updates.
-private struct TaskSpinner: NSViewRepresentable {
-    let track: Color
-    let arc: Color
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    func makeNSView(context: Context) -> Ring { Ring() }
-    func updateNSView(_ view: Ring, context: Context) {
-        view.set(track: NSColor(track), arc: NSColor(arc), turns: !reduceMotion)
-    }
-
-    final class Ring: NSView {
-        private let trackLayer = CAShapeLayer()
-        private let arcLayer = CAShapeLayer()
-        private var turns = true
-
-        override init(frame: NSRect) {
-            super.init(frame: frame)
-            wantsLayer = true
-            for shape in [trackLayer, arcLayer] {
-                shape.fillColor = nil
-                shape.lineWidth = 1.5
-                layer?.addSublayer(shape)
-            }
-        }
-
-        @available(*, unavailable)
-        required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-        func set(track: NSColor, arc: NSColor, turns: Bool) {
-            trackLayer.strokeColor = track.cgColor
-            arcLayer.strokeColor = arc.cgColor
-            self.turns = turns
-            turn()
-        }
-
-        override func layout() {
-            super.layout()
-            let center = CGPoint(x: bounds.midX, y: bounds.midY)
-            let radius = min(bounds.width, bounds.height) / 2 - 0.75
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            for shape in [trackLayer, arcLayer] {
-                shape.bounds = bounds
-                shape.position = center
-            }
-            trackLayer.path = CGPath(ellipseIn: CGRect(
-                x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius), transform: nil)
-            let path = CGMutablePath()
-            path.addArc(center: center, radius: radius, startAngle: .pi / 4, endAngle: 3 * .pi / 4, clockwise: false)
-            arcLayer.path = path
-            CATransaction.commit()
-        }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            turn()
-        }
-
-        private func turn() {
-            guard turns, window != nil else { return arcLayer.removeAnimation(forKey: "turn") }
-            guard arcLayer.animation(forKey: "turn") == nil else { return }
-            let spin = CABasicAnimation(keyPath: "transform.rotation.z")
-            spin.fromValue = 0
-            spin.toValue = -2 * Double.pi
-            spin.duration = 1
-            spin.repeatCount = .infinity
-            spin.isRemovedOnCompletion = false
-            arcLayer.add(spin, forKey: "turn")
-        }
     }
 }
 #endif
