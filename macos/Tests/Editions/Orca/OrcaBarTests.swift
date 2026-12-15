@@ -13,7 +13,7 @@ struct OrcaBarTests {
         let groups = OrcaBarGroups()
         #expect(groups.left == [.wand])
         #expect(groups.right == [.model, .usage])
-        #expect(groups.available == [.context, .cpu, .ram])
+        #expect(groups.available == [.context, .cpu, .ram, .queue])
     }
 
     @Test func aModuleGoesInAtAnyBoundaryOfEitherLane() {
