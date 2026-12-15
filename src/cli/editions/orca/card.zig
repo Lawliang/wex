@@ -1,6 +1,12 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const Action = @import("../../ghostty.zig").Action;
+const protocol = @import("../../claude/protocol.zig");
+const wex = @import("../../wex.zig");
+const claude_state = @import("../../claude_state.zig");
+
+/// The card for the bottom bar's Queue panel reaches the app as this user var.
+pub const user_var_name = "LOSTTY_CARD";
 
 pub const Options = struct {
     pub fn deinit(self: Options) void {
@@ -27,6 +33,10 @@ pub const Options = struct {
 /// and a row may give `area` and `did` for its cells instead. Each state has
 /// a mark: done ✓, waiting ◐, idea ○, working ▸, next ◦, you (waiting on
 /// you) !. Input that isn't such JSON prints usage and exits 2.
+///
+/// With `--panel` the card goes to Wex for the bottom bar's Queue panel,
+/// without its `where`, and the terminal gets one line saying so; outside a
+/// Wex terminal it says so and exits 1.
 pub fn run(gpa: Allocator) !u8 {
     var arena_state = std.heap.ArenaAllocator.init(gpa);
     defer arena_state.deinit();
@@ -37,12 +47,26 @@ pub fn run(gpa: Allocator) !u8 {
     var in_buf: [4096]u8 = undefined;
     var reader = stdin.reader(&in_buf);
     const input = reader.interface.allocRemaining(alloc, .limited(1 << 20)) catch "";
-    const text = render(alloc, input) catch {
-        try stderr.writeAll("usage: wex +card < card.json   (JSON: title, where, head, rows, fits, next)\n");
+    const argv = try std.process.argsAlloc(alloc);
+    const panel = for (argv[1..]) |arg| {
+        if (std.mem.eql(u8, arg, "--panel")) break true;
+    } else false;
+    const text = (if (panel) renderPanel(alloc, input) else render(alloc, input)) catch {
+        try stderr.writeAll("usage: wex +card [--panel] < card.json   (JSON: title, where, head, rows, fits, next)\n");
         return 2;
     };
     var out_buf: [4096]u8 = undefined;
     var out = std.fs.File.stdout().writer(&out_buf);
+    if (panel) {
+        const seq = try protocol.encodeUserVar(alloc, user_var_name, text, claude_state.inTmux());
+        if (wex.env("SURFACE") == null or !claude_state.send(alloc, seq)) {
+            try stderr.writeAll("Not in a Wex terminal\n");
+            return 1;
+        }
+        try out.interface.writeAll("Sent to the Queue panel\n");
+        try out.interface.flush();
+        return 0;
+    }
     try out.interface.writeAll(text);
     try out.interface.writeAll("\n");
     try out.interface.flush();
@@ -70,12 +94,23 @@ fn markOf(state: []const u8) Mark {
 
 /// The card's lines, joined by newlines.
 pub fn render(alloc: Allocator, input: []const u8) ![]const u8 {
-    const parsed = try std.json.parseFromSlice(std.json.Value, alloc, input, .{});
-    const root = switch (parsed.value) {
-        .object => |o| o,
-        else => return error.NotACard,
-    };
+    return draw(alloc, try object(alloc, input), true);
+}
 
+/// The card for the Queue panel: the panel says whose it is, so no `where`.
+pub fn renderPanel(alloc: Allocator, input: []const u8) ![]const u8 {
+    return draw(alloc, try object(alloc, input), false);
+}
+
+fn object(alloc: Allocator, input: []const u8) !std.json.ObjectMap {
+    const parsed = try std.json.parseFromSlice(std.json.Value, alloc, input, .{});
+    return switch (parsed.value) {
+        .object => |o| o,
+        else => error.NotACard,
+    };
+}
+
+fn draw(alloc: Allocator, root: std.json.ObjectMap, with_where: bool) ![]const u8 {
     // AREA is short, as card.py keeps it; a card's own first column, such as a task, gets more room.
     var head: std.ArrayList([]const u8) = .empty;
     if (root.get("head")) |h| if (h == .array) for (h.array.items) |c| try head.append(alloc, try cut(alloc, str(c), other_max));
@@ -109,7 +144,7 @@ pub fn render(alloc: Allocator, input: []const u8) ![]const u8 {
     const title = try cut(alloc, str(root.get("title") orelse .null), 48);
     try w.print("● {s}", .{if (title.len > 0) title else "Card"});
     const where = str(root.get("where") orelse .null);
-    if (where.len > 0) try w.print("  {s}", .{where});
+    if (with_where and where.len > 0) try w.print("  {s}", .{where});
     try w.writeAll("\n\n");
     for (head.items, 0..) |h, i| try pad(w, h, widths[i]);
     try w.writeAll("  STATE");
@@ -226,4 +261,19 @@ test "input that isn't a card is refused" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     try std.testing.expectError(error.NotACard, render(arena.allocator(), "[1]"));
+}
+
+test "the Queue panel's card leaves out where it's from" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const text = try renderPanel(arena.allocator(),
+        \\{"title": "Queue", "where": "wt-7 · 1 working", "head": ["TASK", "FROM"],
+        \\ "rows": [{"cells": ["Queue button", "you"], "state": "working", "note": "now"}]}
+    );
+    try std.testing.expectEqualStrings(
+        \\● Queue
+        \\
+        \\  TASK          FROM  STATE
+        \\  Queue button  you   ▸ now
+    , text);
 }

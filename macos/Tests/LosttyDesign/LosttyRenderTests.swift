@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import GhosttyKit
+import LosttyRemote
 import SwiftUI
 import Testing
 @testable import Lostty
@@ -124,6 +125,34 @@ struct LosttyRenderTests {
 
     /// The card header's fold button in each state, on the header's surface:
     /// helpers stacked (up), folded into one row (down), each under the pointer.
+    /// The bottom bar's Queue panel: asking, then the card that came back.
+    @Test func renderQueuePanel() throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        let card = """
+        ● Queue
+
+          TASK                          FROM              STATE
+          Queue button in the bar       you               ▸ now
+          1 Newest page first           you, via artifact  ◦ next
+          2 Share button in the pop-up  you               ◦ next
+          Now row redesign              you               ! pick A, B or C?
+          Sleeping terminal cover       you               ✓ installed
+
+          Next: the button, then newest page first. Say "do 2 first" to
+          change the order.
+        """
+        let asking = UUID(), answered = UUID()
+        PaneQueue.shared.ask(asking, agent: nil)
+        PaneQueue.shared.received(card, from: answered, at: Date().addingTimeInterval(-12 * 60))
+        let both = HStack(alignment: .top, spacing: 16) {
+            QueuePanel(pane: asking, agent: .claude)
+            QueuePanel(pane: answered, agent: .claude)
+        }
+        .padding(16)
+        .background(Color.black)
+        try write(both, scale: 2, to: "\(dir)/queue-panel.png")
+    }
+
     @Test func renderFoldButton() throws {
         guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
         let states: [(String, Bool, Bool)] = [("Stacked", false, false), ("Stacked, hover", false, true),

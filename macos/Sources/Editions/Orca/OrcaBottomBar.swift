@@ -17,6 +17,7 @@ struct OrcaBottomBar: View {
     @ObservedObject private var switches = ClaudeModelQueue.shared
     @ObservedObject private var agentModels = PaneAgentModels.shared
     @ObservedObject private var agentUsage = OrcaAgentUsage.shared
+    @ObservedObject private var queue = PaneQueue.shared
     @StateObject private var edit = OrcaBarEdit()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat = 0
@@ -33,6 +34,8 @@ struct OrcaBottomBar: View {
     /// The Sharpen button's panel, and when it last closed.
     @State private var showsSharpen = false
     @State private var sharpenClosed: Date?
+    @State private var showsQueue = false
+    @State private var queueClosed: Date?
 
     private typealias Lane = OrcaBarGroups.Lane
     private static let space = "orca-bar"
@@ -303,6 +306,7 @@ struct OrcaBottomBar: View {
             metric(.cpu, OrcaBarArt.cpu, resources.map { ClaudeUsageFormat.percent($0.cpu) }, help: "CPU used by what runs in this pane")
         case .ram:
             metric(.ram, OrcaBarArt.ram, resources.map { Self.memory($0.memory) }, help: "Memory used by what runs in this pane")
+        case .queue: queueAction
         }
     }
 
@@ -451,6 +455,31 @@ struct OrcaBottomBar: View {
     /// This pane's prompt sharpener (`PaneSharpens`): lit while on, and for
     /// a moment it says what it's doing with your message. Opens its switch
     /// and your latest messages (SharpenPanel).
+    /// Queue: the last queue card, in a panel over the bar. The first tap
+    /// asks the agent for one; after that only Refresh does.
+    private var queueAction: some View {
+        let works = agent != nil
+        return OrcaBarAction(label: "Queue", showsChevron: false, lit: showsQueue, enabled: !edit.editing && works, dimmed: !works) {
+            OrcaBarArt.stroked(OrcaBarArt.queue, width: 1.2 * 15 / 16)
+                .overlay(alignment: .topTrailing) {
+                    if let pane, queue.needsYou(pane) {
+                        Circle().fill(QueueCardText.ink["!"] ?? .orange).frame(width: 5, height: 5).offset(x: 2, y: -1)
+                    }
+                }
+        } action: {
+            // The click that closes the panel lands here too: it stays closed.
+            guard queueClosed.map({ Date().timeIntervalSince($0) > 0.3 }) ?? true, let pane else { return }
+            if queue.cards[pane] == nil, !queue.asking.contains(pane) { queue.ask(pane, agent: agent) }
+            showsQueue = true
+        }
+        .popover(isPresented: $showsQueue, arrowEdge: .top) {
+            if let pane { QueuePanel(pane: pane, agent: agent) }
+        }
+        .onChange(of: showsQueue) { _, shows in if !shows { queueClosed = Date() } }
+        .onChange(of: pane) { showsQueue = false }
+        .help(edit.editing ? "" : works ? "This terminal's queue. Refresh asks the agent for a new one." : "Shows an agent's queue.")
+    }
+
     private var wandAction: some View {
         let isOn = pane.map(sharpens.isOn) ?? false
         let works = agent == .claude
