@@ -76,10 +76,14 @@ final class OrcaInstallQueueModel: ObservableObject {
     }
 
     private func read() {
-        guard !reading, let folder = card.flatMap(OrcaInstallQueuePanel.main(of:))?.pwd else { return }
+        guard !reading, let pane = card.flatMap(OrcaInstallQueuePanel.main(of:)) else { return }
         reading = true
+        let surface = pane.id.uuidString, reported = pane.pwd
         DispatchQueue.global(qos: .utility).async {
-            let read = OrcaInstallQueueGit.read(folder: folder, app: URL(fileURLWithPath: "/Applications/Wex.app"))
+            let listing = TmuxClient().run(["list-panes", "-a", "-F", "#{@lostty_surface}\t#{pane_current_path}"])
+            let read = OrcaInstallQueueGit.folder(of: surface, in: listing ?? "", reported: reported).map {
+                OrcaInstallQueueGit.read(folder: $0, app: URL(fileURLWithPath: "/Applications/Wex.app"))
+            } ?? OrcaInstallQueueGit.Read(problem: "Can't tell this terminal's folder yet.")
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 reading = false
@@ -109,6 +113,16 @@ enum OrcaInstallQueueGit {
         let number: Int
         let url: URL?
         let date: Date
+    }
+
+    /// The pane's folder: where tmux says its program runs (an agent may never report it), else the one its
+    /// shell reported.
+    static func folder(of surface: String, in listing: String, reported: String?) -> String? {
+        for line in listing.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: "\t", maxSplits: 1).map(String.init)
+            if fields.count == 2, fields[0] == surface, fields[1].hasPrefix("/") { return fields[1] }
+        }
+        return reported.flatMap { $0.hasPrefix("/") ? $0 : nil }
     }
 
     static func read(folder: String, app: URL) -> Read {
