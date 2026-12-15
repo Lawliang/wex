@@ -36,12 +36,10 @@ extension CanvasController {
     /// tab. Each terminal keeps one visual card: a new page from it opens as
     /// a tab there, so rounds on one topic don't leave stale cards behind. A
     /// terminal's first page opens in a card beside it.
-    func orcaOpenVisual(_ value: String, from pane: UUID) {
-        // The path, then a tab and its category when `--category` gave one.
-        let parts = value.split(separator: "\t", maxSplits: 1).map(String.init)
-        guard let path = parts.first, let page = OrcaVisual.page(path) else { return }
+    func orcaOpenVisual(_ path: String, from pane: UUID) {
+        guard let page = OrcaVisual.page(path) else { return }
         if let wex = window?.contentView as? WexCanvasContent {
-            wex.listPage(page, category: parts.count > 1 ? WexPages.Category(rawValue: parts[1]) : nil, from: pane)
+            wex.listPage(page, from: pane)
             return
         }
         let open = editionItems.values.compactMap { view in
