@@ -77,6 +77,9 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
         web.navigationDelegate = self
         web.autoresizingMask = [.width, .height]
         web.allowsMagnification = true
+        // WebKit paints white until the page draws: show nothing behind the splash.
+        web.setValue(false, forKey: "drawsBackground")
+        web.isHidden = true
         addSubview(web)
         let background = (NSApp.delegate as? AppDelegate)?.ghostty.config.backgroundColor ?? .black
         let splash = NSHostingView(rootView: PageSplash(
@@ -133,6 +136,7 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
     }
 
     private func liftSplash() {
+        web.isHidden = false
         guard let splash else { return }
         self.splash = nil
         NSAnimationContext.runAnimationGroup { context in
