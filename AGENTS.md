@@ -66,6 +66,13 @@ worktree, and they share one installed app.
 Wex is an edition: a branch `edition/<name>` from `main`
 (CONTRIBUTING.md → Editions).
 
+Orca was promoted: its code is in `main`, there's no `edition/orca`
+branch, and `macos/install.sh` builds Wex Beta as Orca by default
+(`--edition core` for plain Wex). Work on Orca branches from `main`
+and merges into `main` like any Core change. Its code still lives in
+the Orca folders below, and its data in `editions/orca/`. The rules
+below are for any other edition.
+
 - Work on an edition branches from `edition/<name>` and merges back
   into it. Never merge an edition into `main`. A feature reaches Core
   only when the owner says to promote it; then port it into `main` as

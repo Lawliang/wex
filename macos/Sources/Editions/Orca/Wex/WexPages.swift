@@ -312,15 +312,22 @@ final class WexPagePopup: NSView {
         }
         title.stringValue = text
         needsLayout = true
-        guard isHidden else { return }
-        alphaValue = 0
-        isHidden = false
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            animator().alphaValue = 1
+        if isHidden {
+            alphaValue = 0
+            isHidden = false
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.15
+                animator().alphaValue = 1
+            }
         }
+        // The page has the keys, so ⌘+, ⌘− and ⌘0 size it.
         window?.makeFirstResponder(view?.web)
     }
+
+    // While it's open the canvas holds still: a scroll or pinch the page doesn't use stops here.
+    override func scrollWheel(with event: NSEvent) {}
+    override func magnify(with event: NSEvent) {}
+    override func smartMagnify(with event: NSEvent) {}
 
     func reload() { view?.reload() }
 

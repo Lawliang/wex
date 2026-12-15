@@ -5,16 +5,16 @@ import SwiftUI
 
 /// Marks the words a working row's smoke keeps clear of.
 struct OrcaSmokeText: PreferenceKey {
-    static let defaultValue: Anchor<CGRect>? = nil
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
-        value = value ?? nextValue()
+    static let defaultValue: [Anchor<CGRect>] = []
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+        value += nextValue()
     }
 }
 
 extension View {
     /// The words `orcaSmoke` keeps clear of.
     func orcaSmokeText() -> some View {
-        anchorPreference(key: OrcaSmokeText.self, value: .bounds) { $0 }
+        anchorPreference(key: OrcaSmokeText.self, value: .bounds) { [$0] }
     }
 
     /// Smoke across the whole row while its agent works, low under the
@@ -30,6 +30,17 @@ extension View {
     /// A side menu row's smoke: over the whole row, clipped to its corners.
     func orcaRowSmoke(working: Bool, ink: NSColor?, corner: CGFloat) -> some View {
         modifier(OrcaSmokeMount(working: working, ink: ink, full: false, corner: corner))
+    }
+}
+
+/// The whole row less the words in it.
+private struct OrcaSmokeCutout: Shape {
+    let words: [CGRect]
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path(rect)
+        for word in words { path.addRect(word) }
+        return path
     }
 }
 
@@ -64,11 +75,14 @@ private struct OrcaSmokeMount: ViewModifier {
                             working: working,
                             size: CGSize(width: geometry.size.width,
                                          height: corner == nil ? min(geometry.size.height, OrcaSmokeSim.band) : geometry.size.height),
-                            textRight: text.map { geometry[$0].maxX },
+                            textRight: text.map { geometry[$0].maxX }.max(),
                             ink: ink ?? OrcaSmokeSim.defaultNSInk, full: full, virtualHeight: 46,
                             warm: warm, onIdle: { drifting = false })
                         if let corner {
+                            // A side menu row's words stay clear of the smoke.
                             smoke.clipShape(RoundedRectangle(cornerRadius: corner, style: .circular))
+                                .mask(OrcaSmokeCutout(words: text.map { geometry[$0].insetBy(dx: -3, dy: -1) })
+                                    .fill(style: FillStyle(eoFill: true)))
                         } else {
                             smoke.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         }
