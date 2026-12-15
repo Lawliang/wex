@@ -441,33 +441,69 @@ struct CanvasDockIcon: View {
     }
 }
 
-/// The Usage icon's face: the weekly limit as a ring, in the popover's
-/// meter colors, and its percent inside.
+/// The Usage icon's face: a bar each for Claude, Codex and Gemini, as tall as the most of a limit
+/// it has used, green, then amber from 75% and red from 90%, or dashed with no reading. Under
+/// them, the highest share used; past 75%, the agent's name too, on a tinted tile.
 private struct UsageDockGauge: View {
     @ObservedObject private var usage = ClaudeUsageRuntime.shared
+    @ObservedObject private var limits = AgentLimits.shared
+
+    private static let ok = Color(losttyHex: 0x3FB27F)
+
+    private func used(_ agent: AgentUsagePanel.Agent) -> Double? {
+        let pair: AgentLimits.Pair?
+        switch agent {
+        case .claude:
+            let now = usage.now()
+            pair = AgentLimits.Pair(fiveHour: usage.fiveHour.map { .init(percent: $0.percent(at: now), resetsAt: $0.resetsAt) },
+                                    week: usage.sevenDay.map { .init(percent: $0.percent(at: now), resetsAt: $0.resetsAt) })
+        case .codex: pair = limits.codex
+        case .gemini: pair = limits.gemini
+        }
+        let shares = [pair?.fiveHour?.percent, pair?.week?.percent].compactMap { $0 }
+        return shares.max()
+    }
 
     var body: some View {
         // Ticks so a limit that resets while nothing reports drops to 0%.
-        TimelineView(.everyMinute) { _ in
-            let percent = usage.percent(.weekly) ?? 0
-            let width = CanvasDockIcon.size * 0.09
-            ZStack {
-                Circle().stroke(LosttyTheme.hairline, lineWidth: width)
-                Circle()
-                    .trim(from: 0, to: min(max(percent, 0), 100) / 100)
-                    .stroke(ClaudeUsageBlocks.fill(for: percent, accent: LosttyTheme.accent),
-                            style: StrokeStyle(lineWidth: width, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(ClaudeUsageFormat.percent(percent))
-                    .font(.system(size: CanvasDockIcon.size * 0.22, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(LosttyTheme.textPrimary)
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                    .padding(width * 1.5)
+        TimelineView(.everyMinute) { context in
+            let shares = AgentUsagePanel.Agent.allCases.map { ($0, used($0)) }
+            let tightest = shares.compactMap { agent, share in share.map { (agent, $0) } }.max { $0.1 < $1.1 }
+            let top = tightest?.1 ?? 0
+            VStack(spacing: 2) {
+                HStack(alignment: .bottom, spacing: 3) {
+                    ForEach(shares, id: \.0) { _, share in bar(share) }
+                }
+                .frame(height: 17, alignment: .bottom)
+                Text(ClaudeUsageFormat.percent(top))
+                    .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
+                    .foregroundStyle(AgentUsagePanel.ink(top, normal: LosttyTheme.textPrimary))
+                if let tightest, tightest.1 >= 75 {
+                    Text(tightest.0.rawValue)
+                        .font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(AgentUsagePanel.ink(top, normal: LosttyTheme.textPrimary))
+                }
             }
-            .padding(CanvasDockIcon.size * 0.16)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(width: CanvasDockIcon.size, height: CanvasDockIcon.size)
+            .background(RoundedRectangle(cornerRadius: CanvasDockIcon.size * 0.24, style: .continuous)
+                .fill(top >= 75 ? AgentUsagePanel.ink(top, normal: .clear).opacity(0.16) : .clear))
+            .task(id: context.date) { limits.refresh() }
         }
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func bar(_ share: Double?) -> some View {
+        if let share {
+            RoundedRectangle(cornerRadius: 1.5)
+                .fill(AgentUsagePanel.ink(share, normal: Self.ok))
+                .frame(width: 6, height: max(3, 17 * min(share, 100) / 100))
+        } else {
+            RoundedRectangle(cornerRadius: 1.5)
+                .strokeBorder(LosttyTheme.textSecondary, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))
+                .frame(width: 6, height: 10)
+        }
     }
 }
 
