@@ -74,22 +74,15 @@ struct VoiceWatch: Equatable {
 }
 
 /// The words as the captions show them. Each pass hears the whole
-/// recording again, and its ending is often a guess at half a word that the
-/// next pass takes back. So a word is set, changes or goes only once two
-/// passes in a row agree on it, and until then it's a guess, shown faint
-/// after the words that are set. Words come in one by one, `pace` apart.
+/// recording again, and its last words are often a guess at half a word
+/// that the next pass takes back. So a word shows only once two passes in a
+/// row agree on it and it's settled: it ends far enough behind the end of the
+/// recording that the model has heard past it (`VoiceEngine.behind`). Words
+/// that show never change while you talk; the final pass, at the end, puts
+/// in its own. Words come in one by one, `pace` apart.
 struct VoiceWords: Equatable {
     struct Word: Equatable, Identifiable {
         let id: Int
-        var text: String
-        /// When it's set.
-        var shows: Date
-        /// When it last became another word, after it showed.
-        var fixed: Date?
-    }
-
-    /// A word only the last pass heard.
-    struct Guess: Equatable {
         var text: String
         /// When it comes in.
         var shows: Date
@@ -97,81 +90,53 @@ struct VoiceWords: Equatable {
 
     static let pace: TimeInterval = 0.07
     private(set) var words: [Word] = []
-    private(set) var guesses: [Guess] = []
+    /// The last pass heard more than shows yet.
+    private(set) var pending = false
     private var made = 0
     /// What the last pass heard.
     private var last: [String] = []
 
-    /// The words that are set.
+    /// The words that show.
     var text: String { words.map(\.text).joined(separator: " ") }
 
-    /// A pass heard `text`. The `final` one needs no second pass to agree.
-    mutating func heard(_ text: String, now: Date, final: Bool = false) {
+    /// A pass heard `text`, of which the first `settled` words are settled.
+    /// The `final` one is the message: its words replace the ones showing,
+    /// each word they share keeping its place.
+    mutating func heard(_ text: String, settled: Int = .max, now: Date, final: Bool = false) {
         let heard = text.split(whereSeparator: \.isWhitespace).map(String.init)
-        // Where the last pass had each word, and where it ended.
-        var before = [Int?](repeating: nil, count: heard.count)
-        for (old, new) in Self.matches(last, heard) { before[new] = old }
-        if final { before = heard.indices.map { $0 } }
-        let ended = final ? heard.count : last.count
-        let previous = final ? heard : last
-        last = heard
-
-        var result: [Word] = []
-        var shown = 0, next = 0
-        for (old, new) in Self.matches(words.map(\.text), heard) + [(words.count, heard.count)] {
-            let from = next == 0 ? -1 : before[next - 1]
-            result += settle(
-                Array(words[shown..<old]), heard: Array(heard[next..<new]), before: Array(before[next..<new]),
-                between: (from, new == heard.count ? ended : before[new]), isEnd: old == words.count, now: now)
-            if old < words.count {
-                var word = words[old]
-                // Its commas and capitals change without a fade, once agreed on too.
-                if let at = before[new], previous[at] == heard[new] { word.text = heard[new] }
-                result.append(word)
+        defer { last = heard }
+        if final {
+            let kept = Dictionary(Self.matches(words.map(\.text), heard).map { ($1, words[$0]) }) { first, _ in first }
+            words = heard.enumerated().map { index, text in
+                guard var word = kept[index] else { return make(text, now: now) }
+                word.text = text
+                return word
             }
-            (shown, next) = (old + 1, new + 1)
+            pending = false
+            space(now: now)
+            return
         }
-        let earlier = words.map(\.shows) + guesses.map(\.shows)
-        words = result
-        space(now: now)
-        guess(from: heard, earlier: earlier, now: now)
-    }
-
-    /// What `heard` has past the words that are set. A guess in a place that
-    /// already had a word (`earlier`) swaps in without coming in again.
-    private mutating func guess(from heard: [String], earlier: [Date], now: Date) {
-        let end = Self.matches(words.map(\.text), heard).last ?? (-1, -1)
-        var at = now
-        guesses = heard.dropFirst(end.1 + words.count - end.0).enumerated().map { index, text in
-            let place = words.count + index
-            if earlier.indices.contains(place) { return Guess(text: text, shows: earlier[place]) }
-            defer { at += Self.pace }
-            return Guess(text: text, shows: at)
-        }
-    }
-
-    /// The words for a stretch where what's shown and what's heard differ:
-    /// what's heard if the last pass had it too, in the same place `between`
-    /// the words around it, else what's shown. At the end of the
-    /// recording, as much of it as the last pass had.
-    private mutating func settle(
-        _ shown: [Word], heard: [String], before: [Int?], between: (after: Int?, until: Int?), isEnd: Bool, now: Date
-    ) -> [Word] {
-        guard let after = between.after else { return shown }
+        let shown = words.map(\.text)
+        let from = Self.place(after: shown, in: heard), was = Self.place(after: shown, in: last)
         var agreed = 0
-        while agreed < heard.count, before[agreed] == after + 1 + agreed { agreed += 1 }
-        let isWhole = agreed == heard.count && between.until == after + 1 + agreed
-        guard isWhole || (isEnd && agreed > 0 && agreed >= shown.count) else { return shown }
-        return heard.prefix(agreed).enumerated().map { index, text in
-            guard index < shown.count else {
-                made += 1
-                return Word(id: made - 1, text: text, shows: now)
-            }
-            var word = shown[index]
-            word.text = text
-            if word.shows <= now { word.fixed = now }
-            return word
+        while from + agreed < min(heard.count, settled), was + agreed < last.count,
+              Self.bare(heard[from + agreed]) == Self.bare(last[was + agreed]) {
+            agreed += 1
         }
+        words += heard[from..<from + agreed].map { make($0, now: now) }
+        pending = heard.count > from + agreed
+        space(now: now)
+    }
+
+    private mutating func make(_ text: String, now: Date) -> Word {
+        made += 1
+        return Word(id: made - 1, text: text, shows: now)
+    }
+
+    /// Where in `heard` the words after `shown` start.
+    private static func place(after shown: [String], in heard: [String]) -> Int {
+        let end = matches(shown, heard).last ?? (-1, -1)
+        return max(0, min(heard.count, end.1 + shown.count - end.0))
     }
 
     /// Words that came in together show one after another.

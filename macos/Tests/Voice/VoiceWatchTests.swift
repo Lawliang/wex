@@ -108,64 +108,53 @@ struct VoiceWatchTests {
         #expect(words(after: ["open the", "open the canvas is", "open the can", "open the can please"]).text == "open the can")
     }
 
-    @Test func whatOnePassHeardIsAGuessUntilTheNextAgrees() {
+    @Test func whatOnePassHeardShowsAsDotsNotWords() {
+        let shown = words(after: ["open the can"])
+        #expect(shown.words.isEmpty)
+        #expect(shown.pending)
+    }
+
+    @Test func wordsTooCloseToTheEndWaitEvenWhenPassesAgree() {
+        var shown = VoiceWords()
         let start = Date()
-        func guesses(_ passes: [String]) -> [String] { words(after: passes, from: start).guesses.map(\.text) }
-        #expect(guesses(["open the can"]) == ["open", "the", "can"])
-        #expect(guesses(["open the can", "open the canvas is"]) == ["canvas", "is"])
-        #expect(guesses(["open the can", "open the canvas is", "open the canvas is"]).isEmpty)
-        // A word that's set and one pass hears otherwise stays, and isn't guessed beside itself.
-        #expect(guesses(["run swift test", "run swift test", "run swift tests now"]) == ["now"])
+        shown.heard("open the zone page", settled: 2, now: start)
+        shown.heard("open the zone page", settled: 2, now: start + 0.3)
+        #expect(shown.text == "open the")
+        #expect(shown.pending)
+        shown.heard("open the zone page", settled: 4, now: start + 0.6)
+        #expect(shown.text == "open the zone page")
+        #expect(!shown.pending)
     }
 
-    @Test func aGuessThatChangesSwapsInPlace() {
+    @Test func wordsThatShowNeverChangeWhileYouTalk() {
+        let shown = words(after: ["tell codec to go", "tell codec to go", "tell codex to go", "tell codex to go"])
+        #expect(shown.text == "tell codec to go")
+        let early = words(after: ["run test now", "run test now", "run the test now please", "run the test now please"])
+        #expect(early.text == "run test now please")
+    }
+
+    @Test func theFinalPassIsTakenAtItsWordKeepingThePlacesOfWordsItShares() {
         let start = Date()
-        let shown = words(after: ["open the can", "open the canvas is"], from: start)
-        #expect(abs(shown.guesses[0].shows.timeIntervalSince(start) - 0.14) < 0.001)
-        #expect(shown.guesses[1].shows == start + 0.5)
-    }
-
-    @Test func theFinalPassLeavesNoGuesses() {
-        var shown = words(after: ["fix the header"])
-        shown.heard("Fix the header, please.", now: Date() + 1, final: true)
-        #expect(shown.guesses.isEmpty)
-    }
-
-    @Test func aWordThatFlipsForOnePassStaysPut() {
-        let shown = words(after: ["run swift test now", "run swift test now", "run swiftly test now", "run swift test now"])
-        #expect(shown.text == "run swift test now")
-        #expect(shown.words.allSatisfy { $0.fixed == nil })
-    }
-
-    @Test func aWordPutInDoesntTouchTheOnesAfterIt() {
-        let shown = words(after: ["run test now", "run test now", "run the test now", "run the test now"])
-        #expect(shown.text == "run the test now")
-        #expect(shown.words.allSatisfy { $0.fixed == nil })
-    }
-
-    @Test func aWordTwoPassesChangeIsFixedInPlace() {
-        let start = Date()
-        let shown = words(after: ["tell codec to go", "tell codec to go", "tell codex to go", "tell codex to go"], from: start)
-        #expect(shown.text == "tell codex to go")
-        #expect(shown.words.map(\.id) == [0, 1, 2, 3])
-        #expect(shown.words.map(\.fixed) == [nil, start + 1.5, nil, nil])
-    }
-
-    @Test func capitalsAndCommasChangeWithoutAFade() {
-        let shown = words(after: ["okay so", "okay so", "Okay, so", "Okay, so"])
-        #expect(shown.text == "Okay, so")
-        #expect(shown.words.allSatisfy { $0.fixed == nil })
-    }
-
-    @Test func wordsTwoPassesDropGo() {
-        #expect(words(after: ["fix it and uh", "fix it and uh", "fix it", "fix it"]).text == "fix it")
-        #expect(words(after: ["fix it and uh", "fix it and uh", "fix it"]).text == "fix it and uh")
+        var shown = words(after: ["tell codec to go", "tell codec to go"], from: start)
+        shown.heard("Tell Codex to go, please.", now: start + 2, final: true)
+        #expect(shown.text == "Tell Codex to go, please.")
+        #expect(shown.words.map(\.id) == [0, 4, 2, 3, 5])
+        #expect(!shown.pending)
     }
 
     @Test func theFinalPassIsTakenAtItsWord() {
         var shown = words(after: ["fix the", "fix the"])
         shown.heard("Fix the header, please.", now: Date() + 2, final: true)
         #expect(shown.text == "Fix the header, please.")
+    }
+
+    @Test func aWordEndsWhereItsLastPieceEnds() {
+        let ends = VoiceEngine.wordEnds([("\u{2581}open", 0.4), ("\u{2581}the", 0.6), ("\u{2581}can", 0.9), ("vas", 1.1), (",", 1.15)])
+        #expect(ends == [0.4, 0.6, 1.15])
+        #expect(VoiceEngine.settled(ends, duration: 1.5) == 2)
+        #expect(VoiceEngine.settled(ends, duration: 2.0) == 3)
+        #expect(VoiceEngine.wordEnds([(" open", 0.4), (" the", 0.6)]) == [0.4, 0.6])
+        #expect(VoiceEngine.wordEnds([(" open", 0.4), (" ", 0.45), ("the", 0.6)]) == [0.4, 0.6])
     }
 
     @Test func theSendBarFillsOverTheCountdownAndEmptiesOnWords() {
