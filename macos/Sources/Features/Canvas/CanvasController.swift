@@ -271,6 +271,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.surface.updateArrows() }
             .store(in: &cancellables)
+        // Titles change without the canvas moving: while any terminal waits, its arrow reads its title again each second.
+        Timer.publish(every: 1, on: .main, in: .common).autoconnect()
+            .sink { [weak self] _ in
+                guard let self, !self.waits.order.isEmpty else { return }
+                self.surface.updateArrows()
+            }
+            .store(in: &cancellables)
         surface.arrowTargets = { [weak self] in self?.arrowTargets() ?? [] }
         surface.arrowsReached = { [weak self] panes in self?.flashArrival(panes) }
         surface.arrows.state.open = { [weak self] pane in self?.goToWaiting(pane) }
