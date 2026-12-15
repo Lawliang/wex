@@ -427,7 +427,8 @@ final class WexPagePopup: NSView {
                 animator().alphaValue = 1
             }
         }
-        // The page has the keys, so ⌘+, ⌘− and ⌘0 size it.
+        // The page has the keys, so ⌘+, ⌘− and ⌘0 size it; nothing behind it takes them or the pointer.
+        (window as? CanvasWindow)?.shield = self
         window?.makeFirstResponder(view?.web)
     }
 
@@ -441,6 +442,7 @@ final class WexPagePopup: NSView {
     @objc func closePage() {
         guard isOpen else { return }
         page = nil
+        (window as? CanvasWindow)?.shield = nil
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.12
             animator().alphaValue = 0

@@ -61,6 +61,11 @@ enum OrcaVisual {
 /// finishes loading, or `longest` passes, a splash covers it. A pinch
 /// zooms the page, and ⌘+, ⌘− and ⌘0 size it as a browser does.
 @MainActor
+/// A page takes the click that brings Wex forward: a press on its pause button pauses at once.
+private final class FirstClickWeb: WKWebView {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 final class OrcaVisualView: NSView, WKNavigationDelegate {
     let page: URL
     let web: WKWebView
@@ -72,7 +77,7 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
 
     init(page: URL) {
         self.page = page
-        web = WKWebView(frame: .zero, configuration: OrcaVisual.configuration())
+        web = FirstClickWeb(frame: .zero, configuration: OrcaVisual.configuration())
         super.init(frame: .zero)
         web.navigationDelegate = self
         web.autoresizingMask = [.width, .height]
