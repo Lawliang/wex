@@ -24,19 +24,25 @@ struct RecapTitlesTests {
         #expect(CardController.renameText(title: "~/projects", claim: nil) == "~/projects")
     }
 
-    @Test func theLastTurnIsYourLatestMessageAndTheAgentsWordsAfterIt() {
+    @Test func theLastTurnIsYourLatestMessageThatWorkedAndTheAgentsWordsAfterIt() {
         let file = """
         {"type":"user","origin":{"kind":"human"},"message":{"content":"Fix the pan flash"}}
+        {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Edit","input":{"file_path":"/repo/a.swift"}}]}}
         {"type":"assistant","message":{"content":[{"type":"text","text":"Fixed."}]}}
+        {"type":"user","origin":{"kind":"human"},"message":{"content":"Pass this to the side menu terminal"}}
+        {"type":"assistant","message":{"content":[{"type":"tool_use","name":"SendMessage","input":{"to":"x"}}]}}
+        {"type":"assistant","message":{"content":[{"type":"text","text":"Sent."}]}}
         {"type":"user","origin":{"kind":"human"},"message":{"content":"Now look at terminal names"}}
-        {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}
+        {"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"git commit -m x"}}]}}
         {"type":"user","message":{"content":[{"type":"tool_result","content":"ok"}]}}
         {"type":"assistant","message":{"content":[{"type":"text","text":"Names come from 7 places."}]}}
         {"type":"user","isMeta":true,"origin":{"kind":"peer"},"message":{"content":"Another Claude session sent a message"}}
         {"type":"assistant","message":{"content":[{"type":"text","text":"Replied to the peer."}]}}
         """
         #expect(RecapTitles.lastTurn(in: file) == LastTurn(
-            asked: "Now look at terminal names", reply: "Names come from 7 places.\nReplied to the peer."))
+            asked: "Now look at terminal names", reply: "Names come from 7 places.\nReplied to the peer.", worked: true))
+        let asked = file.components(separatedBy: "\n").prefix(6).joined(separator: "\n")
+        #expect(RecapTitles.lastTurn(in: asked) == LastTurn(asked: "Fix the pan flash", reply: "Fixed.", worked: true))
     }
 
     @Test func aMessageWithoutAMarkIsYoursUnlessItsAHookNoteOrTagged() {
@@ -52,9 +58,10 @@ struct RecapTitlesTests {
         let filler = "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"tool_result\",\"content\":\"\(String(repeating: "x", count: 1000))\"}]}}\n"
         let text = "{\"type\":\"user\",\"origin\":{\"kind\":\"human\"},\"message\":{\"content\":\"Rename the zones\"}}\n"
             + String(repeating: filler, count: 1200)
+            + "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Edit\",\"input\":{}}]}}\n"
             + "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Renamed.\"}]}}\n"
         try Data(text.utf8).write(to: file)
-        #expect(RecapTitles.lastTurn(atPath: file.path) == LastTurn(asked: "Rename the zones", reply: "Renamed."))
+        #expect(RecapTitles.lastTurn(atPath: file.path) == LastTurn(asked: "Rename the zones", reply: "Renamed.", worked: true))
     }
 
     @Test func aTurnsPromptKeepsTheCurrentTitleInView() {
@@ -219,6 +226,8 @@ struct RecapTitlesTests {
         #expect(!turn(#"{"type":"tool_use","name":"Bash","input":{"command":"ps -p 45221; tmux ls"}}"#))
         #expect(!turn(#"{"type":"tool_use","name":"Read","input":{"file_path":"/a"}}"#))
         #expect(turn(#"{"type":"tool_use","name":"Edit","input":{"file_path":"/a"}}"#))
+        #expect(!turn(#"{"type":"tool_use","name":"Write","input":{"file_path":"/private/tmp/claude-501/s/1/scratchpad/page.html"}}"#))
+        #expect(!turn(#"{"type":"tool_use","name":"SendMessage","input":{"to":"x","message":"Owner request for you"}}"#))
         #expect(turn(#"{"type":"tool_use","name":"Bash","input":{"command":"git add a && git commit -m x"}}"#))
         #expect(turn(#"{"type":"tool_use","name":"Bash","input":{"command":"cd macos && xcodebuild build"}}"#))
     }

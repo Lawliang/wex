@@ -90,11 +90,11 @@ final class RecapTitles {
         check(pane)
     }
 
-    /// The topic of the turn that answered your latest message, unless it
-    /// was named already. A go-ahead ("yes, continue") is named too: the
-    /// reply says what it started. A named terminal is renamed only by a
-    /// turn that worked: a question answered, such as one about another
-    /// terminal, isn't what it works on.
+    /// The topic of the turn that answered your latest message, when that
+    /// turn worked. A go-ahead ("yes, continue") is named too: the reply
+    /// says what it started. A question answered, or a request passed on
+    /// to another terminal, isn't what this one works on, even before it
+    /// has a name.
     private func name(_ pane: UUID) {
         guard let watch = watches[pane], !watch.naming else { return }
         let (path, asked, current) = (watch.path, watch.asked, titles[pane])
@@ -103,7 +103,7 @@ final class RecapTitles {
             let kind = await summarizerKind()
             let (turn, title) = await Task.detached(priority: .utility) { () -> (LastTurn?, String?) in
                 guard let turn = Self.lastTurn(atPath: path), turn.asked != asked else { return (nil, nil) }
-                guard turn.worked || current == nil else { return (turn, nil) }
+                guard turn.worked else { return (turn, nil) }
                 return (turn, await Self.title(turn: turn, now: current, kind: kind))
             }.value
             guard watches[pane]?.path == path else { return }
@@ -219,9 +219,10 @@ final class RecapTitles {
         """
     }
 
-    /// Your latest message in the conversation file, and the agent's words
-    /// after it. Messages from other sessions, commands and hook notes aren't
-    /// yours. A long turn's tool output can bury your message: the file's
+    /// Your latest message that the agent did work for, and the agent's words
+    /// after it: a turn that only answered or passed a request on is skipped,
+    /// so the work before it still names the terminal. Messages from other
+    /// sessions, commands and hook notes aren't yours. A long turn's tool output can bury your message: the file's
     /// end is read in longer stretches, up to 8 MB, until it's found.
     nonisolated static func lastTurn(atPath path: String) -> LastTurn? {
         guard let file = FileHandle(forReadingAtPath: path) else { return nil }
@@ -253,8 +254,11 @@ final class RecapTitles {
             case "user":
                 guard Self.isYours(object), !words.isEmpty else { continue }
                 let said = reply.joined(separator: "\n")
-                guard !said.isEmpty else { return nil }
-                return LastTurn(asked: String(words.prefix(1500)), reply: String(said.suffix(1500)), worked: worked)
+                if worked, !said.isEmpty {
+                    return LastTurn(asked: String(words.prefix(1500)), reply: String(said.suffix(1500)), worked: true)
+                }
+                reply = []
+                worked = false
             default:
                 continue
             }
@@ -264,12 +268,16 @@ final class RecapTitles {
 
     /// Whether an agent's message does work: changes a file, or runs a
     /// command that commits, builds, tests or installs. Reading and
-    /// looking around, as answering a question does, isn't.
+    /// looking around, as answering a question does, isn't, and neither is
+    /// a scratch file in a temporary folder, such as a page or a message.
     nonisolated static func works(_ content: Any?) -> Bool {
         guard let parts = content as? [[String: Any]] else { return false }
         return parts.contains { part in
             guard part["type"] as? String == "tool_use", let tool = part["name"] as? String else { return false }
-            if ["Edit", "Write", "MultiEdit", "NotebookEdit"].contains(tool) { return true }
+            if ["Edit", "Write", "MultiEdit", "NotebookEdit"].contains(tool) {
+                let file = (part["input"] as? [String: Any])?["file_path"] as? String ?? ""
+                return !["/tmp/", "/private/tmp/", "/private/var/folders/"].contains { file.hasPrefix($0) }
+            }
             guard tool == "Bash", let command = (part["input"] as? [String: Any])?["command"] as? String else { return false }
             return command.range(of: #"\bgit (commit|merge)\b|xcodebuild|\bzig build\b|\bswift (build|test)\b|install\.sh|\bplugin test\b"#,
                                  options: .regularExpression) != nil
