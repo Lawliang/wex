@@ -243,12 +243,6 @@ struct OrcaInstallQueueList: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                if let problem = model.problem {
-                    Text(problem).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
-                } else {
-                    section("NEXT INSTALL", model.next, tint: WexTheme.accent, empty: "Nothing new since the last install.")
-                    section("INSTALLED, NOT IN MAIN", model.inApp, tint: WexTheme.success, empty: "Main has everything installed.")
-                }
                 if let merged = model.merged {
                     mergedLine(merged)
                 }
@@ -256,7 +250,12 @@ struct OrcaInstallQueueList: View {
                     Text("Installed \(installed.formatted(.relative(presentation: .named)))")
                         .font(.system(size: 11))
                         .foregroundStyle(WexTheme.success)
-                        .padding(.top, 4)
+                }
+                if let problem = model.problem {
+                    Text(problem).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
+                } else {
+                    section("NEXT INSTALL", model.next, tint: WexTheme.accent, empty: "Nothing new since the last install.")
+                    section("INSTALLED, NOT IN MAIN", model.inApp, tint: WexTheme.success, empty: "Main has everything installed.")
                 }
             }
             .padding(10)
@@ -287,7 +286,6 @@ struct OrcaInstallQueueList: View {
         .help(merged.url?.absoluteString ?? "")
         .accessibilityLabel("Open pull request \(merged.number) on GitHub")
         .padding(.horizontal, -6)
-        .padding(.top, 6)
     }
 
     @ViewBuilder
