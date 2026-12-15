@@ -20,11 +20,18 @@ import AppKit
 enum TestDoor {
     #if DEBUG
     static let path: String? = ProcessInfo.processInfo.environment["WEX_TEST_DOOR"].flatMap { $0.isEmpty ? nil : $0 }
+    /// Every Debug build is a test copy (the owner runs installed builds only): it stays behind
+    /// the owner's windows, door or not, unless `WEX_FRONT=1` asks for the front.
+    static let isDebugCopy = ProcessInfo.processInfo.environment["WEX_FRONT"] != "1"
     #else
     static let path: String? = nil
+    static let isDebugCopy = false
     #endif
 
     static var isOpen: Bool { path != nil }
+
+    /// A Debug test copy or test host: never in front of the owner's windows, and quits without asking.
+    static var keepsBack: Bool { isOpen || isDebugCopy }
 
     /// Whether `window` counts as on screen: always while the door is open,
     /// as the owner's windows cover a test copy.
@@ -38,9 +45,11 @@ enum TestDoor {
 
     /// Starts reading the door's commands, when it is open.
     static func start() {
+        if keepsBack {
+            keepBehind()
+            watchFront()
+        }
         guard let path else { return }
-        keepBehind()
-        watchFront()
         lendTrackingAreas()
         if access(path, F_OK) != 0 { mkfifo(path, 0o600) }
         // Read and write, so the FIFO never ends when a writer closes it.
@@ -381,9 +390,9 @@ enum TestDoor {
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, characters: key.characters, charactersIgnoringModifiers: key.bare,
                 isARepeat: false, keyCode: key.code) else { continue }
-            // A key equivalent (cmd+…) goes through the menus, as a real one does.
+            // A key equivalent (cmd+…) goes to the window's views, then the menus, as a real one does.
             if type == .keyDown, !key.modifiers.isDisjoint(with: [.command, .control]),
-               NSApp.mainMenu?.performKeyEquivalent(with: event) == true { continue }
+               window.performKeyEquivalent(with: event) || NSApp.mainMenu?.performKeyEquivalent(with: event) == true { continue }
             window.sendEvent(event)
         }
     }
