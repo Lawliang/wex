@@ -34,9 +34,9 @@ enum SessionRestore {
         }
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                // A test copy driven in the back continues without asking: the dialog would come to
+                // A Debug test copy continues without asking: the dialog would come to
                 // the front.
-                if TestDoor.isOpen {
+                if TestDoor.keepsBack {
                     continueSession(last, ghostty)
                     LastSessionStore.shared.start()
                     return
