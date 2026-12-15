@@ -5,7 +5,8 @@ import SwiftUI
 /// The pages each terminal showed with `wex +visual`, listed under its row in the side menu, in
 /// the order they came. Kept in `editions/orca/wex-pages.json`. Agents write pages in folders the
 /// Mac empties (a scratchpad in /tmp), so Wex keeps a copy of each, with the files it links to, in
-/// `editions/orca/pages`: a page lasts while its file or its copy does.
+/// `editions/orca/pages`: a page lasts while its file or its copy does. Wex deletes no copy: one
+/// taken off the list, or replaced, moves to `editions/orca/pages-archived`.
 @MainActor
 final class WexPages: ObservableObject {
     struct Page: Codable, Equatable, Identifiable {
@@ -19,6 +20,8 @@ final class WexPages: ObservableObject {
         var copy: String?
         /// What kind of page it is, as `wex +visual --category` said; nil before it was kept.
         var category: Category?
+        /// Starred: at the top of its terminal's list, with a star.
+        var starred: Bool?
         var id: String { path }
         /// Its group in the side menu: the category it was given, else a guess from its title.
         var group: Category { category ?? Category.guess(title) }
@@ -68,10 +71,13 @@ final class WexPages: ObservableObject {
     private let url: URL
     /// Where the copies go: a folder per page, under its terminal's.
     private let store: URL
+    /// Where copies go when they leave the list or are replaced, never deleted.
+    let archive: URL
 
     init(url: URL, store: URL? = nil) {
         self.url = url
         self.store = store ?? url.deletingLastPathComponent().appendingPathComponent("pages")
+        archive = self.store.deletingLastPathComponent().appendingPathComponent(self.store.lastPathComponent + "-archived")
         guard let data = try? Data(contentsOf: url),
               let saved = try? JSONDecoder().decode([String: [Page]].self, from: data) else { return }
         for (key, pages) in saved {
@@ -91,6 +97,24 @@ final class WexPages: ObservableObject {
     }
 
     func pages(of pane: UUID) -> [Page] { byPane[pane] ?? [] }
+
+    /// A terminal's pages as its list shows them: starred first, then the rest, newest first in each.
+    static func ordered(_ pages: [Page]) -> [Page] {
+        let newest = Array(pages.reversed())
+        return newest.filter { $0.starred == true } + newest.filter { $0.starred != true }
+    }
+
+    func page(_ path: String) -> Page? {
+        byPane.values.lazy.compactMap { $0.first { $0.path == path } }.first
+    }
+
+    func toggleStar(_ path: String) {
+        for (pane, pages) in byPane {
+            guard let index = pages.firstIndex(where: { $0.path == path }) else { continue }
+            byPane[pane]?[index].starred = pages[index].starred == true ? nil : true
+        }
+        save()
+    }
 
     /// `wex +visual` from `pane`: the page listed under it (only there), fresh, its title read again.
     func add(_ page: URL, category: Category? = nil, pane: UUID) {
@@ -119,14 +143,15 @@ final class WexPages: ObservableObject {
         save()
     }
 
-    func remove(_ path: String) {
+    /// Off the list for good: Wex's copy moves to the archive; the page's own file stays where it is.
+    func archive(_ path: String) {
         for pane in Array(byPane.keys) { drop(path, from: pane) }
         save()
     }
 
     private func drop(_ path: String, from pane: UUID) {
         for page in byPane[pane] ?? [] where page.path == path {
-            if let copy = page.copy { try? FileManager.default.removeItem(at: URL(fileURLWithPath: copy).deletingLastPathComponent()) }
+            if let copy = page.copy { shelve(URL(fileURLWithPath: copy).deletingLastPathComponent()) }
         }
         byPane[pane]?.removeAll { $0.path == path }
         if byPane[pane]?.isEmpty == true { byPane[pane] = nil }
@@ -145,7 +170,7 @@ final class WexPages: ObservableObject {
         let digest = SHA256.hash(data: Data(page.path.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
         let folder = store.appendingPathComponent(pane.uuidString).appendingPathComponent(digest)
         let files = FileManager.default
-        try? files.removeItem(at: folder)
+        shelve(folder)
         guard (try? files.createDirectory(at: folder, withIntermediateDirectories: true)) != nil,
               let html = try? String(contentsOf: page, encoding: .utf8) else { return nil }
         let home = page.deletingLastPathComponent().standardizedFileURL
@@ -159,6 +184,17 @@ final class WexPages: ObservableObject {
         }
         let copy = folder.appendingPathComponent(page.lastPathComponent)
         return (try? files.copyItem(at: page, to: copy)) != nil ? copy.path : nil
+    }
+
+    /// Moves a copy's folder into the archive, under its terminal's, stamped with the time.
+    private func shelve(_ folder: URL) {
+        let files = FileManager.default
+        guard files.fileExists(atPath: folder.path) else { return }
+        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        let pane = folder.deletingLastPathComponent().lastPathComponent
+        let to = archive.appendingPathComponent(pane).appendingPathComponent(folder.lastPathComponent + "-" + stamp)
+        try? files.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? files.moveItem(at: folder, to: to)
     }
 
     /// The relative files a page links to: its `src` and `href` values and CSS `url(...)`s.
@@ -242,6 +278,12 @@ struct WexPageRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if page.starred == true {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(WexPagePopup.starColor)
+                    .accessibilityLabel("Starred")
+            }
             TimelineView(.periodic(from: .now, by: 60)) { context in
                 Text(WexPages.age(since: page.made ?? WexPages.created(page.path), now: context.date))
                     .font(.system(size: 11))
@@ -261,7 +303,8 @@ struct WexPageRow: View {
         }
         .onDisappear { WexHoverTag.hide() }
         .contextMenu {
-            Button("Remove from List") { WexPages.shared.remove(page.path) }
+            Button(page.starred == true ? "Unstar" : "Star") { WexPages.shared.toggleStar(page.path) }
+            Button("Archive") { WexPages.shared.archive(page.path) }
         }
     }
 }
@@ -296,7 +339,9 @@ struct WexPageRow: View {
     }()
 
     static func show(_ text: String, color: Color, beside anchor: Anchor) {
-        guard let view = anchor.view, let top = view.window?.contentView else { return }
+        // Not while something is open over the side menu.
+        guard let view = anchor.view, let top = view.window?.contentView,
+              (view.window as? CanvasWindow)?.shield == nil else { return }
         let row = top.convert(view.bounds, from: view)
         host.rootView = Label(text: text, color: color)
         let size = host.fittingSize
@@ -330,6 +375,7 @@ struct WexPagesToggle: View {
     let count: Int
     let expanded: Bool
     let toggle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Its width, for the room the row leaves it.
     static let width: CGFloat = 20
@@ -339,7 +385,7 @@ struct WexPagesToggle: View {
             HStack(spacing: 4) {
                 WexChevron()
                     .rotationEffect(.degrees(expanded ? 0 : -90))
-                    .animation(.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.15), value: expanded)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: expanded)
             }
             .frame(height: 20)
             .padding(.horizontal, 4)
@@ -360,12 +406,17 @@ struct WexPagesToggle: View {
 @MainActor
 final class WexPagePopup: NSView {
     private(set) var page: URL?
+    /// The page's place in the side menu's list, for Star and Archive.
+    private var listed: String?
     private var view: OrcaVisualView?
     private let panel = Flipped()
     private let header = Flipped()
     private let title = NSTextField(labelWithString: "")
     private lazy var reloadButton = button("arrow.clockwise", "Load the page again", #selector(reloadPage))
     private lazy var shareButton = button("square.and.arrow.up", "Share", #selector(sharePage))
+    private lazy var starButton = button("star", "Star: keep it at the top of the list", #selector(starPage))
+    private lazy var archiveButton = button("archivebox", "Archive: take it off the list, keep the file", #selector(archivePage))
+    static let starColor = Color(losttyHex: 0xF2C94C)
     private lazy var lights = FirstClickHost(rootView: WexWindowButtons(
         close: { [weak self] in self?.closePage() }, fill: { [weak self] in self?.toggleFill() }))
     /// The green button's state: the page fills the window.
@@ -389,6 +440,8 @@ final class WexPagePopup: NSView {
         header.addSubview(title)
         header.addSubview(reloadButton)
         header.addSubview(shareButton)
+        header.addSubview(starButton)
+        header.addSubview(archiveButton)
         header.addSubview(lights)
         panel.addSubview(header)
         addSubview(panel)
@@ -403,7 +456,8 @@ final class WexPagePopup: NSView {
     override var isFlipped: Bool { true }
     var isOpen: Bool { page != nil }
 
-    func show(_ page: URL, title text: String) {
+    func show(_ page: URL, title text: String, listed path: String? = nil) {
+        listed = path
         if self.page?.path == page.path {
             view?.reload()
         } else {
@@ -414,6 +468,7 @@ final class WexPagePopup: NSView {
             self.page = page
         }
         title.stringValue = text
+        showStar()
         needsLayout = true
         if isHidden {
             alphaValue = 0
@@ -438,6 +493,7 @@ final class WexPagePopup: NSView {
     @objc func closePage() {
         guard isOpen else { return }
         page = nil
+        listed = nil
         (window as? CanvasWindow)?.shield = nil
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = 0.12
@@ -453,6 +509,29 @@ final class WexPagePopup: NSView {
     }
 
     @objc private func reloadPage() { view?.reload() }
+
+    @objc private func starPage() {
+        guard let listed else { return }
+        WexPages.shared.toggleStar(listed)
+        showStar()
+    }
+
+    @objc private func archivePage() {
+        guard let listed else { return }
+        WexPages.shared.archive(listed)
+        closePage()
+    }
+
+    private func showStar() {
+        let starred = listed.flatMap { WexPages.shared.page($0)?.starred } == true
+        starButton.image = NSImage(systemSymbolName: starred ? "star.fill" : "star", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 12, weight: .medium))
+        starButton.contentTintColor = starred ? NSColor(WexPagePopup.starColor) : NSColor(losttyHex: 0xA39DAB)
+        starButton.setAccessibilityLabel(starred ? "Unstar" : "Star")
+        let usable = listed.flatMap { WexPages.shared.page($0) } != nil
+        starButton.isHidden = !usable
+        archiveButton.isHidden = !usable
+    }
 
     /// The Mac's share menu, for the page's file.
     @objc private func sharePage() {
@@ -477,8 +556,10 @@ final class WexPagePopup: NSView {
                               width: WexWindowButtons.width, height: WexWindowButtons.height)
         shareButton.frame = NSRect(x: width - 36, y: 7, width: 24, height: 24)
         reloadButton.frame = NSRect(x: width - 64, y: 8, width: 24, height: 24)
+        archiveButton.frame = NSRect(x: width - 100, y: 8, width: 24, height: 24)
+        starButton.frame = NSRect(x: width - 128, y: 8, width: 24, height: 24)
         // Centered on the bar, clear of the buttons on both sides.
-        let inset = max(lights.frame.maxX, width - reloadButton.frame.minX) + 14
+        let inset = max(lights.frame.maxX, width - starButton.frame.minX) + 14
         title.frame = NSRect(x: inset, y: 11, width: max(width - inset * 2, 0), height: 18)
         view?.frame = NSRect(x: 0, y: Self.headerHeight, width: width, height: height - Self.headerHeight)
     }
