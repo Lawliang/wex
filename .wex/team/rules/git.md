@@ -2,9 +2,17 @@
 
 These win over any playbook (pstack or others) that assumes a GitHub team workflow.
 
-- **No PRs, no issues.** A playbook's "Opening a PR" step ends at small, ordered commits on
-  your branch. Skip PR, babysit, shipping and autopilot steps with a one-line note
-  (`Skipped here: <step>. Team rules: no PRs.`).
+- **One PR per merge into main, and only the installer opens it.** A terminal's work ends at
+  small, ordered commits on its branch, handed to the Central installer terminal; skip a
+  playbook's PR, babysit, shipping and autopilot steps with a one-line note
+  (`Skipped here: <step>. Team rules: the installer opens the PR.`). When the owner says to
+  merge, the installer pushes its batch branch, opens one PR with `--repo Lawliang/wex`
+  listing each terminal's change, merges it as a merge commit, and deletes the remote branch.
+- **Always name the repo.** This checkout has two remotes: `origin` (Lawliang/wex) and
+  `upstream` (ghostty-org/ghostty). Every `gh` call that writes passes `--repo Lawliang/wex`;
+  nothing is ever opened, commented or pushed on Ghostty's repo. AGENTS.md's "Never create a
+  PR" lines are Ghostty's own and stay; they mean its repo.
+- **No issues.** Never open one.
 - **Commit titles:** `wex: <area>: <what is now true>`, such as
   `wex: canvas: the + button opens one tickets panel`. Not Conventional Commits. Commits
   before 2026-12-15 start with `lostty:`, the app's old name.
