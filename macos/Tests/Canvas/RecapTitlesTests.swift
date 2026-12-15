@@ -206,5 +206,21 @@ struct RecapTitlesTests {
         PaneAgentModels.shared.forget(pane)
         #expect(PaneAgentModels.shared.agents[pane] == nil)
     }
+
+    @Test func aTurnWorksWhenItChangesFilesOrBuildsNotWhenItOnlyLooks() {
+        func turn(_ parts: String) -> Bool {
+            let text = """
+            {"type":"user","origin":{"kind":"human"},"message":{"content":"Where did the audit terminal go?"}}
+            {"type":"assistant","message":{"content":[\(parts)]}}
+            {"type":"assistant","message":{"content":[{"type":"text","text":"It's right of the installer."}]}}
+            """
+            return RecapTitles.lastTurn(in: text)?.worked ?? false
+        }
+        #expect(!turn(#"{"type":"tool_use","name":"Bash","input":{"command":"ps -p 45221; tmux ls"}}"#))
+        #expect(!turn(#"{"type":"tool_use","name":"Read","input":{"file_path":"/a"}}"#))
+        #expect(turn(#"{"type":"tool_use","name":"Edit","input":{"file_path":"/a"}}"#))
+        #expect(turn(#"{"type":"tool_use","name":"Bash","input":{"command":"git add a && git commit -m x"}}"#))
+        #expect(turn(#"{"type":"tool_use","name":"Bash","input":{"command":"cd macos && xcodebuild build"}}"#))
+    }
 }
 #endif

@@ -92,7 +92,9 @@ final class RecapTitles {
 
     /// The topic of the turn that answered your latest message, unless it
     /// was named already. A go-ahead ("yes, continue") is named too: the
-    /// reply says what it started.
+    /// reply says what it started. A named terminal is renamed only by a
+    /// turn that worked: a question answered, such as one about another
+    /// terminal, isn't what it works on.
     private func name(_ pane: UUID) {
         guard let watch = watches[pane], !watch.naming else { return }
         let (path, asked, current) = (watch.path, watch.asked, titles[pane])
@@ -101,6 +103,7 @@ final class RecapTitles {
             let kind = await summarizerKind()
             let (turn, title) = await Task.detached(priority: .utility) { () -> (LastTurn?, String?) in
                 guard let turn = Self.lastTurn(atPath: path), turn.asked != asked else { return (nil, nil) }
+                guard turn.worked || current == nil else { return (turn, nil) }
                 return (turn, await Self.title(turn: turn, now: current, kind: kind))
             }.value
             guard watches[pane]?.path == path else { return }
@@ -238,6 +241,7 @@ final class RecapTitles {
 
     nonisolated static func lastTurn(in text: String) -> LastTurn? {
         var reply: [String] = []
+        var worked = false
         for line in text.split(whereSeparator: \.isNewline).reversed() {
             guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
                   let message = object["message"] as? [String: Any] else { continue }
@@ -245,16 +249,31 @@ final class RecapTitles {
             switch object["type"] as? String {
             case "assistant":
                 if !words.isEmpty { reply.insert(words, at: 0) }
+                worked = worked || Self.works(message["content"])
             case "user":
                 guard Self.isYours(object), !words.isEmpty else { continue }
                 let said = reply.joined(separator: "\n")
                 guard !said.isEmpty else { return nil }
-                return LastTurn(asked: String(words.prefix(1500)), reply: String(said.suffix(1500)))
+                return LastTurn(asked: String(words.prefix(1500)), reply: String(said.suffix(1500)), worked: worked)
             default:
                 continue
             }
         }
         return nil
+    }
+
+    /// Whether an agent's message does work: changes a file, or runs a
+    /// command that commits, builds, tests or installs. Reading and
+    /// looking around, as answering a question does, isn't.
+    nonisolated static func works(_ content: Any?) -> Bool {
+        guard let parts = content as? [[String: Any]] else { return false }
+        return parts.contains { part in
+            guard part["type"] as? String == "tool_use", let tool = part["name"] as? String else { return false }
+            if ["Edit", "Write", "MultiEdit", "NotebookEdit"].contains(tool) { return true }
+            guard tool == "Bash", let command = (part["input"] as? [String: Any])?["command"] as? String else { return false }
+            return command.range(of: #"\bgit (commit|merge)\b|xcodebuild|\bzig build\b|\bswift (build|test)\b|install\.sh|\bplugin test\b"#,
+                                 options: .regularExpression) != nil
+        }
     }
 
     /// Typed by you: Claude Code marks it human. Older files have no mark:
@@ -332,6 +351,8 @@ final class RecapTitles {
 struct LastTurn: Equatable, Sendable {
     var asked: String
     var reply: String
+    /// The turn changed files or built, committed, tested or installed.
+    var worked = false
 }
 
 /// One read of a conversation file for recaps.
