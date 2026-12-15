@@ -327,8 +327,8 @@ enum TestDoor {
             guard let (p, at) = point() else { return "needs X Y" }
             press(verb == "down" ? .leftMouseDown : verb == "up" ? .leftMouseUp : .leftMouseDragged, at: p, in: at)
         case "scroll":
-            guard let (p, at) = point(), let dy = number(2) else { return "needs X Y DY" }
-            scroll(dy, at: p, in: at)
+            guard let (p, at) = point(), let dy = number(2) else { return "needs X Y DY [DX]" }
+            scroll(dy, sideways: number(3) ?? 0, at: p, in: at)
         case "key":
             guard let key = Key(rest) else { return "unknown key" }
             press(key, in: typing ?? window)
@@ -386,11 +386,11 @@ enum TestDoor {
         }
     }
 
-    private static func scroll(_ lines: Double, at point: NSPoint, in window: NSWindow) {
+    private static func scroll(_ lines: Double, sideways: Double, at point: NSPoint, in window: NSWindow) {
         let screen = window.convertPoint(toScreen: point)
         let height = NSScreen.screens.first?.frame.height ?? 0
         guard let cg = CGEvent(
-            scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: Int32(lines), wheel2: 0, wheel3: 0) else { return }
+            scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(lines), wheel2: Int32(sideways), wheel3: 0) else { return }
         cg.location = CGPoint(x: screen.x, y: height - screen.y)
         guard let event = NSEvent(cgEvent: cg) else { return }
         window.sendEvent(event)
