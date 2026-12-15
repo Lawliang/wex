@@ -180,7 +180,7 @@ struct WexPaneRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             trailingView
             // Room for the pages button, which sits over the row as a button of its own.
-            if !mine.isEmpty { Color.clear.frame(width: WexPagesToggle.width(mine.count), height: 1) }
+            if !mine.isEmpty { Color.clear.frame(width: WexPagesToggle.width, height: 1) }
             if showsZone, let zone {
                 WexZoneSquare(color: snapshot.color(of: zone), sub: zone.parent != nil, size: 9)
                     .offset(y: WexListType.statusNudge / 2)
@@ -199,7 +199,7 @@ struct WexPaneRow: View {
         })
         .overlay(alignment: .topTrailing) {
             if !mine.isEmpty {
-                WexPagesToggle(count: mine.count, expanded: expanded, fresh: mine.contains(where: \.fresh)) {
+                WexPagesToggle(count: mine.count, expanded: expanded) {
                     list.toggleExpand(pane.id)
                 }
                 .frame(height: Self.nameLine)
