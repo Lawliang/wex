@@ -15,8 +15,9 @@
   the raw `restart to update` event). Never Quit Wex to update:
   Quit ends every terminal session it owns. Back out with
   `macos/install.sh --previous`.
-- Run unit tests (`LosttyTests`) directly with `macos/build.nu --action test`,
-  or one suite with `macos/skins-test.sh <SuiteName>`.
+- Before a merge, run `macos/check.sh`: the tests for what the branch
+  changed. One suite: `macos/skins-test.sh <SuiteName>`. Every suite:
+  `macos/build.nu --action test`, only when asked.
 - Test the phone's shared package with `cd macos/LosttyRemote && swift test`.
 
 ## AppleScript

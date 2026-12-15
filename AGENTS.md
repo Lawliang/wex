@@ -16,12 +16,21 @@ more. Project, file and type names, bundle IDs and the tmux socket
     any worktree already built the same files, and clears an overgrown
     `.zig-cache`; a plain `zig build -Demit-macos-app=false` does neither.
 - **Build (Mac app):** `macos/build.nu` (see `macos/AGENTS.md`)
-- **Test (Zig):** `zig build test`
-  - Prefer to run targeted tests with `-Dtest-filter` because the full
-    test suite is slow to run.
-- **Test filter (Zig)**: `zig build test -Dtest-filter=<test name>`
-- **Test (Mac app):** `macos/build.nu --action test`
+- **Check before a merge:** `macos/check.sh`. It runs the tests for
+  what your branch changed since `main`, one build each: Mac app suites
+  named after the changed files and their folders, the engine's tests if
+  engine code changed, the phone package's if it changed. Run it once,
+  when the work is done, not after each change. `--all` runs every test;
+  use it only when asked.
+- **Test (Zig):** `zig build test -Dtest-filter=<test name>`. Always give
+  a filter (`""` for all): without one, `zig build test` runs the whole
+  Mac suite again too.
+- **Test (Mac app):** one suite with `macos/skins-test.sh <SuiteName>`;
+  every suite with `macos/build.nu --action test`
 - **Test (phone package):** `cd macos/LosttyRemote && swift test`
+- **Live checks** (a real model, a real recording): run them as a script
+  or against a Debug app, not as a file added to `macos/Tests`: each one
+  costs a rebuild of the app.
 - **Formatting (Zig)**: `zig fmt .`
 - **Formatting (Swift)**: `swiftlint lint --strict --fix`
 - **Formatting (other)**: `prettier -w .`
@@ -129,7 +138,7 @@ GitHub team workflow. In this repo these rules win over them:
   your branch. Skip PR, babysit, shipping and autopilot-full steps with
   pstack's one-line note (`Skipped here: <step>. AGENTS.md: no PRs.`).
 - **`main` is the base.** Finished work merges into `main` as a merge
-  commit when the user says, after `+peers` and the full test suites.
+  commit when the user says, after `+peers` and `macos/check.sh`.
   Then push `main` to `origin`. The repo is public: push nothing else
   unless the user asks, and never force-push.
 - **Commit titles follow this repo**, not Conventional Commits:
