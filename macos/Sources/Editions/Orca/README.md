@@ -170,7 +170,8 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 - **Your request stays up.** Once you ask an agent something, its card has a
   pin at the top of the terminal: "Task:" and what you asked in a few
   words, with a rule of `─` under it. Hover it for your request as you sent
-  it. Haiku (or Codex) writes the few words, once per request, kept across
+  it. A prompt the sharpener rewrote shows as the agent got it, the words
+  its terminal shows, so it never doubles that row. Haiku (or Codex) writes the few words, once per request, kept across
   restarts (`task-summaries.json`, by a hash of the request); until it
   answers, the request's first line stands in, and a short one-line request
   is its own summary with no call. At the bottom of the terminal, above any
