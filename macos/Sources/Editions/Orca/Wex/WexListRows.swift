@@ -125,8 +125,8 @@ struct WexKeyFocus: ViewModifier {
 /// A terminal's row: its mark (or the prompt icon for a shell), its name, and what's at the right;
 /// smoke behind its name in its zone's color while it works. Under an agent's name, what it does
 /// now, after a tag that says its state.
-/// The pages it showed with `wex +visual` sit under it by category, newest first in each, shown or
-/// hidden by the button at its right.
+/// The pages it showed with `wex +visual` sit under it, newest first, shown or hidden by the button
+/// at its right.
 struct WexPaneRow: View {
     enum Trailing {
         /// Zone mode: "4m" in amber while it waits.
@@ -153,24 +153,13 @@ struct WexPaneRow: View {
     var body: some View {
         let mine = pages.pages(of: pane.id)
         let expanded = list.expanded.contains(pane.id)
-        // A small gap between rows, and around each terminal with its pages.
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 1) {
             row(mine, expanded: expanded)
             if expanded {
-                // A faint rule between the terminal and its pages.
-                Rectangle().fill(WexTheme.rowRule).frame(height: 1).padding(.leading, 37).padding(.trailing, 16)
-                ForEach(WexPages.grouped(mine), id: \.0) { category, pages in
-                    Text(category.rawValue)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(WexTheme.textPrimary.opacity(0.85))
-                        .padding(.leading, 37)
-                        .padding(.top, 5)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(pages) { page in WexPageRow(list: list, page: page) }
-                }
+                // Newest first.
+                ForEach(mine.reversed()) { page in WexPageRow(list: list, page: page) }
             }
         }
-        .padding(.vertical, 2)
     }
 
     private func row(_ mine: [WexPages.Page], expanded: Bool) -> some View {

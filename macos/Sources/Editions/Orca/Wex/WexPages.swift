@@ -17,47 +17,13 @@ final class WexPages: ObservableObject {
         var made: Date?
         /// Wex's copy, as it was last shown.
         var copy: String?
-        /// What kind of page it is, as `wex +visual --category` said; nil before it was kept.
-        var category: Category?
         var id: String { path }
-        /// Its group in the side menu: the category it was given, else a guess from its title.
-        var group: Category { category ?? Category.guess(title) }
         /// The page itself while it's there, the freshest; else Wex's copy.
         var url: URL {
             if let copy, !FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: copy) }
             return URL(fileURLWithPath: path)
         }
         var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
-    }
-
-    /// The side menu's groups of pages, in their order there, each with its icon color.
-    enum Category: String, Codable, CaseIterable {
-        case brainstorm = "Brainstorm", verify = "Verify", planning = "Planning"
-        case research = "Research", investigate = "Investigate", marketing = "Marketing"
-
-        var color: Color {
-            switch self {
-            case .brainstorm: Color(losttyHex: 0x9B6BF2)
-            case .verify: Color(losttyHex: 0x3FB27F)
-            case .planning: Color(losttyHex: 0x4C8DF6)
-            case .research: Color(losttyHex: 0x2EB6B0)
-            case .investigate: Color(losttyHex: 0xF08A3C)
-            case .marketing: Color(losttyHex: 0xE0C23A)
-            }
-        }
-
-        /// A page listed without one, by its title's words; most pages are options to pick from.
-        static func guess(_ title: String) -> Category {
-            let words = title.lowercased()
-            let kinds: [(Category, [String])] = [
-                (.marketing, ["launch", "landing", "app store", "listing", "video", "website", "ad "]),
-                (.investigate, ["why", "how ", "glitch", "crash", "bug", "cause", "found", "broke", "investigat"]),
-                (.research, ["benchmark", "usage", "memory", "status", "a/b", "monitor", "cost", "data"]),
-                (.planning, ["plan", "proposal", "where it", "spec", "steps", "retire"]),
-                (.verify, ["check", "recording", "before and after", "verified", "fixed", "now fits", "works"]),
-            ]
-            return kinds.first { $0.1.contains(where: words.contains) }?.0 ?? .brainstorm
-        }
     }
 
     static let shared = WexPages(url: OrcaData.folder.appendingPathComponent("wex-pages.json"))
@@ -92,17 +58,8 @@ final class WexPages: ObservableObject {
 
     func pages(of pane: UUID) -> [Page] { byPane[pane] ?? [] }
 
-    /// `pages` by category, in the categories' order, newest first in each; a category with none
-    /// is left out.
-    static func grouped(_ pages: [Page]) -> [(Category, [Page])] {
-        Category.allCases.compactMap { category in
-            let mine = pages.reversed().filter { $0.group == category }
-            return mine.isEmpty ? nil : (category, mine)
-        }
-    }
-
     /// `wex +visual` from `pane`: the page listed under it (only there), fresh, its title read again.
-    func add(_ page: URL, category: Category? = nil, pane: UUID) {
+    func add(_ page: URL, pane: UUID) {
         let title = Self.title(of: page)
         for key in Array(byPane.keys) where key != pane { drop(page.path, from: key) }
         var pages = byPane[pane] ?? []
@@ -111,9 +68,8 @@ final class WexPages: ObservableObject {
             pages[index].title = title
             pages[index].fresh = true
             pages[index].copy = copy ?? pages[index].copy
-            pages[index].category = category ?? pages[index].category
         } else {
-            pages.append(Page(path: page.path, title: title, fresh: true, made: Date(), copy: copy, category: category))
+            pages.append(Page(path: page.path, title: title, fresh: true, made: Date(), copy: copy))
         }
         byPane[pane] = pages
         arrived[page.path] = Date()
@@ -236,7 +192,7 @@ struct WexPageRow: View {
         HStack(spacing: 8) {
             Image(systemName: "doc.richtext")
                 .font(.system(size: 10.5))
-                .foregroundStyle(page.group.color)
+                .foregroundStyle(WexTheme.textSecondary)
                 .frame(width: 13)
                 // A new page's dot sits left of its icon, which stays where it is.
                 .overlay(alignment: .leading) {
