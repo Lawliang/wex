@@ -185,6 +185,27 @@ struct LosttyRenderTests {
         try write(rows, scale: 2, to: "\(dir)/row-marks.png")
     }
 
+    /// A working side menu row under each animation Settings can pick.
+    @Test func renderSideMenuWorkingRows() throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        let look = CardLookPreferences.shared
+        let saved = look.animation
+        defer { look.animation = saved }
+        for animation in [WorkingAnimation.smoke, .sweep, .orbit, .breathe, .scan, .dots] {
+            look.animation = animation
+            let row = HStack {
+                Text("Gemini: sleeping look").font(.system(size: 13)).foregroundStyle(.white).orcaSmokeText()
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .frame(width: 260, height: 46)
+            .wexRowSmoke(working: true, ink: CardAccent.coral)
+            .padding(8)
+            .background(Color(white: 0.07))
+            try write(row, scale: 2, to: "\(dir)/side-row-\(animation.rawValue).png")
+        }
+    }
+
     /// The card header's fold button in each state, on the header's surface:
     /// helpers stacked (up), folded into one row (down), each under the pointer.
     /// The bottom bar's Queue panel: asking, then the card that came back.
