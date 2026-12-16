@@ -382,4 +382,104 @@ private struct WorkingMiniCard: View {
         .accessibilityHidden(true)
     }
 }
+extension EnvironmentValues {
+    /// A card's rows draw the working animation themselves: the card holds
+    /// several terminals, so its edge can't say which one works.
+    @Entry var workingRowMarks = false
+}
+
+/// The working animation on one row, tab or chip of a card: the sweep along
+/// its top, a light circling it, its outline breathing, or a band crossing
+/// it. Smoke and the dots are drawn elsewhere.
+struct WorkingRowMark: View {
+    let animation: WorkingAnimation
+    let size: CGSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var moving = false
+
+    private static let coral = Color(nsColor: CardCoral.base)
+    private static let light = Color(nsColor: CardCoral.light)
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 6) }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            switch animation {
+            case .sweep: sweep
+            case .orbit: orbit
+            case .breathe: breathe
+            case .scan: scan
+            case .smoke, .dots, .off: EmptyView()
+            }
+        }
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .accessibilityHidden(true)
+        .onAppear {
+            guard !reduceMotion else { return }
+            let duration: Double = switch animation {
+            case .sweep: 1.3
+            case .orbit: 2.4
+            case .breathe: 0.95
+            default: 2.6
+            }
+            let curve: Animation = switch animation {
+            case .sweep: .timingCurve(0.4, 0, 0.2, 1, duration: duration)
+            case .orbit: .linear(duration: duration)
+            default: .easeInOut(duration: duration)
+            }
+            withAnimation(curve.repeatForever(autoreverses: animation == .breathe)) { moving = true }
+        }
+    }
+
+    private var sweep: some View {
+        let width = size.width * 0.4
+        return ZStack(alignment: .leading) {
+            Rectangle().fill(Self.coral.opacity(reduceMotion ? 0.55 : 0.14))
+            if !reduceMotion {
+                LinearGradient(colors: [.clear, Self.coral, Self.light, .clear], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: width)
+                    .offset(x: moving ? 2.6 * width : -1.1 * width)
+            }
+        }
+        .frame(width: size.width, height: 2)
+        .clipped()
+    }
+
+    private var orbit: some View {
+        let side = hypot(size.width, size.height)
+        let stroke = shape.inset(by: 0.75).stroke(lineWidth: 1.5)
+        return Group {
+            if reduceMotion {
+                stroke.foregroundStyle(Self.coral.opacity(0.6))
+            } else {
+                AngularGradient(
+                    stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.7),
+                            .init(color: Self.coral, location: 0.85), .init(color: Self.light, location: 0.9),
+                            .init(color: .clear, location: 0.96)],
+                    center: .center)
+                    .frame(width: side, height: side)
+                    .rotationEffect(.degrees(moving ? 360 : 0))
+                    .frame(width: size.width, height: size.height)
+                    .mask(stroke)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    private var breathe: some View {
+        let glow = reduceMotion ? 0.6 : moving ? 1 : 0.3
+        return shape.inset(by: 1).stroke(Self.coral, lineWidth: 1)
+            .shadow(color: Self.coral.opacity(glow * 0.35), radius: 4)
+            .opacity(glow)
+            .frame(width: size.width, height: size.height)
+    }
+
+    private var scan: some View {
+        LinearGradient(colors: [.clear, Self.coral.opacity(0.18), .clear], startPoint: .leading, endPoint: .trailing)
+            .frame(width: 40, height: size.height)
+            .offset(x: moving ? size.width : -40)
+            .opacity(reduceMotion ? 0 : 1)
+            .frame(width: size.width, height: size.height, alignment: .leading)
+            .clipped()
+    }
+}
 #endif
