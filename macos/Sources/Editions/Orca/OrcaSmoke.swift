@@ -104,7 +104,10 @@ private struct OrcaSmokeMount: ViewModifier {
                         if look.animation == .dots, let words = text.map({ geometry[$0] }).max(by: { $0.maxX < $1.maxX }) {
                             WexFidget().position(x: words.maxX + 10, y: words.midY)
                         } else if rowMarks {
+                            // A new view per animation: each starts its motion when it
+                            // appears, so a switch mid-task would otherwise stand still.
                             WorkingRowMark(animation: look.animation, color: CardAccent.color(zone: ink), size: geometry.size)
+                                .id(look.animation)
                         }
                     }
                     .allowsHitTesting(false)
