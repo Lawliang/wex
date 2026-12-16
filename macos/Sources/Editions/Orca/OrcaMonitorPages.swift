@@ -26,15 +26,14 @@ struct OrcaMonitorAnswer: Equatable {
     static func of(_ reading: OrcaMonitorReading, names: (UUID) -> String) -> OrcaMonitorAnswer {
         let byMemory = reading.terminals.sorted { $0.memory > $1.memory }
         let byCPU = reading.terminals.sorted { $0.cpu > $1.cpu }
-        let used = Double(reading.memoryUsed) / Double(max(reading.memoryTotal, 1))
-        func gb(_ t: OrcaMonitorReading.Terminal) -> String { "\(names(t.pane)) (\(OrcaMonitorFormat.gigabytes(t.memory)) GB)" }
+        func gb(_ t: OrcaMonitorReading.Terminal) -> String { "\(names(t.pane)) (\(OrcaMonitorFormat.size(t.memory)))" }
         if reading.thermal.rawValue >= 2 {
             let top = byCPU.first
             return .init(level: .bad, headline: "Your Mac is slowing down to cool off.",
                          detail: top.map { "The busiest terminal: \(names($0.pane))." } ?? "Nothing in Wex is busy: look outside Wex.",
                          pane: top?.pane)
         }
-        if used >= 0.9 || reading.swapUsed > 2 * UInt64(OrcaMonitorFormat.gb) && used >= 0.8 {
+        if memoryTight(reading) {
             let tops = byMemory.prefix(2)
             let who = tops.map(gb).joined(separator: " and ")
             return .init(level: .bad, headline: "Your Mac is slowing down: memory is almost full.",
@@ -53,6 +52,12 @@ struct OrcaMonitorAnswer: Equatable {
         return .init(level: .good, headline: "Your Mac is fine.",
                      detail: byMemory.first.map { "Most memory: \(gb($0))." } ?? "", pane: nil)
     }
+}
+
+/// Memory is what lags the Mac: nine tenths used, or four fifths with the disk standing in for memory.
+func memoryTight(_ reading: OrcaMonitorReading) -> Bool {
+    let used = Double(reading.memoryUsed) / Double(max(reading.memoryTotal, 1))
+    return used >= 0.9 || reading.swapUsed > 2 * UInt64(OrcaMonitorFormat.gb) && used >= 0.8
 }
 
 /// The "Right now" tab.
@@ -114,9 +119,10 @@ enum OrcaMonitorMeters {
         let share = Double(r.memoryUsed) / Double(max(r.memoryTotal, 1))
         let left = r.memoryTotal - min(r.memoryTotal, r.memoryUsed)
         let swap = r.swapUsed > 100 * 1_048_576 ? " · using the disk as memory: \(OrcaMonitorFormat.size(r.swapUsed))" : ""
+        let tight = memoryTight(r)
         return OrcaMonitorMeter(
-            title: "Memory", level: share >= 0.9 ? .bad : share >= 0.75 ? .busy : .good,
-            word: share >= 0.9 ? "Almost full" : share >= 0.75 ? "Filling up" : "OK",
+            title: "Memory", level: tight ? .bad : share >= 0.75 ? .busy : .good,
+            word: tight ? "Almost full" : share >= 0.75 ? "Filling up" : "OK",
             value: OrcaMonitorFormat.gigabytes(r.memoryUsed), unit: "/ \(OrcaMonitorFormat.gigabytes(r.memoryTotal)) GB",
             fill: share, note: "\(OrcaMonitorFormat.size(left)) left\(swap)", open: open.map { o in { o(.memory) } })
     }
