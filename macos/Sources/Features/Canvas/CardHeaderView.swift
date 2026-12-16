@@ -301,6 +301,7 @@ struct CardHeaderContent: View {
     @ObservedObject var card: CardController
     @ObservedObject private var sidebar: ExtensionSidebarModel
     @ObservedObject private var style = WindowStylePreferences.shared
+    @ObservedObject private var look = CardLookPreferences.shared
     /// The agent the focused pane's hooks report; only this card's pane,
     /// so a change elsewhere doesn't redraw it.
     @State private var hookAgent: TerminalAgent?
@@ -340,6 +341,7 @@ struct CardHeaderContent: View {
             } else {
                 title(size: 13, color: .primary.opacity(0.8)).orcaSmokeText()
             }
+            if working && look.animation == .dots { WexFidget() }
             Spacer(minLength: 8)
             RaceDiffChip(card: card)
             if card.checkingClose {
