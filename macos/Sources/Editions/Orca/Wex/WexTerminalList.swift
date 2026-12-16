@@ -29,6 +29,11 @@ final class WexListModel: ObservableObject {
     var zoneFrames: [UUID: CGRect] = [:]
     /// The row under the pointer: its fill, and the hairlines beside it hidden.
     @Published var hovered: String?
+    /// The side menu is in a swipe or its glide, as its scroll view says.
+    static var liveScroll = false
+    /// The list is scrolling: in a swipe or its glide, or the event being handled turns the wheel.
+    /// The hover changes a swipe brings come as their own events, so the swipe is what tells.
+    static var scrolling: Bool { liveScroll || NSApp.currentEvent?.type == .scrollWheel }
     /// The row the keyboard is on: the hairlines beside it hidden, as beside a hovered row.
     @Published var keyFocused: String?
     /// The page's slide in (.18s, 18pt): where it starts, then back to 0.
@@ -339,8 +344,8 @@ private struct WexListBody: View {
                 }
                 .onChange(of: list.reveal) { key in
                     guard let key else { return }
-                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(key) }
                     list.reveal = nil
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(key) }
                 }
                 // A zone's page opens, or Back leaves it, at the top of the list.
                 .onChange(of: list.page) { _ in proxy.scrollTo(Self.top, anchor: .top) }

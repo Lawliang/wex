@@ -18,6 +18,12 @@ extension WexListModel {
     }
 
     func hover(_ key: String, _ inside: Bool) {
+        // Rows sliding under a still pointer while the list scrolls aren't hovered: each change
+        // redraws every row, many times a second. The next move of the pointer hovers again.
+        if Self.scrolling {
+            if hovered != nil { hovered = nil }
+            return
+        }
         if inside { hovered = key } else if hovered == key { hovered = nil }
     }
 }
@@ -29,6 +35,8 @@ struct WexRowRun<Row: View>: View {
     @ViewBuilder let row: (Int, Bool) -> Row
 
     var body: some View {
+        // Not lazy: rows made only on arrival would be guessed at first, so the list's height, and
+        // the scroll bar with it, would change as they load.
         VStack(alignment: .leading, spacing: 1) {
             ForEach(Array(keys.enumerated()), id: \.element) { index, key in
                 row(index, index > 0 && list.ruled(key, after: keys[index - 1]))
@@ -205,6 +213,12 @@ struct WexPaneRow: View {
         .modifier(WexRowChrome(list: list, key: Self.key(pane), rule: rule, label: pane.name) {
             list.activate(pane: pane.id)
         })
+        .contextMenu {
+            let done = pages.cleanable(pane.id).count
+            if done > 0 {
+                Button("Archive \(done) done page\(done == 1 ? "" : "s")") { WexPages.shared.clean(pane.id) }
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if !mine.isEmpty {
                 WexPagesToggle(count: mine.count, expanded: expanded) {

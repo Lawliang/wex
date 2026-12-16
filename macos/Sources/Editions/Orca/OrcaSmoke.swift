@@ -56,23 +56,29 @@ private struct OrcaSmokeMount: ViewModifier {
     let corner: CGFloat?
     @State private var drifting: Bool
     @State private var warm: Bool
+    @ObservedObject private var look = CardLookPreferences.shared
 
     init(working: Bool, ink: NSColor?, full: Bool, corner: CGFloat?) {
         self.working = working
         self.ink = ink
         self.full = full
         self.corner = corner
-        _drifting = State(initialValue: working)
-        _warm = State(initialValue: working)
+        let smoking = working && (corner != nil || CardLookPreferences.shared.animation == .smoke)
+        _drifting = State(initialValue: smoking)
+        _warm = State(initialValue: smoking)
     }
+
+    @Environment(\.workingRowMarks) private var rowMarks
+    /// A side menu row always smokes; a card only when Settings picks smoke.
+    private var smoking: Bool { working && (corner != nil || look.animation == .smoke) }
 
     func body(content: Content) -> some View {
         content
             .backgroundPreferenceValue(OrcaSmokeText.self) { text in
-                if working || drifting {
+                if smoking || drifting {
                     GeometryReader { geometry in
                         let smoke = OrcaSmoke(
-                            working: working,
+                            working: smoking,
                             size: CGSize(width: geometry.size.width,
                                          height: corner == nil ? min(geometry.size.height, OrcaSmokeSim.band) : geometry.size.height),
                             textRight: text.map { geometry[$0].maxX }.max(),
@@ -89,7 +95,22 @@ private struct OrcaSmokeMount: ViewModifier {
                     }
                 }
             }
-            .onChange(of: working) { _, now in
+            // A card's row shows the working animation Settings picks: the
+            // turning dots after its words; in a card of several terminals,
+            // the edge ones on the row itself, so you see which one works.
+            .overlayPreferenceValue(OrcaSmokeText.self) { text in
+                if corner == nil, working {
+                    GeometryReader { geometry in
+                        if look.animation == .dots, let words = text.map({ geometry[$0] }).max(by: { $0.maxX < $1.maxX }) {
+                            WexFidget().position(x: words.maxX + 10, y: words.midY)
+                        } else if rowMarks {
+                            WorkingRowMark(animation: look.animation, size: geometry.size)
+                        }
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
+            .onChange(of: smoking) { _, now in
                 guard now else { return }
                 if !drifting { warm = false }
                 drifting = true
@@ -138,8 +159,11 @@ struct OrcaSmoke: View {
 /// screen or within a screen of it, and twice a second, only to look again,
 /// while every one is further off, covered or hidden. Stops when no row works.
 @MainActor
-private final class OrcaSmokeClock {
+final class OrcaSmokeClock {
     static let shared = OrcaSmokeClock()
+    /// The side menu is scrolling: the smoke holds still until it stops, so the scroll has the
+    /// main thread to itself.
+    static var held = false
     static let fast = 1.0 / 15.0
     static let slow = 0.5
     /// Every this many fast ticks, the far rows are looked at again.
@@ -152,13 +176,13 @@ private final class OrcaSmokeClock {
     private var interval = fast
     private var tickCount: UInt64 = 0
 
-    func add(_ view: OrcaSmokeNSView) {
+    fileprivate func add(_ view: OrcaSmokeNSView) {
         views.add(view)
         // A new row is looked at on the next tick, at the fast rate.
         run(every: Self.fast)
     }
 
-    func remove(_ view: OrcaSmokeNSView) {
+    fileprivate func remove(_ view: OrcaSmokeNSView) {
         views.remove(view)
         stopIfEmpty()
     }
@@ -187,6 +211,7 @@ private final class OrcaSmokeClock {
 
     private func tick() {
         guard !NSApp.isHidden else { return run(every: Self.slow) }
+        guard !Self.held else { return }
         ticking.removeAll(keepingCapacity: true)
         for case let view as OrcaSmokeNSView in views.objectEnumerator() { ticking.append(view) }
         defer { ticking.removeAll(keepingCapacity: true) }

@@ -120,12 +120,12 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
   it never snowballs.
-- **Finished helpers get closed.** An agent is told which helpers it
-  opened are finished (their agent idle a minute or more) at three points:
+- **Helpers stay open until their feature is done.** An agent is told which
+  helpers it opened are idle (a minute or more) at three points:
   when it opens another helper, with your next message, and in
-  `wex +peers` before an install or merge. It closes each one, once it has
-  read the answer, with `wex +close-terminal '<id>'`; the tab goes with
-  it. The command only closes the caller's own helpers, and not while one
+  `wex +peers` before an install or merge. It sends follow-ups to the same
+  helper, and closes it only when the feature is done, with
+  `wex +close-terminal '<id>'`; the tab goes with it. The command only closes the caller's own helpers, and not while one
   is still working.
 - **Helpers share their royal's card.** When an agent opens a helper for
   its own work, the helper doesn't get a card of its own: it joins the
@@ -164,6 +164,12 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   bitmap, and is looked at again twice a second.
   An idle tab carries no smoke at all, and smoke far off fills in only
   when it nears the screen, so hundreds of terminals opening cost nothing.
+  The side menu's rows always smoke; a card's title bar smokes only when
+  Settings → Terminal look → Working animation is Smoke. The other choices
+  (hairline sweep, the default; edge orbit; breathe; scan; turning dots;
+  off) draw on the card instead: on its edge when it holds one terminal,
+  and on the working tab, row or folded chip when it holds several, so you
+  see which one works.
   When the work ends, no new wisps start and the last ones drift out. It
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).

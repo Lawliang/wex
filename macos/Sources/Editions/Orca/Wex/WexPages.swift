@@ -22,6 +22,9 @@ final class WexPages: ObservableObject {
         var category: Category?
         /// Starred: at the top of its terminal's list, with a star.
         var starred: Bool?
+        /// When you last opened it, and when its agent last sent it again.
+        var seen: Date?
+        var updated: Date?
         var id: String { path }
         /// Its group in the side menu: the category it was given, else a guess from its title.
         var group: Category { category ?? Category.guess(title) }
@@ -57,7 +60,7 @@ final class WexPages: ObservableObject {
                 (.investigate, ["why", "how ", "glitch", "crash", "bug", "cause", "found", "broke", "investigat"]),
                 (.research, ["benchmark", "usage", "memory", "status", "a/b", "monitor", "cost", "data"]),
                 (.planning, ["plan", "proposal", "where it", "spec", "steps", "retire"]),
-                (.verify, ["check", "recording", "before and after", "verified", "fixed", "now fits", "works"]),
+                (.verify, ["check", "recording", "before and after", "verified", "fixed", "now fits", "works", "built", "closes"]),
             ]
             return kinds.first { $0.1.contains(where: words.contains) }?.0 ?? .brainstorm
         }
@@ -98,6 +101,35 @@ final class WexPages: ObservableObject {
 
     func pages(of pane: UUID) -> [Page] { byPane[pane] ?? [] }
 
+    /// Whether a page is still in use, or cleanup would archive it.
+    enum Use { case inUse, done, stale }
+
+    /// Starred and unopened pages are in use. A check (Verify or Investigate) is done once you've
+    /// opened it. Any other page goes stale when nobody opened or sent it again for its kind's
+    /// while: a week for Brainstorm and Planning, two for Research; Marketing never does.
+    nonisolated static func use(_ page: Page, now: Date) -> Use {
+        if page.starred == true || page.fresh { return .inUse }
+        if [.verify, .investigate].contains(page.group) { return .done }
+        let days: Double? = switch page.group {
+        case .brainstorm, .planning: 7
+        case .research: 14
+        default: nil
+        }
+        guard let days, let last = [page.made, page.updated, page.seen].compactMap({ $0 }).max() else { return .inUse }
+        return now.timeIntervalSince(last) > days * 86400 ? .stale : .inUse
+    }
+
+    /// The pages cleanup would archive from `pane`'s list.
+    func cleanable(_ pane: UUID, now: Date = Date()) -> [Page] {
+        pages(of: pane).filter { Self.use($0, now: now) != .inUse }
+    }
+
+    /// Archives `pane`'s done and stale pages.
+    func clean(_ pane: UUID) {
+        for page in cleanable(pane) { drop(page.path, from: pane) }
+        save()
+    }
+
     /// A terminal's pages as its list shows them: starred first, then the rest, newest first in each.
     static func ordered(_ pages: [Page]) -> [Page] {
         let newest = Array(pages.reversed())
@@ -125,6 +157,7 @@ final class WexPages: ObservableObject {
         if let index = pages.firstIndex(where: { $0.path == page.path }) {
             pages[index].title = title
             pages[index].fresh = true
+            pages[index].updated = Date()
             pages[index].copy = copy ?? pages[index].copy
             pages[index].category = category ?? pages[index].category
         } else {
@@ -137,8 +170,9 @@ final class WexPages: ObservableObject {
 
     func opened(_ path: String) {
         for (pane, pages) in byPane {
-            guard let index = pages.firstIndex(where: { $0.path == path }), pages[index].fresh else { continue }
+            guard let index = pages.firstIndex(where: { $0.path == path }) else { continue }
             byPane[pane]?[index].fresh = false
+            byPane[pane]?[index].seen = Date()
         }
         save()
     }
@@ -146,6 +180,17 @@ final class WexPages: ObservableObject {
     /// Off the list for good: Wex's copy moves to the archive; the page's own file stays where it is.
     func archive(_ path: String) {
         for pane in Array(byPane.keys) { drop(path, from: pane) }
+        save()
+    }
+
+    /// Off one terminal's list for good, Wex's copy deleted, not archived: for a page made by mistake.
+    func remove(_ path: String, from pane: UUID) {
+        guard let pages = byPane[pane], pages.contains(where: { $0.path == path }) else { return }
+        for page in pages where page.path == path {
+            if let copy = page.copy { try? FileManager.default.removeItem(at: URL(fileURLWithPath: copy).deletingLastPathComponent()) }
+        }
+        byPane[pane]?.removeAll { $0.path == path }
+        if byPane[pane]?.isEmpty == true { byPane[pane] = nil }
         save()
     }
 
@@ -278,6 +323,8 @@ struct WexPageRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                // Done or stale: dimmed, as cleanup would archive it.
+                .opacity(WexPages.use(page, now: Date()) == .inUse ? 1 : 0.45)
             if page.starred == true {
                 Image(systemName: "star.fill")
                     .font(.system(size: 9.5))
@@ -299,7 +346,11 @@ struct WexPageRow: View {
         .background(WexArrivalFlash(at: pages.arrived[page.path]))
         .background(WexHoverTag.Spot(anchor: anchor))
         .onHover { inside in
-            if inside { WexHoverTag.show(page.group.rawValue, color: page.group.color, beside: anchor) } else { WexHoverTag.hide() }
+            if inside, !WexListModel.scrolling {
+                WexHoverTag.show(page.group.rawValue, color: page.group.color, beside: anchor)
+            } else {
+                WexHoverTag.hide()
+            }
         }
         .onDisappear { WexHoverTag.hide() }
         .contextMenu {

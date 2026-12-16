@@ -22,7 +22,7 @@ final class NotificationPreferences: ObservableObject {
         var title: String {
             switch self {
             case .bubbles: "Bubbles"
-            case .arrows: "Arrows"
+            case .arrows: "Edge pills"
             }
         }
     }
