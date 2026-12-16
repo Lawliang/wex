@@ -31,12 +31,6 @@ final class WexListModel: ObservableObject {
     @Published var hovered: String?
     /// The side menu is in a swipe or its glide, as its scroll view says.
     static var liveScroll = false
-    /// The row key of the terminal a page's key ("f" and its path) is listed under.
-    func pane(holding key: String) -> String? {
-        guard key.hasPrefix("f") else { return nil }
-        return WexPages.shared.byPane.first { $0.value.contains { "f" + $0.path == key } }.map { "p" + $0.key.uuidString }
-    }
-
     /// The list is scrolling: in a swipe or its glide, or the event being handled turns the wheel.
     /// The hover changes a swipe brings come as their own events, so the swipe is what tells.
     static var scrolling: Bool { liveScroll || NSApp.currentEvent?.type == .scrollWheel }
@@ -351,11 +345,7 @@ private struct WexListBody: View {
                 .onChange(of: list.reveal) { key in
                     guard let key else { return }
                     list.reveal = nil
-                    // Terminal rows load as they come into view: a page's terminal first, so its row exists.
-                    if let pane = list.pane(holding: key) { proxy.scrollTo(pane) }
-                    DispatchQueue.main.async {
-                        withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(key) }
-                    }
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(key) }
                 }
                 // A zone's page opens, or Back leaves it, at the top of the list.
                 .onChange(of: list.page) { _ in proxy.scrollTo(Self.top, anchor: .top) }
