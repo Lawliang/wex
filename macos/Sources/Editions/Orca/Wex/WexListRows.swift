@@ -18,6 +18,12 @@ extension WexListModel {
     }
 
     func hover(_ key: String, _ inside: Bool) {
+        // Rows sliding under a still pointer while the list scrolls aren't hovered: each change
+        // redraws every row, many times a second. The next move of the pointer hovers again.
+        if Self.scrolling {
+            if hovered != nil { hovered = nil }
+            return
+        }
         if inside { hovered = key } else if hovered == key { hovered = nil }
     }
 }

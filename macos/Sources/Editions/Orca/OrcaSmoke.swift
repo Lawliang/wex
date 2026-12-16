@@ -138,8 +138,11 @@ struct OrcaSmoke: View {
 /// screen or within a screen of it, and twice a second, only to look again,
 /// while every one is further off, covered or hidden. Stops when no row works.
 @MainActor
-private final class OrcaSmokeClock {
+final class OrcaSmokeClock {
     static let shared = OrcaSmokeClock()
+    /// The side menu is scrolling: the smoke holds still until it stops, so the scroll has the
+    /// main thread to itself.
+    static var held = false
     static let fast = 1.0 / 15.0
     static let slow = 0.5
     /// Every this many fast ticks, the far rows are looked at again.
@@ -152,13 +155,13 @@ private final class OrcaSmokeClock {
     private var interval = fast
     private var tickCount: UInt64 = 0
 
-    func add(_ view: OrcaSmokeNSView) {
+    fileprivate func add(_ view: OrcaSmokeNSView) {
         views.add(view)
         // A new row is looked at on the next tick, at the fast rate.
         run(every: Self.fast)
     }
 
-    func remove(_ view: OrcaSmokeNSView) {
+    fileprivate func remove(_ view: OrcaSmokeNSView) {
         views.remove(view)
         stopIfEmpty()
     }
@@ -187,6 +190,7 @@ private final class OrcaSmokeClock {
 
     private func tick() {
         guard !NSApp.isHidden else { return run(every: Self.slow) }
+        guard !Self.held else { return }
         ticking.removeAll(keepingCapacity: true)
         for case let view as OrcaSmokeNSView in views.objectEnumerator() { ticking.append(view) }
         defer { ticking.removeAll(keepingCapacity: true) }
