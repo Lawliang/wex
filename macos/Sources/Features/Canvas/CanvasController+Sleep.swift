@@ -117,6 +117,8 @@ extension CanvasController {
         let point = scrollView.document.convert(event.locationInWindow, from: nil)
         guard scrollView.documentVisibleRect.contains(point), let id = model.card(at: point),
               let card = cards.first(where: { $0.id == id }) else { return }
+        let asleep = card.surfaceTree.contains { if case .asleep = PaneSleep.shared.phase($0.id) { true } else { false } }
+        if asleep { NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now) }
         for pane in card.surfaceTree { PaneSleep.shared.wake(pane.id) }
     }
 
