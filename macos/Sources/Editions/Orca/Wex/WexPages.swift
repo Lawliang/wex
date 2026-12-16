@@ -26,6 +26,8 @@ final class WexPages: ObservableObject {
         var seen: Date?
         var updated: Date?
         var id: String { path }
+        /// When it last came in: first listed, or sent again since.
+        var changed: Date? { [made, updated].compactMap { $0 }.max() }
         /// Its group in the side menu: the category it was given, else a guess from its title.
         var group: Category { category ?? Category.guess(title) }
         /// The page itself while it's there, the freshest; else Wex's copy.
@@ -174,7 +176,7 @@ final class WexPages: ObservableObject {
 
     /// The page came in, or came in again, within `newFor`, and hasn't been opened since.
     static func isNew(_ page: Page, now: Date) -> Bool {
-        guard page.fresh, let at = [page.made, page.updated].compactMap({ $0 }).max() else { return false }
+        guard page.fresh, let at = page.changed else { return false }
         return now.timeIntervalSince(at) < newFor
     }
 
@@ -342,7 +344,7 @@ struct WexPageRow: View {
                     .accessibilityLabel("Starred")
             }
             TimelineView(.periodic(from: .now, by: 60)) { context in
-                Text(WexPages.age(since: page.made ?? WexPages.created(page.path), now: context.date))
+                Text(WexPages.age(since: page.changed ?? WexPages.created(page.path), now: context.date))
                     .font(.system(size: 11))
                     .foregroundStyle(WexTheme.textSecondary)
                     .monospacedDigit()
