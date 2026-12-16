@@ -168,6 +168,16 @@ final class WexPages: ObservableObject {
         save()
     }
 
+    /// How long an unopened page stays shown under its terminal after it comes in, even while the
+    /// terminal's pages are folded away.
+    static let newFor: TimeInterval = 30 * 60
+
+    /// The page came in, or came in again, within `newFor`, and hasn't been opened since.
+    static func isNew(_ page: Page, now: Date) -> Bool {
+        guard page.fresh, let at = [page.made, page.updated].compactMap({ $0 }).max() else { return false }
+        return now.timeIntervalSince(at) < newFor
+    }
+
     func opened(_ path: String) {
         for (pane, pages) in byPane {
             guard let index = pages.firstIndex(where: { $0.path == path }) else { continue }

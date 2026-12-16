@@ -156,6 +156,10 @@ struct WexPaneRow: View {
 
     static func key(_ pane: WexSnapshot.Pane) -> String { "p" + pane.id.uuidString }
 
+    /// Ticks so a folded terminal's new page leaves when its half hour is up.
+    private static let minute = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+    @State private var now = Date()
+
     /// The name's line: the row's 28pt less the room the line under it takes.
     static let nameLine: CGFloat = 27
 
@@ -172,9 +176,19 @@ struct WexPaneRow: View {
                     }
                     .padding(.top, 1)
                     .transition(.opacity.combined(with: .move(edge: .top)))
+                } else if !expanded, case let new = WexPages.ordered(mine).filter({ WexPages.isNew($0, now: now) }),
+                          !new.isEmpty {
+                    // Folded: a new page still shows until it's opened, or for half an hour.
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(new) { page in WexPageRow(list: list, page: page) }
+                    }
+                    .padding(.top, 1)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
                 }
             }
             .clipped()
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: mine)
+            .onReceive(Self.minute) { now = $0 }
         }
     }
 
@@ -188,7 +202,7 @@ struct WexPaneRow: View {
                 .help("\(pane.status.title) · \(pane.isShell ? "shell" : "agent")")
             Text(pane.name)
                 .font(.system(size: 13))
-                .foregroundStyle(pane.status == .asleep ? WexTheme.textSecondary : WexTheme.textPrimary)
+                .foregroundStyle(WexTheme.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .offset(y: WexListType.rowNudge)
@@ -204,7 +218,7 @@ struct WexPaneRow: View {
             }
         }
         .frame(height: Self.nameLine)
-        if !pane.isShell { WexNowLine(pane: pane.id).padding(.leading, 21) }
+        if !pane.isShell { WexNowLine(pane: pane.id, asleep: pane.status == .asleep).padding(.leading, 21) }
         }
         // The smoke fills the whole row, from where its words end.
         .padding(.horizontal, 8)
@@ -255,14 +269,29 @@ struct WexPaneRow: View {
 /// what it asks you, or how it replied. Nothing before its first turn.
 struct WexNowLine: View {
     @StateObject private var pin: PanePin
+    /// The agent sleeps: the line says so, whatever its last turn said.
+    var asleep = false
 
-    init(pane: UUID) {
+    init(pane: UUID, asleep: Bool = false) {
         _pin = StateObject(wrappedValue: PanePin(pane))
+        self.asleep = asleep
     }
 
     var body: some View {
         let now = pin.now
-        if pin.turn != nil || now.mood != .done {
+        if asleep {
+            Text("Asleep")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(WexStatusChip.asleep)
+                .padding(.horizontal, 5)
+                .frame(height: 15)
+                .background(RoundedRectangle(cornerRadius: 4, style: .continuous).fill(WexTheme.textPrimary.opacity(0.07)))
+                .fixedSize()
+                .padding(.bottom, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help("Asleep")
+                .accessibilityLabel("Now: asleep")
+        } else if pin.turn != nil || now.mood != .done {
             let line = Self.short(now)
             HStack(spacing: 6) {
                 if now.mood == .working { WexFidget().orcaSmokeText() }
@@ -386,12 +415,24 @@ extension View {
 }
 
 /// A terminal's icon, 13pt: its kind by shape (a shell's prompt, an agent's mark: a dot, a gap,
-/// then a ring; asleep, the ring alone), its status by color.
+/// then a ring; asleep, a moon), its status by color.
 struct WexTerminalIcon: View {
     let status: WexTheme.Status
     let isShell: Bool
 
     var body: some View {
+        if status == .asleep, !isShell {
+            Image(systemName: "moon.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(WexStatusChip.asleep)
+                .frame(width: 13, height: 13)
+                .transition(.opacity)
+        } else {
+            mark
+        }
+    }
+
+    private var mark: some View {
         Canvas { context, _ in
             let color = status.tone
             if isShell {
@@ -408,10 +449,8 @@ struct WexTerminalIcon: View {
             } else {
                 let ring = Path(ellipseIn: CGRect(x: 6.5 - 5.4, y: 6.5 - 5.4, width: 10.8, height: 10.8))
                 context.stroke(ring, with: .color(color), lineWidth: 1.3)
-                if status != .asleep {
-                    context.fill(Path(ellipseIn: CGRect(x: 6.5 - 2.6, y: 6.5 - 2.6, width: 5.2, height: 5.2)),
-                                 with: .color(color))
-                }
+                context.fill(Path(ellipseIn: CGRect(x: 6.5 - 2.6, y: 6.5 - 2.6, width: 5.2, height: 5.2)),
+                             with: .color(color))
             }
         }
         .frame(width: 13, height: 13)
