@@ -8,11 +8,24 @@ import SwiftUI
 @MainActor
 final class OrcaMonitorPanel: NSHostingView<OrcaMonitorView> {
     static let job = "Monitor"
-    /// The shell keeps at least this much of the card.
-    static let shellHeight: CGFloat = 180
+    /// The shell keeps at least this much of the card, and the monitor this much unless folded.
+    static let shellHeight: CGFloat = 120
+    static let monitorHeight: CGFloat = 140
+    /// Folded, only its tab row shows.
+    static let foldedHeight: CGFloat = 34
+
+    let place: OrcaMonitorPlace
+    /// The bar under it: drag to share the card with the shell.
+    let handle = OrcaMonitorHandle()
+    /// The space it shares with the shell, as last laid out.
+    fileprivate var area: NSRect = .zero
 
     init(card: CardController) {
-        super.init(rootView: OrcaMonitorView(model: .shared))
+        let place = OrcaMonitorPlace(card: card.id)
+        self.place = place
+        super.init(rootView: OrcaMonitorView(model: .shared, place: place))
+        place.changed = { [weak self] in self?.superview?.superview?.needsLayout = true }
+        handle.panel = self
         OrcaMonitorModel.shared.add(self, canvas: card.canvas)
     }
 
@@ -36,19 +49,121 @@ final class OrcaMonitorPanel: NSHostingView<OrcaMonitorView> {
     /// Lays out `card`'s monitor in the top of `area`, adding or removing `panel`; returns what's left for
     /// the shell.
     static func layOut(_ panel: inout OrcaMonitorPanel?, card: CardController, in content: NSView, area: NSRect) -> NSRect {
-        guard isMonitor(card), area.height > shellHeight + 200, area.width > 360 else {
+        guard isMonitor(card), area.height > shellHeight + foldedHeight, area.width > 360 else {
             if let old = panel { OrcaMonitorModel.shared.remove(old) }
+            panel?.handle.removeFromSuperview()
             panel?.removeFromSuperview()
             panel = nil
             return area
         }
         let monitor = panel ?? OrcaMonitorPanel(card: card)
         if monitor.superview !== content { content.addSubview(monitor) }
+        if monitor.handle.superview !== content { content.addSubview(monitor.handle) }
         panel = monitor
-        let height = max(area.height * 0.62, area.height - 420).rounded().clamped(to: 200...(area.height - shellHeight))
+        monitor.area = area
+        let height = monitor.height(share: monitor.place.share)
         monitor.frame = NSRect(x: area.minX, y: area.minY, width: area.width, height: height)
+        monitor.handle.frame = NSRect(x: area.minX, y: area.minY + height - 4, width: area.width, height: 8)
         return NSRect(x: area.minX, y: area.minY + height, width: area.width, height: area.height - height)
     }
+
+    /// Its height for `share` of the space, or its tab row when folded.
+    func height(share: Double) -> CGFloat {
+        if place.folded { return Self.foldedHeight }
+        let most = max(Self.monitorHeight, area.height - Self.shellHeight)
+        return (area.height * share).rounded().clamped(to: Self.monitorHeight...most)
+    }
+
+    /// The handle was dragged to `y` (in the card's content): a new share, or folded when dragged
+    /// near the top.
+    func dragged(to y: CGFloat) {
+        let height = y - area.minY
+        let fold = height < Self.monitorHeight / 2
+        if fold != place.folded {
+            NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+            place.folded = fold
+        }
+        if !fold, area.height > 0 { place.share = Double(height / area.height) }
+    }
+}
+
+/// How much of a Monitor card the monitor takes, and whether it's folded: kept for each card.
+@MainActor
+final class OrcaMonitorPlace: ObservableObject {
+    static let key = "WexMonitorPlaces"
+    static let share = 0.5
+
+    let card: UUID
+    var changed: (() -> Void)?
+    @Published var share: Double { didSet { save() } }
+    @Published var folded: Bool { didSet { save() } }
+
+    init(card: UUID) {
+        self.card = card
+        let saved = UserDefaults.standard.dictionary(forKey: Self.key)?[card.uuidString] as? [String: Any]
+        share = saved?["share"] as? Double ?? Self.share
+        folded = saved?["folded"] as? Bool ?? false
+    }
+
+    private func save() {
+        var all = UserDefaults.standard.dictionary(forKey: Self.key) ?? [:]
+        all[card.uuidString] = ["share": share, "folded": folded]
+        UserDefaults.standard.set(all, forKey: Self.key)
+        changed?()
+    }
+}
+
+/// The bar between the monitor and the shell: the up-down cursor, a line that lights on hover, and a
+/// drag that moves it.
+final class OrcaMonitorHandle: NSView {
+    weak var panel: OrcaMonitorPanel?
+    private let line = CALayer()
+    private var hovered = false { didSet { update() } }
+    private var dragging = false { didSet { update() } }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.addSublayer(line)
+        update()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        line.frame = NSRect(x: bounds.midX - 20, y: bounds.midY - 1.5, width: 40, height: 3)
+        line.cornerRadius = 1.5
+    }
+
+    private func update() {
+        line.backgroundColor = NSColor.white.withAlphaComponent(dragging ? 0.6 : hovered ? 0.4 : 0.14).cgColor
+        line.setAffineTransform(dragging ? CGAffineTransform(scaleX: 1.4, y: 1) : .identity)
+    }
+
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeUpDown) }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { hovered = true }
+    override func mouseExited(with event: NSEvent) { hovered = false }
+
+    override func mouseDown(with event: NSEvent) {
+        dragging = true
+        NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let content = superview else { return }
+        panel?.dragged(to: content.convert(event.locationInWindow, from: nil).y)
+    }
+
+    override func mouseUp(with event: NSEvent) { dragging = false }
 }
 
 private extension Comparable {

@@ -5,6 +5,7 @@ import SwiftUI
 /// A Monitor card's top: "Right now", and a tab for each meter tapped.
 struct OrcaMonitorView: View {
     @ObservedObject var model: OrcaMonitorModel
+    @ObservedObject var place: OrcaMonitorPlace
     @State private var opened: [OrcaMonitorTab] = []
     @State private var tab: OrcaMonitorTab = .now
 
@@ -12,36 +13,65 @@ struct OrcaMonitorView: View {
         VStack(spacing: 0) {
             tabs
             Rectangle().fill(WexTheme.rowRule).frame(height: 1)
-            ScrollView {
-                Group {
-                    if let reading = model.reading {
-                        switch tab {
-                        case .now: OrcaMonitorNow(model: model, reading: reading, open: open)
-                        default: OrcaMonitorDetail(model: model, reading: reading, tab: tab)
-                        }
-                    } else {
-                        Text("Reading the Mac…").font(.system(size: 12)).foregroundStyle(WexTheme.textSecondary)
-                            .frame(maxWidth: .infinity, minHeight: 120)
-                    }
-                }
-                .padding(10)
-            }
+            if !place.folded { page }
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .background(WexTheme.terminalBackground)
+    }
+
+    private var page: some View {
+        ScrollView {
+            Group {
+                if let reading = model.reading {
+                    switch tab {
+                    case .now: OrcaMonitorNow(model: model, reading: reading, open: open)
+                    default: OrcaMonitorDetail(model: model, reading: reading, tab: tab)
+                    }
+                } else {
+                    Text("Reading the Mac…").font(.system(size: 12)).foregroundStyle(WexTheme.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 120)
+                }
+            }
+            .padding(10)
+        }
     }
 
     private var tabs: some View {
         HStack(spacing: 2) {
-            OrcaMonitorTabButton(title: OrcaMonitorTab.now.title, on: tab == .now, close: nil) { tab = .now }
+            OrcaMonitorTabButton(title: OrcaMonitorTab.now.title, on: tab == .now, close: nil) { show(.now) }
             ForEach(opened, id: \.self) { item in
-                OrcaMonitorTabButton(title: item.title, on: tab == item, close: { close(item) }, pick: { tab = item })
+                OrcaMonitorTabButton(title: item.title, on: tab == item, close: { close(item) }, pick: { show(item) })
                     .transition(.scale(scale: 0.85).combined(with: .opacity))
             }
-            Spacer()
+            Spacer(minLength: 8)
+            if place.folded, let reading = model.reading {
+                let answer = OrcaMonitorAnswer.of(reading, names: model.name(of:))
+                HStack(spacing: 6) {
+                    Circle().fill(answer.level.color).frame(width: 6, height: 6)
+                    Text(answer.headline).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary).lineLimit(1)
+                }
+                .transition(.opacity)
+            }
+            Button {
+                place.folded.toggle()
+            } label: {
+                Image(systemName: place.folded ? "chevron.down" : "chevron.up")
+                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(WexTheme.textSecondary)
+                    .frame(width: 22, height: 20)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(WexTheme.surfaceRaised.opacity(0.6)))
+            }
+            .buttonStyle(OrcaMonitorPressStyle())
+            .help(place.folded ? "Show the monitor" : "Fold the monitor away")
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .animation(.spring(response: 0.25, dampingFraction: 0.8), value: opened)
+    }
+
+    /// A tab tapped while folded unfolds the monitor too.
+    private func show(_ item: OrcaMonitorTab) {
+        tab = item
+        if place.folded { place.folded = false }
     }
 
     private func open(_ item: OrcaMonitorTab) {
