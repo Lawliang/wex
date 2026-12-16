@@ -662,7 +662,10 @@ test "image load: blocklist applies to the opened file after a symlink swap" {
 
 test "image load: png rejects an oversized header before allocating" {
     const testing = std.testing;
-    const alloc = testing.allocator;
+
+    // Records whether anything far over the image limit was asked for.
+    var outer: LimitedAllocator = .init(testing.allocator, 2 * max_size);
+    const alloc = outer.allocator();
 
     // 32768x32767 is just under Wuffs' own 4 GiB limit and over Kitty's.
     var data = @embedFile("testdata/image-png-none-50x76-2147483647-raw.data").*;
@@ -677,6 +680,7 @@ test "image load: png rejects an oversized header before allocating" {
     var loading = try LoadingImage.init(alloc, &cmd);
     defer loading.deinit(alloc);
     try testing.expectError(error.InvalidData, loading.complete(alloc));
+    try testing.expect(!outer.limit_exceeded);
 }
 
 // This specifically tests we ALLOW invalid RGB data because Kitty
