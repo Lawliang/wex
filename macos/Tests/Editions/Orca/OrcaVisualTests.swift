@@ -32,13 +32,19 @@ struct OrcaVisualTests {
         #expect(OrcaVisual.page(html.path, home: folder.path) == nil)
     }
 
-    @Test func thePageMayGoNowhereButItself() {
+    @Test func thePageMayGoNowhereButItselfAndFramesItsFolder() {
         let page = URL(fileURLWithPath: "/tmp/v/chart.html")
         #expect(OrcaVisual.allows(URL(fileURLWithPath: "/tmp/v/chart.html"), page: page))
         #expect(OrcaVisual.allows(URL(string: "file:///tmp/v/chart.html#totals"), page: page))
         #expect(!OrcaVisual.allows(URL(fileURLWithPath: "/tmp/v/other.html"), page: page))
         #expect(!OrcaVisual.allows(URL(string: "https://example.com"), page: page))
         #expect(!OrcaVisual.allows(nil, page: page))
+        // A frame in the page may show its folder's files, and nothing outside it.
+        #expect(OrcaVisual.allows(URL(fileURLWithPath: "/tmp/v/v1.html"), page: page, mainFrame: false))
+        #expect(OrcaVisual.allows(URL(fileURLWithPath: "/tmp/v/old/v1.html"), page: page, mainFrame: false))
+        #expect(!OrcaVisual.allows(URL(fileURLWithPath: "/tmp/vx/v1.html"), page: page, mainFrame: false))
+        #expect(!OrcaVisual.allows(URL(fileURLWithPath: "/tmp/v/../w/v1.html"), page: page, mainFrame: false))
+        #expect(!OrcaVisual.allows(URL(string: "https://example.com"), page: page, mainFrame: false))
     }
 
     @Test func theBlockerStopsEverythingButFiles() throws {
