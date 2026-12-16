@@ -210,9 +210,9 @@ final class WexListModel: ObservableObject {
         UserDefaults.standard.set(expanded.map(\.uuidString), forKey: Self.expandedKey)
     }
 
-    /// A terminal showed a page: its pages show, with the zone that holds it unfolded.
-    func expand(_ pane: UUID) {
-        if !expanded.contains(pane) { toggleExpand(pane) }
+    /// A terminal showed a page: the zone that holds it unfolds. Its other pages stay folded: the
+    /// new one shows under it anyway, as a new page does.
+    func unfoldZone(of pane: UUID) {
         let snapshot = model.snapshot
         let zone = snapshot.panes.first { $0.id == pane }?.zone
         for id in [zone, snapshot.zone(zone)?.parent].compactMap({ $0 }) where folded.contains(id.uuidString) {
