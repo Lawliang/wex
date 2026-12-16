@@ -104,7 +104,7 @@ private struct OrcaSmokeMount: ViewModifier {
                         if look.animation == .dots, let words = text.map({ geometry[$0] }).max(by: { $0.maxX < $1.maxX }) {
                             WexFidget().position(x: words.maxX + 10, y: words.midY)
                         } else if rowMarks {
-                            WorkingRowMark(animation: look.animation, size: geometry.size)
+                            WorkingRowMark(animation: look.animation, color: CardAccent.color(zone: ink), size: geometry.size)
                         }
                     }
                     .allowsHitTesting(false)

@@ -169,7 +169,9 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   (hairline sweep, the default; edge orbit; breathe; scan; turning dots;
   off) draw on the card instead: on its edge when it holds one terminal,
   and on the working tab, row or folded chip when it holds several, so you
-  see which one works.
+  see which one works. The outline and these animations take the colour
+  chosen beside them (coral by default, or the zone's); smoke keeps the
+  zone's colour.
   When the work ends, no new wisps start and the last ones drift out. It
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).

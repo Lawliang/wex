@@ -134,7 +134,11 @@ struct LosttyRenderTests {
     @Test func renderCardLookSettings() throws {
         guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
         let look = CardLookPreferences(defaults: UserDefaults(suiteName: "render-card-look")!)
-        let form = WorkingTileGrid(look: look)
+        look.color = .blue
+        let form = VStack(alignment: .leading, spacing: 14) {
+            AccentSwatches(look: look)
+            WorkingTileGrid(look: look)
+        }
             .padding(16)
             .frame(width: 420)
             .environment(\.colorScheme, .dark)
@@ -152,7 +156,7 @@ struct LosttyRenderTests {
             host.layer?.backgroundColor = NSColor(white: 0.07, alpha: 1).cgColor
             let glow = CardWorkingGlow(frame: host.bounds)
             host.addSubview(glow)
-            glow.show(animation)
+            glow.show(animation, color: CardAccent.coral)
             glow.layoutSubtreeIfNeeded()
             let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: rep)
@@ -171,7 +175,7 @@ struct LosttyRenderTests {
                 ZStack {
                     Color(white: 0.09)
                     Text("Gemini: sleeping look · \(animation.title)").font(.system(size: 12)).foregroundStyle(.white)
-                    WorkingRowMark(animation: animation, size: size)
+                    WorkingRowMark(animation: animation, color: CardAccent.coral, size: size)
                 }
                 .frame(width: size.width, height: size.height)
             }
