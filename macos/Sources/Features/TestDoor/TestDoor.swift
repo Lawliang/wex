@@ -392,8 +392,9 @@ enum TestDoor {
         guard let cg = CGEvent(
             scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: Int32(lines), wheel2: Int32(sideways), wheel3: 0) else { return }
         cg.location = CGPoint(x: screen.x, y: height - screen.y)
+        // Queued, as a real scroll comes: the app's event monitors see it too.
         guard let event = NSEvent(cgEvent: cg) else { return }
-        window.sendEvent(event)
+        NSApp.postEvent(event, atStart: false)
     }
 
     private static func press(_ key: Key, in window: NSWindow) {

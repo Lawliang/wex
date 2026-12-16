@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import LosttyRemote
 import SwiftUI
 
 /// Whether the dock is out: the pointer is where it sits full size, or D
@@ -255,7 +256,8 @@ struct CanvasDock: View {
             ForEach(Array(order.enumerated()), id: \.element) { slot, app in
                 let grown = growth(slot)
                 CanvasDockIcon(
-                    app: app, lifted: lifted == app, grown: grown, label: label(app, slot), action: { open(app) })
+                    app: app, lifted: lifted == app, grown: grown, label: label(app, slot), action: { open(app) },
+                    canvas: state.canvas)
                     .popover(isPresented: app == .usage ? $showingUsage : .constant(false), arrowEdge: .top) {
                         TimelineView(.everyMinute) { _ in
                             AgentUsagePanel(usage: .shared)
@@ -400,6 +402,8 @@ struct CanvasDockIcon: View {
     /// What to show above it: its name under the pointer, or "Remove".
     let label: String?
     let action: () -> Void
+    /// For the Usage icon, which follows the focused terminal's agent.
+    var canvas: CanvasController?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -408,7 +412,7 @@ struct CanvasDockIcon: View {
         ZStack {
             shape.fill(LosttyTheme.textPrimary.opacity(0.07))
             if app == .usage {
-                UsageDockGauge()
+                UsageDockGauge(canvas: canvas)
             } else {
                 Image(systemName: app.symbol)
                     .font(.system(size: Self.size * 0.56, weight: .regular))
@@ -441,14 +445,23 @@ struct CanvasDockIcon: View {
     }
 }
 
-/// The Usage icon's face: a bar each for Claude, Codex and Gemini, as tall as the most of a limit
-/// it has used, green, then amber from 75% and red from 90%, or dashed with no reading. Under
-/// them, the highest share used; past 75%, the agent's name too, on a tinted tile.
+/// The Usage icon's face: one agent at a time, its mark and name on top, the most of a limit it has
+/// used under them (amber from 75%, red from 90%, a dash with no reading), and a dot per agent at the
+/// bottom. Scrolling over it, either way, steps through Claude, Codex and Gemini; focusing a terminal
+/// shows its agent. Past 75%, the tile takes the share's tint.
 private struct UsageDockGauge: View {
+    weak var canvas: CanvasController?
     @ObservedObject private var usage = ClaudeUsageRuntime.shared
     @ObservedObject private var limits = AgentLimits.shared
+    @State private var shown: AgentUsagePanel.Agent = .claude
+    /// The focused terminal's agent last seen, so a scroll's pick lasts until focus moves on.
+    @State private var focused: AgentUsagePanel.Agent?
+    /// Which way the last step went, for the slide.
+    @State private var forward = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let ok = Color(losttyHex: 0x3FB27F)
+    private static let agents = AgentUsagePanel.Agent.allCases
+    private static let focus = Timer.publish(every: 0.3, on: .main, in: .common).autoconnect()
 
     private func used(_ agent: AgentUsagePanel.Agent) -> Double? {
         let pair: AgentLimits.Pair?
@@ -460,49 +473,142 @@ private struct UsageDockGauge: View {
         case .codex: pair = limits.codex
         case .gemini: pair = limits.gemini
         }
-        let shares = [pair?.fiveHour?.percent, pair?.week?.percent].compactMap { $0 }
-        return shares.max()
+        return [pair?.fiveHour?.percent, pair?.week?.percent].compactMap { $0 }.max()
+    }
+
+    private static func mark(_ agent: AgentUsagePanel.Agent) -> TerminalAgent {
+        switch agent {
+        case .claude: .claude
+        case .codex: .codex
+        case .gemini: .agy
+        }
     }
 
     var body: some View {
         // Ticks so a limit that resets while nothing reports drops to 0%.
         TimelineView(.everyMinute) { context in
-            let shares = AgentUsagePanel.Agent.allCases.map { ($0, used($0)) }
-            let tightest = shares.compactMap { agent, share in share.map { (agent, $0) } }.max { $0.1 < $1.1 }
-            let top = tightest?.1 ?? 0
-            VStack(spacing: 2) {
-                HStack(alignment: .bottom, spacing: 3) {
-                    ForEach(shares, id: \.0) { _, share in bar(share) }
+            let share = used(shown)
+            VStack(spacing: 1) {
+                face(shown, share)
+                    .id(shown)
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .move(edge: forward ? .bottom : .top).combined(with: .opacity),
+                        removal: .move(edge: forward ? .top : .bottom).combined(with: .opacity)))
+                HStack(spacing: 3) {
+                    ForEach(Self.agents) { agent in
+                        Circle()
+                            .fill(agent == shown ? LosttyTheme.textPrimary : LosttyTheme.textSecondary.opacity(0.45))
+                            .frame(width: 3, height: 3)
+                    }
                 }
-                .frame(height: 17, alignment: .bottom)
-                Text(ClaudeUsageFormat.percent(top))
-                    .font(.system(size: 10, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(AgentUsagePanel.ink(top, normal: LosttyTheme.textPrimary))
-                if let tightest, tightest.1 >= 75 {
-                    Text(tightest.0.rawValue)
-                        .font(.system(size: 8, weight: .medium))
-                        .foregroundStyle(AgentUsagePanel.ink(top, normal: LosttyTheme.textPrimary))
-                }
+                .padding(.top, 2)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
             .frame(width: CanvasDockIcon.size, height: CanvasDockIcon.size)
+            .clipped()
             .background(RoundedRectangle(cornerRadius: CanvasDockIcon.size * 0.24, style: .continuous)
-                .fill(top >= 75 ? AgentUsagePanel.ink(top, normal: .clear).opacity(0.16) : .clear))
+                .fill((share ?? 0) >= 75 ? AgentUsagePanel.ink(share ?? 0, normal: .clear).opacity(0.16) : .clear))
+            .background(UsageDockScroll { step($0) })
             .task(id: context.date) { limits.refresh() }
         }
+        .onReceive(Self.focus) { _ in followFocus() }
         .accessibilityHidden(true)
     }
 
-    @ViewBuilder private func bar(_ share: Double?) -> some View {
-        if let share {
-            RoundedRectangle(cornerRadius: 1.5)
-                .fill(AgentUsagePanel.ink(share, normal: Self.ok))
-                .frame(width: 6, height: max(3, 17 * min(share, 100) / 100))
-        } else {
-            RoundedRectangle(cornerRadius: 1.5)
-                .strokeBorder(LosttyTheme.textSecondary, style: StrokeStyle(lineWidth: 1, dash: [2, 1.5]))
-                .frame(width: 6, height: 10)
+    private func face(_ agent: AgentUsagePanel.Agent, _ share: Double?) -> some View {
+        VStack(spacing: 1) {
+            HStack(spacing: 2) {
+                NewWindowAgentMark(agent: Self.mark(agent)).frame(width: 8, height: 8)
+                Text(agent.rawValue)
+                    .font(.system(size: 8, weight: .medium))
+                    .foregroundStyle(LosttyTheme.textSecondary)
+            }
+            Text(share.map(ClaudeUsageFormat.percent) ?? "–")
+                .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                .foregroundStyle(share.map { AgentUsagePanel.ink($0, normal: LosttyTheme.textPrimary) } ?? LosttyTheme.textSecondary)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+    }
+
+    private func step(_ by: Int) {
+        let index = Self.agents.firstIndex(of: shown) ?? 0
+        let next = Self.agents[(index + by + Self.agents.count) % Self.agents.count]
+        show(next, forward: by > 0)
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+    }
+
+    private func show(_ agent: AgentUsagePanel.Agent, forward: Bool) {
+        guard agent != shown else { return }
+        self.forward = forward
+        withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.28, dampingFraction: 0.85)) { shown = agent }
+    }
+
+    /// A newly focused terminal running an agent shows that agent's usage.
+    private func followFocus() {
+        guard let pane = canvas?.focusedCard?.focusedSurface, let agent = OrcaStack.agent(in: pane) else { return }
+        let now: AgentUsagePanel.Agent = switch agent {
+        case .claude: .claude
+        case .codex: .codex
+        case .agy: .gemini
+        }
+        guard now != focused else { return }
+        focused = now
+        let from = Self.agents.firstIndex(of: shown) ?? 0, to = Self.agents.firstIndex(of: now) ?? 0
+        show(now, forward: to > from)
+    }
+}
+
+/// Catches scrolls over the Usage icon, up or down, left or right, as steps: one a notch of a wheel,
+/// one a short swipe on a trackpad. The scroll goes no further.
+private struct UsageDockScroll: NSViewRepresentable {
+    let step: (Int) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = Spot()
+        view.step = step
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        (view as? Spot)?.step = step
+    }
+
+    final class Spot: NSView {
+        var step: (Int) -> Void = { _ in }
+        private var monitor: Any?
+        private var gathered: CGFloat = 0
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                guard let self, let window = self.window, event.window === window || event.window == nil else { return event }
+                // A scroll made in code may have no window: its location is then on the screen.
+                let at = event.window == nil ? window.convertPoint(fromScreen: event.locationInWindow) : event.locationInWindow
+                guard self.bounds.contains(self.convert(at, from: nil)) else { return event }
+                self.take(event)
+                return nil
+            }
+        }
+
+        private func take(_ event: NSEvent) {
+            let delta = abs(event.scrollingDeltaY) >= abs(event.scrollingDeltaX) ? event.scrollingDeltaY : event.scrollingDeltaX
+            if event.phase == .began { gathered = 0 }
+            // A glide after the swipe adds nothing: one swipe, one step at most per 24 points.
+            guard event.momentumPhase == [] else { return }
+            if !event.hasPreciseScrollingDeltas {
+                if delta != 0 { step(delta < 0 ? 1 : -1) }
+                return
+            }
+            gathered += delta
+            if abs(gathered) >= 24 {
+                step(gathered < 0 ? 1 : -1)
+                gathered = 0
+            }
         }
     }
 }
