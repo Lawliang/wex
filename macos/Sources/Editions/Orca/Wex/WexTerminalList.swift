@@ -31,14 +31,10 @@ final class WexListModel: ObservableObject {
     @Published var hovered: String?
     /// The side menu is in a swipe or its glide, as its scroll view says.
     static var liveScroll = false
-    /// The top-level zone a row's key ("p" and a pane, or "f" and a page's path) is listed in.
-    func topZone(holding key: String) -> UUID? {
-        let snapshot = model.snapshot
-        let pane: UUID? = if key.hasPrefix("p") { UUID(uuidString: String(key.dropFirst())) } else {
-            WexPages.shared.byPane.first { $0.value.contains { "f" + $0.path == key } }?.key
-        }
-        guard let zone = snapshot.panes.first(where: { $0.id == pane })?.zone.flatMap(snapshot.zone) else { return nil }
-        return zone.parent ?? zone.id
+    /// The row key of the terminal a page's key ("f" and its path) is listed under.
+    func pane(holding key: String) -> String? {
+        guard key.hasPrefix("f") else { return nil }
+        return WexPages.shared.byPane.first { $0.value.contains { "f" + $0.path == key } }.map { "p" + $0.key.uuidString }
     }
 
     /// The list is scrolling: in a swipe or its glide, or the event being handled turns the wheel.
@@ -355,8 +351,8 @@ private struct WexListBody: View {
                 .onChange(of: list.reveal) { key in
                     guard let key else { return }
                     list.reveal = nil
-                    // The rows load as they come into view: its zone first, so the row exists.
-                    if let zone = list.topZone(holding: key) { proxy.scrollTo(zone) }
+                    // Terminal rows load as they come into view: a page's terminal first, so its row exists.
+                    if let pane = list.pane(holding: key) { proxy.scrollTo(pane) }
                     DispatchQueue.main.async {
                         withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(key) }
                     }
@@ -423,8 +419,7 @@ private struct WexZoneList: View {
     let snapshot: WexSnapshot
 
     var body: some View {
-        // Lazy: a zone's rows are made only as they scroll into view.
-        LazyVStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
             ForEach(list.ordered(snapshot.zones.filter { $0.parent == nil && snapshot.hasTerminals($0.id) })) { zone in
                 WexZoneBlock(list: list, snapshot: snapshot, zone: zone)
             }
@@ -436,8 +431,7 @@ private struct WexZoneList: View {
             }
         }
         .coordinateSpace(name: WexZoneFrames.space)
-        // Zones out of view keep the frames they had last.
-        .onPreferenceChange(WexZoneFrames.self) { list.zoneFrames.merge($0) { _, new in new } }
+        .onPreferenceChange(WexZoneFrames.self) { list.zoneFrames = $0 }
         .overlay(alignment: .topLeading) { WexZoneDropSlots(list: list, snapshot: snapshot) }
         // The first group's 4pt margin and the last one's 6pt (the list adds 4 and 16 to both).
         .padding(.top, 4)
