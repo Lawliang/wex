@@ -164,7 +164,7 @@ struct WexPaneRow: View {
             row(mine, expanded: expanded)
             VStack(alignment: .leading, spacing: 0) {
                 if expanded, !mine.isEmpty {
-                    LazyVStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 1) {
                         // Newest first.
                         ForEach(WexPages.ordered(mine)) { page in WexPageRow(list: list, page: page) }
                     }
