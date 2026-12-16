@@ -94,16 +94,17 @@ private struct OrcaSmokeMount: ViewModifier {
                     }
                 }
             }
-            // A row shows the working animation Settings picks: the turning
-            // dots after its words; the edge ones on the row itself in the
-            // side menu, and in a card of several terminals so you see which
-            // one works.
+            // A card's tab always shows the turning dots after its words, so
+            // it reads as working whatever the animation. The edge animations
+            // also draw on the row itself in the side menu, and in a card of
+            // several terminals so you see which one works.
             .overlayPreferenceValue(OrcaSmokeText.self) { text in
                 if working {
                     GeometryReader { geometry in
-                        if look.animation == .dots, let words = text.map({ geometry[$0] }).max(by: { $0.maxX < $1.maxX }) {
+                        if corner == nil, let words = text.map({ geometry[$0] }).max(by: { $0.maxX < $1.maxX }) {
                             WexFidget().position(x: words.maxX + 10, y: words.midY)
-                        } else if corner != nil || rowMarks {
+                        }
+                        if corner != nil || rowMarks {
                             // A new view per animation: each starts its motion when it
                             // appears, so a switch mid-task would otherwise stand still.
                             WorkingRowMark(animation: look.animation, color: CardAccent.color(zone: ink), size: geometry.size)
