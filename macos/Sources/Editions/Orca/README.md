@@ -164,14 +164,14 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   bitmap, and is looked at again twice a second.
   An idle tab carries no smoke at all, and smoke far off fills in only
   when it nears the screen, so hundreds of terminals opening cost nothing.
-  The side menu's rows always smoke; a card's title bar smokes only when
-  Settings → Terminal look → Working animation is Smoke. The other choices
-  (hairline sweep, the default; edge orbit; breathe; scan; turning dots;
-  off) draw on the card instead: on its edge when it holds one terminal,
-  and on the working tab, row or folded chip when it holds several, so you
-  see which one works. The outline and these animations take the colour
-  chosen beside them (coral by default, or the zone's); smoke keeps the
-  zone's colour.
+  Settings → Terminal look → Working animation picks the look, and the
+  side menu's rows follow it. Smoke is the default. The other choices
+  (hairline sweep, edge orbit, breathe, scan, turning dots, off) draw on
+  the card instead of smoke: on its edge when it holds one terminal, and on
+  the working tab, row or folded chip when it holds several, so you see
+  which one works; in the side menu, on the working row. The outline and
+  these animations take the colour chosen beside them (coral by default,
+  or the zone's); smoke keeps the zone's colour.
   When the work ends, no new wisps start and the last ones drift out. It
   replaces the light that traced the card's edge, which is switched off
   in code (`TraceStyle.deprecated`).

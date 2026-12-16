@@ -5,7 +5,7 @@ import SwiftUI
 
 /// How a card shows that its agent is working, chosen in Settings.
 enum WorkingAnimation: String, CaseIterable, Identifiable {
-    case sweep, orbit, breathe, scan, smoke, dots, off
+    case smoke, sweep, orbit, breathe, scan, dots, off
 
     var id: String { rawValue }
 
@@ -23,13 +23,13 @@ enum WorkingAnimation: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .sweep: "A light runs along the working tab's bottom edge, or a lone terminal card's top edge."
+        case .sweep: "A light runs along the working tab's and side menu row's bottom edge, or a lone terminal card's top edge."
         case .orbit: "A light circles the card's whole edge."
         case .breathe: "The card's edge glows in and out."
         case .scan: "A faint band moves down the card."
-        case .smoke: "Smoke drifts across the card's title bar."
+        case .smoke: "Smoke drifts across the card's title bar and the side menu row."
         case .dots: "Braille dots turn beside the card's title."
-        case .off: "Nothing on the card; the side menu still shows it."
+        case .off: "No animation; the status dot still shows the work."
         }
     }
 }
@@ -89,7 +89,7 @@ final class CardLookPreferences: ObservableObject {
     init(defaults: UserDefaults = .ghostty) {
         self.defaults = defaults
         coralOutline = defaults.object(forKey: Self.outlineKey) as? Bool ?? true
-        animation = defaults.string(forKey: Self.animationKey).flatMap(WorkingAnimation.init) ?? .sweep
+        animation = defaults.string(forKey: Self.animationKey).flatMap(WorkingAnimation.init) ?? .smoke
         color = defaults.string(forKey: Self.colorKey).flatMap(AccentColor.init) ?? .coral
     }
 }
