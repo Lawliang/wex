@@ -114,13 +114,51 @@ struct LosttyRenderTests {
         let shot = try #require(SleepSnapshots.take(view))
         let rep = NSBitmapImageRep(cgImage: shot)
         try #require(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: "\(dir)/sleep-snapshot.png"))
-        let covers = HStack(spacing: 16) {
-            SleepCover(picture: shot, background: WexTheme.terminalBackground, text: SleepVeil.sleeping).frame(width: size.width, height: size.height)
-            SleepCover(picture: shot, background: WexTheme.terminalBackground, text: SleepVeil.waking).frame(width: size.width, height: size.height)
+        let covers = VStack(spacing: 16) {
+            HStack(spacing: 16) {
+                SleepCover(picture: shot, background: WexTheme.terminalBackground, state: .asleep).frame(width: size.width, height: size.height)
+                SleepCover(picture: shot, background: WexTheme.terminalBackground, state: .hover).frame(width: size.width, height: size.height)
+            }
+            HStack(alignment: .top, spacing: 16) {
+                SleepCover(picture: shot, background: WexTheme.terminalBackground, state: .waking).frame(width: size.width, height: size.height)
+                SleepCover(picture: shot, background: WexTheme.terminalBackground, state: .asleep).frame(width: 320, height: 200)
+            }
         }
         .padding(16)
         .background(Color.black)
         try write(covers, scale: 2, to: "\(dir)/sleep-cover.png")
+    }
+
+    /// Settings' Terminal look section: the outline switch and a tile per
+    /// working animation.
+    @Test func renderCardLookSettings() throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        let look = CardLookPreferences(defaults: UserDefaults(suiteName: "render-card-look")!)
+        let form = WorkingTileGrid(look: look)
+            .padding(16)
+            .frame(width: 420)
+            .environment(\.colorScheme, .dark)
+            .background(Color(white: 0.12))
+        try write(form, scale: 2, to: "\(dir)/card-look-settings.png")
+    }
+
+    /// The edge animations' layers on a card-sized view, as their still
+    /// frame draws them: which edge each sits on.
+    @Test func renderWorkingGlow() throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        for animation in [WorkingAnimation.sweep, .breathe, .scan] {
+            let host = NSView(frame: NSRect(x: 0, y: 0, width: 320, height: 200))
+            host.wantsLayer = true
+            host.layer?.backgroundColor = NSColor(white: 0.07, alpha: 1).cgColor
+            let glow = CardWorkingGlow(frame: host.bounds)
+            host.addSubview(glow)
+            glow.show(animation)
+            glow.layoutSubtreeIfNeeded()
+            let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: rep)
+            try #require(rep.representation(using: .png, properties: [:]))
+                .write(to: URL(fileURLWithPath: "\(dir)/glow-\(animation.rawValue).png"))
+        }
     }
 
     /// The card header's fold button in each state, on the header's surface:
