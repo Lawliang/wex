@@ -695,6 +695,7 @@ struct OrcaStackRowsContent: View {
                 }
             }
             .coordinateSpace(name: Self.header)
+            .environment(\.workingRowMarks, stack)
             .onPreferenceChange(OrcaRowFrames.self) { state.frames = $0 }
             .onPreferenceChange(OrcaChevronFrame.self) { state.chevron = $0 }
         }
