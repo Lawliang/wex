@@ -30,9 +30,13 @@ enum OrcaHarness {
         terminal in the side menu, its icon colored by kind, and the owner opens it from there. The kind is \
         Brainstorm (options to pick from), Verify (built and checked: screenshots, before and after, \
         a recording), Planning (a proposed change, for an OK), Research (benchmarks, usage, status), \
-        Investigate (how something works, or why it broke) or Marketing (store, landing pages, videos). Iterating on the same thing, rewrite that file and \
-        run it again: its row is marked new, and it reloads if it's open. A new topic gets a new file, \
-        listed as its own row. \
+        Investigate (how something works, or why it broke) or Marketing (store, landing pages, videos). Before a new \
+        file, run `wex +visual --list` for your terminal's pages and ask: is one about the same feature (a shared \
+        area like "side menu" isn't enough)? Is this a direct iteration or branch of it, or built on what it \
+        shows? If either is yes, add a version to that page: rewrite its file with the new version as the first \
+        tab and the earlier ones as tabs after it, then run `wex +visual` on it again; its row is marked new, and \
+        it reloads if it's open. Only if both are no, make a new file, listed as its own row. How long ago a \
+        page was made doesn't matter. \
         When you start work, run `wex +job "Feature"`: \
         it shows on your terminal's row.
         """

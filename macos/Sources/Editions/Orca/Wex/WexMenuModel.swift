@@ -56,7 +56,15 @@ struct WexSnapshot: Equatable {
     }
 
     var zones: [Zone] = []
-    var cards: [Card] = []
+    var cards: [Card] = [] {
+        didSet {
+            reading = cards.sorted { $0.frame.minY != $1.frame.minY ? $0.frame.minY < $1.frame.minY : $0.frame.minX < $1.frame.minX }
+                .flatMap(\.panes)
+        }
+    }
+    /// Every terminal in reading order: top to bottom, left to right, then pane order. Kept as the
+    /// cards change, since each zone's rows read it on every redraw.
+    private(set) var reading: [Pane] = []
     var tickets: [Ticket] = []
     var focusedCard: UUID?
     var focusedPane: UUID?
@@ -68,12 +76,6 @@ struct WexSnapshot: Equatable {
     /// The color a zone shows in the side menu: a sub-zone takes its parent's.
     func color(of zone: Zone) -> CanvasZone.Color {
         self.zone(zone.parent)?.color ?? zone.color
-    }
-
-    /// Every terminal in reading order: top to bottom, left to right, then pane order.
-    var reading: [Pane] {
-        cards.sorted { $0.frame.minY != $1.frame.minY ? $0.frame.minY < $1.frame.minY : $0.frame.minX < $1.frame.minX }
-            .flatMap(\.panes)
     }
 
     /// Top-level zones by name, each followed by its sub-zones by name (the artifact's `ordered`).
@@ -91,9 +93,24 @@ struct WexSnapshot: Equatable {
     /// The zone and its sub-zones.
     func deep(_ id: UUID) -> [UUID] { [id] + zones.filter { $0.parent == id }.map(\.id) }
 
-    /// A zone's terminals in reading order: top to bottom, left to right, then pane order.
+    /// A zone's terminals, the busiest first: waiting on you, working, an agent that stopped, then
+    /// asleep terminals and plain shells. Each group keeps reading order: top to bottom, left to
+    /// right, then pane order.
     func panes(in zone: UUID?) -> [Pane] {
-        reading.filter { $0.zone == zone }
+        let mine = reading.filter { $0.zone == zone }
+        return mine.indices.sorted { a, b in
+            let (ra, rb) = (Self.rank(mine[a]), Self.rank(mine[b]))
+            return ra != rb ? ra < rb : a < b
+        }.map { mine[$0] }
+    }
+
+    static func rank(_ pane: Pane) -> Int {
+        switch pane.status {
+        case .waiting: 0
+        case .working: 1
+        case .idle: pane.isShell ? 3 : 2
+        case .asleep: 3
+        }
     }
 
     func card(_ id: UUID) -> Card? { cards.first { $0.id == id } }
@@ -111,9 +128,27 @@ final class WexMenuModel: ObservableObject {
     weak var canvas: CanvasController?
     private var timer: Timer?
     private var watch: AnyCancellable?
+    /// A scroll view in the canvas window is scrolling: the list waits, so a new snapshot doesn't
+    /// redraw every row mid-scroll. It catches up when the scroll ends.
+    private var scrolling: Date?
+    private var scrolls: [NSObjectProtocol] = []
 
     init(canvas: CanvasController?) {
         self.canvas = canvas
+        for (name, on) in [(NSScrollView.willStartLiveScrollNotification, true), (NSScrollView.didEndLiveScrollNotification, false)] {
+            scrolls.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                MainActor.assumeIsolated {
+                    guard let self, let view = note.object as? NSScrollView, view.window === self.canvas?.window else { return }
+                    self.scrolling = on ? Date() : nil
+                    // The side menu's own scroll, not the canvas's pan, which has its own rules.
+                    if view !== self.canvas?.scrollView {
+                        OrcaSmokeClock.held = on
+                        WexListModel.liveScroll = on
+                    }
+                    if !on { self.refresh() }
+                }
+            })
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -124,6 +159,13 @@ final class WexMenuModel: ObservableObject {
     }
 
     func refresh() {
+        // A scroll whose end never came holds the list, and the smoke, no more than 3 seconds.
+        if let scrolling {
+            if Date().timeIntervalSince(scrolling) < 3 { return }
+            self.scrolling = nil
+            OrcaSmokeClock.held = false
+            WexListModel.liveScroll = false
+        }
         guard let canvas else { return }
         let next = Self.snapshot(of: canvas)
         if next != snapshot { snapshot = next }

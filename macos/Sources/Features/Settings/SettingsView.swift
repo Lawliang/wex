@@ -9,6 +9,7 @@ struct SettingsView: View {
     @ObservedObject var updates: UpdatePreferences
     @ObservedObject var sleep: SleepPreferences
     @ObservedObject var notifications: NotificationPreferences
+    var look = CardLookPreferences.shared
     /// A build made on this Mac updates with install.sh, not the updater.
     var hasUpdateFeed = UpdateFeed.current != nil
     /// Turn summaries, while the observer is on.
@@ -18,6 +19,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             Form {
                 TerminalFontSection(font: font)
+                CardLookSection(look: look)
                 QuickMessagesSection()
                 if observesTurns {
                     Section("Turn summaries") {
@@ -34,7 +36,7 @@ struct SettingsView: View {
                             Text(minutes == 0 ? "Never" : "After \(minutes) minutes").tag(minutes)
                         }
                     }
-                    Text("A sleeping terminal's Claude quits, freeing its memory, under a light veil. "
+                    Text("A sleeping terminal's Claude quits, freeing its memory, under a blurred cover. "
                          + "Click it to wake it: the same conversation picks up where it was.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -46,8 +48,8 @@ struct SettingsView: View {
                     .pickerStyle(.segmented)
                     .disabled(notifications.muted)
                     Text(notifications.style == .arrows
-                         ? "On the canvas, a card off screen that finished shows an avatar at the edge, "
-                            + "with an arrow pointing its way. Click it to go there."
+                         ? "On the canvas, a terminal off screen that waits on you shows an edge pill: its name "
+                            + "at the screen's edge, with an arrow pointing its way. Click it to go there."
                          : "A bubble at the top right says which terminal finished.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -58,7 +60,7 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Toggle("Mute notifications", isOn: $notifications.muted)
-                    Text("No bubbles, arrows or Mac banners, and no sounds. "
+                    Text("No bubbles, edge pills or Mac banners, and no sounds. "
                          + "An agent asking for approval still shows.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
