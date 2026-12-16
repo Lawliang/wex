@@ -23,7 +23,7 @@ enum WorkingAnimation: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .sweep: "A light runs along the card's top edge."
+        case .sweep: "A light runs along the working tab's bottom edge, or a lone terminal card's top edge."
         case .orbit: "A light circles the card's whole edge."
         case .breathe: "The card's edge glows in and out."
         case .scan: "A faint band moves down the card."
@@ -389,7 +389,8 @@ extension EnvironmentValues {
 }
 
 /// The working animation on one row, tab or chip of a card: the sweep along
-/// its top, a light circling it, its outline breathing, or a band crossing
+/// its bottom, as a progress bar under its own words (along the top it
+/// would sit on the row above's line), a light circling it, its outline breathing, or a band crossing
 /// it. Smoke and the dots are drawn elsewhere.
 struct WorkingRowMark: View {
     let animation: WorkingAnimation
@@ -442,6 +443,7 @@ struct WorkingRowMark: View {
         }
         .frame(width: size.width, height: 2)
         .clipped()
+        .frame(width: size.width, height: size.height, alignment: .bottom)
     }
 
     private var orbit: some View {
