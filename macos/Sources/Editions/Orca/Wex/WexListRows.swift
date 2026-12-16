@@ -35,7 +35,7 @@ struct WexRowRun<Row: View>: View {
     @ViewBuilder let row: (Int, Bool) -> Row
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        LazyVStack(alignment: .leading, spacing: 1) {
             ForEach(Array(keys.enumerated()), id: \.element) { index, key in
                 row(index, index > 0 && list.ruled(key, after: keys[index - 1]))
             }
