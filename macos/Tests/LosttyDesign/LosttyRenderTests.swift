@@ -185,13 +185,36 @@ struct LosttyRenderTests {
         try write(rows, scale: 2, to: "\(dir)/row-marks.png")
     }
 
+    /// A working tab of a card of several terminals under each edge animation:
+    /// the turning dots stay beside its title in all of them.
+    @Test func renderWorkingTabs() throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        let look = CardLookPreferences.shared
+        let saved = look.animation
+        defer { look.animation = saved }
+        for animation in [WorkingAnimation.sweep, .orbit, .breathe, .scan, .off] {
+            look.animation = animation
+            let tab = HStack {
+                Text("Gemini: sleeping look").font(.system(size: 12)).foregroundStyle(.white).orcaSmokeText()
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .frame(width: 280, height: 30)
+            .orcaSmoke(working: true, tint: CardAccent.coral)
+            .environment(\.workingRowMarks, true)
+            .padding(8)
+            .background(Color(white: 0.07))
+            try write(tab, scale: 2, to: "\(dir)/tab-\(animation.rawValue).png")
+        }
+    }
+
     /// A working side menu row under each animation Settings can pick.
     @Test func renderSideMenuWorkingRows() throws {
         guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
         let look = CardLookPreferences.shared
         let saved = look.animation
         defer { look.animation = saved }
-        for animation in [WorkingAnimation.smoke, .sweep, .orbit, .breathe, .scan, .dots] {
+        for animation in [WorkingAnimation.smoke, .sweep, .orbit, .breathe, .scan] {
             look.animation = animation
             let row = HStack {
                 Text("Gemini: sleeping look").font(.system(size: 13)).foregroundStyle(.white).orcaSmokeText()
