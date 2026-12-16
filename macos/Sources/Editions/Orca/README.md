@@ -165,8 +165,10 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   An idle tab carries no smoke at all, and smoke far off fills in only
   when it nears the screen, so hundreds of terminals opening cost nothing.
   Settings → Terminal look → Working animation picks the look, and the
-  side menu's rows follow it. Smoke is the default. The other choices
-  (hairline sweep, edge orbit, breathe, scan, turning dots, off) draw on
+  side menu's rows follow it. Smoke is the default. Whatever the choice,
+  a working tab shows turning dots right after its title, so it always
+  reads as working. The other choices (hairline sweep, edge orbit,
+  breathe, scan, off) draw on
   the card instead of smoke: on its edge when it holds one terminal, and on
   the working tab, row or folded chip when it holds several, so you see
   which one works; in the side menu, on the working row. The outline and
