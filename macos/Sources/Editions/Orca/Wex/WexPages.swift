@@ -335,7 +335,11 @@ struct WexPageRow: View {
         .background(WexArrivalFlash(at: pages.arrived[page.path]))
         .background(WexHoverTag.Spot(anchor: anchor))
         .onHover { inside in
-            if inside { WexHoverTag.show(page.group.rawValue, color: page.group.color, beside: anchor) } else { WexHoverTag.hide() }
+            if inside, !WexListModel.scrolling {
+                WexHoverTag.show(page.group.rawValue, color: page.group.color, beside: anchor)
+            } else {
+                WexHoverTag.hide()
+            }
         }
         .onDisappear { WexHoverTag.hide() }
         .contextMenu {
