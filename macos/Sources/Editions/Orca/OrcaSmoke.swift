@@ -56,23 +56,28 @@ private struct OrcaSmokeMount: ViewModifier {
     let corner: CGFloat?
     @State private var drifting: Bool
     @State private var warm: Bool
+    @ObservedObject private var look = CardLookPreferences.shared
 
     init(working: Bool, ink: NSColor?, full: Bool, corner: CGFloat?) {
         self.working = working
         self.ink = ink
         self.full = full
         self.corner = corner
-        _drifting = State(initialValue: working)
-        _warm = State(initialValue: working)
+        let smoking = working && (corner != nil || CardLookPreferences.shared.animation == .smoke)
+        _drifting = State(initialValue: smoking)
+        _warm = State(initialValue: smoking)
     }
+
+    /// A side menu row always smokes; a card only when Settings picks smoke.
+    private var smoking: Bool { working && (corner != nil || look.animation == .smoke) }
 
     func body(content: Content) -> some View {
         content
             .backgroundPreferenceValue(OrcaSmokeText.self) { text in
-                if working || drifting {
+                if smoking || drifting {
                     GeometryReader { geometry in
                         let smoke = OrcaSmoke(
-                            working: working,
+                            working: smoking,
                             size: CGSize(width: geometry.size.width,
                                          height: corner == nil ? min(geometry.size.height, OrcaSmokeSim.band) : geometry.size.height),
                             textRight: text.map { geometry[$0].maxX }.max(),
@@ -89,7 +94,7 @@ private struct OrcaSmokeMount: ViewModifier {
                     }
                 }
             }
-            .onChange(of: working) { _, now in
+            .onChange(of: smoking) { _, now in
                 guard now else { return }
                 if !drifting { warm = false }
                 drifting = true

@@ -48,6 +48,10 @@ final class CardView: NSView, CanvasStacked {
     /// Orca: an Installer terminal's install queue, in its card's right quarter.
     private var installQueue: OrcaInstallQueuePanel?
     private var jobs: AnyCancellable?
+    /// The working animation over the card's edge, and what drives it.
+    private let glow = CardWorkingGlow()
+    private var glowWatch: AnyCancellable?
+    private var outlineWatch: AnyCancellable?
     /// The color of the zone the card is in; nil outside every zone.
     var zoneTint: NSColor? {
         didSet {
@@ -89,7 +93,12 @@ final class CardView: NSView, CanvasStacked {
             handles.append(handle)
             addSubview(handle)
         }
+        addSubview(glow)
         addSubview(tier)
+        glowWatch = ClaudeRuntime.shared.$phases.combineLatest(CardLookPreferences.shared.$animation)
+            .receive(on: RunLoop.main).sink { [weak self] phases, animation in self?.updateGlow(phases, animation) }
+        outlineWatch = CardLookPreferences.shared.$coralOutline.dropFirst()
+            .receive(on: RunLoop.main).sink { [weak self] _ in self?.needsDisplay = true }
         jobs = OrcaRowTitles.shared.$rows.map { [weak card] rows in card.map { OrcaInstallQueuePanel.isInstaller($0, rows: rows) } ?? false }
             .removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.needsLayout = true }
         // wex shows the tier in the header's first line, where the corner
@@ -137,15 +146,17 @@ final class CardView: NSView, CanvasStacked {
     /// a soft shadow, the same on every card.
     static func updateWindowLook(_ card: NSView, content: NSView, focused: Bool) {
         let dark = card.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let coral = CardLookPreferences.shared.coralOutline
         layOutFocusRing(on: card)
         if LosttyWindowStyle.isMockup {
             let active = focused
-            let edge = active ? activeEdge : LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupEdge)
+            let edge = active ? (coral ? coralEdge : activeEdge) : LosttyWindowStyle.nsColor(LosttyWindowStyle.mockupEdge)
             fade(content.layer, to: edge.cgColor)
             content.layer?.borderWidth = LosttyWindowStyle.mockupEdgeWidth
             // CSS's border-radius: a circle's corner, not Apple's squircle.
             content.layer?.cornerCurve = .circular
-            fade(focusRing(on: card), to: activeRing.withAlphaComponent(active ? 0.24 : 0).cgColor)
+            let ring = coral ? CardCoral.base.withAlphaComponent(0.2) : activeRing.withAlphaComponent(0.24)
+            fade(focusRing(on: card), to: (active ? ring : ring.withAlphaComponent(0)).cgColor)
             // wex's `0 10px 30px rgba(0,0,0,.45)`.
             card.layer?.shadowOffset = CGSize(width: 0, height: -10)
             card.layer?.shadowOpacity = 0.45
@@ -155,7 +166,7 @@ final class CardView: NSView, CanvasStacked {
         focusRing(on: card).isHidden = true
         content.layer?.cornerCurve = .continuous
         card.layer?.shadowOffset = CGSize(width: 0, height: -6)
-        let edge = focused ? NSColor.white : dark ? NSColor(white: 1, alpha: 0.18) : NSColor(white: 0, alpha: 0.22)
+        let edge = focused ? (coral ? coralEdge : NSColor.white) : dark ? NSColor(white: 1, alpha: 0.18) : NSColor(white: 0, alpha: 0.22)
         content.layer?.borderColor = edge.cgColor
         content.layer?.borderWidth = 0.5
         card.layer?.shadowOpacity = focused ? 0.45 : 0.25
@@ -166,6 +177,9 @@ final class CardView: NSView, CanvasStacked {
     /// round it at .24.
     private static let activeRing = NSColor(srgbRed: 240 / 255, green: 236 / 255, blue: 244 / 255, alpha: 1)
     private static let activeEdge = activeRing.withAlphaComponent(0.8)
+    /// The coral outline's edge (Settings → Terminal look); its ring is
+    /// coral at .2.
+    private static let coralEdge = CardCoral.base.withAlphaComponent(0.6)
     private static let ringName = "wex.focusRing"
 
     /// The ring just outside a card's edge, made on first use.
@@ -222,6 +236,7 @@ final class CardView: NSView, CanvasStacked {
             x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight)))
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
         tier.frame = OrcaTierBadge.frame(in: bounds)
+        glow.frame = bounds
         rename?.frame = bounds
         updateRing()
     }
@@ -287,6 +302,14 @@ final class CardView: NSView, CanvasStacked {
             if let surface = view.surface { ghostty_surface_set_occlusion(surface, mode == .live) }
         }
         header.setOnScreen(mode == .live)
+        updateGlow(ClaudeRuntime.shared.phases, CardLookPreferences.shared.animation)
+    }
+
+    /// The working animation while any of the card's panes works and the
+    /// card is in view; none otherwise.
+    private func updateGlow(_ phases: [UUID: TracePhase], _ animation: WorkingAnimation) {
+        let working = card.surfaceTree.contains { if case .racing = phases[$0.id] { true } else { false } }
+        glow.show(working && mode == .live ? animation : .off)
     }
 }
 
