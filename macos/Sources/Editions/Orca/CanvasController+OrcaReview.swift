@@ -39,6 +39,10 @@ extension CanvasController {
     func orcaOpenVisual(_ value: String, from pane: UUID) {
         // The path, then a tab and its category when `--category` gave one.
         let parts = value.split(separator: "\t", maxSplits: 1).map(String.init)
+        // `--remove`: off this terminal's list for good, file or no file.
+        if parts.count > 1, parts[1] == "remove", let wex = window?.contentView as? WexCanvasContent {
+            return wex.unlistPage(parts[0], from: pane)
+        }
         guard let path = parts.first, let page = OrcaVisual.page(path) else { return }
         if let wex = window?.contentView as? WexCanvasContent {
             wex.listPage(page, category: parts.count > 1 ? WexPages.Category(rawValue: parts[1]) : nil, from: pane)

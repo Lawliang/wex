@@ -183,6 +183,17 @@ final class WexPages: ObservableObject {
         save()
     }
 
+    /// Off one terminal's list for good, Wex's copy deleted, not archived: for a page made by mistake.
+    func remove(_ path: String, from pane: UUID) {
+        guard let pages = byPane[pane], pages.contains(where: { $0.path == path }) else { return }
+        for page in pages where page.path == path {
+            if let copy = page.copy { try? FileManager.default.removeItem(at: URL(fileURLWithPath: copy).deletingLastPathComponent()) }
+        }
+        byPane[pane]?.removeAll { $0.path == path }
+        if byPane[pane]?.isEmpty == true { byPane[pane] = nil }
+        save()
+    }
+
     private func drop(_ path: String, from pane: UUID) {
         for page in byPane[pane] ?? [] where page.path == path {
             if let copy = page.copy { shelve(URL(fileURLWithPath: copy).deletingLastPathComponent()) }
