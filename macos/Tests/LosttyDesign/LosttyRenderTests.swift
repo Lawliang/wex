@@ -161,6 +161,26 @@ struct LosttyRenderTests {
         }
     }
 
+    /// A row of a card of several terminals with each edge animation on it,
+    /// as its first frame draws it.
+    @Test func renderWorkingRowMarks() throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        let size = CGSize(width: 300, height: 40)
+        let rows = VStack(spacing: 10) {
+            ForEach([WorkingAnimation.sweep, .orbit, .breathe, .scan], id: \.self) { animation in
+                ZStack {
+                    Color(white: 0.09)
+                    Text("Gemini: sleeping look · \(animation.title)").font(.system(size: 12)).foregroundStyle(.white)
+                    WorkingRowMark(animation: animation, size: size)
+                }
+                .frame(width: size.width, height: size.height)
+            }
+        }
+        .padding(12)
+        .background(Color.black)
+        try write(rows, scale: 2, to: "\(dir)/row-marks.png")
+    }
+
     /// The card header's fold button in each state, on the header's surface:
     /// helpers stacked (up), folded into one row (down), each under the pointer.
     /// The bottom bar's Queue panel: asking, then the card that came back.
