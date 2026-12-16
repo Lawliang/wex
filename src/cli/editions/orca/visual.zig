@@ -19,7 +19,7 @@ pub const Options = struct {
     }
 };
 
-const usage = "usage: wex +visual [--category Brainstorm|Verify|Planning|Research|Investigate|Marketing] <page.html>\n       wex +visual --list\n";
+const usage = "usage: wex +visual [--category Brainstorm|Verify|Planning|Research|Investigate|Marketing] <page.html>\n       wex +visual --remove <page.html>\n       wex +visual --list\n";
 
 /// The kinds of page the side menu groups them by.
 const categories = [_][]const u8{ "Brainstorm", "Verify", "Planning", "Research", "Investigate", "Marketing" };
@@ -46,11 +46,12 @@ pub fn run(gpa: Allocator) !u8 {
         try stderr.writeAll(usage);
         return 2;
     };
-    const absolute = std.fs.cwd().realpathAlloc(alloc, args.path) catch {
+    // A page to remove may be gone from disk already: its absolute path is enough.
+    const absolute = std.fs.cwd().realpathAlloc(alloc, args.path) catch if (args.remove and std.fs.path.isAbsolute(args.path)) args.path else {
         try stderr.writeAll("visual: no such file\n");
         return 2;
     };
-    const value = if (args.category) |category| try std.fmt.allocPrint(alloc, "{s}\t{s}", .{ absolute, category }) else absolute;
+    const value = if (args.remove) try std.fmt.allocPrint(alloc, "{s}\tremove", .{absolute}) else if (args.category) |category| try std.fmt.allocPrint(alloc, "{s}\t{s}", .{ absolute, category }) else absolute;
     const seq = try protocol.encodeUserVar(alloc, user_var_name, value, claude_state.inTmux());
     if (wex.env("SURFACE") == null or !claude_state.send(alloc, seq)) {
         try stderr.writeAll("Not in a Wex terminal\n");
@@ -58,7 +59,11 @@ pub fn run(gpa: Allocator) !u8 {
     }
     var out_buf: [1024]u8 = undefined;
     var out = std.fs.File.stdout().writer(&out_buf);
-    try out.interface.print("listed {s} under this terminal in Wex's side menu\n", .{absolute});
+    if (args.remove) {
+        try out.interface.print("removed {s} from this terminal's pages, Wex's copy deleted\n", .{absolute});
+    } else {
+        try out.interface.print("listed {s} under this terminal in Wex's side menu\n", .{absolute});
+    }
     try out.interface.flush();
     return 0;
 }
@@ -114,17 +119,22 @@ test "visual: list prints one terminal's pages" {
     try t.expectEqualStrings("Research\tUsage\t/p/a.html\n-\tOld\t/p/b.html\n", w.buffered());
 }
 
-const Args = struct { path: []const u8, category: ?[]const u8 = null };
+const Args = struct { path: []const u8, category: ?[]const u8 = null, remove: bool = false };
 
 /// The one page path after `+visual`, when it names an .html or .htm file, and its category, spelled
 /// as one of `categories` (any case), when `--category` gives one.
 fn parse(argv: []const []const u8) ?Args {
     var path: ?[]const u8 = null;
     var category: ?[]const u8 = null;
+    var remove = false;
     var i: usize = 1;
     while (i < argv.len) : (i += 1) {
         const arg = argv[i];
         if (std.mem.eql(u8, arg, "+visual")) continue;
+        if (std.mem.eql(u8, arg, "--remove")) {
+            remove = true;
+            continue;
+        }
         const named = if (std.mem.startsWith(u8, arg, "--category=")) arg["--category=".len..] else if (std.mem.eql(u8, arg, "--category")) blk: {
             i += 1;
             if (i == argv.len) return null;
@@ -142,7 +152,8 @@ fn parse(argv: []const []const u8) ?Args {
     const page = path orelse return null;
     const ext = std.fs.path.extension(page);
     if (!std.ascii.eqlIgnoreCase(ext, ".html") and !std.ascii.eqlIgnoreCase(ext, ".htm")) return null;
-    return .{ .path = page, .category = category };
+    if (remove and category != null) return null;
+    return .{ .path = page, .category = category, .remove = remove };
 }
 
 test "visual: parse" {
@@ -154,6 +165,8 @@ test "visual: parse" {
     try t.expectEqualStrings("Research", parse(&.{ "lostty", "+visual", "a.html", "--category=Research" }).?.category.?);
     try t.expect(parse(&.{ "lostty", "+visual", "--category", "Misc", "a.html" }) == null);
     try t.expect(parse(&.{ "lostty", "+visual", "a.html", "--category" }) == null);
+    try t.expect(parse(&.{ "lostty", "+visual", "--remove", "/p/a.html" }).?.remove);
+    try t.expect(parse(&.{ "lostty", "+visual", "--remove", "--category", "verify", "a.html" }) == null);
     try t.expect(parse(&.{ "lostty", "+visual" }) == null);
     try t.expect(parse(&.{ "lostty", "+visual", "notes.md" }) == null);
     try t.expect(parse(&.{ "lostty", "+visual", "a.html", "b.html" }) == null);

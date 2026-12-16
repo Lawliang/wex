@@ -168,6 +168,16 @@ final class WexCanvasContent: NSView {
 
     /// `wex +visual` from `pane`: the page goes under its terminal's row in the side menu (a
     /// helper's, under its card's main terminal), shown, and scrolled to. Open already, it reloads.
+    /// `wex +visual --remove`: a page off the list of the terminal it was listed under, for good.
+    func unlistPage(_ path: String, from pane: UUID) {
+        // Spelled as a listed page's path is (/private/tmp as /tmp).
+        let path = URL(fileURLWithPath: path).standardizedFileURL.path
+        let card = sideMenu.canvas?.cards.first { $0.surfaceTree.contains { $0.id == pane } }
+        for row in Set((card.map { WexSnapshot.mainPanes(of: $0).map(\.id) } ?? []) + [pane]) {
+            WexPages.shared.remove(path, from: row)
+        }
+    }
+
     func listPage(_ page: URL, category: WexPages.Category?, from pane: UUID) {
         let card = sideMenu.canvas?.cards.first { $0.surfaceTree.contains { $0.id == pane } }
         let rows = card.map { WexSnapshot.mainPanes(of: $0).map(\.id) } ?? []
