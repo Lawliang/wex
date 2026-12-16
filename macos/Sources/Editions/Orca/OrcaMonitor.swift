@@ -1,0 +1,282 @@
+#if os(macOS)
+import AppKit
+import Combine
+import SwiftUI
+
+/// Orca: a Monitor terminal's card (`wex +job Monitor`) shows the Mac's load over its shell: what's
+/// slowing the Mac, and which terminal is behind it.
+@MainActor
+final class OrcaMonitorPanel: NSHostingView<OrcaMonitorView> {
+    static let job = "Monitor"
+    /// The shell keeps at least this much of the card.
+    static let shellHeight: CGFloat = 180
+
+    init(card: CardController) {
+        super.init(rootView: OrcaMonitorView(model: .shared))
+        OrcaMonitorModel.shared.add(self, canvas: card.canvas)
+    }
+
+    @available(*, unavailable)
+    required init(rootView: OrcaMonitorView) { fatalError() }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// On screen: in a visible window and not panned off the canvas.
+    var isShown: Bool {
+        guard let window, window.occlusionState.contains(.visible), !isHiddenOrHasHiddenAncestor else { return false }
+        return !visibleRect.isEmpty
+    }
+
+    static func isMonitor(_ card: CardController, rows: [String: OrcaRowTitles.Row]? = nil) -> Bool {
+        guard let pane = OrcaInstallQueuePanel.main(of: card) else { return false }
+        return (rows ?? OrcaRowTitles.shared.rows)[pane.id.uuidString]?.job == job
+    }
+
+    /// Lays out `card`'s monitor in the top of `area`, adding or removing `panel`; returns what's left for
+    /// the shell.
+    static func layOut(_ panel: inout OrcaMonitorPanel?, card: CardController, in content: NSView, area: NSRect) -> NSRect {
+        guard isMonitor(card), area.height > shellHeight + 200, area.width > 360 else {
+            if let old = panel { OrcaMonitorModel.shared.remove(old) }
+            panel?.removeFromSuperview()
+            panel = nil
+            return area
+        }
+        let monitor = panel ?? OrcaMonitorPanel(card: card)
+        if monitor.superview !== content { content.addSubview(monitor) }
+        panel = monitor
+        let height = max(area.height * 0.62, area.height - 420).rounded().clamped(to: 200...(area.height - shellHeight))
+        monitor.frame = NSRect(x: area.minX, y: area.minY, width: area.width, height: height)
+        return NSRect(x: area.minX, y: area.minY + height, width: area.width, height: area.height - height)
+    }
+}
+
+private extension Comparable {
+    func clamped(to range: ClosedRange<Self>) -> Self { min(max(self, range.lowerBound), range.upperBound) }
+}
+
+/// One Mac reading kept for the last ten minutes: each terminal's memory and processor.
+struct OrcaMonitorSample: Equatable {
+    var at: Date
+    var memory: [UUID: Double]
+    var cpu: [UUID: Double]
+    var outsideMemory: Double
+    var outsideCPU: Double
+}
+
+/// A terminal's memory went up fast: the chart's numbered pins.
+struct OrcaMonitorJump: Equatable, Identifiable {
+    let id: Int
+    var at: Date
+    var pane: UUID
+    /// Gigabytes it grew.
+    var grew: Double
+    /// Its biggest process then.
+    var process: String
+}
+
+/// What every Monitor card shows, read once for all of them: every 3 seconds while one is on screen,
+/// every 10 while none is (so the last ten minutes stay whole), never while no Monitor card is open or
+/// the lid is shut.
+@MainActor
+final class OrcaMonitorModel: ObservableObject {
+    static let shared = OrcaMonitorModel()
+    static let shownEvery: TimeInterval = 3
+    static let hiddenEvery: TimeInterval = 10
+    static let keep: TimeInterval = 10 * 60
+    static let outside = UUID(uuidString: "00000000-0000-0000-0000-00000000000A")!
+    /// The terminals past the biggest few, together.
+    static let others = UUID(uuidString: "00000000-0000-0000-0000-00000000000B")!
+    /// The terminals' colors, kept by each terminal while it's open (`color(of:)`).
+    static let palette: [Color] = [0x338CED, 0xE76624, 0x00A888, 0xD28E05, 0xE24D8B].map { Color(losttyHex: $0) }
+    static let outsideColor = Color(losttyHex: 0x0AAC23)
+    static let othersColor = Color(losttyHex: 0x8A8394)
+
+    @Published private(set) var reading: OrcaMonitorReading?
+    @Published private(set) var history: [OrcaMonitorSample] = []
+    @Published private(set) var jumps: [OrcaMonitorJump] = []
+    @Published private(set) var names: [UUID: String] = [:]
+    @Published private(set) var gpuHistory: [(at: Date, busy: Double)] = []
+    @Published private(set) var thermalHistory: [(at: Date, state: Int)] = []
+
+    private var panels: [ObjectIdentifier: () -> OrcaMonitorPanel?] = [:]
+    private weak var canvas: CanvasController?
+    private let queue = DispatchQueue(label: "com.lawliang.lostty.monitor", qos: .utility)
+    private let sampler = OrcaMonitorSampler(owner: ProcessInfo.processInfo.processIdentifier)
+    private var timer: DispatchSourceTimer?
+    private var every: TimeInterval = 0
+    private var changed: NSObjectProtocol?
+    private var occlusion: NSObjectProtocol?
+    /// The last reading, shown at once when a hidden card comes back on screen.
+    private var latest: OrcaMonitorReading?
+    private var slots: [UUID: Int] = [:]
+    /// Kept every reading, shown (the published copies) only while a card is on screen.
+    private var samples: [OrcaMonitorSample] = []
+    private var pins: [OrcaMonitorJump] = []
+    private var gpus: [(at: Date, busy: Double)] = []
+    private var heats: [(at: Date, state: Int)] = []
+    private var jumpCount = 0
+
+    func add(_ panel: OrcaMonitorPanel, canvas: CanvasController?) {
+        panels[ObjectIdentifier(panel)] = { [weak panel] in panel }
+        if let canvas { self.canvas = canvas }
+        if timer == nil { start() }
+    }
+
+    func remove(_ panel: OrcaMonitorPanel) {
+        panels[ObjectIdentifier(panel)] = nil
+        panels = panels.filter { $0.value() != nil }
+        if panels.isEmpty { stop() }
+    }
+
+    private var anyShown: Bool { panels.values.contains { $0()?.isShown == true } }
+
+    private func start() {
+        let sampler = sampler
+        changed = NotificationCenter.default.addObserver(forName: .losttySessionsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.queue.async { sampler.panesChanged() } }
+        }
+        occlusion = NotificationCenter.default.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.catchUp() }
+        }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.setEventHandler { [weak self] in
+            let reading = sampler.sample()
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.took(reading) } }
+        }
+        self.timer = timer
+        schedule(Self.shownEvery)
+        timer.resume()
+    }
+
+    private func stop() {
+        timer?.cancel()
+        timer = nil
+        every = 0
+        if let changed { NotificationCenter.default.removeObserver(changed) }
+        changed = nil
+        if let occlusion { NotificationCenter.default.removeObserver(occlusion) }
+        occlusion = nil
+        latest = nil
+        samples = []
+        pins = []
+        gpus = []
+        heats = []
+        reading = nil
+        history = []
+        jumps = []
+        gpuHistory = []
+        thermalHistory = []
+    }
+
+    private func schedule(_ seconds: TimeInterval) {
+        guard seconds != every, let timer else { return }
+        every = seconds
+        timer.schedule(deadline: .now(), repeating: seconds, leeway: .milliseconds(Int(seconds * 250)))
+    }
+
+    private func took(_ next: OrcaMonitorReading?) {
+        guard timer != nil else { return }
+        // A closed card's panel is gone without a word: the last one gone stops the readings.
+        panels = panels.filter { $0.value() != nil }
+        if panels.isEmpty {
+            stop()
+            return
+        }
+        if MacStrainWatch.shared.lidShut {
+            schedule(Self.hiddenEvery)
+            return
+        }
+        let shown = anyShown
+        schedule(shown ? Self.shownEvery : Self.hiddenEvery)
+        guard let next else { return }
+        record(next)
+        latest = next
+        // The first reading shows even unseen, so a card never opens on "Reading the Mac…" for long.
+        if shown || reading == nil { publish(next) }
+    }
+
+    /// A card came back on screen: the last reading now, and readings every 3 seconds again.
+    private func catchUp() {
+        guard timer != nil, anyShown else { return }
+        schedule(Self.shownEvery)
+        if let latest { publish(latest) }
+    }
+
+    private func publish(_ next: OrcaMonitorReading) {
+        let named = Dictionary(uniqueKeysWithValues: next.terminals.map { ($0.pane, canvas?.shownNames[$0.pane] ?? "Terminal") })
+        if named != names { names = named }
+        history = samples
+        jumps = pins
+        gpuHistory = gpus
+        thermalHistory = heats
+        reading = next
+    }
+
+    private func record(_ next: OrcaMonitorReading) {
+        let gb = 1_073_741_824.0
+        let cores = Double(max(next.cores, 1))
+        let memory = Dictionary(uniqueKeysWithValues: next.terminals.map { ($0.pane, Double($0.memory) / gb) })
+        let cpu = Dictionary(uniqueKeysWithValues: next.terminals.map { ($0.pane, $0.cpu / cores) })
+        let inWex = memory.values.reduce(0, +)
+        let sample = OrcaMonitorSample(
+            at: next.at, memory: memory, cpu: cpu,
+            outsideMemory: max(0, Double(next.memoryUsed) / gb - inWex),
+            outsideCPU: max(0, next.cpu - cpu.values.reduce(0, +)))
+        if let last = samples.last { noteJumps(from: last, to: sample, next) }
+        let since = next.at.addingTimeInterval(-Self.keep)
+        samples = samples.filter { $0.at > since } + [sample]
+        pins = pins.filter { $0.at > since }
+        gpus = gpus.filter { $0.at > since } + (next.gpu.map { [(next.at, $0)] } ?? [])
+        heats = heats.filter { $0.at > since } + [(next.at, next.thermal.rawValue)]
+        slots = slots.filter { memory[$0.key] != nil }
+        // The biggest few keep their colors; one that joins them takes a free color, or one from a
+        // terminal that dropped out of them.
+        let top = Set(next.terminals.prefix(Self.palette.count).map(\.pane))
+        for terminal in next.terminals.prefix(Self.palette.count) where slots[terminal.pane] == nil {
+            let taken = Set(slots.values)
+            if let free = Self.palette.indices.first(where: { !taken.contains($0) }) {
+                slots[terminal.pane] = free
+            } else if let out = slots.first(where: { !top.contains($0.key) }) {
+                slots[out.key] = nil
+                slots[terminal.pane] = out.value
+            }
+        }
+    }
+
+    /// A terminal that grew half a gigabyte since the last reading: a new pin, or more on its pin from
+    /// the last half minute.
+    private func noteJumps(from last: OrcaMonitorSample, to sample: OrcaMonitorSample, _ reading: OrcaMonitorReading) {
+        for (pane, now) in sample.memory {
+            let grew = now - (last.memory[pane] ?? 0)
+            guard grew >= 0.5, last.memory[pane] != nil else { continue }
+            let process = reading.terminals.first { $0.pane == pane }?.processes.first?.name ?? ""
+            if let index = pins.lastIndex(where: { $0.pane == pane && sample.at.timeIntervalSince($0.at) < 30 }) {
+                pins[index].grew += grew
+            } else {
+                jumpCount += 1
+                pins.append(.init(id: jumpCount, at: sample.at, pane: pane, grew: grew, process: process))
+            }
+        }
+    }
+
+    /// A terminal's color, the same while it's open: the first free one when it first ranks among the
+    /// biggest; gray for the rest.
+    func color(of pane: UUID) -> Color {
+        if pane == Self.outside { return Self.outsideColor }
+        return slots[pane].map { Self.palette[$0] } ?? Self.othersColor
+    }
+
+    func name(of pane: UUID) -> String {
+        pane == Self.outside ? "Outside Wex" : pane == Self.others ? "Other terminals" : names[pane] ?? "Terminal"
+    }
+
+    /// Brings `pane`'s card into view and gives it the keyboard.
+    func show(_ pane: UUID) {
+        guard let canvas, let card = canvas.cards.first(where: { card in card.surfaceTree.contains { $0.id == pane } }),
+              let surface = card.surfaceTree.first(where: { $0.id == pane }) else { return }
+        canvas.reveal(card)
+        card.focusSurface(surface)
+    }
+}
+#endif
