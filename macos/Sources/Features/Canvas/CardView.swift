@@ -47,6 +47,8 @@ final class CardView: NSView, CanvasStacked {
     private let tint = CardTintView()
     /// Orca: an Installer terminal's install queue, in its card's right quarter.
     private var installQueue: OrcaInstallQueuePanel?
+    /// Orca: a Monitor terminal's view of the Mac's load, over its shell.
+    private var monitor: OrcaMonitorPanel?
     private var jobs: AnyCancellable?
     /// The working animation over the card's edge, and what drives it.
     private let glow = CardWorkingGlow()
@@ -99,7 +101,9 @@ final class CardView: NSView, CanvasStacked {
             .receive(on: RunLoop.main).sink { [weak self] phases, animation in self?.updateGlow(phases, animation) }
         outlineWatch = CardLookPreferences.shared.$coralOutline.dropFirst()
             .receive(on: RunLoop.main).sink { [weak self] _ in self?.needsDisplay = true }
-        jobs = OrcaRowTitles.shared.$rows.map { [weak card] rows in card.map { OrcaInstallQueuePanel.isInstaller($0, rows: rows) } ?? false }
+        jobs = OrcaRowTitles.shared.$rows.map { [weak card] rows in
+            card.map { [OrcaInstallQueuePanel.isInstaller($0, rows: rows), OrcaMonitorPanel.isMonitor($0, rows: rows)] } ?? []
+        }
             .removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.needsLayout = true }
         // wex shows the tier in the header's first line, where the corner
         // badge would cover the status chip.
@@ -232,8 +236,9 @@ final class CardView: NSView, CanvasStacked {
         // the design's border is, not drawn over their first point.
         let inner = LosttyWindowStyle.isMockup ? bounds.insetBy(dx: LosttyWindowStyle.mockupEdgeWidth, dy: LosttyWindowStyle.mockupEdgeWidth) : bounds
         header.frame = NSRect(x: inner.minX, y: inner.minY, width: inner.width, height: headerHeight)
-        terminal.frame = OrcaInstallQueuePanel.layOut(&installQueue, card: card, in: content, area: NSRect(
-            x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight)))
+        let below = NSRect(x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight))
+        terminal.frame = OrcaMonitorPanel.layOut(&monitor, card: card, in: content,
+            area: OrcaInstallQueuePanel.layOut(&installQueue, card: card, in: content, area: below))
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
         tier.frame = OrcaTierBadge.frame(in: bounds)
         glow.frame = bounds
