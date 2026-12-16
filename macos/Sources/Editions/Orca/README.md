@@ -75,6 +75,8 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   and when the app was last installed. The terminal keeps the other three
   quarters. `wex +job Installer` also tells the agent to follow the
   installer skill, `.wex/team/skills/wex-installer/SKILL.md`.
+  Nobody has to name the job: a terminal that finishes `macos/install.sh`
+  becomes the Installer by itself. `wex +job Feature` undoes it.
 
 - **Race agents.** + → Race… sends one prompt to 2 to 5 agents. Each works
   on its own copy of the latest code, side by side in a new zone. Each card
