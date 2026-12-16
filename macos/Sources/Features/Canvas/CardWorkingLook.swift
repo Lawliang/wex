@@ -5,7 +5,7 @@ import SwiftUI
 
 /// How a card shows that its agent is working, chosen in Settings.
 enum WorkingAnimation: String, CaseIterable, Identifiable {
-    case smoke, sweep, orbit, breathe, scan, dots, off
+    case smoke, sweep, orbit, breathe, scan, off
 
     var id: String { rawValue }
 
@@ -16,7 +16,6 @@ enum WorkingAnimation: String, CaseIterable, Identifiable {
         case .breathe: "Breathe"
         case .scan: "Scan"
         case .smoke: "Smoke"
-        case .dots: "Turning dots"
         case .off: "Off"
         }
     }
@@ -28,8 +27,7 @@ enum WorkingAnimation: String, CaseIterable, Identifiable {
         case .breathe: "The card's edge glows in and out."
         case .scan: "A faint band moves down the card."
         case .smoke: "Smoke drifts across the card's title bar and the side menu row."
-        case .dots: "Braille dots turn beside the card's title."
-        case .off: "No animation; the status dot still shows the work."
+        case .off: "Only the turning dots beside the tab's title."
         }
     }
 }
@@ -138,7 +136,7 @@ final class CardWorkingGlow: NSView {
     func show(_ animation: WorkingAnimation, color: NSColor) {
         let edge: WorkingAnimation = switch animation {
         case .sweep, .orbit, .breathe, .scan: animation
-        case .smoke, .dots, .off: .off
+        case .smoke, .off: .off
         }
         guard edge != shown || color != tint else { return }
         shown = edge
@@ -167,7 +165,7 @@ final class CardWorkingGlow: NSView {
         case .orbit: addOrbit()
         case .breathe: addBreathe()
         case .scan: addScan()
-        case .smoke, .dots, .off: break
+        case .smoke, .off: break
         }
         CATransaction.commit()
     }
@@ -489,11 +487,16 @@ private struct WorkingMiniCard: View {
                         EllipticalGradient(colors: [Color(red: 0.85, green: 0.31, blue: 0.47).opacity(0.35), .clear],
                                            center: UnitPoint(x: 0.3 + drift, y: 1.1))
                         EllipticalGradient(colors: [coral.opacity(0.32), .clear], center: UnitPoint(x: 0.7 - drift, y: 1.1))
-                    case .dots:
-                        WexFidget().frame(maxWidth: .infinity, maxHeight: .infinity)
                     case .off:
                         EmptyView()
                     }
+                    // Every tab shows the turning dots beside its title.
+                    HStack(spacing: 4) {
+                        Capsule().fill(Color.white.opacity(0.28)).frame(width: 26, height: 4)
+                        WexFidget().scaleEffect(0.8)
+                    }
+                    .padding(.leading, 7)
+                    .frame(height: 14)
                 }
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
@@ -530,7 +533,7 @@ struct WorkingRowMark: View {
             case .orbit: orbit
             case .breathe: breathe
             case .scan: scan
-            case .smoke, .dots, .off: EmptyView()
+            case .smoke, .off: EmptyView()
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
