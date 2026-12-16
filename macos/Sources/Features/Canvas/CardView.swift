@@ -237,6 +237,8 @@ final class CardView: NSView, CanvasStacked {
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
         tier.frame = OrcaTierBadge.frame(in: bounds)
         glow.frame = bounds
+        // Rows come and go with the header's height: one row or several.
+        updateGlow(ClaudeRuntime.shared.phases, CardLookPreferences.shared.animation)
         rename?.frame = bounds
         updateRing()
     }
@@ -305,10 +307,12 @@ final class CardView: NSView, CanvasStacked {
         updateGlow(ClaudeRuntime.shared.phases, CardLookPreferences.shared.animation)
     }
 
-    /// The working animation while any of the card's panes works and the
-    /// card is in view; none otherwise.
+    /// The working animation on the card's edge while its one terminal
+    /// works and the card is in view. A card of several terminals shows it
+    /// on the working one's row or tab instead (`WorkingRowMark`).
     private func updateGlow(_ phases: [UUID: TracePhase], _ animation: WorkingAnimation) {
-        let working = card.surfaceTree.contains { if case .racing = phases[$0.id] { true } else { false } }
+        let rows = OrcaStack.headerRows(of: card, parents: SpawnCap.shared.parents)
+        let working = rows.count <= 1 && card.surfaceTree.contains { if case .racing = phases[$0.id] { true } else { false } }
         glow.show(working && mode == .live ? animation : .off)
     }
 }

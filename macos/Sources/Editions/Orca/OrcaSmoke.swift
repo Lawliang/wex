@@ -68,6 +68,7 @@ private struct OrcaSmokeMount: ViewModifier {
         _warm = State(initialValue: smoking)
     }
 
+    @Environment(\.workingRowMarks) private var rowMarks
     /// A side menu row always smokes; a card only when Settings picks smoke.
     private var smoking: Bool { working && (corner != nil || look.animation == .smoke) }
 
@@ -92,6 +93,21 @@ private struct OrcaSmokeMount: ViewModifier {
                             smoke.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                         }
                     }
+                }
+            }
+            // A card's row shows the working animation Settings picks: the
+            // turning dots after its words; in a card of several terminals,
+            // the edge ones on the row itself, so you see which one works.
+            .overlayPreferenceValue(OrcaSmokeText.self) { text in
+                if corner == nil, working {
+                    GeometryReader { geometry in
+                        if look.animation == .dots, let words = text.map({ geometry[$0] }).max(by: { $0.maxX < $1.maxX }) {
+                            WexFidget().position(x: words.maxX + 10, y: words.midY)
+                        } else if rowMarks {
+                            WorkingRowMark(animation: look.animation, size: geometry.size)
+                        }
+                    }
+                    .allowsHitTesting(false)
                 }
             }
             .onChange(of: smoking) { _, now in
