@@ -167,10 +167,10 @@ Wex Beta also comes in editions. **Core** is `main`: the owner's own Wex. Each o
 
 Releases are made on the owner's Mac with `macos/release.sh`. It builds Wex, signs it as Developer ID, has Apple notarize `Wex.dmg`, and publishes it with Sparkle's `appcast.xml` as a GitHub release. Installed copies find it through that feed.
 
-One-time setup, for team K85Z63QH48:
+Export `WEX_TEAM_ID` with your Apple Developer team ID for both release and phone shipping. For Mac releases also export `WEX_NOTARY_PROFILE` with your notarytool keychain profile name. Keep these in your local shell configuration.
 
 1. **Developer ID Application certificate:** Xcode → Settings → Accounts → Manage Certificates → **+** → Developer ID Application. Only the Account Holder can make it.
-2. **Notarization login:** make an app-specific password at [account.apple.com](https://account.apple.com), then run `xcrun notarytool store-credentials lostty-notary --apple-id <your Apple ID> --team-id K85Z63QH48`.
+2. **Notarization login:** make an app-specific password at [account.apple.com](https://account.apple.com), then run `xcrun notarytool store-credentials "$WEX_NOTARY_PROFILE" --apple-id <your Apple ID> --team-id "$WEX_TEAM_ID"`.
 3. **Update-signing key:** `macos/release.sh --make-key` puts the key in your login keychain and its public half in `macos/Lostty-Info.plist`. Commit that and push it to main.
 
 Then, from a clean checkout of GitHub's `main`:

@@ -14,8 +14,8 @@ struct PairingPayloadTests {
     static let secret = Data((0..<32).map { $0 % 2 == 0 ? 0xFB : 0xFF })
 
     func payload(
-        name: String = "laws-macbook-pro.tail278d1f.ts.net", ip: String = "100.126.63.10",
-        user: String = "lawliang", hostKey: String = hostKey, secret: Data = secret
+        name: String = "studio-mac.example.ts.net", ip: String = "100.64.0.10",
+        user: String = "alex", hostKey: String = hostKey, secret: Data = secret
     ) throws -> PairingPayload {
         try PairingPayload(name: name, ip: ip, user: user, hostKey: hostKey, secret: secret)
     }
@@ -36,6 +36,9 @@ struct PairingPayloadTests {
     @Test func refusesBadFields() {
         let ecdsa = String(String(openSSHPublicKey: NIOSSHPrivateKey(p256Key: P256.Signing.PrivateKey()).publicKey)
             .split(separator: " ")[1])
+        for name in ["example.org", "a..ts.net", "-mac.ts.net", "user@mac.ts.net", "mac.ts.net.example.org"] {
+            #expect(throws: PairingError.invalidLink) { try payload(name: name) }
+        }
         #expect(throws: PairingError.invalidLink) { try payload(name: "") }
         #expect(throws: PairingError.invalidLink) { try payload(name: "my mac") }
         #expect(throws: PairingError.invalidLink) { try payload(ip: "not-an-ip") }

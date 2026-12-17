@@ -1,3 +1,0 @@
-PASS
-Commit dbd9ac595: the closed search box gets WexKeyFocus(radius: 8): a 2pt #E5199C ring 2pt outside the 32pt box, outer corners 10, as .sbox:focus-visible{outline:2px solid var(--a)} (index.html:29) on its radius-8 box; Return/Space open the panel. The toggle gets WexKeyFocus(lit:) with no ring: while keyboard-focused it fills #211E26 (WexTheme.surfaceRaised) and the icon goes #F4F1F6, exactly .tbtn:hover,.tbtn:focus-visible{background:var(--r);color:var(--t);outline:none} (:19). Both are keyboard-only (click/AX focus shows nothing), matching :focus-visible.
-Hand test pending (owner): Tab onto the search box (accent ring) and onto the toggle (lit, no ring).

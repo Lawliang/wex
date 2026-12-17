@@ -1,8 +1,0 @@
-Round 1 shots for Area A (artifact LEFT, app RIGHT, both 2x, same scale): shots/A-r1-*.png
-States: a02-side, a03-side-status, a04-rowclick, a06-hidden, a07-logo-tile, a07-logo-block, a08-search, a09-zonepage.
-The app window was set to the artifact's 1566x948; full-window shots crop the artifact's window (.body).
-Test data on the app side (not bugs): plain shells faking agents through hook events (cards show "No agent",
-terminal text is the fake's), waiting ages 1m-2m (artifact 4m/12m), "canvas pan perf" waits instead of sleeping
-(asleep needs a real Claude conversation), no git repo so the zone page shows no branch line, no zone manager,
-zone page ticket prefix comes from the fixture's zone name.
-App build includes commit 6b889f82a (behavior fixes from findings-C-r1 for Area A).

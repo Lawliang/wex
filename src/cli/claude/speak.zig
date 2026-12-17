@@ -1,6 +1,5 @@
 //! Pure logic for the context handoff's hook output: what `+claude-state`
-//! prints for Claude Code to add to its context. See
-//! docs/superpowers/specs/2026-10-16-observer-handoff-design.md (§4, §6).
+//! prints for Claude Code to add to its context.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

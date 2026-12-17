@@ -2,7 +2,6 @@
 //! Claude Code's settings.json. Values come from std.json parsed with
 //! `.parse_numbers = false`; the object map keeps insertion order and
 //! numbers are re-emitted as written, so a user's file keeps its layout.
-//! See docs/superpowers/specs/2026-10-05-lostty-claude-trace-design.md (§5).
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

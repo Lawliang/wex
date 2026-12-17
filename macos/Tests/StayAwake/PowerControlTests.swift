@@ -43,8 +43,8 @@ struct PowerParseTests {
 
 struct StayAwakeSudoersTests {
     @Test func ruleAllowsExactlyTheSevenCommands() throws {
-        let rule = try #require(StayAwakeSudoers.rule(user: "lawliang"))
-        #expect(rule == "lawliang ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1, /usr/bin/pmset -a lowpowermode 1, /usr/bin/pmset -b lowpowermode 0, /usr/bin/pmset -b lowpowermode 1, /usr/bin/pmset -c lowpowermode 0, /usr/bin/pmset -c lowpowermode 1")
+        let rule = try #require(StayAwakeSudoers.rule(user: "alex"))
+        #expect(rule == "alex ALL=(root) NOPASSWD: /usr/bin/pmset -a disablesleep 0, /usr/bin/pmset -a disablesleep 1, /usr/bin/pmset -a lowpowermode 1, /usr/bin/pmset -b lowpowermode 0, /usr/bin/pmset -b lowpowermode 1, /usr/bin/pmset -c lowpowermode 0, /usr/bin/pmset -c lowpowermode 1")
     }
 
     @Test func refusesUnsafeUserNames() {
@@ -56,12 +56,12 @@ struct StayAwakeSudoersTests {
     }
 
     @Test func installChecksWithVisudoBeforeInstalling() throws {
-        let script = try #require(StayAwakeSudoers.installScript(user: "lawliang"))
+        let script = try #require(StayAwakeSudoers.installScript(user: "alex"))
         let visudo = try #require(script.range(of: "/usr/sbin/visudo -cf"))
         let install = try #require(script.range(of: "/usr/bin/install -m 0440 -o root -g wheel"))
         #expect(visudo.lowerBound < install.lowerBound)
         #expect(script.contains("/etc/sudoers.d/lostty"))
-        #expect(script.contains(StayAwakeSudoers.rule(user: "lawliang")!))
+        #expect(script.contains(StayAwakeSudoers.rule(user: "alex")!))
         #expect(StayAwakeSudoers.removeScript == "rm -f /etc/sudoers.d/lostty")
     }
 }
