@@ -34,11 +34,12 @@ final class OrcaMonitorFix: ObservableObject {
 
     let areas: Set<Area>
 
-    init(reading: OrcaMonitorReading) {
-        var areas: Set<Area> = []
-        if memoryTight(reading) { areas.insert(.memory) }
-        if reading.cpu >= 85 || reading.thermal.rawValue >= 2 { areas.insert(.processor) }
-        if reading.diskTotal > 0, Double(reading.diskUsed) / Double(reading.diskTotal) >= 0.9 { areas.insert(.disk) }
+    /// `only`: one area, from its own tab, whether or not it's full; else every area that's struggling.
+    init(reading: OrcaMonitorReading, only: Area? = nil) {
+        var areas: Set<Area> = only.map { [$0] } ?? []
+        if only == nil, memoryTight(reading) { areas.insert(.memory) }
+        if only == nil, reading.cpu >= 85 || reading.thermal.rawValue >= 2 { areas.insert(.processor) }
+        if only == nil, reading.diskTotal > 0, Double(reading.diskUsed) / Double(reading.diskTotal) >= 0.9 { areas.insert(.disk) }
         self.areas = areas.isEmpty ? [.memory, .processor, .disk] : areas
         start(reading)
     }

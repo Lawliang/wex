@@ -7,16 +7,18 @@ struct OrcaMonitorDetail: View {
     @ObservedObject var model: OrcaMonitorModel
     let reading: OrcaMonitorReading
     let tab: OrcaMonitorTab
+    /// Opens the Fix tab for one area, full or not.
+    var fix: (OrcaMonitorFix.Area) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             switch tab {
             case .memory:
-                meter(OrcaMonitorMeters.memory(reading, nil))
+                meter(OrcaMonitorMeters.memory(reading, nil), fix: ("Free up memory…", .memory))
                 OrcaMonitorBox(title: "Memory, last 10 minutes") { OrcaMonitorHistory(model: model, reading: reading, measure: .memory) }
                 OrcaMonitorBox(title: "Every app and process, most memory first") { OrcaMonitorProcesses(model: model, reading: reading, measure: .memory) }
             case .processor:
-                meter(OrcaMonitorMeters.processor(reading, nil))
+                meter(OrcaMonitorMeters.processor(reading, nil), fix: ("Calm the processor…", .processor))
                 OrcaMonitorBox(title: "Processor, last 10 minutes") { OrcaMonitorHistory(model: model, reading: reading, measure: .processor) }
                 OrcaMonitorBox(title: "What's working the processor") { OrcaMonitorProcesses(model: model, reading: reading, measure: .processor) }
             case .graphics:
@@ -27,14 +29,14 @@ struct OrcaMonitorDetail: View {
                 }
                 note("High is normal while a local model answers; it rarely slows other apps. macOS tells how busy the whole graphics chip is, not which app uses it, so there's no split by terminal here.")
             case .heat:
-                meter(OrcaMonitorMeters.heat(reading, nil))
+                meter(OrcaMonitorMeters.heat(reading, nil), fix: ("Cool it down…", .processor))
                 OrcaMonitorBox(title: "Heat, last 10 minutes") {
                     OrcaMonitorLine(points: model.thermalHistory.map { ($0.at, Double($0.state)) }, end: reading.at, top: 3,
                                     color: WexTheme.warning, label: { OrcaMonitorFormat.thermal(Int($0)).word })
                 }
                 note("Heat only makes the Mac lag once macOS slows the chip to cool it: \"Slowing\". Until then, look at Memory and Processor. What heats it is what keeps the processor and graphics busy.")
             case .disk:
-                meter(OrcaMonitorMeters.disk(reading, nil))
+                meter(OrcaMonitorMeters.disk(reading, nil), fix: ("Free up disk…", .disk))
                 OrcaMonitorDiskFolders()
             case .now, .fix:
                 EmptyView()
@@ -42,8 +44,11 @@ struct OrcaMonitorDetail: View {
         }
     }
 
-    private func meter(_ meter: OrcaMonitorMeter) -> some View {
-        meter.frame(maxWidth: 260, alignment: .leading)
+    private func meter(_ meter: OrcaMonitorMeter, fix area: (String, OrcaMonitorFix.Area)? = nil) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            meter.frame(maxWidth: 260, alignment: .leading)
+            if let area { OrcaMonitorButton(title: area.0) { fix(area.1) } }
+        }
     }
 
     private func note(_ text: String) -> some View {
