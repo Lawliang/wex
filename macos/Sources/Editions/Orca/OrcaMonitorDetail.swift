@@ -18,7 +18,7 @@ struct OrcaMonitorDetail: View {
             case .memory:
                 meter(OrcaMonitorMeters.memory(reading, nil), fix: ("Free up memory…", .memory))
                 OrcaMonitorBox(title: "Memory, last 10 minutes") { OrcaMonitorHistory(model: model, reading: reading, measure: .memory) }
-                if whole { OrcaMonitorMemoryByApp(reading: reading) }
+                if whole { OrcaMonitorMemoryByApp(model: model, reading: reading) }
                 OrcaMonitorBox(title: "Every process, most memory first") { OrcaMonitorProcesses(model: model, reading: reading, measure: .memory) }
             case .processor:
                 meter(OrcaMonitorMeters.processor(reading, nil), fix: ("Calm the processor…", .processor))
