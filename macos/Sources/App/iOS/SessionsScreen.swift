@@ -253,7 +253,7 @@ struct SessionsScreen: View {
         case .waiting:
             if let session = store.sessions.first(where: { $0.id == note.sessionID }) { openTerminal(session) }
         case .build:
-            if let url = note.build.flatMap({ URL(string: $0.installURL) }) { openURL(url) }
+            if let url = note.build?.installerURL { openURL(url) }
         }
     }
 
