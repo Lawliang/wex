@@ -42,8 +42,9 @@ enum OrcaVisual {
     static func allows(_ url: URL?, page: URL, mainFrame: Bool = true) -> Bool {
         guard let url, url.isFileURL else { return false }
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
-        if path == page.standardizedFileURL.path { return true }
-        return !mainFrame && path.hasPrefix(page.deletingLastPathComponent().standardizedFileURL.path + "/")
+        let resolvedPage = page.resolvingSymlinksInPath().standardizedFileURL
+        if path == resolvedPage.path { return true }
+        return !mainFrame && path.hasPrefix(resolvedPage.deletingLastPathComponent().path + "/")
     }
 
     /// No storage that outlives the card, no script handlers, no windows.
@@ -120,8 +121,8 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func reload() {
-        guard isOffline, OrcaVisual.page(page.path)?.path == page.path else { return }
-        web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+        guard isOffline, let resolved = OrcaVisual.page(page.path) else { return }
+        web.loadFileURL(resolved, allowingReadAccessTo: resolved.deletingLastPathComponent())
     }
 
     /// Each time the page finishes loading.
