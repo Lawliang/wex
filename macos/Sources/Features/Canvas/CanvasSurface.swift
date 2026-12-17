@@ -184,6 +184,10 @@ final class CanvasScrollView: NSScrollView {
         if !event.hasPreciseScrollingDeltas { return wheelPans(event) }
         guard !(event.phase.isEmpty && event.momentumPhase.isEmpty) else { return false }
         if panEnded { return true }
+        // Fingers resting on the trackpad, or lifted without moving, are no
+        // pan: counted as one, they'd take the swipe that follows from the
+        // terminal under it (`panCarriesOn`).
+        if event.phase.contains(.mayBegin) || (!panning && event.phase.contains(.cancelled)) { return true }
         if !panning {
             userMoves?()
             pinching = false
