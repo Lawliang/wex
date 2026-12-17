@@ -62,6 +62,7 @@ enum NewWindowChoice {
             }
             // Orca: a new folder's .lostty/setup runs first, then the agent.
             let command = agent?.commandLine([])
+            if let folder { RepoSetup.askIfNeeded(in: folder) }
             let line = folder.flatMap { RepoSetup.firstLine(in: $0, command: command) } ?? command
             // Orca: in a new terminal the shell starts the agent itself, ahead
             // of its startup files, behind the splash.
