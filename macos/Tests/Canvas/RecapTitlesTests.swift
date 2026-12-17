@@ -170,6 +170,17 @@ struct RecapTitlesTests {
         #expect(CardController.launchedAgent("claude --resume x") == nil)
     }
 
+    @MainActor @Test func wakingKeepsTheTopicTheCardSleptWith() {
+        let line = "cd '/repo/wt-7' && claude --resume 'b1f5' --name 'Gemini: sleeping look' --model 'opus'"
+        #expect(CardController.bareTopic(title: line, claim: nil, recap: "Sleeping terminal cover") == "Sleeping terminal cover")
+        #expect(CardController.bareTopic(title: line, claim: "Sleep cover B", recap: nil) == "Sleep cover B")
+        #expect(CardController.bareTopic(title: line, claim: nil) == "Claude")
+        #expect(CardController.bareTopic(title: "claude --resume x", claim: nil) == "Claude")
+        #expect(CardController.renameText(title: line, claim: nil, recap: "Sleeping terminal cover") == "Sleeping terminal cover")
+        #expect(CardController.bareTopic(title: "cd /repo && make", claim: nil) == "cd /repo && make")
+        #expect(CardController.bareTopic(title: "claudette", claim: nil) == "claudette")
+    }
+
     @Test func aPanesFolderAndAgentComeFromTmux() {
         let pane = UUID()
         let out = "\(pane.uuidString)\t42\tantigravity\t/repo/.claude/worktrees/wt-37\t/dev/ttys060\n"
