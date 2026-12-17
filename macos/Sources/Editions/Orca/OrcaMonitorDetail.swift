@@ -7,6 +7,8 @@ struct OrcaMonitorDetail: View {
     @ObservedObject var model: OrcaMonitorModel
     let reading: OrcaMonitorReading
     let tab: OrcaMonitorTab
+    @AppStorage(MonitorDetail.key, store: .ghostty) private var detail = MonitorDetail.comprehensive.rawValue
+    private var whole: Bool { detail != MonitorDetail.lean.rawValue }
     /// Opens the Fix tab for one area, full or not.
     var fix: (OrcaMonitorFix.Area) -> Void = { _ in }
 
@@ -16,7 +18,7 @@ struct OrcaMonitorDetail: View {
             case .memory:
                 meter(OrcaMonitorMeters.memory(reading, nil), fix: ("Free up memory…", .memory))
                 OrcaMonitorBox(title: "Memory, last 10 minutes") { OrcaMonitorHistory(model: model, reading: reading, measure: .memory) }
-                OrcaMonitorMemoryByApp(reading: reading)
+                if whole { OrcaMonitorMemoryByApp(reading: reading) }
                 OrcaMonitorBox(title: "Every process, most memory first") { OrcaMonitorProcesses(model: model, reading: reading, measure: .memory) }
             case .processor:
                 meter(OrcaMonitorMeters.processor(reading, nil), fix: ("Calm the processor…", .processor))
@@ -38,7 +40,11 @@ struct OrcaMonitorDetail: View {
                 note("Heat only makes the Mac lag once macOS slows the chip to cool it: \"Slowing\". Until then, look at Memory and Processor. What heats it is what keeps the processor and graphics busy.")
             case .disk:
                 meter(OrcaMonitorMeters.disk(reading, nil), fix: ("Free up disk…", .disk))
-                OrcaMonitorDiskFolders(reading: reading)
+                if whole {
+                    OrcaMonitorDiskFolders(reading: reading)
+                } else {
+                    note("Lean: to see every folder on the disk, pick Comprehensive under Monitor in Settings.")
+                }
             case .now, .fix:
                 EmptyView()
             }
