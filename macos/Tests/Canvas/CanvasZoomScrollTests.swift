@@ -81,6 +81,15 @@ struct CanvasZoomScrollTests {
         #expect(view.panCarriesOn())
     }
 
+    @Test func fingersRestingOnTheTrackpadAreNoPan() {
+        let view = canvas()
+        view.scrollWheel(with: scroll(0, phase: 128, command: false))
+        #expect(!view.panCarriesOn())
+        view.scrollWheel(with: scroll(0, phase: 8, command: false))
+        #expect(!view.panCarriesOn())
+        #expect(view.drawn == nil)
+    }
+
     @Test func aClickEndsThePan() {
         let view = canvas()
         swipe(view, by: 10, command: false)
