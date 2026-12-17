@@ -158,6 +158,13 @@ struct RecapTitlesTests {
         titles.quit()
         titles.forget(pane)
         #expect(RecapTitles(store: url).titles[pane] == "Photos in chats")
+        // The first turn after the restart watches its conversation again
+        // and keeps the title until a newer one is made.
+        let again = RecapTitles(store: url)
+        let file = try conversation("")
+        defer { try? FileManager.default.removeItem(at: file) }
+        again.watch(pane, path: file.path)
+        #expect(again.titles[pane] == "Photos in chats")
     }
 
     @MainActor @Test func anAgentsStartLineTitlesTheCardWithItsName() {

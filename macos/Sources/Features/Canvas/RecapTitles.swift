@@ -78,8 +78,12 @@ final class RecapTitles {
         name(pane)
     }
 
-    private func watch(_ pane: UUID, path: String) {
-        forget(pane)
+    /// Watches `path` for `pane`, in place of any file watched before. The
+    /// title stays: the first turn after a restart, or after a wake that
+    /// moved the conversation, still works on what its title says. A
+    /// conversation that really ended has `forget` called already.
+    func watch(_ pane: UUID, path: String) {
+        watches.removeValue(forKey: pane)?.source.cancel()
         let file = open(path, O_EVTONLY)
         guard file >= 0 else { return }
         let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: file, eventMask: [.write, .extend], queue: .main)
