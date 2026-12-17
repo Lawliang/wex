@@ -31,6 +31,15 @@ struct OrcaInstallQueueTests {
         #expect(OrcaInstallQueueGit.merge("1765800000\tMerge main into wt-9", remote: nil) == nil)
     }
 
+    @Test func anInstallShowsOnlyWhileItsScriptRuns() throws {
+        let note = "pid=42\ncommit=abc\nat=1765800000\n"
+        let running = try #require(OrcaInstallQueueGit.Running(note: note, isAlive: { $0 == 42 }))
+        #expect(running.commit == "abc")
+        #expect(running.started == Date(timeIntervalSince1970: 1_765_800_000))
+        #expect(OrcaInstallQueueGit.Running(note: note, isAlive: { _ in false }) == nil)
+        #expect(OrcaInstallQueueGit.Running(note: "pid=42\n", isAlive: { _ in true }) == nil)
+    }
+
     @Test func theQueueListsWhatABranchAddsPastTheInstalledBuild() throws {
         let repo = FileManager.default.temporaryDirectory.appendingPathComponent("queue-\(UUID().uuidString)").path
         func git(_ args: String...) throws {

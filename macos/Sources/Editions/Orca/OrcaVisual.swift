@@ -124,7 +124,13 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
         web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { liftSplash() }
+    /// Each time the page finishes loading.
+    var loaded: () -> Void = {}
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        liftSplash()
+        loaded()
+    }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { liftSplash() }
 

@@ -158,6 +158,13 @@ struct RecapTitlesTests {
         titles.quit()
         titles.forget(pane)
         #expect(RecapTitles(store: url).titles[pane] == "Photos in chats")
+        // The first turn after the restart watches its conversation again
+        // and keeps the title until a newer one is made.
+        let again = RecapTitles(store: url)
+        let file = try conversation("")
+        defer { try? FileManager.default.removeItem(at: file) }
+        again.watch(pane, path: file.path)
+        #expect(again.titles[pane] == "Photos in chats")
     }
 
     @MainActor @Test func anAgentsStartLineTitlesTheCardWithItsName() {
@@ -168,6 +175,17 @@ struct RecapTitlesTests {
         #expect(CardController.bareTopic(title: line, claim: "Photo upload") == "Photo upload")
         #expect(CardController.launchedAgent("agyle") == nil)
         #expect(CardController.launchedAgent("claude --resume x") == nil)
+    }
+
+    @MainActor @Test func wakingKeepsTheTopicTheCardSleptWith() {
+        let line = "cd '/repo/wt-7' && claude --resume 'b1f5' --name 'Gemini: sleeping look' --model 'opus'"
+        #expect(CardController.bareTopic(title: line, claim: nil, recap: "Sleeping terminal cover") == "Sleeping terminal cover")
+        #expect(CardController.bareTopic(title: line, claim: "Sleep cover B", recap: nil) == "Sleep cover B")
+        #expect(CardController.bareTopic(title: line, claim: nil) == "Claude")
+        #expect(CardController.bareTopic(title: "claude --resume x", claim: nil) == "Claude")
+        #expect(CardController.renameText(title: line, claim: nil, recap: "Sleeping terminal cover") == "Sleeping terminal cover")
+        #expect(CardController.bareTopic(title: "cd /repo && make", claim: nil) == "cd /repo && make")
+        #expect(CardController.bareTopic(title: "claudette", claim: nil) == "claudette")
     }
 
     @Test func aPanesFolderAndAgentComeFromTmux() {
