@@ -59,6 +59,14 @@ final class WexCanvasContent: NSView {
             list?.reveal = "p" + pane.uuidString
         }
         list.closeAsk = { [weak ask] in ask?.close() }
+        // Reshoot on a UI design page: typed into the terminal the page is listed under.
+        pagePopup.sendToMaker = { [weak canvas] listed, text in
+            guard let canvas, let pane = WexPages.shared.pane(of: listed),
+                  let card = canvas.cards.first(where: { card in card.surfaceTree.contains { $0.id == pane } }),
+                  let surface = card.surfaceTree.first(where: { $0.id == pane }),
+                  TicketDelivery.type(text, into: surface) else { return nil }
+            return surface.title.isEmpty ? "its terminal" : surface.title
+        }
         list.openPage = { [weak self] page in
             guard let self else { return }
             ask.close()
