@@ -14,6 +14,10 @@ final class WexDesignNotes: ObservableObject {
         var text: String
         /// Keep this part as it is; else change it.
         var keep: Bool
+
+        var valid: Bool {
+            [x, y, w, h].allSatisfy { $0.isFinite && Int(exactly: $0.rounded(.towardZero)) != nil }
+        }
     }
 
     let page: URL
@@ -31,7 +35,8 @@ final class WexDesignNotes: ObservableObject {
 
     init(page: URL) {
         self.page = page
-        notes = (try? Data(contentsOf: Self.file(for: page))).flatMap { try? JSONDecoder().decode([Note].self, from: $0) } ?? []
+        notes = BoundedFile.read(Self.file(for: page), limit: 8 * 1024 * 1024)
+            .flatMap { try? JSONDecoder().decode([Note].self, from: $0) }?.filter(\.valid) ?? []
     }
 
     static func file(for page: URL) -> URL {
@@ -39,6 +44,7 @@ final class WexDesignNotes: ObservableObject {
     }
 
     func save(_ note: Note) {
+        guard note.valid else { return }
         notes.append(note)
         draft = nil
         write()
@@ -50,7 +56,9 @@ final class WexDesignNotes: ObservableObject {
     }
 
     private func write() {
-        if let data = try? JSONEncoder().encode(notes) { try? data.write(to: Self.file(for: page)) }
+        let url = Self.file(for: page)
+        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) == nil else { return }
+        if let data = try? JSONEncoder().encode(notes) { try? data.write(to: url, options: .atomic) }
         redraw()
     }
 
@@ -98,7 +106,7 @@ final class WexDesignNotes: ObservableObject {
         guard !notes.isEmpty, let file else {
             return head + " No notes: the same brief, a completely fresh take."
         }
-        let marks = notes.enumerated().map { index, note in
+        let marks = notes.filter(\.valid).enumerated().map { index, note in
             "\(note.keep ? "keep" : "change") #\(index + 1) (box at \(Int(note.x)),\(Int(note.y)), "
                 + "\(Int(note.w))×\(Int(note.h)) px): \(note.text.replacingOccurrences(of: "\n", with: " "))"
         }
@@ -156,8 +164,9 @@ final class WexMarkLayer: NSView {
                 guard let self, let parts = value as? [Double], parts.count == 3, parts[2] > 0 else { return }
                 let scale = web.bounds.width / parts[2]
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                self.notes?.draft = .init(x: box.minX / scale + parts[0], y: box.minY / scale + parts[1],
+                let draft = WexDesignNotes.Note(x: box.minX / scale + parts[0], y: box.minY / scale + parts[1],
                                           w: box.width / scale, h: box.height / scale, text: "", keep: false)
+                if draft.valid { self.notes?.draft = draft }
             }
         }
     }
