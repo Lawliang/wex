@@ -67,6 +67,7 @@ final class WexCanvasContent: NSView {
                   TicketDelivery.type(text, into: surface) else { return nil }
             return surface.title.isEmpty ? "its terminal" : surface.title
         }
+        pagePopup.startTerminal = { [weak canvas] folder, text in canvas?.startClaude(in: folder, saying: text) }
         list.openPage = { [weak self] page in
             guard let self else { return }
             ask.close()
@@ -83,7 +84,7 @@ final class WexCanvasContent: NSView {
                 return nil
             }
             if event.keyCode == 53, self.pagePopup.isOpen {
-                self.pagePopup.closePage()
+                if !self.pagePopup.escapeInside() { self.pagePopup.closePage() }
                 return nil
             }
             if event.keyCode == 53, list.recipesOpen {
