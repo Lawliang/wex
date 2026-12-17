@@ -39,7 +39,7 @@ os.replace(os.path.join(inbox, "." + name), os.path.join(inbox, name))
 }
 cd "$(dirname "$0")/.."
 
-TEAM=K85Z63QH48
+TEAM=${WEX_TEAM_ID:?Set WEX_TEAM_ID to your Apple Developer team ID}
 BUNDLE=com.lawliang.lostty-mobile
 PORT=8765
 OUT="$PWD/macos/build/phone-ship"
@@ -65,7 +65,7 @@ echo "Archiving build $BUILD ($COMMIT)…"
 xcodebuild archive \
   -project macos/Lostty.xcodeproj -scheme Lostty-iOS -configuration Release \
   -destination generic/platform=iOS -archivePath "$OUT/Wex.xcarchive" \
-  -allowProvisioningUpdates DEVELOPMENT_TEAM=$TEAM CURRENT_PROJECT_VERSION="$BUILD" \
+  -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$BUILD" \
   > "$OUT/archive.log" 2>&1 || { tail -20 "$OUT/archive.log"; echo "Archive failed; see $OUT/archive.log" >&2; exit 1; }
 
 cat > "$OUT/ExportOptions.plist" <<EOF
