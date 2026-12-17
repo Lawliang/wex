@@ -39,36 +39,28 @@ final class WexPages: ObservableObject {
         var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
     }
 
-    /// What kind of page it is: its icon's color in the side menu, and the label shown on hover.
+    /// What kind of page it is: its icon's color in the side menu, and the label shown on hover. A kind
+    /// is one the owner made a template for; every other page is a Page.
     enum Category: String, Codable, CaseIterable {
-        case brainstorm = "Brainstorm", verify = "Verify", planning = "Planning"
-        case research = "Research", investigate = "Investigate", marketing = "Marketing"
-        case uiDesign = "UI design"
+        case uiDesign = "UI design", explainer = "Explainer", page = "Page"
+
+        /// A kind that's gone (Brainstorm, Verify, …) loads as a Page.
+        init(from decoder: Decoder) throws {
+            self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .page
+        }
 
         var color: Color {
             switch self {
-            case .brainstorm: Color(losttyHex: 0x9B6BF2)
-            case .verify: Color(losttyHex: 0x3FB27F)
-            case .planning: Color(losttyHex: 0x4C8DF6)
-            case .research: Color(losttyHex: 0x2EB6B0)
-            case .investigate: Color(losttyHex: 0xF08A3C)
-            case .marketing: Color(losttyHex: 0xE0C23A)
             case .uiDesign: Color(losttyHex: 0xE5609B)
+            case .explainer: Color(losttyHex: 0xF08A3C)
+            case .page: Color(losttyHex: 0x8A8394)
             }
         }
 
-        /// A page listed without one, by its title's words; most pages are options to pick from.
+        /// A page listed without one, by its title's words.
         static func guess(_ title: String) -> Category {
             let words = title.lowercased()
-            let kinds: [(Category, [String])] = [
-                (.uiDesign, ["redesign", "mockup", "ui design", "screen design"]),
-                (.marketing, ["launch", "landing", "app store", "listing", "video", "website", "ad "]),
-                (.investigate, ["why", "how ", "glitch", "crash", "bug", "cause", "found", "broke", "investigat"]),
-                (.research, ["benchmark", "usage", "memory", "status", "a/b", "monitor", "cost", "data"]),
-                (.planning, ["plan", "proposal", "where it", "spec", "steps", "retire"]),
-                (.verify, ["check", "recording", "before and after", "verified", "fixed", "now fits", "works", "built", "closes"]),
-            ]
-            return kinds.first { $0.1.contains(where: words.contains) }?.0 ?? .brainstorm
+            return ["redesign", "mockup", "ui design", "screen design"].contains(where: words.contains) ? .uiDesign : .page
         }
     }
 
@@ -111,21 +103,14 @@ final class WexPages: ObservableObject {
     func pane(of path: String) -> UUID? { byPane.first { $0.value.contains { $0.path == path } }?.key }
 
     /// Whether a page is still in use, or cleanup would archive it.
-    enum Use { case inUse, done, stale }
+    enum Use { case inUse, stale }
 
-    /// Starred and unopened pages are in use. A check (Verify or Investigate) is done once you've
-    /// opened it. Any other page goes stale when nobody opened or sent it again for its kind's
-    /// while: a week for Brainstorm and Planning, two for Research; Marketing never does.
+    /// Starred and unopened pages are in use. Any other page, whatever its kind, goes stale after a
+    /// week with nobody opening it or sending it again.
     nonisolated static func use(_ page: Page, now: Date) -> Use {
         if page.starred == true || page.fresh { return .inUse }
-        if [.verify, .investigate].contains(page.group) { return .done }
-        let days: Double? = switch page.group {
-        case .brainstorm, .planning: 7
-        case .research: 14
-        default: nil
-        }
-        guard let days, let last = [page.made, page.updated, page.seen].compactMap({ $0 }).max() else { return .inUse }
-        return now.timeIntervalSince(last) > days * 86400 ? .stale : .inUse
+        guard let last = [page.made, page.updated, page.seen].compactMap({ $0 }).max() else { return .inUse }
+        return now.timeIntervalSince(last) > 7 * 86400 ? .stale : .inUse
     }
 
     /// The pages cleanup would archive from `pane`'s list.
@@ -164,6 +149,8 @@ final class WexPages: ObservableObject {
 
     /// `wex +visual` from `pane`: the page listed under it (only there), fresh, its title read again.
     func add(_ page: URL, category: Category? = nil, pane: UUID) {
+        // An explainer says so in its page; with no kind given, it's listed as one.
+        let category = category ?? (WexPageAsk.isExplainer(page) ? .explainer : nil)
         let title = Self.title(of: page)
         for key in Array(byPane.keys) where key != pane { drop(page.path, from: key) }
         var pages = byPane[pane] ?? []
