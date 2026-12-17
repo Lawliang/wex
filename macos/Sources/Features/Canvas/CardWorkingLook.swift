@@ -5,7 +5,7 @@ import SwiftUI
 
 /// How a card shows that its agent is working, chosen in Settings.
 enum WorkingAnimation: String, CaseIterable, Identifiable {
-    case sweep, orbit, breathe, scan, smoke, dots, off
+    case smoke, sweep, orbit, breathe, scan, off
 
     var id: String { rawValue }
 
@@ -16,30 +16,59 @@ enum WorkingAnimation: String, CaseIterable, Identifiable {
         case .breathe: "Breathe"
         case .scan: "Scan"
         case .smoke: "Smoke"
-        case .dots: "Turning dots"
         case .off: "Off"
         }
     }
 
     var detail: String {
         switch self {
-        case .sweep: "A light runs along the working tab's bottom edge, or a lone terminal card's top edge."
+        case .sweep: "A light runs along the working tab's and side menu row's bottom edge, or a lone terminal card's top edge."
         case .orbit: "A light circles the card's whole edge."
         case .breathe: "The card's edge glows in and out."
         case .scan: "A faint band moves down the card."
-        case .smoke: "Smoke drifts across the card's title bar."
-        case .dots: "Braille dots turn beside the card's title."
-        case .off: "Nothing on the card; the side menu still shows it."
+        case .smoke: "Smoke drifts across the card's title bar and the side menu row."
+        case .off: "Only the turning dots beside the tab's title."
         }
     }
 }
 
-/// The active card's coral outline, and the working animation.
+/// The colour of the active card's outline and the working animations.
+enum AccentColor: String, CaseIterable, Identifiable {
+    case coral, zone, blue, green, gold, violet
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .coral: "Coral"
+        case .zone: "Zone colour"
+        case .blue: "Blue"
+        case .green: "Green"
+        case .gold: "Gold"
+        case .violet: "Violet"
+        }
+    }
+
+    /// Its colour; nil for the zone's, which each card looks up.
+    var fixed: NSColor? {
+        switch self {
+        case .coral: CardAccent.coral
+        case .zone: nil
+        case .blue: NSColor(srgbRed: 0x7A / 255, green: 0xA2 / 255, blue: 0xF7 / 255, alpha: 1)
+        case .green: NSColor(srgbRed: 0x69 / 255, green: 0xC0 / 255, blue: 0x82 / 255, alpha: 1)
+        case .gold: NSColor(srgbRed: 0xE0 / 255, green: 0xAF / 255, blue: 0x68 / 255, alpha: 1)
+        case .violet: NSColor(srgbRed: 0xB4 / 255, green: 0x8E / 255, blue: 0xF0 / 255, alpha: 1)
+        }
+    }
+}
+
+/// The active card's outline, the working animation, and their colour.
 @MainActor
 final class CardLookPreferences: ObservableObject {
     static let shared = CardLookPreferences()
     static let outlineKey = "WexCoralOutline"
     static let animationKey = "WexWorkingAnimation"
+    static let colorKey = "WexAccentColor"
 
     private let defaults: UserDefaults
 
@@ -51,16 +80,31 @@ final class CardLookPreferences: ObservableObject {
         didSet { defaults.set(animation.rawValue, forKey: Self.animationKey) }
     }
 
+    @Published var color: AccentColor {
+        didSet { defaults.set(color.rawValue, forKey: Self.colorKey) }
+    }
+
     init(defaults: UserDefaults = .ghostty) {
         self.defaults = defaults
         coralOutline = defaults.object(forKey: Self.outlineKey) as? Bool ?? true
-        animation = defaults.string(forKey: Self.animationKey).flatMap(WorkingAnimation.init) ?? .sweep
+        animation = defaults.string(forKey: Self.animationKey).flatMap(WorkingAnimation.init) ?? .smoke
+        color = defaults.string(forKey: Self.colorKey).flatMap(AccentColor.init) ?? .coral
     }
 }
 
-enum CardCoral {
-    static let base = NSColor(srgbRed: 217 / 255, green: 119 / 255, blue: 87 / 255, alpha: 1)
-    static let light = NSColor(srgbRed: 243 / 255, green: 165 / 255, blue: 138 / 255, alpha: 1)
+enum CardAccent {
+    static let coral = NSColor(srgbRed: 217 / 255, green: 119 / 255, blue: 87 / 255, alpha: 1)
+
+    /// The colour Settings picks, for a card in a zone of `zone`'s colour
+    /// (nil outside every zone, where Zone colour falls back to coral).
+    @MainActor static func color(zone: NSColor?) -> NSColor {
+        CardLookPreferences.shared.color.fixed ?? zone ?? coral
+    }
+
+    /// The bright head of a moving light in `color`.
+    static func light(_ color: NSColor) -> NSColor {
+        color.usingColorSpace(.sRGB)?.blended(withFraction: 0.35, of: .white) ?? color
+    }
 }
 
 /// Over a card while its agent works: the edge animations (sweep, orbit,
@@ -69,6 +113,7 @@ enum CardCoral {
 /// clicks.
 final class CardWorkingGlow: NSView {
     private var shown: WorkingAnimation = .off
+    private var tint = CardAccent.coral
     private var drawnSize: CGSize = .zero
     private let clip = CALayer()
 
@@ -87,14 +132,15 @@ final class CardWorkingGlow: NSView {
     override var isFlipped: Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    /// Shows `animation`, or nothing (`.off`).
-    func show(_ animation: WorkingAnimation) {
+    /// Shows `animation` in `color`, or nothing (`.off`).
+    func show(_ animation: WorkingAnimation, color: NSColor) {
         let edge: WorkingAnimation = switch animation {
         case .sweep, .orbit, .breathe, .scan: animation
-        case .smoke, .dots, .off: .off
+        case .smoke, .off: .off
         }
-        guard edge != shown else { return }
+        guard edge != shown || color != tint else { return }
         shown = edge
+        tint = color
         rebuild()
     }
 
@@ -119,7 +165,7 @@ final class CardWorkingGlow: NSView {
         case .orbit: addOrbit()
         case .breathe: addBreathe()
         case .scan: addScan()
-        case .smoke, .dots, .off: break
+        case .smoke, .off: break
         }
         CATransaction.commit()
     }
@@ -128,7 +174,7 @@ final class CardWorkingGlow: NSView {
     private func addSweep() {
         let track = CALayer()
         track.frame = CGRect(x: 0, y: 0, width: bounds.width, height: 2)
-        track.backgroundColor = CardCoral.base.withAlphaComponent(reduceMotion ? 0.55 : 0.14).cgColor
+        track.backgroundColor = tint.withAlphaComponent(reduceMotion ? 0.55 : 0.14).cgColor
         track.masksToBounds = true
         clip.addSublayer(track)
         guard !reduceMotion else { return }
@@ -137,7 +183,7 @@ final class CardWorkingGlow: NSView {
         bar.frame = CGRect(x: 0, y: 0, width: width, height: 2)
         bar.startPoint = CGPoint(x: 0, y: 0.5)
         bar.endPoint = CGPoint(x: 1, y: 0.5)
-        bar.colors = [NSColor.clear, CardCoral.base, CardCoral.light, NSColor.clear].map(\.cgColor)
+        bar.colors = [NSColor.clear, tint, CardAccent.light(tint), NSColor.clear].map(\.cgColor)
         track.addSublayer(bar)
         let run = CABasicAnimation(keyPath: "position.x")
         run.fromValue = -1.1 * width + width / 2
@@ -165,7 +211,7 @@ final class CardWorkingGlow: NSView {
     private func addOrbit() {
         guard !reduceMotion else {
             let still = edge()
-            still.strokeColor = CardCoral.base.withAlphaComponent(0.6).cgColor
+            still.strokeColor = tint.withAlphaComponent(0.6).cgColor
             layer?.addSublayer(still)
             return
         }
@@ -178,7 +224,7 @@ final class CardWorkingGlow: NSView {
         light.frame = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2, width: side, height: side)
         light.startPoint = CGPoint(x: 0.5, y: 0.5)
         light.endPoint = CGPoint(x: 0.5, y: 0)
-        light.colors = [NSColor.clear, NSColor.clear, CardCoral.base, CardCoral.light, NSColor.clear].map(\.cgColor)
+        light.colors = [NSColor.clear, NSColor.clear, tint, CardAccent.light(tint), NSColor.clear].map(\.cgColor)
         light.locations = [0, 0.7, 0.85, 0.9, 0.96]
         holder.addSublayer(light)
         layer?.addSublayer(holder)
@@ -193,9 +239,9 @@ final class CardWorkingGlow: NSView {
     /// The edge glowing coral in and out, .95s each way.
     private func addBreathe() {
         let glow = edge()
-        glow.strokeColor = CardCoral.base.cgColor
+        glow.strokeColor = tint.cgColor
         glow.lineWidth = 1
-        glow.shadowColor = CardCoral.base.cgColor
+        glow.shadowColor = tint.cgColor
         glow.shadowRadius = 7
         glow.shadowOffset = .zero
         glow.shadowOpacity = 0.35
@@ -219,7 +265,7 @@ final class CardWorkingGlow: NSView {
         guard !reduceMotion else { return }
         let band = CAGradientLayer()
         band.frame = CGRect(x: 0, y: -40, width: bounds.width, height: 38)
-        band.colors = [NSColor.clear, CardCoral.base.withAlphaComponent(0.10), NSColor.clear].map(\.cgColor)
+        band.colors = [NSColor.clear, tint.withAlphaComponent(0.10), NSColor.clear].map(\.cgColor)
         clip.addSublayer(band)
         let move = CABasicAnimation(keyPath: "position.y")
         move.fromValue = -20
@@ -238,12 +284,81 @@ struct CardLookSection: View {
 
     var body: some View {
         Section("Terminal look") {
-            Toggle("Coral outline on the active terminal", isOn: $look.coralOutline)
-            Text("The terminal you're in gets a warm coral edge. Off, a white one.")
+            Toggle("Coloured outline on the active terminal", isOn: $look.coralOutline)
+            Text("The terminal you're in gets an edge in the colour below. Off, a white one.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+            AccentSwatches(look: look)
             WorkingTileGrid(look: look)
         }
+    }
+}
+
+/// "Colour": a swatch per accent colour, Zone colour a ring of them.
+struct AccentSwatches: View {
+    @ObservedObject var look: CardLookPreferences
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Text("Colour")
+            Spacer()
+            ForEach(AccentColor.allCases) { color in
+                AccentSwatch(color: color, chosen: look.color == color) { look.color = color }
+            }
+        }
+    }
+}
+
+private struct AccentSwatch: View {
+    let color: AccentColor
+    let chosen: Bool
+    let pick: () -> Void
+    @State private var hovering = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            pick()
+        } label: {
+            swatch
+                .frame(width: 18, height: 18)
+                .padding(3)
+                .overlay(Circle().strokeBorder(chosen ? Color.primary.opacity(0.85) : hovering ? Color.primary.opacity(0.3) : .clear,
+                                               lineWidth: 1.5))
+                .contentShape(Circle())
+        }
+        .buttonStyle(SwatchPress(reduceMotion: reduceMotion))
+        .scaleEffect(reduceMotion ? 1 : hovering ? 1.08 : 1)
+        .animation(reduceMotion ? nil : .spring(response: 0.25, dampingFraction: 0.7), value: chosen)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
+        .onHover { inside in
+            hovering = inside
+            if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
+        }
+        .help(color.title)
+        .accessibilityLabel("Colour, \(color.title)")
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    @ViewBuilder private var swatch: some View {
+        if let fixed = color.fixed {
+            Circle().fill(Color(nsColor: fixed))
+        } else {
+            Circle().fill(AngularGradient(
+                colors: AccentColor.allCases.compactMap(\.fixed).map { Color(nsColor: $0) } + [Color(nsColor: CardAccent.coral)],
+                center: .center))
+        }
+    }
+}
+
+private struct SwatchPress: ButtonStyle {
+    let reduceMotion: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(reduceMotion ? 1 : configuration.isPressed ? 0.9 : 1)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 
@@ -256,7 +371,7 @@ struct WorkingTileGrid: View {
             Text("Working animation")
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
                 ForEach(WorkingAnimation.allCases) { animation in
-                    WorkingTile(animation: animation, chosen: look.animation == animation) {
+                    WorkingTile(animation: animation, color: look.color, chosen: look.animation == animation) {
                         look.animation = animation
                     }
                 }
@@ -271,6 +386,7 @@ struct WorkingTileGrid: View {
 /// One working animation's tile: a small card playing it, and its name.
 private struct WorkingTile: View {
     let animation: WorkingAnimation
+    let color: AccentColor
     let chosen: Bool
     let pick: () -> Void
     @State private var hovering = false
@@ -281,7 +397,7 @@ private struct WorkingTile: View {
             pick()
         } label: {
             VStack(spacing: 5) {
-                WorkingMiniCard(animation: animation)
+                WorkingMiniCard(animation: animation, color: color.fixed ?? CardAccent.coral)
                     .frame(height: 40)
                 Text(animation.title)
                     .font(.system(size: 11, weight: chosen ? .semibold : .regular))
@@ -292,7 +408,7 @@ private struct WorkingTile: View {
             .padding(6)
             .contentShape(Rectangle())
         }
-        .buttonStyle(WorkingTileStyle(chosen: chosen, hovering: hovering))
+        .buttonStyle(WorkingTileStyle(chosen: chosen, hovering: hovering, accent: color.fixed ?? CardAccent.coral))
         .onHover { inside in
             hovering = inside
             if inside { NSCursor.pointingHand.push() } else { NSCursor.pop() }
@@ -305,10 +421,11 @@ private struct WorkingTile: View {
 private struct WorkingTileStyle: ButtonStyle {
     let chosen: Bool
     let hovering: Bool
+    let accent: NSColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        let coral = Color(nsColor: CardCoral.base)
+        let coral = Color(nsColor: accent)
         configuration.label
             .background(
                 RoundedRectangle(cornerRadius: 8)
@@ -326,11 +443,12 @@ private struct WorkingTileStyle: ButtonStyle {
 /// A tiny dark card playing `animation`, for its tile.
 private struct WorkingMiniCard: View {
     let animation: WorkingAnimation
+    let color: NSColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let coral = Color(nsColor: CardCoral.base)
-        let light = Color(nsColor: CardCoral.light)
+        let coral = Color(nsColor: color)
+        let light = Color(nsColor: CardAccent.light(color))
         let shape = RoundedRectangle(cornerRadius: 5)
         TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
@@ -369,11 +487,16 @@ private struct WorkingMiniCard: View {
                         EllipticalGradient(colors: [Color(red: 0.85, green: 0.31, blue: 0.47).opacity(0.35), .clear],
                                            center: UnitPoint(x: 0.3 + drift, y: 1.1))
                         EllipticalGradient(colors: [coral.opacity(0.32), .clear], center: UnitPoint(x: 0.7 - drift, y: 1.1))
-                    case .dots:
-                        WexFidget().frame(maxWidth: .infinity, maxHeight: .infinity)
                     case .off:
                         EmptyView()
                     }
+                    // Every tab shows the turning dots beside its title.
+                    HStack(spacing: 4) {
+                        Capsule().fill(Color.white.opacity(0.28)).frame(width: 26, height: 4)
+                        WexFidget().scaleEffect(0.8)
+                    }
+                    .padding(.leading, 7)
+                    .frame(height: 14)
                 }
                 .clipShape(shape)
                 .overlay(shape.strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
@@ -394,12 +517,13 @@ extension EnvironmentValues {
 /// it. Smoke and the dots are drawn elsewhere.
 struct WorkingRowMark: View {
     let animation: WorkingAnimation
+    let color: NSColor
     let size: CGSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var moving = false
 
-    private static let coral = Color(nsColor: CardCoral.base)
-    private static let light = Color(nsColor: CardCoral.light)
+    private var coral: Color { Color(nsColor: color) }
+    private var light: Color { Color(nsColor: CardAccent.light(color)) }
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 6) }
 
     var body: some View {
@@ -409,7 +533,7 @@ struct WorkingRowMark: View {
             case .orbit: orbit
             case .breathe: breathe
             case .scan: scan
-            case .smoke, .dots, .off: EmptyView()
+            case .smoke, .off: EmptyView()
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -434,9 +558,9 @@ struct WorkingRowMark: View {
     private var sweep: some View {
         let width = size.width * 0.4
         return ZStack(alignment: .leading) {
-            Rectangle().fill(Self.coral.opacity(reduceMotion ? 0.55 : 0.14))
+            Rectangle().fill(coral.opacity(reduceMotion ? 0.55 : 0.14))
             if !reduceMotion {
-                LinearGradient(colors: [.clear, Self.coral, Self.light, .clear], startPoint: .leading, endPoint: .trailing)
+                LinearGradient(colors: [.clear, coral, light, .clear], startPoint: .leading, endPoint: .trailing)
                     .frame(width: width)
                     .offset(x: moving ? 2.6 * width : -1.1 * width)
             }
@@ -451,11 +575,11 @@ struct WorkingRowMark: View {
         let stroke = shape.inset(by: 0.75).stroke(lineWidth: 1.5)
         return Group {
             if reduceMotion {
-                stroke.foregroundStyle(Self.coral.opacity(0.6))
+                stroke.foregroundStyle(coral.opacity(0.6))
             } else {
                 AngularGradient(
                     stops: [.init(color: .clear, location: 0), .init(color: .clear, location: 0.7),
-                            .init(color: Self.coral, location: 0.85), .init(color: Self.light, location: 0.9),
+                            .init(color: coral, location: 0.85), .init(color: light, location: 0.9),
                             .init(color: .clear, location: 0.96)],
                     center: .center)
                     .frame(width: side, height: side)
@@ -469,14 +593,14 @@ struct WorkingRowMark: View {
 
     private var breathe: some View {
         let glow = reduceMotion ? 0.6 : moving ? 1 : 0.3
-        return shape.inset(by: 1).stroke(Self.coral, lineWidth: 1)
-            .shadow(color: Self.coral.opacity(glow * 0.35), radius: 4)
+        return shape.inset(by: 1).stroke(coral, lineWidth: 1)
+            .shadow(color: coral.opacity(glow * 0.35), radius: 4)
             .opacity(glow)
             .frame(width: size.width, height: size.height)
     }
 
     private var scan: some View {
-        LinearGradient(colors: [.clear, Self.coral.opacity(0.18), .clear], startPoint: .leading, endPoint: .trailing)
+        LinearGradient(colors: [.clear, coral.opacity(0.18), .clear], startPoint: .leading, endPoint: .trailing)
             .frame(width: 40, height: size.height)
             .offset(x: moving ? size.width : -40)
             .opacity(reduceMotion ? 0 : 1)

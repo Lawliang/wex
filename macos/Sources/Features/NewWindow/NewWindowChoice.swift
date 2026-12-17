@@ -14,7 +14,8 @@ import LosttyRemote
 enum NewWindowChoice {
     /// A new window is a card on the canvas (CanvasController.newWindow).
     static func newWindow(_ ghostty: Ghostty.App, config: Ghostty.SurfaceConfiguration?) {
-        let made = CanvasController.newWindow(ghostty, config: config)
+        // Wex: ⌘N starts fresh, outside every zone, in the home folder.
+        let made = CanvasController.show(ghostty).newCardOutside()
         ask(made.card, config: made.config)
     }
 
@@ -28,8 +29,9 @@ enum NewWindowChoice {
         let project = canvas?.model.card(card.id).flatMap { canvas?.model.zone(for: $0.frame) }
             .flatMap { canvas?.model.startFolder(ofZone: $0) }.flatMap(NewWindowRepo.read(pwd:))
         let projects = config?.workingDirectory == NSHomeDirectory() ? NewWindowProject.folder(near: zones) : nil
+        let outside = canvas?.model.card(card.id).map { canvas?.model.zone(for: $0.frame) == nil } ?? false
         ask(card, sidebar: card.sidebar, config: config, noun: "card", repo: project, projectsIn: projects,
-            worktreeAtOnce: project != nil || projects != nil) { [weak card] in
+            worktreeAtOnce: project != nil || projects != nil, homeFirst: outside) { [weak card] in
             guard let card else { return false }
             return card.canvas?.focusedCard === card
         }
@@ -38,13 +40,13 @@ enum NewWindowChoice {
     private static func ask(
         _ controller: BaseTerminalController, sidebar: ExtensionSidebarModel, config: Ghostty.SurfaceConfiguration?,
         noun: String, repo zoneRepo: NewWindowRepo? = nil, projectsIn projects: String? = nil,
-        worktreeAtOnce: Bool = false, takesKeys: @escaping () -> Bool = { true }
+        worktreeAtOnce: Bool = false, homeFirst: Bool = false, takesKeys: @escaping () -> Bool = { true }
     ) {
         let repo = zoneRepo ?? config?.workingDirectory.flatMap(NewWindowRepo.read(pwd:))
         guard let window = controller.window else { return }
         sidebar.newWindowPrompt = NewWindowPrompt(
             repo: repo, projectsIn: projects, worktreeAtOnce: worktreeAtOnce, window: window, noun: noun,
-            takesKeys: takesKeys,
+            homeFirst: homeFirst, takesKeys: takesKeys,
             // Esc in the popup: a new card goes away, as if never opened.
             cancel: (controller as? CardController).map { card in { [weak card, weak sidebar] in
                 sidebar?.newWindowPrompt = nil

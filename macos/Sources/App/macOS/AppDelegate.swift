@@ -1028,7 +1028,8 @@ class AppDelegate: NSObject,
         let onCard = MainActor.assumeIsolated {
             guard let surface = notification.object as? Ghostty.SurfaceView,
                   let canvas = CanvasController.shared, canvas.card(holding: surface) != nil else { return false }
-            let made = canvas.newCard(baseConfig: config)
+            // Wex: ⌘N starts fresh, outside every zone; ⌘T starts in the project you're in.
+            let made = canvas.newCardOutside()
             NewWindowChoice.ask(made.card, config: made.config)
             return true
         }
@@ -1045,6 +1046,12 @@ class AppDelegate: NSObject,
         // which asks what it's for as a new window does.
         let onCard = MainActor.assumeIsolated {
             guard let canvas = CanvasController.shared, let card = canvas.card(holding: surfaceView) else { return false }
+            // A click on the canvas let go of every card: a new card goes where ⌘N's would.
+            guard canvas.workingCard === card else {
+                let made = canvas.newCard()
+                NewWindowChoice.ask(made.card, config: made.config)
+                return true
+            }
             let config = notification.userInfo?[Ghostty.Notification.NewSurfaceConfigKey] as? Ghostty.SurfaceConfiguration
             let made = canvas.newCard(beside: card, baseConfig: config)
             NewWindowChoice.ask(made.card, config: made.config)
@@ -1292,14 +1299,10 @@ class AppDelegate: NSObject,
     }
 
     @IBAction func newWindow(_ sender: Any?) {
-        // Lostty Canvas: on the canvas, New Window makes a card, starting
-        // where the working card's pane is and asking what it's for, as ⌘N
-        // from the keyboard does.
+        // Wex: on the canvas, New Window makes a card outside every zone, in
+        // the home folder, asking what it's for, as ⌘N from the keyboard does.
         if let canvas = CanvasController.key {
-            let config = canvas.workingCard?.focusedSurface?.surface.map {
-                Ghostty.SurfaceConfiguration(from: ghostty_surface_inherited_config($0, GHOSTTY_SURFACE_CONTEXT_WINDOW))
-            }
-            let made = canvas.newCard(baseConfig: config)
+            let made = canvas.newCardOutside()
             NewWindowChoice.ask(made.card, config: made.config)
             return
         }

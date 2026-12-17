@@ -23,7 +23,8 @@ struct PaneTaskStrip: View {
     var body: some View {
         let list = list
         // On the terminal's own ground, like the pin at its top.
-        let ground = model.paneGround
+        // Wex: under a boxed shell, the card's own background, as around the box.
+        let ground = WexShellBox.on ? model.chromeColor ?? model.paneGround : model.paneGround
         let look = PaneTaskLook(light: ground.isLight)
         PaneTaskRows(
             tasks: PaneTasks.ordered(list, stuck: feed.stuck), entries: feed.entries, changed: feed.stamps,

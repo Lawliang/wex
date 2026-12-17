@@ -137,6 +137,7 @@ struct OrcaLaunchTests {
         #expect(OrcaRowTitles.shown("Build") == "Feature")
         #expect(OrcaRowTitles.shown("Bug fix") == "Feature")
         #expect(OrcaRowTitles.shown("Installer") == "Installer")
+        #expect(OrcaRowTitles.shown("Monitor") == "Monitor")
         #expect(OrcaRowTitles.shown(nil) == nil)
     }
 
