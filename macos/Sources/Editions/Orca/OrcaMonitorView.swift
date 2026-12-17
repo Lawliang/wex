@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// A Monitor card's top: "Right now", and a tab for each meter tapped.
+/// A Monitor card's top: its "Monitor" tab, and a tab for each meter tapped.
 struct OrcaMonitorView: View {
     @ObservedObject var model: OrcaMonitorModel
     @ObservedObject var place: OrcaMonitorPlace
@@ -102,7 +102,7 @@ enum OrcaMonitorTab: Hashable {
 
     var title: String {
         switch self {
-        case .now: "Right now"
+        case .now: "Monitor"
         case .memory: "Memory"
         case .processor: "Processor"
         case .graphics: "Graphics"
