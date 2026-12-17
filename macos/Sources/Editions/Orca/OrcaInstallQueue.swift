@@ -3,18 +3,28 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// Orca: an Installer terminal's card (`wex +job Installer`) gives its right quarter to the install queue:
-/// what its branch will put into the next install, and what's in the installed app but not yet in main.
-/// Read from git in the terminal's folder and from the installed app's build commit, every few seconds.
+/// Orca: an Installer terminal's card (`wex +job Installer`) shows the install queue over its shell: what its
+/// branch will put into the next install, what's being installed now, and what's in the installed app but
+/// not yet in main. Read from git in the terminal's folder and from the installed app's build commit, every
+/// few seconds. It shares the card with the shell as the monitor does.
 @MainActor
 final class OrcaInstallQueuePanel: NSHostingView<OrcaInstallQueueList> {
     static let job = "Installer"
 
     private let model: OrcaInstallQueueModel
+    private let place: OrcaMonitorPlace
+    private let handle = OrcaMonitorHandle()
+    private var area: NSRect = .zero
 
     init(card: CardController) {
         model = OrcaInstallQueueModel(card: card)
-        super.init(rootView: OrcaInstallQueueList(model: model))
+        place = OrcaMonitorPlace(card: card.id, key: "WexInstallQueuePlaces", share: 0.4)
+        super.init(rootView: OrcaInstallQueueList(model: model, place: place))
+        place.changed = { [weak self] in self?.superview?.superview?.needsLayout = true }
+        handle.dragged = { [weak self] y in
+            guard let self else { return }
+            self.place.dragged(to: y - area.minY, in: area.height)
+        }
     }
 
     @available(*, unavailable)
@@ -33,20 +43,24 @@ final class OrcaInstallQueuePanel: NSHostingView<OrcaInstallQueueList> {
         return (rows ?? OrcaRowTitles.shared.rows)[pane.id.uuidString]?.job == job
     }
 
-    /// Lays out `card`'s queue in `area` (the space under its header), adding or removing `panel`; returns
-    /// what's left for the terminal.
+    /// Lays out `card`'s queue in the top of `area` (the space under its header), adding or removing
+    /// `panel`; returns what's left for the shell.
     static func layOut(_ panel: inout OrcaInstallQueuePanel?, card: CardController, in content: NSView, area: NSRect) -> NSRect {
-        guard isInstaller(card), area.width > 360 else {
+        guard isInstaller(card), OrcaMonitorPlace.fits(area) else {
+            panel?.handle.removeFromSuperview()
             panel?.removeFromSuperview()
             panel = nil
             return area
         }
         let queue = panel ?? OrcaInstallQueuePanel(card: card)
         if queue.superview !== content { content.addSubview(queue) }
+        if queue.handle.superview !== content { content.addSubview(queue.handle) }
         panel = queue
-        let width = (area.width / 4).rounded()
-        queue.frame = NSRect(x: area.maxX - width, y: area.minY, width: width, height: area.height)
-        return NSRect(x: area.minX, y: area.minY, width: area.width - width, height: area.height)
+        queue.area = area
+        let height = queue.place.height(in: area.height)
+        queue.frame = NSRect(x: area.minX, y: area.minY, width: area.width, height: height)
+        queue.handle.frame = NSRect(x: area.minX, y: area.minY + height - 4, width: area.width, height: 8)
+        return NSRect(x: area.minX, y: area.minY + height, width: area.width, height: area.height - height)
     }
 }
 
@@ -59,11 +73,7 @@ struct OrcaInstallQueueItem: Equatable, Identifiable {
 
 @MainActor
 final class OrcaInstallQueueModel: ObservableObject {
-    @Published private(set) var next: [OrcaInstallQueueItem] = []
-    @Published private(set) var inApp: [OrcaInstallQueueItem] = []
-    @Published private(set) var installed: Date?
-    @Published private(set) var problem: String?
-    @Published private(set) var merged: OrcaInstallQueueGit.Merge?
+    @Published private(set) var read = OrcaInstallQueueGit.Read()
 
     private weak var card: CardController?
     private var timer: AnyCancellable?
@@ -71,11 +81,11 @@ final class OrcaInstallQueueModel: ObservableObject {
 
     init(card: CardController) {
         self.card = card
-        read()
-        timer = Timer.publish(every: 5, on: .main, in: .common).autoconnect().sink { [weak self] _ in self?.read() }
+        refresh()
+        timer = Timer.publish(every: 5, on: .main, in: .common).autoconnect().sink { [weak self] _ in self?.refresh() }
     }
 
-    private func read() {
+    private func refresh() {
         guard !reading, let pane = card.flatMap(OrcaInstallQueuePanel.main(of:)) else { return }
         reading = true
         let surface = pane.id.uuidString, reported = pane.pwd
@@ -87,25 +97,43 @@ final class OrcaInstallQueueModel: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 reading = false
-                if next != read.next { next = read.next }
-                if inApp != read.inApp { inApp = read.inApp }
-                if installed != read.installed { installed = read.installed }
-                if problem != read.problem { problem = read.problem }
-                if merged != read.merged { merged = read.merged }
+                if self.read != read { self.read = read }
             }
         }
     }
 }
 
-/// The queue from git: the commits on the folder's branch past the installed build (the next install), and
-/// those in the installed build that `main` doesn't have yet.
+/// The queue from git: the commits on the folder's branch past the installed build (the next install), those
+/// in the install running now, and those in the installed build that `main` doesn't have yet.
 enum OrcaInstallQueueGit {
-    struct Read {
+    struct Read: Equatable {
         var next: [OrcaInstallQueueItem] = []
+        var installing: [OrcaInstallQueueItem] = []
+        /// When the install running now began; nil when none is.
+        var started: Date?
         var inApp: [OrcaInstallQueueItem] = []
         var installed: Date?
         var problem: String?
         var merged: Merge?
+    }
+
+    /// The install running now, from the note `macos/install.sh` keeps in its build folder while it runs.
+    struct Running: Equatable {
+        let commit: String
+        let started: Date
+
+        /// nil once the script is gone, so a killed install doesn't show for good.
+        init?(note: String, isAlive: (pid_t) -> Bool = { kill($0, 0) == 0 }) {
+            var fields: [String: String] = [:]
+            for line in note.split(whereSeparator: \.isNewline) {
+                let pair = line.split(separator: "=", maxSplits: 1).map(String.init)
+                if pair.count == 2 { fields[pair[0]] = pair[1] }
+            }
+            guard let pid = fields["pid"].flatMap({ pid_t($0) }), pid > 0, isAlive(pid),
+                  let commit = fields["commit"], let at = fields["at"].flatMap(TimeInterval.init) else { return nil }
+            self.commit = commit
+            started = Date(timeIntervalSince1970: at)
+        }
     }
 
     /// The last pull request merged into `main`, as GitHub's merge commit names it.
@@ -135,7 +163,13 @@ enum OrcaInstallQueueGit {
             read.problem = "The installed build isn't in this folder's history."
             return read
         }
-        read.next = items(folder, "\(built)..HEAD")
+        let top = git(folder, ["rev-parse", "--show-toplevel"])?.trimmingCharacters(in: .whitespacesAndNewlines) ?? folder
+        let running = (try? String(contentsOfFile: "\(top)/macos/build/installing", encoding: .utf8)).flatMap { Running(note: $0) }
+        if let running {
+            read.started = running.started
+            read.installing = items(folder, "\(built)..\(running.commit)")
+        }
+        read.next = items(folder, "\(running?.commit ?? built)..HEAD")
         read.inApp = items(folder, "main..\(built)")
         return read
     }
@@ -239,7 +273,6 @@ struct OrcaInstallQueueLinkStyle: ButtonStyle {
             configuration.label
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 .brightness(hovered ? 0.12 : 0)
                 .background(RoundedRectangle(cornerRadius: 6).fill(
                     configuration.isPressed ? WexTheme.rowSelected : hovered ? WexTheme.rowHover : .clear))
@@ -253,83 +286,164 @@ struct OrcaInstallQueueLinkStyle: ButtonStyle {
 
 struct OrcaInstallQueueList: View {
     @ObservedObject var model: OrcaInstallQueueModel
+    @ObservedObject var place: OrcaMonitorPlace
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
-                if let merged = model.merged {
-                    mergedLine(merged)
-                }
-                if let installed = model.installed {
-                    Text("Installed \(installed.formatted(.relative(presentation: .named)))")
-                        .font(.system(size: 11))
-                        .foregroundStyle(WexTheme.success)
-                }
-                if let problem = model.problem {
-                    Text(problem).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
-                } else {
-                    section("NEXT INSTALL", model.next, tint: WexTheme.accent, empty: "Nothing new since the last install.")
-                    section("INSTALLED, NOT IN MAIN", model.inApp, tint: WexTheme.success, empty: "Main has everything installed.")
+        OrcaInstallQueueBoard(read: model.read, folded: place.folded) { place.folded.toggle() }
+    }
+}
+
+/// The queue's top row, and its three columns in the order a change goes through them.
+struct OrcaInstallQueueBoard: View {
+    let read: OrcaInstallQueueGit.Read
+    let folded: Bool
+    let fold: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        // Redrawn twice a minute, so "2 minutes ago" keeps up.
+        TimelineView(.periodic(from: .now, by: 30)) { _ in
+            VStack(spacing: 0) {
+                top
+                Rectangle().fill(WexTheme.rowRule).frame(height: 1)
+                if !folded {
+                    if let problem = read.problem {
+                        note(problem).padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        columns
+                    }
                 }
             }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxHeight: .infinity, alignment: .top)
         }
         .background(WexTheme.terminalBackground)
-        .overlay(alignment: .leading) { Rectangle().fill(WexTheme.rowRule).frame(width: 1) }
     }
 
-    private func mergedLine(_ merged: OrcaInstallQueueGit.Merge) -> some View {
+    private var top: some View {
+        HStack(spacing: 8) {
+            Text("Install queue").font(.system(size: 12, weight: .semibold)).foregroundStyle(WexTheme.textPrimary)
+            if folded, read.problem == nil {
+                Text(summary).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
+            }
+            Spacer(minLength: 8)
+            if !folded, let merged = read.merged { mergedLink(merged) }
+            Button(action: fold) {
+                Image(systemName: folded ? "chevron.down" : "chevron.up")
+                    .font(.system(size: 10, weight: .semibold)).foregroundStyle(WexTheme.textSecondary)
+                    .frame(width: 22, height: 20)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(WexTheme.surfaceRaised.opacity(0.6)))
+            }
+            .buttonStyle(OrcaMonitorPressStyle())
+            .help(folded ? "Show the install queue" : "Fold the install queue away")
+            .accessibilityLabel(folded ? "Show the install queue" : "Fold the install queue away")
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .frame(height: OrcaMonitorPlace.foldedHeight - 1)
+    }
+
+    private var summary: String {
+        var parts = ["\(read.next.count) next"]
+        if read.started != nil { parts.append("\(read.installing.count) installing") }
+        parts.append("\(read.inApp.count) not in main")
+        return parts.joined(separator: " · ")
+    }
+
+    private var columns: some View {
+        HStack(alignment: .top, spacing: 0) {
+            column("Next", count: read.next.count, tint: WexTheme.accent, items: read.next,
+                   empty: "Nothing new since the last install.")
+            rule
+            column("Installing", count: read.started == nil ? nil : read.installing.count, tint: WexTheme.textSecondary.opacity(0.5),
+                   items: read.installing, detail: read.started.map { "started \(ago($0))" }, busy: read.started != nil,
+                   empty: read.started == nil ? "No install running." : "The same changes again.")
+            rule
+            column("Installed", count: read.inApp.count, tint: WexTheme.success, items: read.inApp,
+                   detail: read.installed.map(ago), empty: "Everything installed is in main.",
+                   heading: read.inApp.isEmpty ? nil : "Not in main yet")
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: read)
+    }
+
+    private var rule: some View { Rectangle().fill(WexTheme.rowRule).frame(width: 1) }
+
+    private func ago(_ date: Date) -> String { date.formatted(.relative(presentation: .named)) }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
+    }
+
+    private func column(_ title: String, count: Int?, tint: Color, items: [OrcaInstallQueueItem], detail: String? = nil,
+                        busy: Bool = false, empty: String, heading: String? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 6) {
+                if busy {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Circle().fill(tint).frame(width: 6, height: 6)
+                }
+                Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(WexTheme.textPrimary).fixedSize()
+                if let count { Text("\(count)").font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary) }
+                Spacer(minLength: 4)
+                // Left out whole where the column is too narrow for it.
+                if let detail {
+                    ViewThatFits(in: .horizontal) {
+                        Text(detail).font(.system(size: 10.5)).foregroundStyle(WexTheme.textSecondary)
+                        Color.clear.frame(width: 0)
+                    }
+                }
+            }
+            .lineLimit(1)
+            .frame(height: 16)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 6) {
+                    if let heading { note(heading) }
+                    if items.isEmpty { note(empty) }
+                    ForEach(items) { row($0) }
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func row(_ item: OrcaInstallQueueItem) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(item.title)
+                .font(.system(size: 12))
+                .foregroundStyle(WexTheme.textPrimary)
+                .lineLimit(3)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(item.title)
+            if let from = item.from {
+                Text("from \(from)").font(.system(size: 10.5)).foregroundStyle(WexTheme.textSecondary).lineLimit(1)
+            }
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.rowHover))
+        .transition(.opacity)
+    }
+
+    private func mergedLink(_ merged: OrcaInstallQueueGit.Merge) -> some View {
         Button {
             guard let url = merged.url else { return }
             NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
             NSWorkspace.shared.open(url)
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                (Text("✓ Merged into main · ").foregroundColor(WexTheme.textSecondary)
-                    + Text("PR #\(merged.number)").foregroundColor(WexTheme.accent).underline())
-                    .font(.system(size: 11.5, weight: .medium))
-                Text(merged.date.formatted(.relative(presentation: .named)))
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(WexTheme.textSecondary)
-            }
+            (Text("In main: ").foregroundColor(WexTheme.textSecondary)
+                + Text("PR #\(merged.number)").foregroundColor(WexTheme.accent).underline()
+                + Text(", \(ago(merged.date))").foregroundColor(WexTheme.textSecondary))
+                .font(.system(size: 11.5))
         }
         .buttonStyle(OrcaInstallQueueLinkStyle())
         .disabled(merged.url == nil)
         .backport.pointerStyle(.link)
         .help(merged.url?.absoluteString ?? "")
         .accessibilityLabel("Open pull request \(merged.number) on GitHub")
-        .padding(.horizontal, -6)
-    }
-
-    @ViewBuilder
-    private func section(_ title: String, _ items: [OrcaInstallQueueItem], tint: Color, empty: String) -> some View {
-        HStack(spacing: 5) {
-            Circle().fill(tint).frame(width: 6, height: 6)
-            Text("\(title) · \(items.count)")
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(WexTheme.textSecondary)
-        }
-        .padding(.top, 4)
-        if items.isEmpty {
-            Text(empty).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary.opacity(0.8))
-        }
-        ForEach(items) { item in
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title)
-                    .font(.system(size: 12))
-                    .foregroundStyle(WexTheme.textPrimary)
-                    .lineLimit(3)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .help(item.title)
-                if let from = item.from {
-                    Text("from \(from)").font(.system(size: 10.5)).foregroundStyle(WexTheme.textSecondary)
-                }
-            }
-            .padding(8)
-            .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.rowHover))
-            .overlay(alignment: .leading) { RoundedRectangle(cornerRadius: 1).fill(tint).frame(width: 2).padding(.vertical, 6) }
-        }
     }
 }
 #endif
