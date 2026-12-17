@@ -1823,8 +1823,11 @@ extension Ghostty {
                   let namePtr = v.name, let valuePtr = v.value,
                   let sentName = String(cString: namePtr, encoding: .utf8),
                   let value = String(cString: valuePtr, encoding: .utf8) else { return }
-            // Wex rename: WEX_X arrives as LOSTTY_X, the name handlers know.
-            let name = PaneEnvironment.userVarName(sentName)
+            // Any program's output can set one: only the wex CLI's count.
+            guard let name = CommandSignature.handlerName(sentName, value: value, key: CommandSignature.key) else {
+                Ghostty.logger.debug("ignored an unsigned command from a terminal")
+                return
+            }
             // Ghostty Skins: requests from the `skins` CLI arrive as a user var.
             // Lostty Claude trace: hook reports arrive the same way, and
             // so do the status line's usage report, `+ticket` reports and

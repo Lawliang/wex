@@ -447,5 +447,6 @@ test {
     _ = @import("guard/git.zig");
     _ = @import("guard/catalog.zig");
     _ = @import("guard/decide.zig");
+    _ = @import("command_key.zig");
     _ = @import("wex.zig");
 }
