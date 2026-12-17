@@ -20,7 +20,7 @@ struct SkinManagerTests {
     init() throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("skins-mgr-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: "\(base)/cedar/app", withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(atPath: "\(base)/Milo/.git", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: "\(base)/Birch/.git", withIntermediateDirectories: true)
         try FileManager.default.createDirectory(atPath: "\(base)/plain", withIntermediateDirectories: true)
         root = ProjectResolver.canonical(base)
         cedar = Skin(name: "cedar", background: RGB(hex: "#12222b")!, foreground: nil,
@@ -67,15 +67,15 @@ struct SkinManagerTests {
 
     @Test func autoSkinForUnlistedRepo() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/Milo")
-        #expect(h.calls.last?.1?.skin == AutoSkin.skin(forRepo: "Milo", textureOpacity: 0.16))
-        #expect(m.sourceLabel(id) == "Auto: Milo")
+        m.pwdChanged(id, pwd: "\(root)/Birch")
+        #expect(h.calls.last?.1?.skin == AutoSkin.skin(forRepo: "Birch", textureOpacity: 0.16))
+        #expect(m.sourceLabel(id) == "Auto: Birch")
     }
 
     @Test func overridePersistsAcrossCdUntilReset() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        let milo = AutoSkin.skin(forRepo: "Milo", textureOpacity: 0.16)
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        let birch = AutoSkin.skin(forRepo: "Birch", textureOpacity: 0.16)
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         m.handleUserVar(id, name: SkinsConstants.userVarName, value: #"{"v":1,"op":"set","skin":"prod"}"#)
         #expect(m.effectiveSkin(id) == prod)
         m.pwdChanged(id, pwd: "\(root)/plain")
@@ -84,37 +84,37 @@ struct SkinManagerTests {
         m.handleUserVar(id, name: SkinsConstants.userVarName, value: #"{"v":1,"op":"reset"}"#)
         #expect(m.effectiveSkin(id) == nil)
         #expect(h.calls.last?.1 == nil)
-        m.pwdChanged(id, pwd: "\(root)/Milo")
-        #expect(m.effectiveSkin(id) == milo)
-        #expect(h.calls.last?.1?.skin == milo)
+        m.pwdChanged(id, pwd: "\(root)/Birch")
+        #expect(m.effectiveSkin(id) == birch)
+        #expect(h.calls.last?.1?.skin == birch)
     }
 
     @Test func previewAndCancel() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        let milo = AutoSkin.skin(forRepo: "Milo", textureOpacity: 0.16)
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        let birch = AutoSkin.skin(forRepo: "Birch", textureOpacity: 0.16)
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         m.handle(SkinRequest(op: .preview, skin: "prod"), for: id)
         #expect(m.effectiveSkin(id) == prod)
         // A second preview replaces the first rather than stacking on it.
         m.handle(SkinRequest(op: .preview, texture: "grid"), for: id)
-        #expect(m.effectiveSkin(id)?.background == milo.background)
+        #expect(m.effectiveSkin(id)?.background == birch.background)
         #expect(m.effectiveSkin(id)?.texture == .builtin(.grid))
         m.handle(SkinRequest(op: .cancel), for: id)
-        #expect(m.effectiveSkin(id) == milo)
+        #expect(m.effectiveSkin(id) == birch)
     }
 
     @Test func previewExpires() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        let milo = AutoSkin.skin(forRepo: "Milo", textureOpacity: 0.16)
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        let birch = AutoSkin.skin(forRepo: "Birch", textureOpacity: 0.16)
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         m.handle(SkinRequest(op: .preview, skin: "prod"), for: id)
         h.clock += 59
         m.expirePreviews()
         #expect(m.effectiveSkin(id) == prod)
         h.clock += 2
         m.expirePreviews()
-        #expect(m.effectiveSkin(id) == milo)
-        #expect(h.calls.last?.1?.skin == milo)
+        #expect(m.effectiveSkin(id) == birch)
+        #expect(h.calls.last?.1?.skin == birch)
     }
 
     @Test func acceptsTheOldUserVarName() {
@@ -126,20 +126,20 @@ struct SkinManagerTests {
 
     @Test func rejectsUnknownNames() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        let milo = AutoSkin.skin(forRepo: "Milo", textureOpacity: 0.16)
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        let birch = AutoSkin.skin(forRepo: "Birch", textureOpacity: 0.16)
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         let before = h.calls.count
         m.handle(SkinRequest(op: .set, skin: "missing"), for: id)
         m.handle(SkinRequest(op: .set, texture: "missing"), for: id)
         m.handleUserVar(id, name: "OTHER_VAR", value: #"{"v":1,"op":"set","skin":"prod"}"#)
         m.handleUserVar(id, name: SkinsConstants.userVarName, value: "garbage")
         #expect(h.calls.count == before)
-        #expect(m.effectiveSkin(id) == milo)
+        #expect(m.effectiveSkin(id) == birch)
     }
 
     @Test func colorOverrideRecomputesBuiltinAccent() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         let red = RGB(hex: "#400000")!
         m.handle(SkinRequest(op: .set, background: red), for: id)
         #expect(m.effectiveSkin(id)?.background == red)
@@ -195,7 +195,7 @@ struct SkinManagerTests {
         let h = Harness()
         let url = URL(fileURLWithPath: root).appendingPathComponent("state/catalog.json")
         let m = makeManager(h, catalog: url); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         m.handle(SkinRequest(op: .set, skin: "prod"), for: id)
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         let skins = object?["skins"] as? [[String: String]]
@@ -211,13 +211,13 @@ struct SkinManagerTests {
         let h = Harness()
         let url = URL(fileURLWithPath: root).appendingPathComponent("state/catalog.json")
         let m = makeManager(h, catalog: url); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         m.handle(SkinRequest(op: .preview, skin: "prod"), for: id)
         h.clock += 61
         m.expirePreviews()
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         let pane = (object?["panes"] as? [String: [String: Any]])?[id.uuidString]
-        #expect(pane?["skin"] as? String == "Milo")
+        #expect(pane?["skin"] as? String == "Birch")
         #expect(pane?["source"] as? String == "auto")
     }
 
@@ -260,7 +260,7 @@ struct SkinManagerTests {
 
     @Test func overrideCarriesIntoMappedFolder() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         m.handle(SkinRequest(op: .set, skin: "prod"), for: id)
         m.pwdChanged(id, pwd: "\(root)/cedar/app")
         #expect(m.effectiveSkin(id) == prod)
@@ -281,7 +281,7 @@ struct SkinManagerTests {
 
     @Test func requestsCanNameBuiltinPresets() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         m.handle(SkinRequest(op: .set, skin: "neon-arcade"), for: id)
         #expect(m.effectiveSkin(id)?.palette?.count == 16)
         #expect(h.calls.last?.1?.skin.name == "neon-arcade")
@@ -296,7 +296,7 @@ struct SkinManagerTests {
                             catalogURL: nil, home: "/nonexistent-home", now: { h.clock },
                             apply: { id, a in h.calls.append((id, a)); return true })
         let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         m.handle(SkinRequest(op: .set, skin: "neon-arcade"), for: id)
         #expect(m.effectiveSkin(id)?.background == RGB(hex: "#000000"))
         #expect(m.effectiveSkin(id)?.palette == nil)
@@ -317,7 +317,7 @@ struct SkinManagerTests {
 
     @Test func textureRequestOnAPresetKeepsItsAccent() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/Milo")
+        m.pwdChanged(id, pwd: "\(root)/Birch")
         m.handle(SkinRequest(op: .set, skin: "neon-arcade"), for: id)
         let accentBefore = m.effectiveSkin(id)?.accent
         m.handle(SkinRequest(op: .set, texture: "rings"), for: id)
@@ -329,12 +329,12 @@ struct SkinManagerTests {
 
     @Test func textureRequestOnAPaletteLessBaseRecomputesAccent() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/Milo")
-        let milo = AutoSkin.skin(forRepo: "Milo", textureOpacity: 0.16)
+        m.pwdChanged(id, pwd: "\(root)/Birch")
+        let birch = AutoSkin.skin(forRepo: "Birch", textureOpacity: 0.16)
         m.handle(SkinRequest(op: .set, texture: "grid"), for: id)
-        #expect(m.effectiveSkin(id)?.accent == Skin.defaultAccent(for: milo.background))
+        #expect(m.effectiveSkin(id)?.accent == Skin.defaultAccent(for: birch.background))
         m.handle(SkinRequest(op: .set, texture: "none"), for: id)
-        #expect(m.effectiveSkin(id)?.accent == Skin.defaultAccent(for: milo.background))
+        #expect(m.effectiveSkin(id)?.accent == Skin.defaultAccent(for: birch.background))
     }
 
     @Test func catalogListsLibraryAndMappedPanes() throws {

@@ -323,7 +323,7 @@ test "lostty tmux session: newSessionArgv for zsh" {
         },
         .surface = test_surface,
         .resources_dir = "/R",
-        .cwd = "/Users/me/code/idfk",
+        .cwd = "/Users/me/code/demo",
         .pid = 77,
         .size = .{ .cols = 120, .rows = 40 },
     });
@@ -334,7 +334,7 @@ test "lostty tmux session: newSessionArgv for zsh" {
     try t.expect(hasArg(argv, "-d"));
     try t.expect(hasPair(argv, "-F", "#{session_id}"));
     try t.expect(hasPair(argv, "-s", "lostty-abcdef01-77"));
-    try t.expect(hasPair(argv, "-c", "/Users/me/code/idfk"));
+    try t.expect(hasPair(argv, "-c", "/Users/me/code/demo"));
     try t.expect(hasPair(argv, "-x", "120"));
     try t.expect(hasPair(argv, "-y", "40"));
     try t.expect(hasPair(argv, "-e", "WEX_TMUX=1"));

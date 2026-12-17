@@ -132,7 +132,7 @@ struct OrcaLaunchTests {
         #expect(OrcaRowTitles.job(json: #"["job","Build"]"#) == "Build")
         #expect(OrcaRowTitles.job(json: #"["job","  Verify "]"#) == "Verify")
         #expect(OrcaRowTitles.job(json: #"["job"," "]"#) == nil)
-        #expect(OrcaRowTitles.job(json: #"["working","Karaoke"]"#) == nil)
+        #expect(OrcaRowTitles.job(json: #"["working","Studio"]"#) == nil)
         #expect(OrcaRowTitles.job(json: "not json") == nil)
         #expect(OrcaRowTitles.shown("Build") == "Feature")
         #expect(OrcaRowTitles.shown("Bug fix") == "Feature")
