@@ -13,7 +13,7 @@ struct AttachedPhonesTests {
     func parent(_ pid: Int32) -> (ppid: Int32, name: String)? { table[pid].map { (ppid: $0.0, name: $0.1) } }
 
     @Test func anySSHClientCountsAndMacClientsDont() {
-        let clients = "500\tapi-server\n600\tidfk\n700\tapi-server\n"
+        let clients = "500\tapi-server\n600\tdemo\n700\tapi-server\n"
         #expect(AttachedPhones.sessions(clients: clients, parent: parent) == ["api-server"])
     }
 
