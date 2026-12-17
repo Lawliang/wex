@@ -499,6 +499,12 @@ final class WexPagePopup: NSView {
     private var designWatch: AnyCancellable?
     /// Types a message into the terminal a page is listed under: that terminal's name, or nil.
     var sendToMaker: (_ listed: String, _ text: String) -> String? = { _, _ in nil }
+    /// Starts a new terminal in a folder, with a first message: its name, or nil.
+    var startTerminal: (_ folder: String, _ text: String) -> String? = { _, _ in nil }
+    /// An explainer page's Ask.
+    private var pageAsk: WexPageAsk?
+    private var askBar: FirstClickHost<WexAskBar>?
+    private var askWatch: AnyCancellable?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -650,9 +656,45 @@ final class WexPagePopup: NSView {
         title.frame = NSRect(x: inset, y: 11, width: max(width - inset * 2, 0), height: 18)
         view?.frame = NSRect(x: 0, y: Self.headerHeight, width: width, height: height - Self.headerHeight)
         markLayer.frame = view?.frame ?? .zero
-        if let designBar {
-            let size = designBar.fittingSize
-            designBar.frame = NSRect(x: width - size.width, y: height - size.height, width: size.width, height: size.height)
+        for bar in [designBar as NSView?, askBar as NSView?].compactMap({ $0 }) {
+            let size = bar.fittingSize
+            bar.frame = NSRect(x: width - size.width, y: height - size.height, width: size.width, height: size.height)
+        }
+    }
+
+    /// Esc on the page closes what's open over it first: the Ask field, a note being written, marking.
+    func escapeInside() -> Bool {
+        if let pageAsk, pageAsk.open {
+            pageAsk.open = false
+            return true
+        }
+        if let design, design.draft != nil || design.marking {
+            if design.draft != nil { design.draft = nil } else { design.marking = false }
+            return true
+        }
+        return false
+    }
+
+    /// An explainer page gets Ask at its bottom right.
+    private func showAskBar() {
+        guard let view, let listed, WexPageAsk.isExplainer(view.page) else {
+            askBar?.removeFromSuperview()
+            askBar = nil
+            pageAsk = nil
+            askWatch = nil
+            return
+        }
+        if pageAsk?.page == view.page { return }
+        let ask = WexPageAsk(page: view.page)
+        ask.send = { [weak self] text in self?.sendToMaker(listed, text) }
+        ask.start = { [weak self] folder, text in self?.startTerminal(folder, text) }
+        pageAsk = ask
+        askBar?.removeFromSuperview()
+        let bar = FirstClickHost(rootView: WexAskBar(ask: ask))
+        panel.addSubview(bar)
+        askBar = bar
+        askWatch = ask.objectWillChange.sink { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.needsLayout = true } }
         }
     }
 
@@ -660,6 +702,7 @@ final class WexPagePopup: NSView {
     private func showDesignBar() {
         let page = listed.flatMap { WexPages.shared.page($0) }
         guard let view, let listed, let page, page.group == .uiDesign else {
+            showAskBar()
             designBar?.removeFromSuperview()
             designBar = nil
             design = nil
