@@ -47,6 +47,39 @@ struct WexRowRun<Row: View>: View {
 
 /// A row's look: 28pt (or taller), radius 6, #25212B under the pointer, #35303D lit, a 7% hairline
 /// above it, the accent ring when the keyboard is on it. A click or Enter/Space activates it.
+/// After a terminal's first ten pages: "14 more pages", which shows the rest, then "Show fewer".
+struct WexMorePages: View {
+    static let shown = 10
+    @ObservedObject var list: WexListModel
+    let pane: UUID
+    let more: Int
+    let open: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .semibold))
+                .rotationEffect(.degrees(open ? 180 : 0))
+                .frame(width: 13)
+            Text(open ? "Show fewer" : "\(more) more pages")
+                .font(.system(size: 11.5))
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(list.hovered == key ? WexTheme.textPrimary : WexTheme.textSecondary)
+        .modifier(WexRowChrome(list: list, key: key, leading: 29, height: 24,
+                               label: open ? "Show fewer pages" : "Show \(more) more pages") {
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
+                if open { list.allPages.remove(pane) } else { list.allPages.insert(pane) }
+            }
+        })
+        .buttonStyle(.plain)
+    }
+
+    private var key: String { "m" + pane.uuidString }
+}
+
 struct WexRowChrome: ViewModifier {
     @ObservedObject var list: WexListModel
     let key: String
@@ -172,7 +205,14 @@ struct WexPaneRow: View {
                 if expanded, !mine.isEmpty {
                     VStack(alignment: .leading, spacing: 1) {
                         // Newest first.
-                        ForEach(WexPages.ordered(mine)) { page in WexPageRow(list: list, page: page) }
+                        let ordered = WexPages.ordered(mine)
+                        let all = list.allPages.contains(pane.id)
+                        ForEach(all ? ordered : Array(ordered.prefix(WexMorePages.shown))) { page in
+                            WexPageRow(list: list, page: page)
+                        }
+                        if ordered.count > WexMorePages.shown {
+                            WexMorePages(list: list, pane: pane.id, more: ordered.count - WexMorePages.shown, open: all)
+                        }
                     }
                     .padding(.top, 1)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -180,7 +220,7 @@ struct WexPaneRow: View {
                           !new.isEmpty {
                     // Folded: a new page still shows until it's opened, or for half an hour.
                     VStack(alignment: .leading, spacing: 1) {
-                        ForEach(new) { page in WexPageRow(list: list, page: page) }
+                        ForEach(new.prefix(WexMorePages.shown)) { page in WexPageRow(list: list, page: page) }
                     }
                     .padding(.top, 1)
                     .transition(.opacity.combined(with: .move(edge: .top)))
