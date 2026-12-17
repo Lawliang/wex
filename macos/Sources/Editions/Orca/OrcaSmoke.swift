@@ -102,7 +102,7 @@ private struct OrcaSmokeMount: ViewModifier {
                 if working {
                     GeometryReader { geometry in
                         if corner == nil, let words = text.map({ geometry[$0] }).max(by: { $0.maxX < $1.maxX }) {
-                            WexFidget().position(x: words.maxX + 10, y: words.midY)
+                            WexFidget().position(x: words.maxX + 10, y: words.maxY - 9)
                         }
                         if corner != nil || rowMarks {
                             // A new view per animation: each starts its motion when it
