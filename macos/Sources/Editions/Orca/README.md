@@ -94,7 +94,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   at the top), Agent (Claude, Codex, Gemini, Shell) and Job (only Feature for now,
   the label its row shows).
   The most recent folder, Claude and Feature are lit, so Return starts at
-  once. Type "co hu /fea" for Codex in hustleberry on a feature (the
+  once. Type "co ce /fea" for Codex in cedar on a feature (the
   agent's name counts once a space follows it). Clicks, ↑↓, 1–4 and Tab
   light a choice; Return, Start or a double-click on a folder starts it.
   Esc clears what's typed, then cancels the new card. Typing widens the
