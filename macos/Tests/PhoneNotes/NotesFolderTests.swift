@@ -39,6 +39,17 @@ struct NotesFolderTests {
         #expect(folder.loadPhones() == ["P1": phone])
     }
 
+    @Test func skipsLinkedOversizedAndNonregularDrops() throws {
+        let folder = try folder()
+        let target = folder.root.appendingPathComponent("target")
+        try NoteDrop.readAll.json().write(to: target)
+        try FileManager.default.createSymbolicLink(at: folder.inbox.appendingPathComponent("link.json"), withDestinationURL: target)
+        try put(folder, "big.json", String(repeating: " ", count: 1_048_577))
+        try FileManager.default.createDirectory(at: folder.inbox.appendingPathComponent("sub.json"), withIntermediateDirectories: false)
+        #expect(folder.drain().isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.inbox.path).count == 3)
+    }
+
     @Test func drainAppliesFinishedFilesAndDeletesThem() throws {
         let folder = try folder()
         try put(folder, NoteDrop.readAll.fileName(id: UUID()), String(decoding: try NoteDrop.readAll.json(), as: UTF8.self))

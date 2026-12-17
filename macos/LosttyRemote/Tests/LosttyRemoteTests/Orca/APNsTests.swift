@@ -13,14 +13,24 @@ struct APNsTests {
         return Data(base64Encoded: text).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 
+    @Test func deviceTokensMustBeHex() {
+        for value in ["", "ab/cd", "01?x", "zz"] {
+            var invalid = phone
+            invalid.token = value
+            #expect(throws: URLError.self) {
+                try APNs.request(.dismiss(UUID()), badge: nil, to: invalid, providerToken: "JWT")
+            }
+        }
+    }
+
     @Test func theProviderTokenIsAnES256JWTAppleCanCheck() throws {
         let issued = Date(timeIntervalSince1970: 2_000_000_000)
-        let jwt = try APNs.providerToken(keyPEM: key.pemRepresentation, keyID: "KEY1234567", teamID: "K85Z63QH48", issuedAt: issued)
+        let jwt = try APNs.providerToken(keyPEM: key.pemRepresentation, keyID: "KEY1234567", teamID: "TEAM123456", issuedAt: issued)
         let parts = jwt.split(separator: ".")
         #expect(parts.count == 3)
         #expect(decode(parts[0])?["alg"] as? String == "ES256")
         #expect(decode(parts[0])?["kid"] as? String == "KEY1234567")
-        #expect(decode(parts[1])?["iss"] as? String == "K85Z63QH48")
+        #expect(decode(parts[1])?["iss"] as? String == "TEAM123456")
         #expect(decode(parts[1])?["iat"] as? Int == 2_000_000_000)
         var sig = String(parts[2]).replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
         while sig.count % 4 != 0 { sig += "=" }

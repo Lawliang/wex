@@ -66,12 +66,13 @@ struct NotesFolder {
             }
         var drops: [NoteDrop] = []
         for file in finished {
-            if let data = try? Data(contentsOf: file), let drop = try? NoteDrop(json: data) {
+            guard let data = BoundedFile.read(file, limit: 1_048_576) else { continue }
+            if let drop = try? NoteDrop(json: data) {
                 drops.append(drop)
             } else {
                 Self.logger.error("dropped an unreadable notes file: \(file.lastPathComponent, privacy: .public)")
             }
-            try? fm.removeItem(at: file)
+            _ = unlink(file.path)
         }
         return drops
     }

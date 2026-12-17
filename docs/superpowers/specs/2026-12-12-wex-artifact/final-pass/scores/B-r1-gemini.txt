@@ -1,3 +1,0 @@
-68
-02:58
-Agent cards expand 80-184pt past their frame height and overlap cards and sub-zones below, focus ring doesn't show on c1 or clear on empty-canvas tap, split divider is near-invisible, task rows are reversed, smoke glyphs are finer, and zone border colors are shifted in sRGB.

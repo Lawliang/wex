@@ -26,7 +26,7 @@ struct ClaudeSessionNamesTests {
     }
 
     @Test func outsideTmuxOrWithoutANameIsSkipped() {
-        let files = [file(pid: 1, tmux: nil, name: "idfk-97"), file(pid: 2, tmux: "idfk:@1.%1", name: nil), Data("{".utf8)]
+        let files = [file(pid: 1, tmux: nil, name: "demo-97"), file(pid: 2, tmux: "demo:@1.%1", name: nil), Data("{".utf8)]
         #expect(ClaudeSessionNames.names(files) { _ in true }.isEmpty)
     }
 

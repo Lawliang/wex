@@ -3,7 +3,6 @@
 // most of what it flags is a search that found nothing. Measured on 113
 // results it had never seen: 41 of 45 failures caught, 1 false alarm (Claude's
 // flag: 5 caught, 14 false alarms).
-// Design: docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md
 
 export type State = 'fine' | 'running' | 'failed' | 'refused' | 'stopped' | 'found-nothing' | 'cant-tell'
 export type Verdict = { state: State; why?: string }

@@ -318,7 +318,7 @@ final class PhoneAccessStore: ObservableObject {
         #endif
         let confirm = NSAlert()
         confirm.messageText = "Turn off Phone Access?"
-        confirm.informativeText = "Every paired phone is removed from ~/.ssh/authorized_keys and can't open your sessions anymore."
+        confirm.informativeText = "Wex removes all paired keys from ~/.ssh/authorized_keys. Existing SSH connections stay open until disconnected."
         confirm.addButton(withTitle: "Turn Off")
         confirm.addButton(withTitle: "Cancel")
         guard confirm.runModal() == .alertFirstButtonReturn else { return }

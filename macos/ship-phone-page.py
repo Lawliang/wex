@@ -94,7 +94,7 @@ def terminal_title(title):
 
 
 def manifest(args, build, www):
-    url = args.url
+    url = html.escape(args.url)
     # The icon iOS shows while installing, when the page has one.
     icons = "".join(f"""
     <dict><key>kind</key><string>{kind}</string>
@@ -106,7 +106,7 @@ def manifest(args, build, www):
 <plist version="1.0"><dict><key>items</key><array><dict>
   <key>assets</key><array>
     <dict><key>kind</key><string>software-package</string>
-      <key>url</key><string>{url}/{args.prefix}-{build}.ipa</string></dict>{icons}
+      <key>url</key><string>{url}/{html.escape(args.prefix)}-{html.escape(str(build))}.ipa</string></dict>{icons}
   </array>
   <key>metadata</key><dict>
     <key>bundle-identifier</key><string>{html.escape(args.bundle)}</string>

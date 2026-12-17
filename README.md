@@ -30,7 +30,7 @@ Wex is a fast, native Mac terminal with an iPhone app built for exactly this. Ev
 <details>
 <summary><strong>1. Download Wex</strong></summary>
 
-[Download Wex](https://github.com/Lawliang/wex/releases/latest/download/Wex.dmg), open it, and drag **Wex** to **Applications**. Then open Wex from Applications.
+Until the first release, [build Wex from source](CONTRIBUTING.md#build-from-source).
 
 Wex checks for updates once a day and asks before installing one. Installing an update keeps your terminals.
 

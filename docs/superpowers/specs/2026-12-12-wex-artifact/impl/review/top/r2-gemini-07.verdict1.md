@@ -1,3 +1,0 @@
-PASS
-Commit df79c8949 drops the TextField prompt (macOS ignores its color) and draws "Search or ask" as a Text under the field while the query is empty, in WexTheme.textSecondary = LosttyTheme.textSecondary = #A39CAA: the artifact's .aq input::placeholder{color:var(--t2)} with --t2 #A39CAA (index.html:8, 33). No hit testing, hidden from AX; the field keeps its AX label. Still in place after r2-gemini-08's field swap (13pt font moved onto the Text there).
-Measured: brightest placeholder pixel after (159,153,166) vs artifact (163,156,170) vs before (142,142,143); same glyph position as the artifact crop.

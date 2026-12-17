@@ -1,7 +1,0 @@
-# r2-css-14 round 1
-- Commit: 7b872cf50
-- Decision: Match the artifact: shrink the band too, ease.
-- Change (WexPaneFlash.swift): one WexFlashBand.play for pane, zone and card rings: a CAAnimationGroup of opacity [1,1,0], lineWidth [s,s,0] and path [s,s,0] (the band's middle line s/2 outside the edge, corners radius + s/2; inside the edge for a pane), keyTimes [0,.6,1], timing [linear, CSS ease (.25,.1,.25,1)] — CSS applies the animation's timing function per keyframe stretch, so the hold is flat and 60%->100% eases. s = 4 (zone, card, alpha .5) or 2 (pane, inset, alpha .6); 1s, starting .38s after the click, as before.
-- Artifact: @keyframes flash 0%,60% box-shadow 0 0 0 4px rgba(232,226,238,.5) -> 100% 0 0 0 0 transparent; flashin the same inset with 2px at .6; animation 1s ease (index.html:207), started 380ms after the click (index.html:282).
-- Before crops: none (behavior).
-- After: no screenshot (window captures come 0.4s apart, too coarse for a 0.4s fade). Instead SPEC/impl/shots/top/r2-css-14-samples.txt: the presentation layer sampled every ~55ms, running the committed WexFlashBand code as-is (sampler: SPEC/impl/shots/top/r2-css-14-sampler.swift.txt; zone case, frame 50..150, radius 12). Shows: nothing to .38s, band 4pt out at full alpha to .98s, then lineWidth 3.97 -> 3.15 -> 1.86 -> 0.99 -> 0.46 -> 0.16 -> 0.02 with the outer edge moving in from 46 to 50 and opacity tracking it, done at 1.38s.

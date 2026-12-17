@@ -1,3 +1,0 @@
-PASS
-The test now does what was asked: a real click and a check. r2-gemini-06-a04-vs-a05.png confirms it: in a04, c6 has its green focus edge; in a05, after the click posted to empty canvas, c6's edge is plain, so the click landed and the card lost focus. a01 is right ('side menu' lit). The ready1 claim is corrected.
-STILL OPEN, an app bug for the list lane: after the canvas tap, the 'push fix' row stays lit (#35303D), and in a08 its band still shows under the search panel. WexListRows.isOn needs `model.snapshot.focusedCard != nil` for a pane row, so either focusedCard isn't cleared on the canvas tap or the list doesn't redraw when it clears. Should be: no row lit in a05/a08 (index.html:665 .on needs focused; :746 the tap clears focused). The lead must route this.

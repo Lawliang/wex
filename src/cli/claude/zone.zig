@@ -1,7 +1,6 @@
 //! Pure logic for a pane's zone file, `<PANE>.zone.json` beside the
 //! context handoff's queue: the Mac app rewrites it whenever the pane's
-//! zone changes and deletes it when the pane leaves every zone. See
-//! docs/superpowers/specs/2026-10-24-lostty-zones-design.md (§5, §7).
+//! zone changes and deletes it when the pane leaves every zone.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -472,15 +471,15 @@ test "claude zone: the brief names each other agent's feature and how to pass a 
     defer arena.deinit();
     const a = arena.allocator();
     const file = parse(a,
-        \\{"start":"Wex zone: IDFK › Happybird.","members":["idfk","media-fix","notes"],"features":{"idfk":"Happybird","media-fix":"Karaoke"}}
+        \\{"start":"Wex zone: DEMO › BlueSky.","members":["demo","media-fix","notes"],"features":{"demo":"BlueSky","media-fix":"Studio"}}
     ).?;
     const agents = [_]Agent{
-        .{ .name = "idfk-97", .tmux = "idfk:@1.%1", .sessionId = "s1" },
+        .{ .name = "demo-97", .tmux = "demo:@1.%1", .sessionId = "s1" },
         .{ .name = "media-fix-02", .tmux = "media-fix:@2.%2", .sessionId = "s2" },
         .{ .name = "notes-4", .tmux = "notes:@3.%3", .sessionId = "s3" },
     };
     const line = (try othersLine(a, try others(a, file.members.?, file.features, file.shown, &agents, "s1", "%1"))).?;
-    try testing.expectEqualStrings("Other agents in this zone: media-fix-02 (Karaoke), notes-4.\n" ++
+    try testing.expectEqualStrings("Other agents in this zone: media-fix-02 (Studio), notes-4.\n" ++
         "If the owner asks for another agent's feature, don't start it: " ++
         "send the request, word for word, to that agent with SendMessage, then tell the owner whose it is. " ++
         "If it's unclear whose it is, ask the owner.", line);
@@ -502,9 +501,9 @@ test "zone: ListAgents names the zone's agents" {
     const a = arena.allocator();
     try std.testing.expect(isListAgents(parseInput(a, "{\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"ListAgents\"}")));
     try std.testing.expect(!isListAgents(parseInput(a, "{\"tool_name\":\"Read\"}")));
-    const note = try listAgentsNote(a, "Lostty", &.{ .{ .name = "zones-7e" }, .{ .name = "media-fix-02", .feature = "Karaoke" } });
+    const note = try listAgentsNote(a, "Lostty", &.{ .{ .name = "zones-7e" }, .{ .name = "media-fix-02", .feature = "Studio" } });
     try std.testing.expect(std.mem.indexOf(u8, note, "Your zone is Lostty.") != null);
-    try std.testing.expect(std.mem.indexOf(u8, note, "are: zones-7e, media-fix-02 (Karaoke).") != null);
+    try std.testing.expect(std.mem.indexOf(u8, note, "are: zones-7e, media-fix-02 (Studio).") != null);
     try std.testing.expect(std.mem.indexOf(u8, try listAgentsNote(a, "Lostty", &.{}), "none besides you") != null);
 }
 

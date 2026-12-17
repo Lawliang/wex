@@ -12,6 +12,14 @@ struct ApprovalBookTests {
                    lost: nil, reason: nil)
     }
 
+    @Test func fullQueueDeniesNewCallsButReusesExistingRequests() {
+        var book = ApprovalBook()
+        for i in 0..<ApprovalBook.pendingLimit { _ = book.check(check("cmd \(i)"), now: t0) }
+        #expect(book.check(check("extra"), now: t0).reply == .deny(0))
+        #expect(book.check(check("cmd 0"), now: t0).reply == .deny(1))
+        #expect(book.pending.count == ApprovalBook.pendingLimit)
+    }
+
     @Test func aNewCallIsDeniedWithARequest() {
         var book = ApprovalBook()
         let (reply, isNew) = book.check(check(), now: t0)

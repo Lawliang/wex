@@ -19,7 +19,7 @@ pub const Options = struct {
 
 /// The `tmux-rename` command is run by Wex's zsh snippet when the shell
 /// enters another project: it renames the pane's tmux session after the
-/// project (`idfk`, then `idfk-2` for a second pane there), which is how the
+/// project (`demo`, then `demo-2` for a second pane there), which is how the
 /// phone lists sessions. Outside Wex's tmux it does nothing; it never
 /// prints and always exits 0.
 pub fn run(gpa: Allocator) !u8 {
