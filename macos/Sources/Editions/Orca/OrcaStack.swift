@@ -723,6 +723,9 @@ struct OrcaStackRowsContent: View {
             // wex's `.mt` is flex 1: the title runs to the next part's gap.
             .frame(maxWidth: .infinity, alignment: .leading)
             RaceDiffChip(card: card)
+            if let canvas, let project = canvas.outsideProject(of: card) {
+                WexOutsideChip(project: project) { canvas.startFresh(beside: card) }
+            }
             if card.checkingClose {
                 Text("Checking…")
                     .font(.system(size: 11, weight: .medium))

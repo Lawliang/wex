@@ -82,7 +82,7 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
 
     init(
         repo: NewWindowRepo?, projectsIn folder: String? = nil, worktreeAtOnce: Bool = false, window: NSWindow,
-        noun: String = "window", takesKeys: @escaping () -> Bool = { true },
+        noun: String = "window", homeFirst: Bool = false, takesKeys: @escaping () -> Bool = { true },
         makeRepo: @escaping @Sendable (String) -> NewProjectRepo.Failure? = { NewProjectRepo.make(in: $0) },
         cancel: (() -> Void)? = nil,
         finish: @escaping (String?, TerminalAgent?) -> Void
@@ -105,6 +105,8 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
             stage = .agent
         } else if repo == nil {
             pickProject()
+            // Made outside every zone: the home folder is picked, not the project used last.
+            if homeFirst, let home = projects.firstIndex(where: \.isHome) { selected = home }
         } else if worktreeAtOnce {
             newWorktree()
         }
