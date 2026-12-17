@@ -274,7 +274,7 @@ struct NewWindowPromptTests {
 
     @Test func anAgentsNameAndASpacePickItTheRestSearchesFoldersAndASlashPicksTheJob() {
         #expect(NewWindowPrompt.split("co ga").agent == .some(.codex))
-        #expect(NewWindowPrompt.split("co ga").folder == "hu")
+        #expect(NewWindowPrompt.split("co ga").folder == "ga")
         #expect(NewWindowPrompt.split("cl lost").agent == .some(.claude))
         #expect(NewWindowPrompt.split("sh ").agent == .some(nil))
         // No space yet: a folder search, so "core" or "codex" can be found.
