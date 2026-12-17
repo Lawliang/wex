@@ -30,7 +30,7 @@ public enum RemoteError: Error, Equatable {
         case .tmuxMissing:
             "tmux isn't installed on the Mac (Wex looks in /opt/homebrew/bin and /usr/local/bin)."
         case .notPaired:
-            "Pair this iPhone with your Mac first."
+            "Pair again with your Mac to connect."
         case .noLostty:
             "Wex isn't running on your Mac. Open it there, then try again."
         }
@@ -224,7 +224,13 @@ final class PinnedHostKeys: NIOSSHClientServerAuthenticationDelegate, @unchecked
         switch knownHosts.verdict(host: host, port: port, key: offered) {
         case .trusted:
             validationCompletePromise.succeed(())
+        case .unreadable:
+            validationCompletePromise.fail(CocoaError(.fileReadUnknown))
         case .unknown:
+            guard !knownHosts.requirePin else {
+                validationCompletePromise.fail(RemoteError.notPaired)
+                return
+            }
             do {
                 try knownHosts.trust(host: host, port: port, key: offered)
                 validationCompletePromise.succeed(())

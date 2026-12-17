@@ -66,7 +66,7 @@ final class MobileStore: ObservableObject {
             .appendingPathComponent("Lostty", isDirectory: true)
     }
 
-    var knownHosts: KnownHosts { KnownHosts(fileURL: Self.supportDir.appendingPathComponent("known_hosts")) }
+    var knownHosts: KnownHosts { KnownHosts(fileURL: Self.supportDir.appendingPathComponent("known_hosts"), requirePin: settings.paired) }
 
     /// What to show for an error: network failures read as "couldn't reach".
     private func describe(_ error: Error) -> String {
@@ -847,7 +847,7 @@ final class MobileStore: ObservableObject {
         let scratch = FileManager.default.temporaryDirectory
             .appendingPathComponent("pairing-known-hosts-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: scratch) }
-        let testHosts = KnownHosts(fileURL: scratch)
+        let testHosts = KnownHosts(fileURL: scratch, requirePin: true)
         do {
             for host in candidate.remoteHosts {
                 try testHosts.pin(host: host.host, port: host.port, key: payload.hostKeyLine)
@@ -885,7 +885,7 @@ final class MobileStore: ObservableObject {
     /// Errors that only pairing again fixes.
     private func noteNeedsPairing(_ error: Error) {
         switch error as? RemoteError {
-        case .keyRejected?, .hostKeyChanged?: needsPairing = true
+        case .notPaired?, .keyRejected?, .hostKeyChanged?: needsPairing = true
         default: break
         }
     }
