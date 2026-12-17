@@ -58,6 +58,8 @@ struct LosttyNotification: Identifiable {
         case zoneLeft(String)
         /// A pane's agent messaged one outside its zone, and was stopped.
         case keptInside(pane: UUID)
+        /// An agent outside a zone messaged `pane`, inside it.
+        case enteredZone(pane: UUID)
         /// A closed terminal's worktree stayed: it has work not in main.
         case keptWorktree(branch: String)
         /// A ticket's agent stopped without reporting (Orca edition).
@@ -71,6 +73,7 @@ struct LosttyNotification: Identifiable {
             case .update: "update"
             case .zoneLeft(let zone): "zone-left-\(zone)"
             case .keptInside(let pane): "kept-inside-\(pane.uuidString)"
+            case .enteredZone(let pane): "entered-zone-\(pane.uuidString)"
             case .keptWorktree(let branch): "kept-worktree-\(branch)"
             case .silentStop(let pane): "silent-stop-\(pane.uuidString)"
             }

@@ -185,7 +185,7 @@ final class WexCanvasContent: NSView {
         sideMenu.model.refresh()
         WexPages.shared.add(page, category: category, pane: row)
         let list = sideMenu.list
-        list.expand(row)
+        list.unfoldZone(of: row)
         list.reveal = "f" + page.path
         if pagePopup.page?.path == page.path {
             WexPages.shared.opened(page.path)

@@ -210,3 +210,22 @@ struct DebugBuildWarningView: View {
         }
     }
 }
+
+/// Wex (experiment): the shell in a box like the Monitor's: its own background out to a border with
+/// round corners, and a margin of the card's background around it.
+struct WexShellBox: ViewModifier {
+    static var on: Bool { LosttyWindowStyle.isMockup }
+    static let radius: CGFloat = 9
+    static let margin: CGFloat = 10
+
+    func body(content: Content) -> some View {
+        if Self.on {
+            content
+                .clipShape(RoundedRectangle(cornerRadius: Self.radius))
+                .overlay(RoundedRectangle(cornerRadius: Self.radius).strokeBorder(WexTheme.rowRule).allowsHitTesting(false))
+                .padding(Self.margin)
+        } else {
+            content
+        }
+    }
+}
