@@ -154,8 +154,9 @@ enum PageTemplates {
 
     /// The line in every zone agent's brief while templates are on.
     static let brief = """
-        The owner's page templates are on: for a UI design (a screen mockup), use the artifact-templates \
-        skill's ui-design template, and list the page with `wex +visual --category "UI design"`.
+        The owner's page templates are on: for a UI design (a screen mockup), follow \
+        ~/.claude/skills/artifact-templates/templates/ui-design/README.md, and list the page with \
+        `wex +visual --category "UI design"`.
         """
 }
 
