@@ -258,8 +258,10 @@ final class CardView: NSView, CanvasStacked {
     /// a click away took it.
     func beginRename() {
         guard rename == nil else { return }
-        let shown = CardController.renameText(title: card.title, claim: card.claim, recap: card.recap)
-        let overlay = CardRenameOverlay(title: card.titleOverride ?? shown) { [weak self] title in
+        let pane = card.focusedSurface
+        let shown = pane.map { PaneName.of($0, canvas: canvas) } ?? ""
+        let overlay = CardRenameOverlay(title: shown) { [weak self] title in
+            if let pane { OrcaRowTitles.shared.rename(title.isEmpty ? nil : title, for: pane.id) }
             self?.card.renameTab(to: title.isEmpty ? nil : title)
         } closed: { [weak self] refocus in
             guard let self else { return }
