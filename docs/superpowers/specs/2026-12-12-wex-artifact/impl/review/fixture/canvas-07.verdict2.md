@@ -1,3 +1,0 @@
-PASS
-This PASS covers the lane's scope (test data) only. The lane file's header defines the lane as "Test data (the fixture and fake agents)", every item is tagged "Test data, not UI", and the implementer cites the lead's brief ("you change no app code"). I can't see that brief on disk, but the lane file agrees with it. The test copy opens at the artifact's view: zoom 0.6, c1 focused, minimap 60%.
-STILL OPEN, for the lead: the owner's decision also says "first launch at 60%", and the app doesn't do that. CanvasController.placeIfNeeded() still has `pendingView ?? (CanvasModel.middle, 1)`; it should be 0.6. That is one line in a Core file, and the canvas lane is done. Hand it on or rule it out. Don't let this PASS close it.

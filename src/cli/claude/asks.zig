@@ -7,7 +7,6 @@
 //! in case the same conversation is opened again, or the agent was only
 //! suspended. A prompt the sharpener rewrote is kept as the agent got it,
 //! the words its terminal shows.
-//! See docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

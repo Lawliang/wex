@@ -197,9 +197,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   from the terminal, so a card never grows over the one below it.
   The terminal's top row fades in under the pin. In Claude's terminals the
   steps between your request and the answer read as one plain line each;
-  ctrl+o still shows every command. Design: the wex artifact
-  (`docs/superpowers/specs/2026-12-12-wex-artifact`) and
-  `docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md`.
+  ctrl+o still shows every command.
 - **Background tasks above the bar.** While an agent has shells,
   subagents, watchers, timers or teams going, each has a 26-point row above
   the bottom bar: how it's doing, its kind, its name, its latest line and
@@ -227,7 +225,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   reorder it or move it across, or drag it off the card to remove it.
   Escape or a click elsewhere ends the edit. When the lanes meet, each
   scrolls. Your bar is the same on every card, saved in
-  `editions/orca/bar.json`. Design: `design-handoff/quiet-precision/`.
+  `editions/orca/bar.json`.
   The card follows the design too: a 1pt #38333E edge outside the tabs
   and bar, 12pt corners, the terminal at 12.5pt on #121212, inset 12pt
   at the sides and 16pt at the top.
@@ -347,7 +345,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 
 ### The wex look (side menu, canvas and cards)
 
-Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-wex-artifact/`).
+Ported from the "wex side menu" prototype.
 
 - **A side menu left of the canvas.** It pushes the canvas over rather than
   covering it. Drag its edge to resize it (200–440pt; the width is
@@ -377,7 +375,7 @@ Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-we
   to move the view.
 
 - **Matching wex, detail by detail.** The owner reviewed 145 differences
-  between the app and the prototype (board: claude.ai/artifact/Vw8c2kiViddhw9NkwFf5Lz)
+  between the app and the prototype
   and these changed to match:
   - Canvas: zone labels show only the square and name. Notifications, the
     + button and the dock are flat in the wex palette. The dock sits at

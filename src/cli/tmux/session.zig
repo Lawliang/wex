@@ -1,7 +1,6 @@
 //! Pure logic for Lostty's private tmux (`tmux -L lostty`): where tmux is,
 //! what to call a pane's session, and the tmux command lines `+tmux-launch`
-//! runs. Builders allocate freely; pass an arena. See
-//! docs/superpowers/specs/2026-10-09-lostty-mobile-design.md (§2).
+//! runs. Builders allocate freely; pass an arena.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

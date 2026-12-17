@@ -1,6 +1,0 @@
-FAIL
-Decision: "Draw wex's amber box (restyle via the turn-view mod)". That is a change for real Claude: the lostty-turn-view Claude Code mod (see 2026-12-11-lostty-turn-view-design.md) should restyle Claude's own AskUserQuestion box. This round only makes the fake agent print a box in the test copy, and the ready file says so ("not by a turn-view restyle of real Claude"). Real use is unchanged.
-Values the box should match (index.html:143-144, .qbox): margin-top 8px, padding 8px 12px, 1px border rgba(224,162,58,.45), radius 8px, fill rgba(224,162,58,.05); question in --t, weight 700, 3px gap below it; options in --term-fg, the chosen one ('❯ 1.') in --warn; 'Enter to select · Esc to cancel' at 11px, 3px above it.
-The fake box also differs: full-strength ANSI-3 border (looks bright yellow, not the 45% amber), square box-drawing corners, no 5% fill.
-c6 (also waiting: 'Waiting 4m', 'Asks you: Install on your iPhone now?') draws no question box at all in fx/shoot3 a05/a08: its pane still ends with '✻ Mustering…', the prompt box and the mode line. The background redraw at T-270 in fd8f168ac never showed.
-If the mod can't do it, say why with evidence in ready2 rather than ship the fake as the fix.
