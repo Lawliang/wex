@@ -126,7 +126,7 @@ struct NotificationsInbox: View {
             dismiss()
             openTerminal(session)
         case .build:
-            if let url = note.build.flatMap({ URL(string: $0.installURL) }) { openURL(url) }
+            if let url = note.build?.installerURL { openURL(url) }
         }
     }
 }
