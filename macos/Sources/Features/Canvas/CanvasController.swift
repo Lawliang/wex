@@ -395,12 +395,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     func newCard(baseConfig: Ghostty.SurfaceConfiguration? = nil)
         -> (card: CardController, config: Ghostty.SurfaceConfiguration?) {
         let visible = scrollView.documentVisibleRect
-        if pointerZone == nil, let spot = outsideSpot, visible.contains(spot) {
-            let size = CanvasModel.newCardSize
-            let frame = model.placement(size: size, in: CGRect(x: spot.x - size.width / 2, y: spot.y - size.height / 2,
-                                                                 width: size.width, height: size.height))
-            return newCard(at: model.clearOfZones(frame), zone: nil, baseConfig: nil, folder: NSHomeDirectory())
-        }
+        if pointerZone == nil, let spot = outsideSpot, visible.contains(spot) { return newCardOutside() }
         guard baseConfig == nil, let zone = model.newCardZone(last: pointerZone ?? lastZone, in: visible),
               let zoneFrame = model.zone(zone)?.frame else {
             let frame = model.placement(in: visible)
@@ -409,6 +404,18 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let frame = model.placement(in: visible.intersection(zoneFrame))
         if model.growZone(zone, toHold: frame) { zonesDidChange() }
         return newCard(at: frame, zone: model.zone(for: frame) ?? zone, baseConfig: nil)
+    }
+
+    /// ⌘N: a new card outside every zone, in the home folder: where you last clicked on empty canvas
+    /// while that's in view, else the middle of the view, moved clear of the zones.
+    @discardableResult
+    func newCardOutside() -> (card: CardController, config: Ghostty.SurfaceConfiguration?) {
+        let visible = scrollView.documentVisibleRect
+        let spot = outsideSpot.flatMap { visible.contains($0) ? $0 : nil } ?? CGPoint(x: visible.midX, y: visible.midY)
+        let size = CanvasModel.newCardSize
+        let frame = model.placement(size: size, in: CGRect(x: spot.x - size.width / 2, y: spot.y - size.height / 2,
+                                                             width: size.width, height: size.height))
+        return newCard(at: model.clearOfZones(frame), zone: nil, baseConfig: nil, folder: NSHomeDirectory())
     }
 
     /// ⌘T on a card: a new card beside it, as big, its zone growing to
