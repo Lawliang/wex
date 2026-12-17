@@ -1022,6 +1022,12 @@ class AppDelegate: NSObject,
         // which asks what it's for as a new window does.
         let onCard = MainActor.assumeIsolated {
             guard let canvas = CanvasController.shared, let card = canvas.card(holding: surfaceView) else { return false }
+            // A click on the canvas let go of every card: a new card goes where ⌘N's would.
+            guard canvas.workingCard === card else {
+                let made = canvas.newCard()
+                NewWindowChoice.ask(made.card, config: made.config)
+                return true
+            }
             let config = notification.userInfo?[Ghostty.Notification.NewSurfaceConfigKey] as? Ghostty.SurfaceConfiguration
             let made = canvas.newCard(beside: card, baseConfig: config)
             NewWindowChoice.ask(made.card, config: made.config)
