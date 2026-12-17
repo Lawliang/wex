@@ -5,9 +5,9 @@ import Testing
 
 struct PhoneAccessChecksTests {
     @Test func readsTailscaleStatus() {
-        let json = #"{"BackendState":"Running","Self":{"DNSName":"laws-mbp.tail278d1f.ts.net.","TailscaleIPs":["fd7a:115c:a1e0::1","100.126.63.10"]}}"#
+        let json = #"{"BackendState":"Running","Self":{"DNSName":"studio-mac.example.ts.net.","TailscaleIPs":["fd7a:115c:a1e0::1","100.64.0.10"]}}"#
         #expect(PhoneAccessParse.tailscale(statusJSON: Data(json.utf8))
-            == .init(running: true, name: "laws-mbp.tail278d1f.ts.net", ipv4: "100.126.63.10"))
+            == .init(running: true, name: "studio-mac.example.ts.net", ipv4: "100.64.0.10"))
         let out = #"{"BackendState":"NeedsLogin","Self":{"DNSName":"","TailscaleIPs":[]}}"#
         #expect(PhoneAccessParse.tailscale(statusJSON: Data(out.utf8)) == .init(running: false, name: nil, ipv4: nil))
         #expect(PhoneAccessParse.tailscale(statusJSON: Data("not json".utf8)) == nil)

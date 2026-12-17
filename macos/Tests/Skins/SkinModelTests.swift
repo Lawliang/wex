@@ -5,39 +5,39 @@ import Testing
 
 struct SkinModelTests {
     let home = "/Users/test"
-    let arcaToml = """
+    let cedarToml = """
     [defaults]
     texture_opacity = 0.2
 
-    [skins.arca]
+    [skins.cedar]
     background = "#12222B"
     foreground = "#eaf3ff"
     accent = "#46a2ff"
-    logo = "~/projectrepos/arca-labs/website/assets/favicon.svg"
+    logo = "~/projectrepos/cedar-labs/website/assets/favicon.svg"
 
     [skins.prod]
     background = "#3a0f14"
     texture = "diagonal"
 
     [[match]]
-    path = "~/projectrepos/arca"
-    skin = "arca"
+    path = "~/projectrepos/cedar"
+    skin = "cedar"
     """
 
     @Test func parsesFullConfig() throws {
-        let config = try SkinConfig.parse(arcaToml, home: home, fileExists: { _ in true })
+        let config = try SkinConfig.parse(cedarToml, home: home, fileExists: { _ in true })
         #expect(config.textureOpacity == 0.2)
         #expect(config.auto == true)
-        #expect(config.skins["arca"] == Skin(
-            name: "arca",
+        #expect(config.skins["cedar"] == Skin(
+            name: "cedar",
             background: RGB(hex: "#12222b")!,
             foreground: RGB(hex: "#eaf3ff")!,
             accent: RGB(hex: "#46a2ff")!,
-            texture: .logo(path: "/Users/test/projectrepos/arca-labs/website/assets/favicon.svg"),
+            texture: .logo(path: "/Users/test/projectrepos/cedar-labs/website/assets/favicon.svg"),
             textureOpacity: 0.2))
         #expect(config.skins["prod"]?.texture == .builtin(.diagonal))
         #expect(config.skins["prod"]?.accent == Skin.defaultAccent(for: RGB(hex: "#3a0f14")!))
-        #expect(config.matches == [SkinMatch(path: "/Users/test/projectrepos/arca", skin: "arca")])
+        #expect(config.matches == [SkinMatch(path: "/Users/test/projectrepos/cedar", skin: "cedar")])
     }
 
     @Test func defaultsApplyRegardlessOfOrder() throws {
@@ -107,7 +107,7 @@ struct SkinModelTests {
     }
 
     @Test func names() {
-        #expect(SkinNames.isValid("arca-labs_2"))
+        #expect(SkinNames.isValid("cedar-labs_2"))
         #expect(!SkinNames.isValid(""))
         #expect(!SkinNames.isValid("../etc"))
         #expect(!SkinNames.isValid("a/b"))
