@@ -67,6 +67,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     private(set) var tickets: [CanvasTicket] = []
     /// The zone of the card focused last, kept after its cards close.
     private var lastZone: UUID?
+    /// The last click on empty canvas outside every zone, while nothing was focused since: ⌘N and ⌘T
+    /// make a card there, in your home folder.
+    private var outsideSpot: CGPoint?
     /// The open tickets panels' cards. They share `model` with the terminal
     /// cards, so they stack, block clicks and fit to view alike.
     private(set) var ticketPanels: [UUID: TicketBoardView] = [:]
@@ -392,6 +395,12 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     func newCard(baseConfig: Ghostty.SurfaceConfiguration? = nil)
         -> (card: CardController, config: Ghostty.SurfaceConfiguration?) {
         let visible = scrollView.documentVisibleRect
+        if pointerZone == nil, let spot = outsideSpot, visible.contains(spot) {
+            let size = CanvasModel.newCardSize
+            let frame = model.placement(size: size, in: CGRect(x: spot.x - size.width / 2, y: spot.y - size.height / 2,
+                                                                 width: size.width, height: size.height))
+            return newCard(at: model.clearOfZones(frame), zone: nil, baseConfig: nil, folder: NSHomeDirectory())
+        }
         guard baseConfig == nil, let zone = model.newCardZone(last: pointerZone ?? lastZone, in: visible),
               let zoneFrame = model.zone(zone)?.frame else {
             let frame = model.placement(in: visible)
@@ -556,6 +565,25 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         return model.zone(for: CGRect(origin: point, size: .zero))
     }
 
+    /// The project a card outside every zone still works in: its pane's folder is in that project
+    /// zone's folder (a worktree in it counts). Nil inside a zone, or for a folder of no project.
+    func outsideProject(of card: CardController) -> String? {
+        guard let frame = model.card(card.id)?.frame, model.zone(for: frame) == nil,
+              let pwd = (card.focusedSurface ?? card.surfaceTree.first { _ in true })?.pwd else { return nil }
+        let here = URL(fileURLWithPath: pwd).resolvingSymlinksInPath().path + "/"
+        for zone in model.zones where zone.parent == nil {
+            guard let folder = model.startFolder(ofZone: zone.id) else { continue }
+            if here.hasPrefix(URL(fileURLWithPath: folder).resolvingSymlinksInPath().path + "/") { return zone.name }
+        }
+        return nil
+    }
+
+    /// A new card beside `card`, in your home folder: a fresh start for one that left its project.
+    func startFresh(beside card: CardController) {
+        let made = newCard(beside: card, baseConfig: nil, folder: NSHomeDirectory())
+        NewWindowChoice.ask(made.card, config: made.config)
+    }
+
     /// Keyboard focus to `card`'s focused pane.
     func focus(_ card: CardController) {
         guard let surface = card.focusedSurface ?? card.surfaceTree.first else { return }
@@ -574,6 +602,13 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     private func canvasClicked(at point: CGPoint? = nil) {
         if let point, let zone = model.zone(for: CGRect(origin: point, size: .zero)), zone != lastZone {
             lastZone = zone
+            lastFocusedCard = nil
+        }
+        // Outside every zone: the next new card goes here, not into the zone you were last in.
+        outsideSpot = nil
+        if let point, model.zone(for: CGRect(origin: point, size: .zero)) == nil {
+            outsideSpot = point
+            lastZone = nil
             lastFocusedCard = nil
         }
         for panel in ticketPanels.values { panel.isFocusedCard = false }
@@ -601,6 +636,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// in front.
     func cardWillFocus(_ card: CardController) {
         lastZone = model.card(card.id).flatMap { model.zone(for: $0.frame) }
+        outsideSpot = nil
         let previous = focusedCard
         focusedCard = card
         lastFocusedCard = card
