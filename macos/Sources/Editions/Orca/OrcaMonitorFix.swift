@@ -3,9 +3,10 @@ import AppKit
 import Darwin
 import SwiftUI
 
-/// The Monitor's Fix, for what's slowing the Mac. What can't lose anything of yours goes at once:
-/// build files and caches that rebuild themselves. Then a short list of what you might free next,
-/// safest first, for you to tick. Your files, projects and open work never show up.
+/// The Monitor's Fix, for what's slowing the Mac. First what can't lose anything of yours, ticked,
+/// for one "Clean up": build files and caches that rebuild themselves. Then a short list of what
+/// you might free next, safest and biggest first, for you to tick. Your files, projects and open
+/// work never show up.
 @MainActor
 final class OrcaMonitorFix: ObservableObject {
     enum Area { case memory, processor, disk }
@@ -25,10 +26,9 @@ final class OrcaMonitorFix: ObservableObject {
         let run: @MainActor () async -> String
     }
 
-    @Published private(set) var cleaning = true
-    /// What went at once, as "Xcode build files · 38 GB".
-    @Published private(set) var cleaned: [String] = []
-    @Published private(set) var freedAtOnce: UInt64 = 0
+    @Published private(set) var loading = true
+    /// What rebuilds itself and nothing is using: ticked, gone with one "Clean up".
+    @Published var safe: [Ask] = []
     @Published var asks: [Ask] = []
     @Published private(set) var freeing = false
 
@@ -47,23 +47,25 @@ final class OrcaMonitorFix: ObservableObject {
     private func start(_ reading: OrcaMonitorReading) {
         let disk = areas.contains(.disk)
         Task {
-            let done = disk ? await Task.detached(priority: .utility) { Self.cleanSafely() }.value : ([], 0)
-            cleaned = done.0
-            freedAtOnce = done.1
+            safe = disk ? await Task.detached(priority: .utility) { Self.safeItems() }.value.sorted { $0.bytes > $1.bytes } : []
             asks = await makeAsks(reading).sorted { $0.band != $1.band ? $0.band < $1.band : $0.bytes > $1.bytes }
-            cleaning = false
+            loading = false
         }
     }
 
-    var pickedBytes: UInt64 { asks.filter(\.picked).reduce(0) { $0 + $1.bytes } }
+    func pickedBytes(_ list: [Ask]) -> UInt64 { list.filter(\.picked).reduce(0) { $0 + $1.bytes } }
 
-    func freePicked() {
+    /// Runs what's ticked in `list` (`safe` or `asks`), one at a time.
+    func free(_ list: ReferenceWritableKeyPath<OrcaMonitorFix, [Ask]>) {
         guard !freeing else { return }
         freeing = true
         Task {
-            for index in asks.indices where asks[index].picked && asks[index].result == nil {
-                asks[index].result = await asks[index].run()
-                asks[index].picked = false
+            for index in self[keyPath: list].indices {
+                let ask = self[keyPath: list][index]
+                guard ask.picked, ask.result == nil else { continue }
+                let result = await ask.run()
+                self[keyPath: list][index].result = result
+                self[keyPath: list][index].picked = false
             }
             freeing = false
         }
@@ -152,25 +154,59 @@ final class OrcaMonitorFix: ObservableObject {
     private nonisolated static var home: String { NSHomeDirectory() }
     private nonisolated static var derivedData: String { "\(home)/Library/Developer/Xcode/DerivedData" }
 
-    /// Deletes what rebuilds itself and that no build is using: Xcode build folders untouched for an
-    /// hour, simulators for iOS versions no longer installed, the simulators' caches, npm's and
-    /// Homebrew's download caches. What went, and how much the disk gained.
-    private nonisolated static func cleanSafely() -> ([String], UInt64) {
-        let before = available()
-        var lines: [String] = []
-        let old = subfolders(derivedData).filter { touched($0) < Date().addingTimeInterval(-3600) }
-        if !old.isEmpty { lines.append("Xcode build files · \(remove(old))") }
-        if run("/usr/bin/xcrun", ["simctl", "delete", "unavailable"]) { lines.append("Simulators for iOS versions you no longer have") }
-        let simCaches = subfolders("\(home)/Library/Developer/CoreSimulator/Caches")
-        if !simCaches.isEmpty { lines.append("Simulator caches · \(remove(simCaches))") }
-        let npm = "\(home)/.npm/_cacache"
-        if FileManager.default.fileExists(atPath: npm) { lines.append("npm download cache · \(remove([npm]))") }
-        for brew in ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"] where FileManager.default.isExecutableFile(atPath: brew) {
-            if run(brew, ["cleanup", "-s"]) { lines.append("Homebrew download cache") }
-            break
+    /// What rebuilds itself and nothing is using: Xcode build folders untouched for an hour,
+    /// simulators for iOS versions no longer installed, the simulators' caches, npm's and Homebrew's
+    /// download caches. Measured here; deleted only by "Clean up".
+    private nonisolated static func safeItems() -> [Ask] {
+        var items: [Ask] = []
+        func folders(_ id: String, _ title: String, _ detail: String, _ paths: [String]) {
+            let bytes = paths.reduce(0) { $0 + OrcaMonitorDiskScan.size($1) }
+            guard bytes > 10 << 20 else { return }
+            items.append(Ask(id: id, title: title, detail: detail, bytes: bytes, risk: 0, picked: true) {
+                await Task.detached { "Freed \(remove(paths))" }.value
+            })
         }
-        let after = available()
-        return (lines, after > before ? after - before : 0)
+        folders("builds-old", "Xcode build files", "Not built in the last hour. Rebuilt on the next build.",
+                subfolders(derivedData).filter { touched($0) < Date().addingTimeInterval(-3600) })
+        let gone = unavailableSimulators()
+        if !gone.isEmpty {
+            let bytes = gone.reduce(0) { $0 + OrcaMonitorDiskScan.size("\(home)/Library/Developer/CoreSimulator/Devices/\($1)") }
+            items.append(Ask(id: "sims", title: "Old simulators",
+                             detail: "\(gone.count) for iOS versions no longer installed. They can't run.",
+                             bytes: bytes, risk: 0, picked: true) {
+                await Task.detached { run("/usr/bin/xcrun", ["simctl", "delete", "unavailable"]) ? "Deleted" : "Couldn't delete them" }.value
+            })
+        }
+        folders("sim-caches", "Simulator caches", "Rebuilt when a simulator starts.",
+                subfolders("\(home)/Library/Developer/CoreSimulator/Caches"))
+        folders("npm", "npm download cache", "Downloaded again when a project needs it.", ["\(home)/.npm/_cacache"])
+        if let brew = ["/opt/homebrew/bin/brew", "/usr/local/bin/brew"].first(where: FileManager.default.isExecutableFile) {
+            let cache = "\(home)/Library/Caches/Homebrew"
+            let bytes = OrcaMonitorDiskScan.size(cache)
+            if bytes > 10 << 20 {
+                items.append(Ask(id: "brew", title: "Homebrew download cache", detail: "Old downloads; installed tools stay.",
+                                 bytes: bytes, risk: 0, picked: true) {
+                    await Task.detached { run(brew, ["cleanup", "-s"]) ? "Cleaned" : "Homebrew couldn't clean up" }.value
+                })
+            }
+        }
+        return items
+    }
+
+    /// The ids of simulators whose iOS version is no longer installed.
+    private nonisolated static func unavailableSimulators() -> [String] {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
+        process.arguments = ["simctl", "list", "devices", "unavailable", "-j"]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
+        guard (try? process.run()) != nil else { return [] }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let devices = json["devices"] as? [String: [[String: Any]]] else { return [] }
+        return devices.values.flatMap { $0 }.filter { ($0["isAvailable"] as? Bool) == false }.compactMap { $0["udid"] as? String }
     }
 
     private nonisolated static func diskAsks() -> [Ask] {
@@ -190,7 +226,7 @@ final class OrcaMonitorFix: ObservableObject {
         }
         let caches = subfolders("\(home)/Library/Caches").filter {
             let name = ($0 as NSString).lastPathComponent
-            return !name.hasPrefix("com.lawliang") && name != "LosttyBench"
+            return !name.hasPrefix("com.lawliang") && name != "LosttyBench" && name != "Homebrew"
         }
         let cacheBytes = caches.reduce(0) { $0 + OrcaMonitorDiskScan.size($1) }
         if cacheBytes > 500 << 20 {
@@ -247,11 +283,6 @@ final class OrcaMonitorFix: ObservableObject {
         return process.terminationStatus == 0
     }
 
-    private nonisolated static func available() -> UInt64 {
-        let values = try? URL(fileURLWithPath: home).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
-        return UInt64(max(values?.volumeAvailableCapacityForImportantUsage ?? 0, 0))
-    }
-
     /// Memory by app: each process's footprint, added to the app bundle it runs from.
     private nonisolated static func appMemory() -> [String: UInt64] {
         var pids = [pid_t](repeating: 0, count: 8192)
@@ -273,53 +304,45 @@ final class OrcaMonitorFix: ObservableObject {
     }
 }
 
-/// The Fix tab: what went at once, then the list for you, safest first.
+/// The Fix tab: what's safe, ticked, for one "Clean up"; then what you might free next, safest first.
 struct OrcaMonitorFixPage: View {
     @ObservedObject var fix: OrcaMonitorFix
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            OrcaMonitorBox(title: fix.cleaning ? "Freeing what's safe…" : "Freed at once") {
-                if fix.cleaning {
+            if fix.loading {
+                OrcaMonitorBox(title: "Looking for what's safe to free…") {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, alignment: .leading)
-                } else if fix.cleaned.isEmpty {
-                    line("checkmark", "Nothing safe to free right now.", WexTheme.textSecondary)
-                } else {
-                    ForEach(fix.cleaned, id: \.self) { line("checkmark", $0, WexTheme.success) }
-                    if fix.freedAtOnce > 0 {
-                        Text("The disk has \(OrcaMonitorFormat.size(fix.freedAtOnce)) more free.")
-                            .font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
-                    }
                 }
-            }
-            if !fix.cleaning {
+            } else {
+                OrcaMonitorBox(title: fix.safe.isEmpty ? "Nothing safe to clean right now" : "Safe to clean: it all rebuilds itself") {
+                    ForEach($fix.safe) { $ask in OrcaMonitorFixRow(ask: $ask, busy: fix.freeing) }
+                    if !fix.safe.isEmpty { footer(\.safe, button: "Clean up") }
+                }
                 OrcaMonitorBox(title: fix.asks.isEmpty ? "Nothing else to free" : "Free next? Safest first") {
                     ForEach($fix.asks) { $ask in OrcaMonitorFixRow(ask: $ask, busy: fix.freeing) }
-                    if !fix.asks.isEmpty { footer }
+                    if !fix.asks.isEmpty { footer(\.asks, button: "Free ticked") }
                 }
             }
         }
-        .animation(.easeOut(duration: 0.2), value: fix.cleaning)
+        .animation(.easeOut(duration: 0.2), value: fix.loading)
     }
 
-    private var footer: some View {
-        let picked = fix.asks.filter(\.picked).count
+    private func footer(_ list: ReferenceWritableKeyPath<OrcaMonitorFix, [OrcaMonitorFix.Ask]>, button: String) -> some View {
+        let items = fix[keyPath: list]
+        let picked = items.filter(\.picked).count
+        let bytes = fix.pickedBytes(items)
         return HStack {
-            Text(picked == 0 ? "Tick what to free." : "\(picked) ticked\(fix.pickedBytes > 0 ? " · about \(OrcaMonitorFormat.size(fix.pickedBytes))" : "")")
+            Text(picked == 0 ? "Tick what to free." : "\(picked) ticked\(bytes > 0 ? " · about \(OrcaMonitorFormat.size(bytes))" : "")")
                 .font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
             Spacer()
-            OrcaMonitorButton(title: fix.freeing ? "Freeing…" : "Free ticked") { fix.freePicked() }
-                .disabled(picked == 0 || fix.freeing)
-                .opacity(picked == 0 ? 0.5 : 1)
+            OrcaMonitorButton(title: fix.freeing ? "Freeing…" : bytes > 0 ? "\(button) · \(OrcaMonitorFormat.size(bytes))" : button) {
+                fix.free(list)
+            }
+            .disabled(picked == 0 || fix.freeing)
+            .opacity(picked == 0 ? 0.5 : 1)
         }
         .padding(.top, 4)
-    }
-
-    private func line(_ icon: String, _ text: String, _ color: Color) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: icon).font(.system(size: 10, weight: .bold)).foregroundStyle(color)
-            Text(text).font(.system(size: 12)).foregroundStyle(WexTheme.textPrimary)
-        }
     }
 }
 
