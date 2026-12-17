@@ -109,8 +109,13 @@ if [ -f "$RECORD" ]; then
 fi
 # A Mac that dozes off mid-build takes many times as long.
 caffeinate -i -w $$ &
-macos/engine.sh --release
 mkdir -p macos/build
+# What this install holds, for the Installer card's "Installing" column:
+# there only while it runs.
+INSTALLING="$ROOT/macos/build/installing"
+trap 'rm -f "$INSTALLING"' EXIT
+printf 'pid=%s\ncommit=%s\nat=%s\n' "$$" "$(git rev-parse HEAD)" "$(date +%s)" > "$INSTALLING"
+macos/engine.sh --release
 # The commit goes in the app, so the What's New card knows each build.
 COMMIT=$(git rev-parse --short HEAD)
 # The scheme turns code coverage on for every build. An instrumented Wex
