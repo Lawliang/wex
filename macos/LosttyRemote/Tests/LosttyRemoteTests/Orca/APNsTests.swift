@@ -13,6 +13,16 @@ struct APNsTests {
         return Data(base64Encoded: text).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
     }
 
+    @Test func deviceTokensMustBeHex() {
+        for value in ["", "ab/cd", "01?x", "zz"] {
+            var invalid = phone
+            invalid.token = value
+            #expect(throws: URLError.self) {
+                try APNs.request(.dismiss(UUID()), badge: nil, to: invalid, providerToken: "JWT")
+            }
+        }
+    }
+
     @Test func theProviderTokenIsAnES256JWTAppleCanCheck() throws {
         let issued = Date(timeIntervalSince1970: 2_000_000_000)
         let jwt = try APNs.providerToken(keyPEM: key.pemRepresentation, keyID: "KEY1234567", teamID: "TEAM123456", issuedAt: issued)

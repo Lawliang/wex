@@ -90,10 +90,12 @@ final class OrcaPushKeeper: ObservableObject {
         }
     }
 
-    private func review(_ log: NoteLog, tokens: [APNs.PhoneToken], openOnPhone: Set<String>) {
+    private typealias TokenFile = (phone: APNs.PhoneToken, source: URL)
+
+    private func review(_ log: NoteLog, tokens: [TokenFile], openOnPhone: Set<String>) {
         let moment = PushMoment(now: Date(), macIdle: Self.macIdle(), openOnPhone: openOnPhone)
         var changed = false
-        for phone in tokens {
+        for (phone, source) in tokens {
             let delivery = phoneSettings[phone.phoneID]?.settings.waiting ?? .wave
             var ledger = ledgers[phone.phoneID] ?? PushLedger()
             let outs = ledger.review(log, delivery: delivery, settings: settings, at: moment)
@@ -101,12 +103,12 @@ final class OrcaPushKeeper: ObservableObject {
             ledgers[phone.phoneID] = ledger
             changed = true
             let badge = log.unreadCount(showing: phoneSettings[phone.phoneID]?.settings.shown ?? [.waiting, .build])
-            for out in outs { deliver(out, badge: badge, to: phone) }
+            for out in outs { deliver(out, badge: badge, to: phone, source: source) }
         }
         if changed { save(ledgers, to: ledgerURL) }
     }
 
-    private func deliver(_ out: PushOut, badge: Int, to phone: APNs.PhoneToken) {
+    private func deliver(_ out: PushOut, badge: Int, to phone: APNs.PhoneToken, source: URL) {
         let what: String
         switch out {
         case .alert(let alert): what = "\(alert.attention.title): \(alert.title) · \(alert.body)"
@@ -122,7 +124,8 @@ final class OrcaPushKeeper: ObservableObject {
                 switch APNs.answer(status: (response as? HTTPURLResponse)?.statusCode ?? 0, body: body) {
                 case .sent: note("Sent to \(phone.name) · \(what)")
                 case .tokenGone:
-                    try? FileManager.default.removeItem(at: phonesFolder.appendingPathComponent("\(phone.phoneID).json"))
+                    guard Self.load(APNs.PhoneToken.self, from: source) == phone else { return }
+                    _ = unlink(source.path)
                     note("\(phone.name) no longer takes pushes; it sends a new token when push is turned on again")
                 case .failed(let reason): note("Apple refused it (\(reason)) · \(what)")
                 }
@@ -149,11 +152,13 @@ final class OrcaPushKeeper: ObservableObject {
         if recent.count > 20 { recent.removeLast(recent.count - 20) }
     }
 
-    private func loadTokens() -> [APNs.PhoneToken] {
+    private func loadTokens() -> [TokenFile] {
         let files = (try? FileManager.default.contentsOfDirectory(at: phonesFolder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "json" && !$0.lastPathComponent.hasPrefix(".") }
-            .compactMap { Self.load(APNs.PhoneToken.self, from: $0) }
-            .sorted { $0.phoneID < $1.phoneID }
+            .compactMap { url -> TokenFile? in
+                Self.load(APNs.PhoneToken.self, from: url).map { (phone: $0, source: url) }
+            }
+            .sorted { $0.phone.phoneID < $1.phone.phoneID }
     }
 
     private func writeStatus() {
