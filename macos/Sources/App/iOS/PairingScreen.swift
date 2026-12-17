@@ -1,5 +1,6 @@
 #if os(iOS)
 import AVFoundation
+import LosttyRemote
 import SwiftUI
 import UIKit
 
@@ -8,6 +9,19 @@ struct PairingScreen: View {
     @EnvironmentObject private var store: MobileStore
     @Environment(\.dismiss) private var dismiss
     @State private var cameraAllowed: Bool?
+
+    @State private var proposed: PairingPayload?
+
+    private func consider(_ link: String, scanned: Bool = false) {
+        guard proposed == nil else { return }
+        if (!scanned || store.settings.paired),
+           let url = URL(string: link.trimmingCharacters(in: .whitespacesAndNewlines)),
+           let payload = try? PairingPayload(url: url) {
+            proposed = payload
+        } else {
+            Task { await store.pair(link: link) }
+        }
+    }
 
     var body: some View {
         ZStack {
@@ -84,6 +98,17 @@ struct PairingScreen: View {
         .sensoryFeedback(.success, trigger: store.pairing == .done) { _, done in done }
         .losttyScreen()
         .navigationTitle("Pair with Mac")
+        .alert("Pair with this Mac?", isPresented: Binding(
+            get: { proposed != nil }, set: { if !$0 { proposed = nil } }
+        ), presenting: proposed) { payload in
+            Button("Cancel", role: .cancel) {}
+            Button(store.settings.paired ? "Replace Mac" : "Pair") {
+                Task { await store.pair(link: payload.url.absoluteString) }
+            }
+        } message: { payload in
+            Text("Mac: \(payload.name)\nUser: \(payload.user)" +
+                 (store.settings.paired ? "\nThis replaces your pairing with \(store.settings.host)." : ""))
+        }
         .toolbar {
             // Once paired there's nothing to cancel: Done closes it.
             if store.pairing != .done {
@@ -122,7 +147,7 @@ struct PairingScreen: View {
     private func pasteButton(_ kind: LosttyButtonStyle.Kind) -> some View {
         Button("Paste Pairing Link") {
             let link = UIPasteboard.general.string ?? ""
-            Task { await store.pair(link: link) }
+            consider(link)
         }
         .buttonStyle(.lostty(kind, fullWidth: kind == .primary))
     }
@@ -131,7 +156,7 @@ struct PairingScreen: View {
     /// until the camera may be used.
     @ViewBuilder private var viewfinder: some View {
         if QRScannerView.isSupported && cameraAllowed == true {
-            QRScannerView { link in Task { await store.pair(link: link) } }
+            QRScannerView { link in consider(link, scanned: true) }
                 .clipShape(RoundedRectangle(cornerRadius: LosttyTheme.radius, style: .continuous))
                 .overlay(ViewfinderBrackets().stroke(LosttyTheme.accent,
                                                      style: StrokeStyle(lineWidth: 4, lineCap: .round)))
@@ -160,7 +185,7 @@ struct PairingScreen: View {
     /// Pairs with a link the Camera app opened Lostty with.
     private func startPendingLink() {
         guard let link = store.takePendingPairingLink() else { return }
-        Task { await store.pair(link: link) }
+        consider(link)
     }
 }
 

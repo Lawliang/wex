@@ -1,3 +1,0 @@
-82
-02:59
-Almost every side menu metric, color, pill, search panel, and hidden chrome detail matches closely, but the block WEX logo did not appear in a07-logo-block, the minimap focus outline is on zsh ~ instead of c1 with the initial viewport clipped at the top, and the 3rd search suggestion differs.

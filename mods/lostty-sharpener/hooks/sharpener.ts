@@ -8,7 +8,6 @@ import type { Register } from 'claude-code'
 // which also tells the pane: that a prompt is being read, then what became of
 // it, so it can show yours next to the rewrite. Any failure sends the prompt
 // as typed.
-// Design: docs/superpowers/specs/2026-11-13-lostty-prompt-sharpener-design.md
 
 const CHECK_MODEL = 'haiku'
 const REWRITE_MODEL = 'sonnet'

@@ -7,7 +7,6 @@ import { card, line, lines, mood, past, took, tone, type Call, type Line, type M
 // stay behind ctrl+o.
 // It only draws rows: it never touches the reply as it streams, the tools or
 // what Claude remembers, so a fault here costs a plain row and nothing else.
-// Design: docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md
 
 // The engine's own drawing says more, or asks you something.
 const UNTOUCHED = new Set(['AskUserQuestion', 'ExitPlanMode', 'TodoWrite'])

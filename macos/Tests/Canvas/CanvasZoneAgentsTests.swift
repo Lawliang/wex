@@ -131,13 +131,13 @@ struct CanvasZoneAgentsTests {
     }
 
     @Test func aPaneKeepsItsLastThreeClaimsNewestFirstEachOnce() {
-        var claims = CanvasModel.claimed([], adding: "Karaoke")
-        claims = CanvasModel.claimed(claims, adding: "Happy Bird")
-        claims = CanvasModel.claimed(claims, adding: "karaoke")
-        #expect(claims == ["karaoke", "Happy Bird"])
+        var claims = CanvasModel.claimed([], adding: "Studio")
+        claims = CanvasModel.claimed(claims, adding: "Blue Sky")
+        claims = CanvasModel.claimed(claims, adding: "studio")
+        #expect(claims == ["studio", "Blue Sky"])
         claims = CanvasModel.claimed(claims, adding: "Rooms")
         claims = CanvasModel.claimed(claims, adding: "Theater")
-        #expect(claims == ["Theater", "Rooms", "karaoke"])
+        #expect(claims == ["Theater", "Rooms", "studio"])
         #expect(CanvasModel.claimed(claims, adding: "  ") == claims)
     }
 
@@ -252,11 +252,11 @@ struct CanvasZoneAgentsTests {
         store.replaceSay(pane, "You've left zone Onboarding.")
         store.replaceSay(pane, "You're now in zone Textberry.")
         store.writeAllow(pane, target: "lostty-a9")
-        store.writeClaims(pane, ["Karaoke", "Happy Bird"])
-        #expect(store.claims() == [pane: ["Karaoke", "Happy Bird"]])
+        store.writeClaims(pane, ["Studio", "Blue Sky"])
+        #expect(store.claims() == [pane: ["Studio", "Blue Sky"]])
         store.writeClaims(pane, [])
         #expect(store.claims().isEmpty)
-        store.writeClaims(pane, ["Karaoke"])
+        store.writeClaims(pane, ["Studio"])
 
         let url = store.panes.appendingPathComponent("\(pane.uuidString).zone.json")
         let json = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
