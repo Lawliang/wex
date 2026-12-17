@@ -27,7 +27,7 @@ struct OrcaMonitorView: View {
                     switch tab {
                     case .now: OrcaMonitorNow(model: model, reading: reading, open: open, fix: { startFix(reading) })
                     case .fix: if let fix { OrcaMonitorFixPage(fix: fix) }
-                    default: OrcaMonitorDetail(model: model, reading: reading, tab: tab)
+                    default: OrcaMonitorDetail(model: model, reading: reading, tab: tab) { startFix(reading, only: $0) }
                     }
                 } else {
                     Text("Reading the Mac…").font(.system(size: 12)).foregroundStyle(WexTheme.textSecondary)
@@ -83,8 +83,10 @@ struct OrcaMonitorView: View {
     }
 
     /// A fresh Fix each time: it frees what's safe at once, then lists the rest.
-    private func startFix(_ reading: OrcaMonitorReading) {
-        if fix == nil || !opened.contains(.fix) { fix = OrcaMonitorFix(reading: reading) }
+    private func startFix(_ reading: OrcaMonitorReading, only area: OrcaMonitorFix.Area? = nil) {
+        if fix == nil || !opened.contains(.fix) || area.map({ fix?.areas != [$0] }) == true {
+            fix = OrcaMonitorFix(reading: reading, only: area)
+        }
         open(.fix)
     }
 
