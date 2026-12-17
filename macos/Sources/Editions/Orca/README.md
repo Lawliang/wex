@@ -292,6 +292,8 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   the window; Esc, × or a click outside closes it. Showing a page again
   marks it new and reloads it if it's open. Right-click a page to remove
   it from the list. The page can't reach the internet.
+  A page made from one of the owner's templates has its own icon color:
+  pink for a UI design, orange for an Explainer, teal for a VFX design.
 - **Past sessions.** Right-click a zone to see its folder's earlier Claude
   conversations and resume one.
 - **Resolve conflicts.** When a merge or rebase stops on conflicts, the

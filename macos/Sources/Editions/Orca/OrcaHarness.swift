@@ -28,7 +28,7 @@ enum OrcaHarness {
         project's manager to put it on the board as a ticket. To show the owner a chart, table or diagram, \
         write it as an HTML file and run `wex +visual <file>`: it's listed under your \
         terminal in the side menu, its icon colored by kind, and the owner opens it from there. Give \
-        `--category "UI design"` for a screen mockup and `--category Explainer` for an explainer page; \
+        `--category "UI design"` for a screen mockup, `--category Explainer` for an explainer page and `--category "VFX design"` for takes on an animation; \
         leave it out for any other page. Before a new \
         file, run `wex +visual --list` for your terminal's pages and ask: is one about the same feature (a shared \
         area like "side menu" isn't enough)? Is this a direct iteration or branch of it, or built on what it \
