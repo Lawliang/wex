@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The approved chibi axolotl (docs/superpowers/specs/assets/lostty-chibi-axolotl.svg),
+/// The approved chibi axolotl,
 /// drawn in a 100×100 box with y down.
 enum AxolotlGeometry {
     /// One gill petal: an ellipse centred at (x, y), turned by `rotation` degrees.

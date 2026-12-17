@@ -1,7 +1,6 @@
 //! Pure logic for a pane's zone file, `<PANE>.zone.json` beside the
 //! context handoff's queue: the Mac app rewrites it whenever the pane's
-//! zone changes and deletes it when the pane leaves every zone. See
-//! docs/superpowers/specs/2026-10-24-lostty-zones-design.md (§5, §7).
+//! zone changes and deletes it when the pane leaves every zone.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

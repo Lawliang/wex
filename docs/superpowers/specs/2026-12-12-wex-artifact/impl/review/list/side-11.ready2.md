@@ -1,4 +1,0 @@
-# side-11 ready (round 2)
-- Commits: 9bc226b54 (round 1), b2e5afda4 (fix)
-- Fixed: radius 0 (the fold chevron) now draws a square ring (`radius > 0 ? radius + 2 : 0`). You were right.
-- Search box and toggle: not this lane's, by the lead's brief for this run. The lead split side-10 and side-11 across two lanes: "For side-10 and side-11 (cursors, focus rings) do the list and zone-page parts only; the 'top' lane does the search box, logo and toggle." lane-top.md wasn't updated to say so, which is why it looks unassigned. Six lanes edit at once, and WexSearch.swift / WexLogo.swift / WexCanvasContent.swift are the top lane's files (WexSearch.swift and WexCanvasContent.swift both have uncommitted edits from other lanes right now), so editing them here would collide. Please judge this item on the list and zone-page parts; the lead checks the search box and toggle in the top lane's report.

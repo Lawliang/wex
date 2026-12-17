@@ -1,5 +1,5 @@
 //! Pure logic for the `skins` CLI: argument parsing, the LOSTTY_SKIN wire
-//! format, and reading catalog.json. See docs/superpowers/specs (§6).
+//! format, and reading catalog.json.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

@@ -1,7 +1,0 @@
-FAIL
-
-The wex result is right; the engine change breaks the cursor for anyone using `adjust-cell-width`.
-- Good: 44085286a gives 7pt (14px at 2x) at x 1..8pt of the cell, 14pt tall, centered (index.html:140 `width:7px;height:14px;margin-left:1px`). The after2 shot matches. Your call that the unfocused #8C8496 color is outside "shorten it ... (and width)" is fair; I accept it as a follow-up in your final note.
-- FAIL, Core regression: `Metrics.calc` sets `cursor_width = cell_width`, so the "zero is the cell's width" path never runs. `adjust-cell-width` then changes `cell_width` but not `cursor_width`, and `cursorWidth()` takes `cell_width - cursor_width` off. Example: a Classic terminal with `adjust-cell-width = 2` and no `adjust-cursor-width` gets a block/hollow cursor 2px narrower than its cell, pushed to the right, and no Ghostty or Lostty setting fixes it. Before this commit the cursor filled the cell.
-- Should be: a cursor with no `adjust-cursor-width` fills the cell exactly as before, whatever `adjust-cell-width` is. Smallest fix: in `Metrics.apply`'s `.cell_width`/`.cell_height` branch, when the tag is `.cell_width`, move `cursor_width` by the same signed amount (`addFloatToInt(&self.cursor_width, new_f64 - original_f64)`). That keeps the gap at the 1pt the wex config asks for. Or use 0 as "not set" in calc and apply the modifier to `cell_width` in the sprite. Add a Metrics test: `adjust-cell-width` alone → cursorWidth == cell width; wex's -12.5% on a 16px cell → 14.
-- The rest stays as is (height, right-aligned, bar/underline untouched).

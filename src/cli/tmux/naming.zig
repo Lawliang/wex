@@ -1,6 +1,5 @@
 //! Session names on Lostty's tmux: each session is named after the project
-//! its shell is in, so the phone can list sessions by project. See
-//! docs/superpowers/specs/2026-10-09-lostty-mobile-design.md (§2, Naming).
+//! its shell is in, so the phone can list sessions by project.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

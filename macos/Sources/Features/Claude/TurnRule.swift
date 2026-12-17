@@ -5,7 +5,6 @@ import Foundation
 /// its words alone. On 195 of the owner's messages it had never seen, it
 /// kept the right ask up for 84%; so the pin always shows the newest words
 /// too, and keeps the ask before.
-/// Design: docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md
 enum TurnRule {
     enum Reading: Equatable, Sendable {
         /// Takes the pin.
