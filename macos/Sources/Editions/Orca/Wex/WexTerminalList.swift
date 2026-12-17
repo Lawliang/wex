@@ -21,6 +21,8 @@ final class WexListModel: ObservableObject {
     @Published private(set) var folded: Set<String>
     /// The terminals whose pages show under their rows.
     @Published private(set) var expanded: Set<UUID>
+    /// The terminals showing all their pages, not just the first `WexMorePages.shown`; until Wex quits.
+    @Published var allPages: Set<UUID> = []
     /// The order zones are listed in, as dragged by their headers; a zone not in it follows by name.
     @Published private(set) var zoneOrder: [UUID]
     /// A zone header being dragged: which, and where the pointer started and is, in the zone list.
