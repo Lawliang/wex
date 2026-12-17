@@ -36,6 +36,9 @@ struct PairingPayloadTests {
     @Test func refusesBadFields() {
         let ecdsa = String(String(openSSHPublicKey: NIOSSHPrivateKey(p256Key: P256.Signing.PrivateKey()).publicKey)
             .split(separator: " ")[1])
+        for name in ["example.org", "a..ts.net", "-mac.ts.net", "user@mac.ts.net", "mac.ts.net.example.org"] {
+            #expect(throws: PairingError.invalidLink) { try payload(name: name) }
+        }
         #expect(throws: PairingError.invalidLink) { try payload(name: "") }
         #expect(throws: PairingError.invalidLink) { try payload(name: "my mac") }
         #expect(throws: PairingError.invalidLink) { try payload(ip: "not-an-ip") }
