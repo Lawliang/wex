@@ -1,8 +1,0 @@
-Area A round 2 shots: shots/A-r2-{a02-side,a03-side-status,a04-rowclick,a06-hidden,a07-logo-tile,a07-logo-block,a08-search,a09-zonepage}.png
-Artifact LEFT, app RIGHT, same 2x scale.
-Changed since r1: c1 focused by clicking its card (no pan before a02/a03); logo pressed correctly (block WEX shows);
-New agent button 39pt with 3/2 dashes; zone/card flash rings, toasts and new-agent placement added (not in these stills).
-Test data, not bugs: ages (1m vs 4m/12m), "canvas pan perf" waits instead of sleeping (no asleep state without a real
-conversation), no branch line or manager pill on the zone page (no git repo / manager in the test home), ticket
-prefix WE (from the fixture zone name), cards show "No agent", card sizes (canvas slice, inventory C7), the third
-suggestion is about the artifact's sample data.

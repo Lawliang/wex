@@ -1,8 +1,7 @@
 # Orca edition: overnight run
 
 Owner's goal (2026-11-02): by morning, `edition/orca` holds the Orca edition of Lostty
-Beta: every wave of "Bringing Orca into Lostty" (Orca Teardown artifact,
-https://claude.ai/artifact/42sT8R5oBJoLeNEvrKyz3X) built end to end, front end
+Beta: every wave of "Bringing Orca into Lostty" built end to end, front end
 included, adapted to the canvas. Owner is asleep: every question takes the
 recommended answer. Don't stop until done.
 

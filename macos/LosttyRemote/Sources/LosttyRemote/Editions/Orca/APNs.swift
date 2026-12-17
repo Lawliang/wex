@@ -44,7 +44,9 @@ public enum APNs {
 
     public static func request(_ out: PushOut, badge: Int?, to phone: PhoneToken, providerToken: String) throws -> URLRequest {
         let host = phone.sandbox ? "api.sandbox.push.apple.com" : "api.push.apple.com"
-        var request = URLRequest(url: URL(string: "https://\(host)/3/device/\(phone.token)")!)
+        guard !phone.token.isEmpty, phone.token.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+              let url = URL(string: "https://\(host)/3/device/\(phone.token)") else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("bearer \(providerToken)", forHTTPHeaderField: "authorization")
         request.setValue(topic, forHTTPHeaderField: "apns-topic")

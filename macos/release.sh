@@ -12,11 +12,11 @@ set -eu
 cd "$(dirname "$0")/.."
 export PATH="$(brew --prefix zig@0.15)/bin:$PATH"
 
-TEAM=K85Z63QH48
+TEAM=${WEX_TEAM_ID:?Set WEX_TEAM_ID to your Apple Developer team ID}
 REPO=Lawliang/wex
 FEED="https://github.com/$REPO/releases/latest/download/appcast.xml"
 BETA_FEED="https://github.com/$REPO/releases/download/beta/appcast-beta.xml"
-PROFILE=lostty-notary
+PROFILE=${WEX_NOTARY_PROFILE:?Set WEX_NOTARY_PROFILE to your notarytool keychain profile}
 PLIST=macos/Lostty-Info.plist
 OUT="$PWD/macos/build/release"
 DERIVED="$OUT/DerivedData"
@@ -160,7 +160,7 @@ build_dmg() {
   mkdir -p "$DIR"
   xcodebuild archive -project macos/Lostty.xcodeproj -scheme Lostty -configuration Release \
     -destination generic/platform=macOS -archivePath "$DIR/Wex.xcarchive" -derivedDataPath "$DERIVED" \
-    -allowProvisioningUpdates DEVELOPMENT_TEAM=$TEAM CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
+    -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development" \
     MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" LOSTTY_UPDATE_FEED="$CH_FEED" \
     LOSTTY_BUILD_COMMIT="$(git rev-parse --short "$COMMIT")" \
     ENABLE_CODE_COVERAGE=NO CLANG_COVERAGE_MAPPING=NO "$@" \

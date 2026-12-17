@@ -8,20 +8,24 @@ public final class KnownHosts: @unchecked Sendable {
     public enum Verdict: Equatable {
         case trusted
         case unknown
+        case unreadable
         case changed(pinned: String)
     }
 
+    let requirePin: Bool
     private let fileURL: URL
     private let lock = NSLock()
 
-    public init(fileURL: URL) {
+    public init(fileURL: URL, requirePin: Bool = false) {
+        self.requirePin = requirePin
         self.fileURL = fileURL
     }
 
     public func verdict(host: String, port: Int, key: String) -> Verdict {
         lock.lock()
         defer { lock.unlock() }
-        guard let pinned = load()[Self.label(host, port)] else { return .unknown }
+        guard let pins = try? load() else { return .unreadable }
+        guard let pinned = pins[Self.label(host, port)] else { return .unknown }
         return pinned == key ? .trusted : .changed(pinned: pinned)
     }
 
@@ -29,7 +33,7 @@ public final class KnownHosts: @unchecked Sendable {
     public func trust(host: String, port: Int, key: String) throws {
         lock.lock()
         defer { lock.unlock() }
-        var pins = load()
+        var pins = try load()
         let label = Self.label(host, port)
         guard pins[label] == nil else { return }
         pins[label] = key
@@ -41,7 +45,7 @@ public final class KnownHosts: @unchecked Sendable {
     public func pin(host: String, port: Int, key: String) throws {
         lock.lock()
         defer { lock.unlock() }
-        var pins = load()
+        var pins = try load()
         pins[Self.label(host, port)] = key
         try save(pins)
     }
@@ -58,7 +62,7 @@ public final class KnownHosts: @unchecked Sendable {
     public func forget(host: String, port: Int) throws {
         lock.lock()
         defer { lock.unlock() }
-        var pins = load()
+        var pins = try load()
         guard pins.removeValue(forKey: Self.label(host, port)) != nil else { return }
         try save(pins)
     }
@@ -69,8 +73,10 @@ public final class KnownHosts: @unchecked Sendable {
         host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"
     }
 
-    private func load() -> [String: String] {
-        guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return [:] }
+    private func load() throws -> [String: String] {
+        let text: String
+        do { text = try String(contentsOf: fileURL, encoding: .utf8) }
+        catch CocoaError.fileReadNoSuchFile { return [:] }
         var pins: [String: String] = [:]
         for line in text.split(separator: "\n") {
             guard let space = line.firstIndex(of: " ") else { continue }

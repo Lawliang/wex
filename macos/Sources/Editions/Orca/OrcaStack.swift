@@ -277,7 +277,7 @@ final class OrcaStackModes: ObservableObject {
     }
 }
 
-/// The Quiet Precision design's colors (design-handoff/quiet-precision).
+/// The Quiet Precision design's colors.
 enum OrcaLook {
     static let text = Color(red: 0xE8 / 255, green: 0xE2 / 255, blue: 0xEE / 255)
     static let meta = Color(red: 0xA3 / 255, green: 0x9B / 255, blue: 0xA9 / 255)

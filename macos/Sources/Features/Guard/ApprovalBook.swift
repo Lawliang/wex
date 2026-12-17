@@ -21,6 +21,7 @@ struct ApprovalBook: Codable, Equatable, Sendable {
     static let approvalLifetime: TimeInterval = 10 * 60
     static let requestLifetime: TimeInterval = 60 * 60
     static let historyLimit = 100
+    static let pendingLimit = 32
 
     private(set) var requests: [GuardRequest] = []
     private(set) var nextID = 1
@@ -41,6 +42,7 @@ struct ApprovalBook: Codable, Equatable, Sendable {
         if let open = requests.first(where: { $0.state == .pending && $0.check.key == c.key }) {
             return (.deny(open.id), false)
         }
+        guard pending.count < Self.pendingLimit else { return (.deny(0), false) }
         let id = nextID
         nextID += 1
         requests.append(GuardRequest(id: id, check: c, created: now, state: .pending, decided: nil))
