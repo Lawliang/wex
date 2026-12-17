@@ -232,6 +232,7 @@ struct WexDesignBar: View {
                 .padding(8).background(RoundedRectangle(cornerRadius: 7).fill(Color(losttyHex: 0x0E0C11)))
                 .focused($typing)
                 .onSubmit(save)
+                .backport.onKeyPress(.return) { _ in save(); return .handled }
             HStack(spacing: 6) {
                 WexDesignChoice(title: "Keep", color: Color(losttyHex: 0x3FB27F), on: keep) { keep = true }
                 WexDesignChoice(title: "Change", color: Color(losttyHex: 0xE0A93B), on: !keep) { keep = false }
@@ -288,7 +289,7 @@ struct WexDesignBar: View {
 }
 
 /// A button in the design bar: a soft tile under the pointer, pressed in, the pointing hand, a tap.
-private struct WexDesignButton: View {
+struct WexDesignButton: View {
     let symbol: String
     let title: String
     var on = false
