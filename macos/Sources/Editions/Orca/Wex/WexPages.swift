@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CryptoKit
 import SwiftUI
 
@@ -105,6 +106,9 @@ final class WexPages: ObservableObject {
     }
 
     func pages(of pane: UUID) -> [Page] { byPane[pane] ?? [] }
+
+    /// The terminal a page is listed under.
+    func pane(of path: String) -> UUID? { byPane.first { $0.value.contains { $0.path == path } }?.key }
 
     /// Whether a page is still in use, or cleanup would archive it.
     enum Use { case inUse, done, stale }
@@ -488,6 +492,13 @@ final class WexPagePopup: NSView {
     /// The green button's state: the page fills the window.
     private var filled = false
     private static let headerHeight: CGFloat = 40
+    /// A UI design page's notes, its Mark and Reshoot bar, and the layer boxes are dragged on.
+    private var design: WexDesignNotes?
+    private var designBar: FirstClickHost<WexDesignBar>?
+    private let markLayer = WexMarkLayer()
+    private var designWatch: AnyCancellable?
+    /// Types a message into the terminal a page is listed under: that terminal's name, or nil.
+    var sendToMaker: (_ listed: String, _ text: String) -> String? = { _, _ in nil }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -537,6 +548,7 @@ final class WexPagePopup: NSView {
         }
         title.stringValue = text
         showStar()
+        showDesignBar()
         needsLayout = true
         if isHidden {
             alphaValue = 0
@@ -577,6 +589,7 @@ final class WexPagePopup: NSView {
                 self.window?.invalidateCursorRects(for: self)
                 self.view?.removeFromSuperview()
                 self.view = nil
+                self.showDesignBar()
             }
         })
     }
@@ -636,6 +649,55 @@ final class WexPagePopup: NSView {
         let inset = max(lights.frame.maxX, width - starButton.frame.minX) + 14
         title.frame = NSRect(x: inset, y: 11, width: max(width - inset * 2, 0), height: 18)
         view?.frame = NSRect(x: 0, y: Self.headerHeight, width: width, height: height - Self.headerHeight)
+        markLayer.frame = view?.frame ?? .zero
+        if let designBar {
+            let size = designBar.fittingSize
+            designBar.frame = NSRect(x: width - size.width, y: height - size.height, width: size.width, height: size.height)
+        }
+    }
+
+    /// A UI design page gets Mark and Reshoot at its bottom right; any other page doesn't.
+    private func showDesignBar() {
+        let page = listed.flatMap { WexPages.shared.page($0) }
+        guard let view, let listed, let page, page.group == .uiDesign else {
+            designBar?.removeFromSuperview()
+            designBar = nil
+            design = nil
+            designWatch = nil
+            markLayer.removeFromSuperview()
+            return
+        }
+        if design?.page == view.page { return }
+        let notes = WexDesignNotes(page: view.page)
+        notes.redraw = { [weak view, weak notes] in
+            guard let notes else { return }
+            view?.web.evaluateJavaScript(notes.script)
+        }
+        notes.send = { [weak self] text in self?.sendToMaker(listed, text) }
+        view.loaded = { [weak notes] in notes?.redraw() }
+        design = notes
+        markLayer.web = view.web
+        markLayer.notes = notes
+        markLayer.removeFromSuperview()
+        markLayer.isHidden = true
+        panel.addSubview(markLayer)
+        designBar?.removeFromSuperview()
+        let bar = FirstClickHost(rootView: WexDesignBar(notes: notes))
+        panel.addSubview(bar)
+        designBar = bar
+        // Marking shows the layer; the bar's size follows what it shows.
+        designWatch = notes.objectWillChange.sink { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, let notes = self.design else { return }
+                    self.markLayer.isHidden = !notes.marking
+                    if notes.draft == nil { self.markLayer.clear() }
+                    self.window?.invalidateCursorRects(for: self.markLayer)
+                    self.needsLayout = true
+                }
+            }
+        }
+        notes.redraw()
     }
 
     /// A click on the dimmed canvas closes the page; one on the page goes to it.
