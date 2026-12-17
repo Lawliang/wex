@@ -30,6 +30,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                if !LosttyEdition.current.isCore { MonitorSection() }
                 Section("Sleep") {
                     Picker("Put idle Claude terminals to sleep", selection: $sleep.minutes) {
                         ForEach(SleepPreferences.choices, id: \.self) { minutes in
@@ -94,6 +95,33 @@ struct SettingsView: View {
 /// Font, size and line spacing for every terminal, and so for Claude Code
 /// and the other agents that run in one.
 /// F1–F9: a message typed into the focused terminal, then Return.
+/// How much a Monitor terminal reads: the whole Mac, or only Wex's own terminals.
+private struct MonitorSection: View {
+    @AppStorage(MonitorDetail.key, store: .ghostty) private var detail = MonitorDetail.comprehensive.rawValue
+
+    var body: some View {
+        Section("Monitor") {
+            Picker("Detail", selection: $detail) {
+                ForEach(MonitorDetail.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            Text(detail == MonitorDetail.lean.rawValue
+                 ? "Wex's own terminals only, and the meters. Lightest on the Mac."
+                 : "Also every app's memory and, when you press Measure, every folder on the disk.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// A Monitor terminal's detail, chosen in Settings.
+enum MonitorDetail: String, CaseIterable {
+    case comprehensive, lean
+    static let key = "WexMonitorDetail"
+
+    var title: String { self == .lean ? "Lean" : "Comprehensive" }
+}
+
 private struct QuickMessagesSection: View {
     @ObservedObject private var quick = QuickMessagesPreferences.shared
 
