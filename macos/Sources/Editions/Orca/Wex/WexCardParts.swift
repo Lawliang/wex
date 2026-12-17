@@ -101,6 +101,47 @@ struct WexMetaLine: View {
     }
 }
 
+/// On a card dragged out of its project's zone: it still works in that project's folder. A click makes
+/// a new terminal beside it in your home folder.
+struct WexOutsideChip: View {
+    let project: String
+    let startFresh: () -> Void
+    @State private var hovered = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            startFresh()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "folder").font(.system(size: 9.5, weight: .semibold))
+                Text(hovered ? "New in ~" : "In \(project)'s folder")
+            }
+            .font(.system(size: 10.5, weight: .semibold))
+            .foregroundStyle(WexTheme.warning)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(RoundedRectangle(cornerRadius: 5).fill(WexTheme.warning.opacity(hovered ? 0.22 : 0.13)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(WexOutsideChipPress())
+        .onHover { hovered = $0 }
+        .backport.pointerStyle(.link)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovered)
+        .help("Outside every zone, but still working in \(project)'s folder. Click for a new terminal in your home folder.")
+        .accessibilityLabel("Still in \(project)'s folder. New terminal in your home folder")
+    }
+}
+
+private struct WexOutsideChipPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+    }
+}
+
 /// A card header's second line: the terminal's name.
 struct WexTitleLine: View {
     let title: String

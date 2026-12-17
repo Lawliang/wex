@@ -47,6 +47,8 @@ final class CardView: NSView, CanvasStacked {
     private let tint = CardTintView()
     /// Orca: an Installer terminal's install queue, in its card's right quarter.
     private var installQueue: OrcaInstallQueuePanel?
+    /// Orca: a Monitor terminal's view of the Mac's load, over its shell.
+    private var monitor: OrcaMonitorPanel?
     private var jobs: AnyCancellable?
     /// The working animation over the card's edge, and what drives it.
     private let glow = CardWorkingGlow()
@@ -58,6 +60,11 @@ final class CardView: NSView, CanvasStacked {
             tint.layer?.backgroundColor = zoneTint?.withAlphaComponent(Self.tintStrength).cgColor
             // wex's cards keep their own colors, exactly.
             tint.isHidden = zoneTint == nil || LosttyWindowStyle.isMockup
+            // Zone colour (Settings → Terminal look) follows the zone.
+            if zoneTint != oldValue {
+                needsDisplay = true
+                updateGlow(ClaudeRuntime.shared.phases, CardLookPreferences.shared.animation)
+            }
         }
     }
     /// Very slight: the terminal's text keeps its colors.
@@ -95,11 +102,14 @@ final class CardView: NSView, CanvasStacked {
         }
         addSubview(glow)
         addSubview(tier)
-        glowWatch = ClaudeRuntime.shared.$phases.combineLatest(CardLookPreferences.shared.$animation)
-            .receive(on: RunLoop.main).sink { [weak self] phases, animation in self?.updateGlow(phases, animation) }
-        outlineWatch = CardLookPreferences.shared.$coralOutline.dropFirst()
-            .receive(on: RunLoop.main).sink { [weak self] _ in self?.needsDisplay = true }
-        jobs = OrcaRowTitles.shared.$rows.map { [weak card] rows in card.map { OrcaInstallQueuePanel.isInstaller($0, rows: rows) } ?? false }
+        let look = CardLookPreferences.shared
+        glowWatch = ClaudeRuntime.shared.$phases.combineLatest(look.$animation, look.$color)
+            .receive(on: RunLoop.main).sink { [weak self] phases, animation, _ in self?.updateGlow(phases, animation) }
+        outlineWatch = look.$coralOutline.map { _ in () }.merge(with: look.$color.map { _ in () }).dropFirst(2)
+            .receive(on: RunLoop.main).sink { [weak self] in self?.needsDisplay = true }
+        jobs = OrcaRowTitles.shared.$rows.map { [weak card] rows in
+            card.map { [OrcaInstallQueuePanel.isInstaller($0, rows: rows), OrcaMonitorPanel.isMonitor($0, rows: rows)] } ?? []
+        }
             .removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.needsLayout = true }
         // wex shows the tier in the header's first line, where the corner
         // badge would cover the status chip.
@@ -147,6 +157,8 @@ final class CardView: NSView, CanvasStacked {
     static func updateWindowLook(_ card: NSView, content: NSView, focused: Bool) {
         let dark = card.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         let coral = CardLookPreferences.shared.coralOutline
+        let accent = CardAccent.color(zone: (card as? CardView)?.zoneTint)
+        let coralEdge = accent.withAlphaComponent(0.6)
         layOutFocusRing(on: card)
         if LosttyWindowStyle.isMockup {
             let active = focused
@@ -155,7 +167,7 @@ final class CardView: NSView, CanvasStacked {
             content.layer?.borderWidth = LosttyWindowStyle.mockupEdgeWidth
             // CSS's border-radius: a circle's corner, not Apple's squircle.
             content.layer?.cornerCurve = .circular
-            let ring = coral ? CardCoral.base.withAlphaComponent(0.2) : activeRing.withAlphaComponent(0.24)
+            let ring = coral ? accent.withAlphaComponent(0.2) : activeRing.withAlphaComponent(0.24)
             fade(focusRing(on: card), to: (active ? ring : ring.withAlphaComponent(0)).cgColor)
             // wex's `0 10px 30px rgba(0,0,0,.45)`.
             card.layer?.shadowOffset = CGSize(width: 0, height: -10)
@@ -177,9 +189,6 @@ final class CardView: NSView, CanvasStacked {
     /// round it at .24.
     private static let activeRing = NSColor(srgbRed: 240 / 255, green: 236 / 255, blue: 244 / 255, alpha: 1)
     private static let activeEdge = activeRing.withAlphaComponent(0.8)
-    /// The coral outline's edge (Settings → Terminal look); its ring is
-    /// coral at .2.
-    private static let coralEdge = CardCoral.base.withAlphaComponent(0.6)
     private static let ringName = "wex.focusRing"
 
     /// The ring just outside a card's edge, made on first use.
@@ -232,8 +241,9 @@ final class CardView: NSView, CanvasStacked {
         // the design's border is, not drawn over their first point.
         let inner = LosttyWindowStyle.isMockup ? bounds.insetBy(dx: LosttyWindowStyle.mockupEdgeWidth, dy: LosttyWindowStyle.mockupEdgeWidth) : bounds
         header.frame = NSRect(x: inner.minX, y: inner.minY, width: inner.width, height: headerHeight)
-        terminal.frame = OrcaInstallQueuePanel.layOut(&installQueue, card: card, in: content, area: NSRect(
-            x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight)))
+        let below = NSRect(x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight))
+        terminal.frame = OrcaMonitorPanel.layOut(&monitor, card: card, in: content,
+            area: OrcaInstallQueuePanel.layOut(&installQueue, card: card, in: content, area: below))
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
         tier.frame = OrcaTierBadge.frame(in: bounds)
         glow.frame = bounds
@@ -313,7 +323,7 @@ final class CardView: NSView, CanvasStacked {
     private func updateGlow(_ phases: [UUID: TracePhase], _ animation: WorkingAnimation) {
         let rows = OrcaStack.headerRows(of: card, parents: SpawnCap.shared.parents)
         let working = rows.count <= 1 && card.surfaceTree.contains { if case .racing = phases[$0.id] { true } else { false } }
-        glow.show(working && mode == .live ? animation : .off)
+        glow.show(working && mode == .live ? animation : .off, color: CardAccent.color(zone: zoneTint))
     }
 }
 

@@ -93,8 +93,8 @@ struct WexSnapshot: Equatable {
     /// The zone and its sub-zones.
     func deep(_ id: UUID) -> [UUID] { [id] + zones.filter { $0.parent == id }.map(\.id) }
 
-    /// A zone's terminals, the busiest first: waiting on you, working, an agent that stopped, then
-    /// asleep terminals and plain shells. Each group keeps reading order: top to bottom, left to
+    /// A zone's terminals, the busiest first: waiting on you, working, an agent that stopped or
+    /// sleeps, then plain shells. Each group keeps reading order: top to bottom, left to
     /// right, then pane order.
     func panes(in zone: UUID?) -> [Pane] {
         let mine = reading.filter { $0.zone == zone }
@@ -108,8 +108,8 @@ struct WexSnapshot: Equatable {
         switch pane.status {
         case .waiting: 0
         case .working: 1
-        case .idle: pane.isShell ? 3 : 2
-        case .asleep: 3
+        // An agent that falls asleep keeps its place: only its status changes.
+        case .idle, .asleep: pane.isShell ? 3 : 2
         }
     }
 
@@ -132,6 +132,9 @@ final class WexMenuModel: ObservableObject {
     /// redraw every row mid-scroll. It catches up when the scroll ends.
     private var scrolling: Date?
     private var scrolls: [NSObjectProtocol] = []
+    /// Each pane's name while it was last awake: asleep, its title is the shell's, and the row
+    /// keeps the name it had.
+    private static var awakeNames: [UUID: String] = [:]
 
     init(canvas: CanvasController?) {
         self.canvas = canvas
@@ -213,6 +216,7 @@ final class WexMenuModel: ObservableObject {
                 let status = status(of: pane.id)
                 let agent = OrcaStack.agent(in: pane)
                 let name: String = {
+                    if status == .asleep, let name = awakeNames[pane.id] { return name }
                     if index == 0, let title = card.titleOverride, !title.isEmpty { return title }
                     let claim = canvas.featureClaims[pane.id]?.first, recap = RecapTitles.shared.titles[pane.id]
                     let title = canvas.title(of: pane)
@@ -226,6 +230,7 @@ final class WexMenuModel: ObservableObject {
                     // No title yet: the agent's own name, as its card header shows it.
                     return topic.isEmpty ? agent?.name ?? "zsh" : topic
                 }()
+                if status != .asleep { awakeNames[pane.id] = name }
                 panes.append(WexSnapshot.Pane(
                     id: pane.id, card: card.id, index: index, name: name, status: status,
                     isShell: agent == nil, agent: agent,
