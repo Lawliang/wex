@@ -166,6 +166,9 @@ final class OrcaRowTitles: ObservableObject {
     struct Row: Codable, Equatable {
         var title: String?
         var job: String?
+        /// The title is the first topic the terminal named (PaneName), not
+        /// one its opener or you gave it: a new conversation names it again.
+        var named: Bool?
     }
 
     private let url: URL
@@ -178,7 +181,36 @@ final class OrcaRowTitles: ObservableObject {
 
     /// Pane `pane`'s title; panes no longer `open` are forgotten.
     func set(_ title: String, for pane: UUID, open: Set<String>) {
-        change(pane, open: open) { $0.title = title }
+        change(pane, open: open) {
+            $0.title = title
+            $0.named = nil
+        }
+    }
+
+    /// Pane `pane`'s first topic becomes its name, unless it has one.
+    func settle(_ title: String, for pane: UUID) {
+        guard rows[pane.uuidString]?.title?.isEmpty ?? true else { return }
+        change(pane, open: Set(rows.keys)) {
+            $0.title = title
+            $0.named = true
+        }
+    }
+
+    /// Your name for pane `pane`; nil lets it name itself again.
+    func rename(_ title: String?, for pane: UUID) {
+        change(pane, open: Set(rows.keys)) {
+            $0.title = title
+            $0.named = nil
+        }
+    }
+
+    /// Pane `pane`'s conversation ended: a name it took from it goes.
+    func conversationEnded(_ pane: UUID) {
+        guard rows[pane.uuidString]?.named == true else { return }
+        change(pane, open: Set(rows.keys)) {
+            $0.title = nil
+            $0.named = nil
+        }
     }
 
     /// The job pane `pane`'s agent named; panes no longer `open` are
@@ -717,7 +749,7 @@ struct OrcaStackRowsContent: View {
             VStack(alignment: .leading, spacing: 2) {
                 let meta = WexMetaLine(job: agent == nil ? "Shell" : job(of: pane), ticket: card.ticketKey)
                 if !meta.isEmpty { meta }
-                WexTitleLine(title: title(of: pane, royal: true, agent: agent))
+                WexTitleLine(title: title(of: pane))
             }
             .orcaSmokeText()
             // wex's `.mt` is flex 1: the title runs to the next part's gap.
@@ -768,7 +800,7 @@ struct OrcaStackRowsContent: View {
             VStack(alignment: .leading, spacing: 2) {
                 let meta = WexMetaLine(job: job(of: pane))
                 if !meta.isEmpty { meta }
-                WexTitleLine(title: title(of: pane, royal: false, agent: agent))
+                WexTitleLine(title: title(of: pane))
             }
             .orcaSmokeText()
             Spacer(minLength: 6)
@@ -821,7 +853,7 @@ struct OrcaStackRowsContent: View {
                         .font(.system(size: 11.5, weight: .semibold))
                         .foregroundStyle(WexMetaLine.ink)
                 }
-                Text(title(of: pane, royal: false, agent: agent))
+                Text(title(of: pane))
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(WexTheme.textPrimary)
                     .truncationMode(.tail)
@@ -862,7 +894,7 @@ struct OrcaStackRowsContent: View {
             VStack(alignment: .leading, spacing: 2) {
                 let meta = WexMetaLine(job: agent == nil && index == 0 ? "Shell" : job(of: pane))
                 if !meta.isEmpty { meta }
-                WexTitleLine(title: title(of: pane, royal: index == 0, agent: agent))
+                WexTitleLine(title: title(of: pane))
             }
             .orcaSmokeText()
         }
@@ -918,29 +950,17 @@ struct OrcaStackRowsContent: View {
         return max(1, Int(Date().timeIntervalSince(since) / 60))
     }
 
-    private func title(of pane: Ghostty.SurfaceView, royal: Bool, agent: TerminalAgent?) -> String {
-        OrcaStack.title(of: pane, royal: royal, in: card, canvas: canvas, rows: titles.rows)
+    private func title(of pane: Ghostty.SurfaceView) -> String {
+        OrcaStack.title(of: pane, canvas: canvas, rows: titles.rows)
     }
 }
 
 extension OrcaStack {
-    /// The title a terminal's row shows in its card's header, and its arrow at the canvas's edge: the
-    /// card's own title for its first row (`royal`), else the one its opener gave it, else its
-    /// terminal's topic; its agent's name, or zsh, when that's empty.
+    /// The title a terminal's row shows in its card's header, and its arrow at the canvas's edge.
     @MainActor
-    static func title(of pane: Ghostty.SurfaceView, royal: Bool, in card: CardController,
-                      canvas: CanvasController?, rows: [String: OrcaRowTitles.Row]? = nil) -> String {
-        let rows = rows ?? OrcaRowTitles.shared.rows
-        let topic: String
-        if royal, let title = card.titleOverride {
-            topic = title
-        } else if let title = rows[pane.id.uuidString]?.title {
-            topic = title
-        } else {
-            topic = CardController.bareTopic(title: canvas?.title(of: pane) ?? pane.title,
-                                              claim: canvas?.featureClaims[pane.id]?.first, recap: RecapTitles.shared.titles[pane.id])
-        }
-        return topic.isEmpty ? agent(in: pane)?.name ?? "zsh" : topic
+    static func title(of pane: Ghostty.SurfaceView, canvas: CanvasController?,
+                      rows: [String: OrcaRowTitles.Row]? = nil) -> String {
+        PaneName.of(pane, canvas: canvas, rows: rows)
     }
 }
 

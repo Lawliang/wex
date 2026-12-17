@@ -36,14 +36,13 @@ extension CanvasController {
                   let frame = model.card(card.id)?.frame else { return nil }
             if !LosttyEdition.current.isCore, let surface = card.surfaceTree.first(where: { $0.id == pane }) {
                 // Orca: the arrow says what the card's header says for that terminal.
-                let royal = OrcaStack.rows(of: card).first === surface
                 return CanvasArrows.Target(pane: pane, frame: frame, name: nil,
-                                           title: OrcaStack.title(of: surface, royal: royal, in: card, canvas: self),
+                                           title: OrcaStack.title(of: surface, canvas: self),
                                            tint: zoneTint(of: frame))
             }
             let title = headerTitle(ofPane: pane)
             return CanvasArrows.Target(pane: pane, frame: frame, name: title?.agent,
-                                       title: title.map { CardController.bareTopic(title: $0.topic, claim: nil) },
+                                       title: title?.topic,
                                        tint: zoneTint(of: frame))
         }
     }
