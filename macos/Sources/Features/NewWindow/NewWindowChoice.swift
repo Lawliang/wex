@@ -14,7 +14,8 @@ import LosttyRemote
 enum NewWindowChoice {
     /// A new window is a card on the canvas (CanvasController.newWindow).
     static func newWindow(_ ghostty: Ghostty.App, config: Ghostty.SurfaceConfiguration?) {
-        let made = CanvasController.newWindow(ghostty, config: config)
+        // Wex: ⌘N starts fresh, outside every zone, in the home folder.
+        let made = CanvasController.show(ghostty).newCardOutside()
         ask(made.card, config: made.config)
     }
 
