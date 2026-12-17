@@ -3,6 +3,7 @@
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const command_key = @import("../command_key.zig");
 const orca = @import("../editions/orca/state.zig");
 
 pub const user_var_name = "LOSTTY_CLAUDE";
@@ -126,8 +127,9 @@ pub const action_max = 80;
 pub const denied_max = 256;
 
 /// The longest message JSON sent: Ghostty keeps an OSC 1337 of up to 2048
-/// bytes, `SetUserVar=LOSTTY_CLAUDE=` and the JSON's base64 included.
-pub const json_max = 1500;
+/// bytes, `SetUserVar=LOSTTY_CLAUDE=`, its signature and the JSON's base64
+/// included.
+pub const json_max = 1476;
 
 /// The longest conversation file path sent, in bytes; a longer one is
 /// dropped rather than cut.
@@ -670,16 +672,19 @@ fn encodeJson(alloc: Allocator, state: State, detail: Detail) ![]u8 {
 }
 
 /// OSC 1337 SetUserVar setting `name` to `json` (base64-encoded on the
-/// wire). With `tmux`, wrapped in tmux's DCS passthrough.
+/// wire), signed so the app knows it's ours. With `tmux`, wrapped in tmux's
+/// DCS passthrough.
 pub fn encodeUserVar(alloc: Allocator, name: []const u8, json: []const u8, tmux: bool) ![]u8 {
     const encoder = std.base64.standard.Encoder;
     const b64 = try alloc.alloc(u8, encoder.calcSize(json.len));
     defer alloc.free(b64);
     _ = encoder.encode(b64, json);
+    const signed = try command_key.signedName(alloc, name, json);
+    defer alloc.free(signed);
     if (tmux) {
-        return std.fmt.allocPrint(alloc, "\x1bPtmux;\x1b\x1b]1337;SetUserVar={s}={s}\x07\x1b\\", .{ name, b64 });
+        return std.fmt.allocPrint(alloc, "\x1bPtmux;\x1b\x1b]1337;SetUserVar={s}={s}\x07\x1b\\", .{ signed, b64 });
     }
-    return std.fmt.allocPrint(alloc, "\x1b]1337;SetUserVar={s}={s}\x07", .{ name, b64 });
+    return std.fmt.allocPrint(alloc, "\x1b]1337;SetUserVar={s}={s}\x07", .{ signed, b64 });
 }
 
 test "claude protocol: parsePs" {
@@ -1009,7 +1014,7 @@ test "claude protocol: encodeSequence carries a message held for a sleeping agen
 
 test "claude protocol: the longest message fits in the terminal's OSC buffer" {
     const osc_max = 2048;
-    try std.testing.expect("SetUserVar=LOSTTY_CLAUDE=".len + std.base64.standard.Encoder.calcSize(json_max) <= osc_max);
+    try std.testing.expect("SetUserVar=LOSTTY_CLAUDE=".len + command_key.overhead + std.base64.standard.Encoder.calcSize(json_max) <= osc_max);
 }
 
 test "claude protocol: a started subagent's transcript sits beside its parent's" {

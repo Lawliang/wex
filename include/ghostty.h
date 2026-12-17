@@ -809,6 +809,7 @@ typedef enum {
   GHOSTTY_ACTION_OPEN_URL_KIND_UNKNOWN,
   GHOSTTY_ACTION_OPEN_URL_KIND_TEXT,
   GHOSTTY_ACTION_OPEN_URL_KIND_HTML,
+  GHOSTTY_ACTION_OPEN_URL_KIND_OSC8,
 } ghostty_action_open_url_kind_e;
 
 // apprt.action.OpenUrl.C
@@ -1122,6 +1123,7 @@ bool ghostty_surface_key_is_binding(ghostty_surface_t,
                                     ghostty_input_key_s,
                                     ghostty_binding_flags_e*);
 void ghostty_surface_text(ghostty_surface_t, const char*, uintptr_t);
+void ghostty_surface_paste_text(ghostty_surface_t, const char*, uintptr_t);
 // Lostty Mobile: remote surfaces.
 void ghostty_surface_io_feed(ghostty_surface_t, const uint8_t*, size_t);
 void ghostty_surface_io_disconnected(ghostty_surface_t);

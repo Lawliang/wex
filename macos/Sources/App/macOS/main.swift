@@ -37,5 +37,7 @@ LegacySettingsMigration.runIfNeeded()
 // The data folders moved to Wex names with the Wex rename. Move them before
 // anything reads them, such as the restart handoff window restoration peeks.
 DataFolderMigration.runIfNeeded()
+// The CLI signs with it, so it has to be there before any terminal is.
+_ = CommandSignature.key
 
 _ = NSApplicationMain(CommandLine.argc, CommandLine.unsafeArgv)
