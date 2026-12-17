@@ -26,12 +26,10 @@ enum OrcaHarness {
         To tell another agent something, use SendMessage. To hand off work with nothing coming back, \
         use the wex-open-terminal skill. For work that must come back, ask the owner or the \
         project's manager to put it on the board as a ticket. To show the owner a chart, table or diagram, \
-        write it as an HTML file and run `wex +visual --category <kind> <file>`: it's listed under your \
-        terminal in the side menu, its icon colored by kind, and the owner opens it from there. The kind is \
-        Brainstorm (options to pick from), Verify (built and checked: screenshots, before and after, \
-        a recording), Planning (a proposed change, for an OK), Research (benchmarks, usage, status), \
-        Investigate (how something works, or why it broke), Marketing (store, landing pages, videos) or \
-        "UI design" (a screen mockup). Before a new \
+        write it as an HTML file and run `wex +visual <file>`: it's listed under your \
+        terminal in the side menu, its icon colored by kind, and the owner opens it from there. Give \
+        `--category "UI design"` for a screen mockup and `--category Explainer` for an explainer page; \
+        leave it out for any other page. Before a new \
         file, run `wex +visual --list` for your terminal's pages and ask: is one about the same feature (a shared \
         area like "side menu" isn't enough)? Is this a direct iteration or branch of it, or built on what it \
         shows? If either is yes, add a version to that page: rewrite its file with the new version as the first \
