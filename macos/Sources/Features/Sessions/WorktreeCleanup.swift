@@ -128,7 +128,7 @@ enum WorktreeCleanup {
 }
 
 extension LosttyNotifications {
-    /// "Kept wt-3 in hustleberry: 2 commits not in main."
+    /// "Kept wt-3 in cedar: 2 commits not in main."
     func postKeptWorktree(branch: String, folder: String, reason: String) {
         let repo = (folder.components(separatedBy: "/" + WorktreeMaker.worktrees + "/")[0] as NSString).lastPathComponent
         post(LosttyNotification(

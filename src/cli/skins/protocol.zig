@@ -232,9 +232,9 @@ fn formatValidateError(kind: []const u8, name: []const u8) []const u8 {
 
 test "skins: encodeJson" {
     const alloc = std.testing.allocator;
-    const a = try encodeJson(alloc, .{ .op = .set, .skin = "arca" });
+    const a = try encodeJson(alloc, .{ .op = .set, .skin = "cedar" });
     defer alloc.free(a);
-    try std.testing.expectEqualStrings("{\"v\":1,\"op\":\"set\",\"skin\":\"arca\"}", a);
+    try std.testing.expectEqualStrings("{\"v\":1,\"op\":\"set\",\"skin\":\"cedar\"}", a);
 
     const b = try encodeJson(alloc, .{ .op = .preview, .background = "#3a0f14", .texture = "grid", .opacity = 0.25 });
     defer alloc.free(b);
@@ -277,9 +277,9 @@ test "skins: parseArgs" {
     try t.expectEqual(Command.current, try parseArgs(&.{"current"}));
     try t.expectEqual(Command.help, try parseArgs(&.{"help"}));
 
-    const set = try parseArgs(&.{ "set", "arca" });
+    const set = try parseArgs(&.{ "set", "cedar" });
     try t.expectEqual(Op.set, set.send.op);
-    try t.expectEqualStrings("arca", set.send.skin.?);
+    try t.expectEqualStrings("cedar", set.send.skin.?);
 
     const color = try parseArgs(&.{ "color", "#3a0f14" });
     try t.expectEqualStrings("#3a0f14", color.send.background.?);
@@ -303,15 +303,15 @@ test "skins: parseArgs" {
 test "skins: parseCatalog" {
     const alloc = std.testing.allocator;
     const json =
-        \\{"version":1,"skins":[{"name":"arca","background":"#12222b","texture":"logo"}],
+        \\{"version":1,"skins":[{"name":"cedar","background":"#12222b","texture":"logo"}],
         \\ "textures":["dots","grid"],
-        \\ "panes":{"ABC":{"skin":"arca","source":"config","background":"#12222b"}},
+        \\ "panes":{"ABC":{"skin":"cedar","source":"config","background":"#12222b"}},
         \\ "future":true}
     ;
     const parsed = try parseCatalog(alloc, json);
     defer parsed.deinit();
     try std.testing.expectEqual(@as(usize, 1), parsed.value.skins.len);
-    try std.testing.expectEqualStrings("arca", parsed.value.skins[0].name);
+    try std.testing.expectEqualStrings("cedar", parsed.value.skins[0].name);
     try std.testing.expectEqualStrings("grid", parsed.value.textures[1]);
     try std.testing.expectEqualStrings("config", parsed.value.panes.map.get("ABC").?.source);
 }
@@ -320,7 +320,7 @@ fn testCatalog() Catalog {
     return .{
         .version = 1,
         .skins = &.{
-            .{ .name = "arca", .background = "#12222b", .texture = "logo" },
+            .{ .name = "cedar", .background = "#12222b", .texture = "logo" },
             .{ .name = "prod", .background = "#3a0f14", .texture = "diagonal" },
         },
         .textures = &.{ "dots", "grid", "diagonal" },
@@ -330,11 +330,11 @@ fn testCatalog() Catalog {
 
 test "skins: validateAgainstCatalog accepts a known skin and texture" {
     const catalog = testCatalog();
-    try std.testing.expectEqual(@as(?[]const u8, null), validateAgainstCatalog(catalog, .{ .op = .set, .skin = "arca" }));
+    try std.testing.expectEqual(@as(?[]const u8, null), validateAgainstCatalog(catalog, .{ .op = .set, .skin = "cedar" }));
     try std.testing.expectEqual(@as(?[]const u8, null), validateAgainstCatalog(catalog, .{ .op = .set, .texture = "grid" }));
     try std.testing.expectEqual(@as(?[]const u8, null), validateAgainstCatalog(catalog, .{ .op = .set, .texture = "none" }));
     // A skin whose own texture is "logo" can be named as a texture source.
-    try std.testing.expectEqual(@as(?[]const u8, null), validateAgainstCatalog(catalog, .{ .op = .set, .texture = "arca" }));
+    try std.testing.expectEqual(@as(?[]const u8, null), validateAgainstCatalog(catalog, .{ .op = .set, .texture = "cedar" }));
     // Requests that only carry color/opacity/reset are not checked here.
     try std.testing.expectEqual(@as(?[]const u8, null), validateAgainstCatalog(catalog, .{ .op = .reset }));
     try std.testing.expectEqual(@as(?[]const u8, null), validateAgainstCatalog(catalog, .{ .op = .set, .background = "#123456" }));
@@ -367,15 +367,15 @@ test "skins: parseCatalog reads the Swift writer's fixture" {
     defer parsed.deinit();
     try std.testing.expectEqual(@as(u32, 1), parsed.value.version);
     try std.testing.expectEqual(@as(usize, 2), parsed.value.skins.len);
-    try std.testing.expectEqualStrings("arca", parsed.value.skins[0].name);
+    try std.testing.expectEqualStrings("cedar", parsed.value.skins[0].name);
     try std.testing.expectEqualStrings("logo", parsed.value.skins[0].texture);
     try std.testing.expectEqualStrings("prod", parsed.value.skins[1].name);
     try std.testing.expectEqual(@as(usize, 6), parsed.value.textures.len);
     const pane = parsed.value.panes.map.get("3A281C4C-6DE1-4B96-9B35-0F7F5EE2AB3E").?;
-    try std.testing.expectEqualStrings("arca", pane.skin);
+    try std.testing.expectEqualStrings("cedar", pane.skin);
     try std.testing.expectEqualStrings("config", pane.source);
     try std.testing.expectEqualStrings("#12222b", pane.background);
-    try std.testing.expect(validateAgainstCatalog(parsed.value, .{ .op = .set, .skin = "arca" }) == null);
+    try std.testing.expect(validateAgainstCatalog(parsed.value, .{ .op = .set, .skin = "cedar" }) == null);
     try std.testing.expect(validateAgainstCatalog(parsed.value, .{ .op = .set, .skin = "nosuchskin" }) != null);
 }
 

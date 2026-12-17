@@ -2,14 +2,14 @@
   "panes" : {
     "3A281C4C-6DE1-4B96-9B35-0F7F5EE2AB3E" : {
       "background" : "#12222b",
-      "skin" : "arca",
+      "skin" : "cedar",
       "source" : "config"
     }
   },
   "skins" : [
     {
       "background" : "#12222b",
-      "name" : "arca",
+      "name" : "cedar",
       "texture" : "logo"
     },
     {
