@@ -67,13 +67,15 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 
 - **Installer terminals show the install queue.** A terminal whose job is
   Installer (`wex +job Installer`, or Installer in the new-card popup)
-  gives its card's right quarter to a list read from git in its folder
-  every 5 seconds: Next install (what its branch has past the installed
-  app's build) and Installed, not in main. Each row is the change in
-  plain words and the branch it came from. At the bottom: the last pull
-  request merged into main ("✓ Merged into main · PR #12", a link to it)
-  and when the app was last installed. The terminal keeps the other three
-  quarters. `wex +job Installer` also tells the agent to follow the
+  shows the queue over its shell, as the Monitor does: drag the bar under
+  it to share the card, or fold it to one line. It has three columns, read
+  from git in the terminal's folder every 5 seconds: Next (what its branch
+  has past the installed app's build), Installing (what's in the install
+  running now, and when it started) and Installed (what's in the app but
+  not in main yet; a change leaves once main has it). Each row is the
+  change in plain words and the branch it came from. The top row links to
+  the last pull request merged into main.
+  `wex +job Installer` also tells the agent to follow the
   installer skill, `.wex/team/skills/wex-installer/SKILL.md`.
   Nobody has to name the job: a terminal that finishes `macos/install.sh`
   becomes the Installer by itself. `wex +job Feature` undoes it.
