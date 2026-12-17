@@ -73,11 +73,16 @@ enum UntrustedURLAlert {
     }
 
     private static func targetView(_ target: String) -> NSView {
+        textBox(target, height: 96)
+    }
+
+    /// Text to look over before allowing it: read-only, and it scrolls.
+    static func textBox(_ target: String, height: CGFloat) -> NSView {
         let scrollView = NSScrollView(frame: NSRect(
             x: 0,
             y: 0,
             width: 480,
-            height: 96
+            height: height
         ))
         scrollView.borderType = .bezelBorder
         scrollView.hasVerticalScroller = true
