@@ -127,7 +127,7 @@ final class OrcaTypist {
 @MainActor
 final class OrcaSurfacePane: OrcaTypingPane {
     private weak var view: Ghostty.SurfaceView?
-    private let session: String?
+    let session: String?
     private var watch: AnyCancellable?
     private(set) var turnStarted = false
     let id: UUID

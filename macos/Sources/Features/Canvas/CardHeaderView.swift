@@ -108,6 +108,11 @@ final class CardHeaderView: NSView {
             let title = OrcaStackModes.shared.isTabbed(card) ? "Show Helpers as Rows" : "Show Helpers as Tabs"
             menu.addItem(withTitle: title, action: #selector(toggleHelperTabs), keyEquivalent: "").target = self
         }
+        // Orca, a trial: this card's Claude as Wex draws it, over its terminal.
+        let view = menu.addItem(withTitle: "Wex View (Trial)", action: #selector(toggleAgentView), keyEquivalent: "")
+        view.target = self
+        view.state = OrcaAgentViews.shared.on.contains(card.id) ? .on : .off
+        view.toolTip = "Shows this card's Claude as a conversation. The real terminal stays underneath, one click away."
         let awake = menu.addItem(withTitle: "Keep Awake", action: #selector(toggleKeepAwake), keyEquivalent: "")
         awake.target = self
         awake.state = keptAwake ? .on : .off
@@ -119,6 +124,10 @@ final class CardHeaderView: NSView {
         menu.addItem(withTitle: "Close Card", action: #selector(closeCard), keyEquivalent: "").target = self
         canvas?.orcaAddReviewItems(to: menu, card: card)
         return menu
+    }
+
+    @objc private func toggleAgentView() {
+        OrcaAgentViews.shared.toggle(card.id)
     }
 
     @objc private func toggleHelperTabs() {
