@@ -226,6 +226,8 @@ final class CardController: BaseTerminalController {
         if surfaceTree.contains(view) { canvas?.reveal(self) }
         OrcaStack.reveal(view, in: self)
         super.focusSurface(view)
+        // Orca: while the Wex view covers the terminal, its box takes the keys.
+        canvas?.views[id]?.agentView?.takeFocus()
     }
 
     /// While the card's edge or one of its split dividers is dragged, its

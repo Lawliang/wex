@@ -120,6 +120,18 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   Backtick again sends at once, Esc throws it away. It all runs on this Mac.
   After an update, voice takes about a minute to get ready; it starts when
   Wex does, and says so if you talk before then.
+- **Wex View (trial).** Right-click a card's header and choose Wex View
+  (Trial): its Claude shows as a conversation instead of the terminal.
+  Your messages in bubbles, Claude's replies in the system font, and its
+  steps one line each ("Edit Foo.swift"), more than two folded into one
+  line you can open. Read from Claude's own conversation file as Claude
+  writes it, a message at a time, not word by word. The box at the bottom
+  types into the real terminal the careful way tickets do; while Claude
+  works, your message waits and goes when it's done. When Claude asks
+  permission, Allow and Deny answer its menu; a question sends you to the
+  terminal. Terminal, top right, shows the real terminal, with every menu
+  and command; a small Wex view button brings the view back. Claude only
+  for now. The card remembers the switch.
 - **Agents can open agents.** An agent can open another agent's card beside
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so

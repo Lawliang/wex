@@ -94,6 +94,8 @@ pub fn run(gpa: Allocator) !u8 {
             }
             detail.model = otherModel(kind, input);
             detail.ask = keepAsk(alloc, pane, .you, asks.prompt(kind, raw), raw);
+            // Orca: Claude's conversation file from its first prompt, for the Wex view.
+            if (kind == .claude) detail.transcript = protocol.transcriptPath(input);
             const note = take(alloc, pane, .zone_say);
             const others = if (note != null) othersLine(alloc, pane, input) else null;
             // With the owner's prompt: the helpers this terminal is done with.
@@ -141,6 +143,7 @@ pub fn run(gpa: Allocator) !u8 {
             if (asksFile(alloc, pane)) |file| asks.started(alloc, file, source, asks.session(raw));
             detail.model = otherModel(kind, input);
             const cleared = std.mem.eql(u8, source, "clear");
+            if (kind == .claude) detail.transcript = protocol.transcriptPath(input);
             if (zone.briefsAt(source)) {
                 const handoff = if (cleared) take(alloc, pane, .start) else null;
                 const brief = zoneBrief(alloc, pane, input);
@@ -227,6 +230,8 @@ pub fn run(gpa: Allocator) !u8 {
         if (asksFile(alloc, pane)) |file| asks.ended(alloc, file);
     }
 
+    // Only an idle needs its file; a long path mustn't cost a busy or start its message.
+    if (state != .idle and detail.transcript != null and !protocol.fits(alloc, state, detail)) detail.transcript = null;
     const seq = protocol.encodeSequence(alloc, state, detail, tmux) catch return say(alloc, stopped);
     const both = std.mem.concat(alloc, u8, &.{ stopped orelse "", limits orelse "", seq }) catch seq;
     _ = say(alloc, both);
