@@ -139,9 +139,14 @@ final class WexPages: ObservableObject {
         save()
     }
 
-    /// A terminal's pages as its list shows them: starred first, then the rest, newest first in each.
+    /// A terminal's pages as its list shows them: starred first, then the rest, each by when it was last
+    /// made or sent again, newest first; a page sent again moves to the top. Among pages with no date,
+    /// the last listed first.
     static func ordered(_ pages: [Page]) -> [Page] {
-        let newest = Array(pages.reversed())
+        let newest = pages.enumerated().sorted { left, right in
+            let (a, b) = (left.element.changed ?? .distantPast, right.element.changed ?? .distantPast)
+            return a != b ? a > b : left.offset > right.offset
+        }.map(\.element)
         return newest.filter { $0.starred == true } + newest.filter { $0.starred != true }
     }
 
