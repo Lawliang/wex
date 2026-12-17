@@ -12,6 +12,7 @@ import AppKit
 ///     click X Y [right]   a click
 ///     down X Y | drag X Y | up X Y
 ///     scroll X Y DY       a scroll, DY lines (positive is up)
+///     swipe X Y DY MS     a two-finger swipe of DY points over MS ms, then its momentum
 ///     key SPEC            a key, such as `escape`, `return`, `cmd+k`, `shift+tab`, `a`
 ///     type TEXT           each character of TEXT as a key
 ///     areas X Y           lists the tracking areas' owners there (answered as an error line)
@@ -329,6 +330,9 @@ enum TestDoor {
         case "scroll":
             guard let (p, at) = point(), let dy = number(2) else { return "needs X Y DY [DX]" }
             scroll(dy, sideways: number(3) ?? 0, at: p, in: at)
+        case "swipe":
+            guard let (p, at) = point(), let dy = number(2), let ms = number(3) else { return "needs X Y DY MS" }
+            swipe(dy, over: ms / 1000, at: p, in: at)
         case "key":
             guard let key = Key(rest) else { return "unknown key" }
             press(key, in: typing ?? window)
@@ -395,6 +399,51 @@ enum TestDoor {
         // Queued, as a real scroll comes: the app's event monitors see it too.
         guard let event = NSEvent(cgEvent: cg) else { return }
         NSApp.postEvent(event, atStart: false)
+    }
+
+    /// A trackpad's swipe, 120 events a second as it sends them: the fingers,
+    /// then a momentum that dies away.
+    private static func swipe(_ dy: Double, over seconds: Double, at point: NSPoint, in window: NSWindow) {
+        let count = max(2, Int(seconds * 120))
+        // The fingers rest first: "may begin".
+        var steps = [(0.0, 0, 128)] + (0..<count).map { i in (dy / Double(count), 0, i == 0 ? 1 : 2) }
+        steps.append((0, 0, 4))
+        var speed = dy / Double(count)
+        var momentum: [(Double, Int, Int)] = []
+        while abs(speed) >= 0.5 {
+            momentum.append((speed, momentum.isEmpty ? 1 : 2, 0))
+            speed *= 0.965
+        }
+        steps += momentum + [(0, 3, 0)]
+        let screen = window.convertPoint(toScreen: point)
+        let height = NSScreen.screens.first?.frame.height ?? 0
+        var next = 0, carry = 0.0
+        let start = ProcessInfo.processInfo.systemUptime
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "test-door.swipe", qos: .userInteractive))
+        timer.schedule(deadline: .now(), repeating: 1 / 120)
+        timer.setEventHandler {
+            // Late or not, every event goes out: a busy app gets them in a heap, as from a real trackpad.
+            while next < steps.count, ProcessInfo.processInfo.systemUptime - start >= Double(next) / 120 {
+                let (delta, momentumPhase, phase) = steps[next]
+                next += 1
+                carry += delta
+                let whole = carry.rounded(.towardZero)
+                carry -= whole
+                DispatchQueue.main.async {
+                    guard let cg = CGEvent(
+                        scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(whole), wheel2: 0, wheel3: 0) else { return }
+                    cg.location = CGPoint(x: screen.x, y: height - screen.y)
+                    cg.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+                    cg.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase))
+                    cg.setIntegerValueField(.scrollWheelEventMomentumPhase, value: Int64(momentumPhase))
+                    // Straight to the view: queued, it goes to the window in front at that spot, another app's.
+                    guard let event = NSEvent(cgEvent: cg) else { return }
+                    (window.contentView?.superview ?? window.contentView)?.hitTest(point)?.scrollWheel(with: event)
+                }
+            }
+            if next == steps.count { timer.cancel() }
+        }
+        timer.resume()
     }
 
     private static func press(_ key: Key, in window: NSWindow) {

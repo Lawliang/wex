@@ -30,6 +30,10 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                if !LosttyEdition.current.isCore {
+                    MonitorSection()
+                    PageTemplatesSection()
+                }
                 Section("Sleep") {
                     Picker("Put idle Claude terminals to sleep", selection: $sleep.minutes) {
                         ForEach(SleepPreferences.choices, id: \.self) { minutes in
@@ -94,6 +98,76 @@ struct SettingsView: View {
 /// Font, size and line spacing for every terminal, and so for Claude Code
 /// and the other agents that run in one.
 /// F1–F9: a message typed into the focused terminal, then Return.
+/// How much a Monitor terminal reads: the whole Mac, or only Wex's own terminals.
+private struct MonitorSection: View {
+    @AppStorage(MonitorDetail.key, store: .ghostty) private var detail = MonitorDetail.comprehensive.rawValue
+
+    var body: some View {
+        Section("Monitor") {
+            Picker("Detail", selection: $detail) {
+                ForEach(MonitorDetail.allCases, id: \.self) { Text($0.title).tag($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            Text(detail == MonitorDetail.lean.rawValue
+                 ? "Wex's own terminals only, and the meters. Lightest on the Mac."
+                 : "Also every app's memory and, when you press Measure, every folder on the disk.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Whether agents build pages from the owner's templates, or design each page their own way.
+private struct PageTemplatesSection: View {
+    @State private var on = PageTemplates.on
+
+    var body: some View {
+        Section("Page templates") {
+            Toggle("Agents use my page templates", isOn: $on)
+                .onChange(of: on) { PageTemplates.on = $0 }
+            Text(on
+                 ? "A UI design comes as your template: the screen on a canvas, notes under it."
+                 : "Agents design each page their own way, unless you name a template.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// The owner's page templates switch. A file, not a default, so agents' skills can read it:
+/// while `off` exists, agents design pages their own way.
+enum PageTemplates {
+    static let off = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Application Support/Wex/editions/orca/templates-off")
+
+    static var on: Bool {
+        get { !FileManager.default.fileExists(atPath: off.path) }
+        set {
+            if newValue {
+                try? FileManager.default.removeItem(at: off)
+            } else {
+                try? FileManager.default.createDirectory(at: off.deletingLastPathComponent(), withIntermediateDirectories: true)
+                FileManager.default.createFile(atPath: off.path, contents: Data())
+            }
+        }
+    }
+
+    /// The line in every zone agent's brief while templates are on.
+    static let brief = """
+        The owner's page templates are on: for a UI design (a screen mockup), follow \
+        ~/.claude/skills/artifact-templates/templates/ui-design/README.md, and list the page with \
+        `wex +visual --category "UI design"`.
+        """
+}
+
+/// A Monitor terminal's detail, chosen in Settings.
+enum MonitorDetail: String, CaseIterable {
+    case comprehensive, lean
+    static let key = "WexMonitorDetail"
+
+    var title: String { self == .lean ? "Lean" : "Comprehensive" }
+}
+
 private struct QuickMessagesSection: View {
     @ObservedObject private var quick = QuickMessagesPreferences.shared
 

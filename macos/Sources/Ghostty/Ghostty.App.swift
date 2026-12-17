@@ -738,6 +738,13 @@ extension Ghostty {
         ) -> Bool {
             let action = Ghostty.Action.OpenURL(c: v)
 
+            // OSC 8 targets are producer-controlled terminal output. Keep them
+            // out of the unrestricted generic opener so unsafe local files and
+            // deceptive targets cannot reach Launch Services directly.
+            if action.kind == .osc8 {
+                return openUntrustedURL(action.url)
+            }
+
             // If the URL doesn't have a valid scheme we assume its a file path. The URL
             // initializer will gladly take invalid URLs (e.g. plain file paths) and turn
             // them into schema-less URLs, but these won't open properly in text editors.
@@ -750,6 +757,18 @@ extension Ghostty {
                 // like ~/Documents/file.txt resolve correctly.
                 let expandedPath = NSString(string: action.url).standardizingPath
                 url = URL(filePath: expandedPath)
+            }
+
+            // Unknown URLs are as untrusted as OSC 8 but may be plain paths,
+            // which UntrustedURL rejects, so check the file URL built above.
+            // Values with unsafe characters are passed unchanged so they are
+            // rejected before percent-encoding hides them.
+            if action.kind == .unknown {
+                let hasScheme = URL(string: action.url)?.scheme != nil
+                let target = hasScheme || UntrustedURL.containsUnsafeCharacters(action.url)
+                    ? action.url
+                    : url.absoluteString
+                return openUntrustedURL(target)
             }
 
             switch action.kind {
@@ -765,12 +784,37 @@ extension Ghostty {
                 // The extension will be HTML and we do the right thing automatically.
                 break
 
-            case .unknown:
-                break
+            case .osc8, .unknown:
+                assertionFailure("Untrusted URLs must use the safe-opening policy")
+                return true
             }
 
             // Open with the default application for the URL
             NSWorkspace.shared.open(url)
+            return true
+        }
+
+        private static func openUntrustedURL(_ value: String) -> Bool {
+            let target = UntrustedURL(value)
+            switch target.decision {
+            case .allow(let url):
+                _ = NSWorkspace.shared.open(url)
+
+            case .confirm(let url):
+                UntrustedURLAlert.presentConfirmation(
+                    for: url,
+                    displayString: target.displayString
+                )
+
+            case .deny(let reason):
+                UntrustedURLAlert.presentBlock(
+                    reason: reason,
+                    displayString: target.displayString
+                )
+            }
+
+            // Always report OSC 8 actions as handled. Returning false would
+            // cause the core to retry with the unrestricted fallback opener.
             return true
         }
 
@@ -1779,8 +1823,11 @@ extension Ghostty {
                   let namePtr = v.name, let valuePtr = v.value,
                   let sentName = String(cString: namePtr, encoding: .utf8),
                   let value = String(cString: valuePtr, encoding: .utf8) else { return }
-            // Wex rename: WEX_X arrives as LOSTTY_X, the name handlers know.
-            let name = PaneEnvironment.userVarName(sentName)
+            // Any program's output can set one: only the wex CLI's count.
+            guard let name = CommandSignature.handlerName(sentName, value: value, key: CommandSignature.key) else {
+                Ghostty.logger.debug("ignored an unsigned command from a terminal")
+                return
+            }
             // Ghostty Skins: requests from the `skins` CLI arrive as a user var.
             // Lostty Claude trace: hook reports arrive the same way, and
             // so do the status line's usage report, `+ticket` reports and

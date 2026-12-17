@@ -150,7 +150,7 @@ extension Ghostty {
                             VStack(alignment: .leading) {
                                 Spacer()
 
-                                Text(verbatim: url)
+                                Text(verbatim: UntrustedURL(url).displayString)
                                     .padding(.init(top: padding, leading: padding, bottom: padding, trailing: padding))
                                     .background(
                                         UnevenRoundedRectangle(cornerRadii: .init(topLeading: cornerRadius))
@@ -166,7 +166,7 @@ extension Ghostty {
                             VStack(alignment: .leading) {
                                 Spacer()
 
-                                Text(verbatim: url)
+                                Text(verbatim: UntrustedURL(url).displayString)
                                     .padding(.init(top: padding, leading: padding, bottom: padding, trailing: padding))
                                     .background(
                                         UnevenRoundedRectangle(cornerRadii: .init(topTrailing: cornerRadius))

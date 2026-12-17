@@ -33,17 +33,22 @@ extension CanvasController {
     }
 
     func sleepIdleCards() {
-        let sleep = PaneSleep.shared
-        sleep.keep(Set(LastSessionStore.openPanes()))
+        PaneSleep.shared.keep(Set(LastSessionStore.openPanes()))
         let minutes = MacStrainWatch.shared.strain.sleepMinutes(setting: SleepPreferences.shared.minutes)
         guard minutes > 0 else { return }
+        fallAsleep(readyToSleep(idle: minutes))
+    }
+
+    /// The panes that would fall asleep now, idle `minutes` or more.
+    func readyToSleep(idle minutes: Int) -> [Ghostty.SurfaceView] {
+        let sleep = PaneSleep.shared
         let runtime = ClaudeRuntime.shared
         let signals = SleepSignals.shared
         let now = Date()
         var focused = Set(focusedCard.map { $0.surfaceTree.map(\.id) } ?? [])
         if let view = NSApp.keyWindow?.firstResponder as? Ghostty.SurfaceView { focused.insert(view.id) }
         let pid = ProcessInfo.processInfo.processIdentifier
-        let ready = cards.flatMap { Array($0.surfaceTree) }.filter { view in
+        return cards.flatMap { Array($0.surfaceTree) }.filter { view in
             let id = view.id
             guard sleep.phase(id) == nil else { return false }
             runtime.foundIdle(id)
@@ -63,7 +68,15 @@ extension CanvasController {
                 macWokeAt: signals.macWokeAt
             ).qualifies(now: now, minutes: minutes)
         }
-        for view in ready {
+    }
+
+    /// Puts `views` to sleep: those whose conversation can resume. How many fell asleep.
+    @discardableResult
+    func fallAsleep(_ views: [Ghostty.SurfaceView]) -> Int {
+        let sleep = PaneSleep.shared
+        let pid = ProcessInfo.processInfo.processIdentifier
+        var count = 0
+        for view in views {
             guard let session = TmuxOwnership.showing(view.id, ownedBy: pid, in: tmuxSessions).first,
                   let name = agentName(of: view.id),
                   let conversation = LastSessionStore.shared.conversation(in: view.id),
@@ -72,7 +85,9 @@ extension CanvasController {
             sleep.fallAsleep(SleepingAgent(
                 pane: view.id, sessionId: conversation.id, name: name, tmux: session.name, folder: folder,
                 model: conversation.model))
+            count += 1
         }
+        return count
     }
 
     /// The owner marked the pane's tmux session Keep Awake.
