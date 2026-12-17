@@ -38,6 +38,9 @@ final class ClaudeRuntime: ObservableObject {
     /// stops, kept until it works again or exits, seen or not.
     @Published private(set) var waits: [UUID: PaneWait] = [:]
 
+    /// Each pane's Claude conversation file, as its hooks last named it (Orca's Wex view reads it).
+    @Published private(set) var conversations: [UUID: String] = [:]
+
     /// When each pane's hooks (or its working line) last said anything:
     /// a light with nothing heard for long is quiet, not done.
     private(set) var heard: [UUID: Date] = [:]
@@ -200,6 +203,10 @@ final class ClaudeRuntime: ObservableObject {
             Ghostty.logger.debug("claude: rejected malformed \(ClaudeConstants.userVarName) payload")
             return
         }
+        if let path = ClaudeMessage.conversationFile(value), conversations[id] != path,
+           TranscriptLocation.allowed(path)?.agent == .claude {
+            conversations[id] = path
+        }
         if let pending = ClaudeMessage.pending(value) {
             if pending { pendingWork.insert(id) } else { pendingWork.remove(id) }
         }
@@ -276,6 +283,7 @@ final class ClaudeRuntime: ObservableObject {
         heard[id] = nil
         typed.remove(id)
         idle[id] = nil
+        conversations[id] = nil
     }
 
     /// The pane's working line showed (`ClaudeWorkingLineWatch`): Claude

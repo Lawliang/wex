@@ -49,6 +49,9 @@ final class CardView: NSView, CanvasStacked {
     private var installQueue: OrcaInstallQueuePanel?
     /// Orca: a Monitor terminal's view of the Mac's load, over its shell.
     private var monitor: OrcaMonitorPanel?
+    /// Orca, a trial: the Wex view over the terminal.
+    private(set) var agentView: OrcaAgentViewPanel?
+    private var agentViews: AnyCancellable?
     private var jobs: AnyCancellable?
     /// The working animation over the card's edge, and what drives it.
     private let glow = CardWorkingGlow()
@@ -111,6 +114,12 @@ final class CardView: NSView, CanvasStacked {
             card.map { [OrcaInstallQueuePanel.isInstaller($0, rows: rows), OrcaMonitorPanel.isMonitor($0, rows: rows)] } ?? []
         }
             .removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.needsLayout = true }
+        agentViews = OrcaAgentViews.shared.$on.combineLatest(OrcaAgentViews.shared.$terminal)
+            .map { [id = card.id] on, terminal in [on.contains(id), terminal.contains(id)] }
+            .removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in
+                self?.needsLayout = true
+                self?.agentView?.takeFocus()
+            }
         // wex shows the tier in the header's first line, where the corner
         // badge would cover the status chip.
         tier.isHidden = LosttyWindowStyle.isMockup
@@ -244,6 +253,7 @@ final class CardView: NSView, CanvasStacked {
         let below = NSRect(x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight))
         terminal.frame = OrcaMonitorPanel.layOut(&monitor, card: card, in: content,
             area: OrcaInstallQueuePanel.layOut(&installQueue, card: card, in: content, area: below))
+        OrcaAgentViewPanel.layOut(&agentView, card: card, in: content, area: terminal.frame)
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
         tier.frame = OrcaTierBadge.frame(in: bounds)
         glow.frame = bounds
