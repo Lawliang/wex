@@ -19,10 +19,10 @@ pub const Options = struct {
     }
 };
 
-const usage = "usage: wex +visual [--category Brainstorm|Verify|Planning|Research|Investigate|Marketing] <page.html>\n       wex +visual --remove <page.html>\n       wex +visual --list\n";
+const usage = "usage: wex +visual [--category Brainstorm|Verify|Planning|Research|Investigate|Marketing|\"UI design\"] <page.html>\n       wex +visual --remove <page.html>\n       wex +visual --list\n";
 
 /// The kinds of page the side menu groups them by.
-const categories = [_][]const u8{ "Brainstorm", "Verify", "Planning", "Research", "Investigate", "Marketing" };
+const categories = [_][]const u8{ "Brainstorm", "Verify", "Planning", "Research", "Investigate", "Marketing", "UI design" };
 
 /// The `visual` command lists an HTML page an agent wrote under its
 /// terminal in Wex's side menu, which opens it over the window (the Orca
@@ -141,6 +141,11 @@ fn parse(argv: []const []const u8) ?Args {
             break :blk argv[i];
         } else null;
         if (named) |name| {
+            // "UI design" also spelled without its space, as one word or with a dash.
+            if (std.ascii.eqlIgnoreCase(name, "uidesign") or std.ascii.eqlIgnoreCase(name, "ui-design")) {
+                category = "UI design";
+                continue;
+            }
             category = for (categories) |known| {
                 if (std.ascii.eqlIgnoreCase(known, name)) break known;
             } else return null;
@@ -164,6 +169,8 @@ test "visual: parse" {
     try t.expectEqualStrings("Verify", parse(&.{ "lostty", "+visual", "--category", "verify", "a.html" }).?.category.?);
     try t.expectEqualStrings("Research", parse(&.{ "lostty", "+visual", "a.html", "--category=Research" }).?.category.?);
     try t.expect(parse(&.{ "lostty", "+visual", "--category", "Misc", "a.html" }) == null);
+    try t.expectEqualStrings("UI design", parse(&.{ "lostty", "+visual", "--category", "ui design", "a.html" }).?.category.?);
+    try t.expectEqualStrings("UI design", parse(&.{ "lostty", "+visual", "--category=ui-design", "a.html" }).?.category.?);
     try t.expect(parse(&.{ "lostty", "+visual", "a.html", "--category" }) == null);
     try t.expect(parse(&.{ "lostty", "+visual", "--remove", "/p/a.html" }).?.remove);
     try t.expect(parse(&.{ "lostty", "+visual", "--remove", "--category", "verify", "a.html" }) == null);

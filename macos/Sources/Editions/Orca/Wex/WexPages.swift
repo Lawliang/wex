@@ -42,6 +42,7 @@ final class WexPages: ObservableObject {
     enum Category: String, Codable, CaseIterable {
         case brainstorm = "Brainstorm", verify = "Verify", planning = "Planning"
         case research = "Research", investigate = "Investigate", marketing = "Marketing"
+        case uiDesign = "UI design"
 
         var color: Color {
             switch self {
@@ -51,6 +52,7 @@ final class WexPages: ObservableObject {
             case .research: Color(losttyHex: 0x2EB6B0)
             case .investigate: Color(losttyHex: 0xF08A3C)
             case .marketing: Color(losttyHex: 0xE0C23A)
+            case .uiDesign: Color(losttyHex: 0xE5609B)
             }
         }
 
@@ -58,6 +60,7 @@ final class WexPages: ObservableObject {
         static func guess(_ title: String) -> Category {
             let words = title.lowercased()
             let kinds: [(Category, [String])] = [
+                (.uiDesign, ["redesign", "mockup", "ui design", "screen design"]),
                 (.marketing, ["launch", "landing", "app store", "listing", "video", "website", "ad "]),
                 (.investigate, ["why", "how ", "glitch", "crash", "bug", "cause", "found", "broke", "investigat"]),
                 (.research, ["benchmark", "usage", "memory", "status", "a/b", "monitor", "cost", "data"]),
