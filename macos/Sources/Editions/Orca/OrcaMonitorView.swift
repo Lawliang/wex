@@ -8,6 +8,7 @@ struct OrcaMonitorView: View {
     @ObservedObject var place: OrcaMonitorPlace
     @State private var opened: [OrcaMonitorTab] = []
     @State private var tab: OrcaMonitorTab = .now
+    @State private var fix: OrcaMonitorFix?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,7 +25,8 @@ struct OrcaMonitorView: View {
             Group {
                 if let reading = model.reading {
                     switch tab {
-                    case .now: OrcaMonitorNow(model: model, reading: reading, open: open)
+                    case .now: OrcaMonitorNow(model: model, reading: reading, open: open, fix: { startFix(reading) })
+                    case .fix: if let fix { OrcaMonitorFixPage(fix: fix) }
                     default: OrcaMonitorDetail(model: model, reading: reading, tab: tab)
                     }
                 } else {
@@ -80,14 +82,21 @@ struct OrcaMonitorView: View {
         tab = item
     }
 
+    /// A fresh Fix each time: it frees what's safe at once, then lists the rest.
+    private func startFix(_ reading: OrcaMonitorReading) {
+        if fix == nil || !opened.contains(.fix) { fix = OrcaMonitorFix(reading: reading) }
+        open(.fix)
+    }
+
     private func close(_ item: OrcaMonitorTab) {
+        if item == .fix { fix = nil }
         opened.removeAll { $0 == item }
         if tab == item { tab = .now }
     }
 }
 
 enum OrcaMonitorTab: Hashable {
-    case now, memory, processor, graphics, heat, disk
+    case now, memory, processor, graphics, heat, disk, fix
 
     var title: String {
         switch self {
@@ -97,6 +106,7 @@ enum OrcaMonitorTab: Hashable {
         case .graphics: "Graphics"
         case .heat: "Heat"
         case .disk: "Disk"
+        case .fix: "Fix"
         }
     }
 }

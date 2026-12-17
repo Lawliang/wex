@@ -36,7 +36,7 @@ struct OrcaMonitorDetail: View {
             case .disk:
                 meter(OrcaMonitorMeters.disk(reading, nil))
                 OrcaMonitorDiskFolders()
-            case .now:
+            case .now, .fix:
                 EmptyView()
             }
         }
