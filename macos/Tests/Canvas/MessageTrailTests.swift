@@ -8,6 +8,15 @@ import Testing
 struct MessageTrailTests {
     let size = CGSize(width: 1000, height: 800)
 
+    @Test func aMessageEntersAZoneOnlyFromOutsideIt() {
+        let a = UUID(), b = UUID()
+        #expect(CanvasController.zoneEntered(from: nil, to: a) == a)
+        #expect(CanvasController.zoneEntered(from: b, to: a) == a)
+        #expect(CanvasController.zoneEntered(from: a, to: a) == nil)
+        #expect(CanvasController.zoneEntered(from: a, to: nil) == nil)
+        #expect(CanvasController.zoneEntered(from: nil, to: nil) == nil)
+    }
+
     @Test func theArcRunsBetweenTheFacingEdgesAndBowsUp() throws {
         let from = CGRect(x: 100, y: 300, width: 200, height: 100), to = CGRect(x: 700, y: 300, width: 200, height: 100)
         let found = try #require(MessageTrail.arc(from: from, to: to, size: size))

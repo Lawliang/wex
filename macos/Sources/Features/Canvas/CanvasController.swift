@@ -997,7 +997,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     }
 
     /// Brings the canvas forward, zoomed to card `id`.
-    private func goTo(_ id: UUID) {
+    func goTo(_ id: UUID) {
         window?.makeKeyAndOrderFront(nil)
         zoom(toCard: id)
     }
