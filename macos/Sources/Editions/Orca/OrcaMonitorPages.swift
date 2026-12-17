@@ -60,11 +60,13 @@ func memoryTight(_ reading: OrcaMonitorReading) -> Bool {
     return used >= 0.9 || reading.swapUsed > 2 * UInt64(OrcaMonitorFormat.gb) && used >= 0.8
 }
 
-/// The "Right now" tab.
+/// The "Monitor" tab: what's happening now.
 struct OrcaMonitorNow: View {
     @ObservedObject var model: OrcaMonitorModel
     let reading: OrcaMonitorReading
     let open: (OrcaMonitorTab) -> Void
+    /// Opens the Fix tab: frees what's safe, then asks about the rest.
+    var fix: () -> Void = {}
     @State private var measure: OrcaMonitorMeasure = .memory
     @State private var chart: OrcaMonitorMeasure = .memory
 
@@ -101,6 +103,9 @@ struct OrcaMonitorNow: View {
             Spacer(minLength: 0)
             if let pane = answer.pane {
                 OrcaMonitorButton(title: "Show \(model.name(of: pane))") { model.show(pane) }
+            }
+            if answer.level != .good {
+                OrcaMonitorButton(title: "Fix…", action: fix)
             }
         }
         .padding(10)

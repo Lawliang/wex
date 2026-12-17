@@ -2,12 +2,13 @@
 import AppKit
 import SwiftUI
 
-/// A Monitor card's top: "Right now", and a tab for each meter tapped.
+/// A Monitor card's top: its "Monitor" tab, and a tab for each meter tapped.
 struct OrcaMonitorView: View {
     @ObservedObject var model: OrcaMonitorModel
     @ObservedObject var place: OrcaMonitorPlace
     @State private var opened: [OrcaMonitorTab] = []
     @State private var tab: OrcaMonitorTab = .now
+    @State private var fix: OrcaMonitorFix?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,8 +25,9 @@ struct OrcaMonitorView: View {
             Group {
                 if let reading = model.reading {
                     switch tab {
-                    case .now: OrcaMonitorNow(model: model, reading: reading, open: open)
-                    default: OrcaMonitorDetail(model: model, reading: reading, tab: tab)
+                    case .now: OrcaMonitorNow(model: model, reading: reading, open: open, fix: { startFix(reading) })
+                    case .fix: if let fix { OrcaMonitorFixPage(fix: fix) }
+                    default: OrcaMonitorDetail(model: model, reading: reading, tab: tab) { startFix(reading, only: $0) }
                     }
                 } else {
                     Text("Reading the Mac…").font(.system(size: 12)).foregroundStyle(WexTheme.textSecondary)
@@ -80,23 +82,33 @@ struct OrcaMonitorView: View {
         tab = item
     }
 
+    /// A fresh Fix each time: it frees what's safe at once, then lists the rest.
+    private func startFix(_ reading: OrcaMonitorReading, only area: OrcaMonitorFix.Area? = nil) {
+        if fix == nil || !opened.contains(.fix) || area.map({ fix?.areas != [$0] }) == true {
+            fix = OrcaMonitorFix(reading: reading, only: area)
+        }
+        open(.fix)
+    }
+
     private func close(_ item: OrcaMonitorTab) {
+        if item == .fix { fix = nil }
         opened.removeAll { $0 == item }
         if tab == item { tab = .now }
     }
 }
 
 enum OrcaMonitorTab: Hashable {
-    case now, memory, processor, graphics, heat, disk
+    case now, memory, processor, graphics, heat, disk, fix
 
     var title: String {
         switch self {
-        case .now: "Right now"
+        case .now: "Monitor"
         case .memory: "Memory"
         case .processor: "Processor"
         case .graphics: "Graphics"
         case .heat: "Heat"
         case .disk: "Disk"
+        case .fix: "Fix"
         }
     }
 }

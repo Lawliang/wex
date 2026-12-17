@@ -98,6 +98,8 @@ extension CanvasController {
                 $0.folder = race.repo
             }
         }
+        // Every runner starts from one commit, so they share one setup.
+        if let first = race.runners.first { RepoSetup.askIfNeeded(in: first.worktree) }
         let prompt = RaceStore.shared.writePrompt(of: race)
         for (index, frame) in layout.cards.enumerated() {
             var config = Ghostty.SurfaceConfiguration()
