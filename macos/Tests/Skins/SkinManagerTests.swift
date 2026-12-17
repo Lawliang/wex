@@ -13,23 +13,23 @@ struct SkinManagerTests {
     }
 
     let root: String
-    let arca: Skin
+    let cedar: Skin
     let prod: Skin
     let config: SkinConfig
 
     init() throws {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("skins-mgr-\(UUID().uuidString)").path
-        try FileManager.default.createDirectory(atPath: "\(base)/arca/app", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: "\(base)/cedar/app", withIntermediateDirectories: true)
         try FileManager.default.createDirectory(atPath: "\(base)/Milo/.git", withIntermediateDirectories: true)
         try FileManager.default.createDirectory(atPath: "\(base)/plain", withIntermediateDirectories: true)
         root = ProjectResolver.canonical(base)
-        arca = Skin(name: "arca", background: RGB(hex: "#12222b")!, foreground: nil,
+        cedar = Skin(name: "cedar", background: RGB(hex: "#12222b")!, foreground: nil,
                     accent: RGB(hex: "#46a2ff")!, texture: .builtin(.dots), textureOpacity: 0.16)
         prod = Skin(name: "prod", background: RGB(hex: "#3a0f14")!, foreground: nil,
                     accent: Skin.defaultAccent(for: RGB(hex: "#3a0f14")!), texture: .builtin(.diagonal), textureOpacity: 0.16)
         var config = SkinConfig()
-        config.skins = ["arca": arca, "prod": prod]
-        config.matches = [SkinMatch(path: "\(root)/arca", skin: "arca")]
+        config.skins = ["cedar": cedar, "prod": prod]
+        config.matches = [SkinMatch(path: "\(root)/cedar", skin: "cedar")]
         self.config = config
     }
 
@@ -48,11 +48,11 @@ struct SkinManagerTests {
 
     @Test func appliesConfiguredSkinOnceAndRevertsOnLeave() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/arca/app")
+        m.pwdChanged(id, pwd: "\(root)/cedar/app")
         #expect(h.calls.count == 1)
-        #expect(h.calls.last?.1?.skin == arca)
+        #expect(h.calls.last?.1?.skin == cedar)
         #expect(h.calls.last?.1?.tile != nil)
-        m.pwdChanged(id, pwd: "\(root)/arca")
+        m.pwdChanged(id, pwd: "\(root)/cedar")
         #expect(h.calls.count == 1)
         m.pwdChanged(id, pwd: "\(root)/plain")
         #expect(h.calls.count == 2)
@@ -150,13 +150,13 @@ struct SkinManagerTests {
     @Test func goneSurfacesAreDropped() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
         h.alive = false
-        m.pwdChanged(id, pwd: "\(root)/arca")
+        m.pwdChanged(id, pwd: "\(root)/cedar")
         #expect(m.panes[id] == nil)
     }
 
     @Test func configChangesReResolvePanes() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/arca")
+        m.pwdChanged(id, pwd: "\(root)/cedar")
         var next = config
         next.matches = []
         next.auto = false
@@ -170,7 +170,7 @@ struct SkinManagerTests {
     @Test func reapplyAllForcesSkinnedPanesOnly() {
         let h = Harness(); let m = makeManager(h)
         let skinned = UUID(), plain = UUID()
-        m.pwdChanged(skinned, pwd: "\(root)/arca")
+        m.pwdChanged(skinned, pwd: "\(root)/cedar")
         m.pwdChanged(plain, pwd: "\(root)/plain")
         h.calls.removeAll()
         m.reapplyAll()
@@ -180,13 +180,13 @@ struct SkinManagerTests {
     @Test func reapplyForcesOnePane() {
         let h = Harness(); let m = makeManager(h)
         let skinned = UUID(), plain = UUID()
-        m.pwdChanged(skinned, pwd: "\(root)/arca")
+        m.pwdChanged(skinned, pwd: "\(root)/cedar")
         m.pwdChanged(plain, pwd: "\(root)/plain")
         h.calls.removeAll()
         m.reapply(skinned)
         #expect(h.calls.count == 1)
         #expect(h.calls.last?.0 == skinned)
-        #expect(h.calls.last?.1?.skin == arca)
+        #expect(h.calls.last?.1?.skin == cedar)
         m.reapply(plain)
         #expect(h.calls.count == 1)
     }
@@ -199,7 +199,7 @@ struct SkinManagerTests {
         m.handle(SkinRequest(op: .set, skin: "prod"), for: id)
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         let skins = object?["skins"] as? [[String: String]]
-        #expect(skins?.map { $0["name"] } == SkinPresets.all.map(\.skin.name) + ["arca", "prod"])
+        #expect(skins?.map { $0["name"] } == SkinPresets.all.map(\.skin.name) + ["cedar", "prod"])
         #expect((object?["textures"] as? [String]) == BuiltinTexture.allCases.map(\.rawValue))
         let pane = (object?["panes"] as? [String: [String: Any]])?[id.uuidString]
         #expect(pane?["skin"] as? String == "prod")
@@ -227,9 +227,9 @@ struct SkinManagerTests {
                            accent: RGB(hex: "#abcdef")!, texture: .logo(path: "/nonexistent/logo.svg"), textureOpacity: 0.16)
         var brokenConfig = config
         brokenConfig.skins["broken"] = broken
-        brokenConfig.matches = [SkinMatch(path: "\(root)/arca", skin: "broken")]
+        brokenConfig.matches = [SkinMatch(path: "\(root)/cedar", skin: "broken")]
         let m = makeManager(h, config: brokenConfig); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/arca")
+        m.pwdChanged(id, pwd: "\(root)/cedar")
         #expect(m.textureError?.contains("nonexistent") == true)
         #expect(h.calls.last?.1?.skin == broken)
         #expect(h.calls.last?.1?.tile == nil)
@@ -245,9 +245,9 @@ struct SkinManagerTests {
 
     @Test func mappedFolderAcceptsPreviewAndSet() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/arca")
-        #expect(m.effectiveSkin(id) == arca)
-        #expect(m.sourceLabel(id) == "Config: arca")
+        m.pwdChanged(id, pwd: "\(root)/cedar")
+        #expect(m.effectiveSkin(id) == cedar)
+        #expect(m.sourceLabel(id) == "Config: cedar")
         m.handle(SkinRequest(op: .preview, skin: "prod"), for: id)
         #expect(m.effectiveSkin(id) == prod)
         #expect(m.sourceLabel(id) == "Preview")
@@ -262,19 +262,19 @@ struct SkinManagerTests {
         let h = Harness(); let m = makeManager(h); let id = UUID()
         m.pwdChanged(id, pwd: "\(root)/Milo")
         m.handle(SkinRequest(op: .set, skin: "prod"), for: id)
-        m.pwdChanged(id, pwd: "\(root)/arca/app")
+        m.pwdChanged(id, pwd: "\(root)/cedar/app")
         #expect(m.effectiveSkin(id) == prod)
         #expect(m.equippedName(id) == "prod")
     }
 
     @Test func resetInMappedFolderFallsBackToMappedSkin() {
         let h = Harness(); let m = makeManager(h); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/arca")
+        m.pwdChanged(id, pwd: "\(root)/cedar")
         m.setOverride(id, prod)
         #expect(h.calls.last?.1?.skin == prod)
         m.handle(SkinRequest(op: .reset), for: id)
-        #expect(m.effectiveSkin(id) == arca)
-        #expect(h.calls.last?.1?.skin == arca)
+        #expect(m.effectiveSkin(id) == cedar)
+        #expect(h.calls.last?.1?.skin == cedar)
         m.pwdChanged(id, pwd: "\(root)/plain")
         #expect(m.effectiveSkin(id) == nil)
     }
@@ -341,15 +341,15 @@ struct SkinManagerTests {
         let h = Harness()
         let url = URL(fileURLWithPath: root).appendingPathComponent("state/catalog.json")
         let m = makeManager(h, catalog: url); let id = UUID()
-        m.pwdChanged(id, pwd: "\(root)/arca")
+        m.pwdChanged(id, pwd: "\(root)/cedar")
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         let skins = object?["skins"] as? [[String: String]]
         #expect(skins?.first(where: { $0["name"] == "neon-arcade" })?["rarity"] == "legendary")
-        #expect(skins?.first(where: { $0["name"] == "arca" })?["rarity"] == "project")
+        #expect(skins?.first(where: { $0["name"] == "cedar" })?["rarity"] == "project")
         let pane = (object?["panes"] as? [String: [String: Any]])?[id.uuidString]
         #expect(pane?["locked"] == nil)
         #expect(pane?["source"] as? String == "config")
-        #expect(pane?["skin"] as? String == "arca")
+        #expect(pane?["skin"] as? String == "cedar")
     }
 }
 #endif

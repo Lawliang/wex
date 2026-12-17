@@ -4,8 +4,8 @@ import Testing
 
 struct SkinRequestTests {
     @Test func decodesValidRequests() {
-        #expect(SkinRequest.decode("{\"v\":1,\"op\":\"preview\",\"skin\":\"arca\"}")
-            == SkinRequest(op: .preview, skin: "arca"))
+        #expect(SkinRequest.decode("{\"v\":1,\"op\":\"preview\",\"skin\":\"cedar\"}")
+            == SkinRequest(op: .preview, skin: "cedar"))
         #expect(SkinRequest.decode("{\"v\":1,\"op\":\"set\",\"background\":\"#3A0F14\",\"texture\":\"grid\",\"opacity\":0.25}")
             == SkinRequest(op: .set, background: RGB(hex: "#3a0f14"), texture: "grid", opacity: 0.25))
         #expect(SkinRequest.decode("{\"v\":1,\"op\":\"reset\"}") == SkinRequest(op: .reset))

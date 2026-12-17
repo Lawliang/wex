@@ -273,8 +273,8 @@ struct NewWindowPromptTests {
     }
 
     @Test func anAgentsNameAndASpacePickItTheRestSearchesFoldersAndASlashPicksTheJob() {
-        #expect(NewWindowPrompt.split("co hu").agent == .some(.codex))
-        #expect(NewWindowPrompt.split("co hu").folder == "hu")
+        #expect(NewWindowPrompt.split("co ga").agent == .some(.codex))
+        #expect(NewWindowPrompt.split("co ga").folder == "hu")
         #expect(NewWindowPrompt.split("cl lost").agent == .some(.claude))
         #expect(NewWindowPrompt.split("sh ").agent == .some(nil))
         // No space yet: a folder search, so "core" or "codex" can be found.
@@ -297,16 +297,16 @@ struct NewWindowPromptTests {
     }
 
     @Test func typingAnAgentAndAFolderThenReturnStartsItThereWithoutAskingAgain() throws {
-        try withProjects(["lostty", "hustleberry"]) { dir in
+        try withProjects(["lostty", "garden"]) { dir in
             var started: (folder: String?, agent: TerminalAgent?)?
             let prompt = NewWindowPrompt(repo: nil, projectsIn: dir, window: makeWindow()) { started = ($0, $1) }
             #expect(!prompt.searching)
-            prompt.query = "co hu"
+            prompt.query = "co ga"
             #expect(prompt.searching)
             #expect(prompt.agentChoice == .codex)
-            #expect(prompt.shown.map(\.name) == ["hustleberry"])
+            #expect(prompt.shown.map(\.name) == ["garden"])
             prompt.chooseSelected()
-            #expect(started?.folder == "\(dir)/hustleberry")
+            #expect(started?.folder == "\(dir)/garden")
             #expect(started?.agent == .codex)
         }
     }
