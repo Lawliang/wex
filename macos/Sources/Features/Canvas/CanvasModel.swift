@@ -465,6 +465,21 @@ extension CanvasModel {
     /// Where a terminal made in zone `id` starts: a domain's subfolder of
     /// its project's folder, else the project's folder. nil when its
     /// project has none.
+    /// `frame` moved the least it takes to touch no zone: left, right, up or down, past the zones in
+    /// the way. As it was when it touches none, or nothing short of far away clears them.
+    func clearOfZones(_ frame: CGRect, gap: CGFloat = 24) -> CGRect {
+        let touching = { (rect: CGRect) in zones.contains { $0.frame.insetBy(dx: -gap, dy: -gap).intersects(rect) } }
+        guard touching(frame) else { return frame }
+        let step: CGFloat = 20
+        for distance in stride(from: step, through: 4000, by: step) {
+            for (dx, dy) in [(distance, 0), (-distance, 0), (0, distance), (0, -distance)] {
+                let moved = frame.offsetBy(dx: dx, dy: dy)
+                if !touching(moved) { return moved }
+            }
+        }
+        return frame
+    }
+
     func startFolder(ofZone id: UUID) -> String? {
         guard let zone = zone(id) else { return nil }
         let project = zone.parent.flatMap { self.zone($0) } ?? zone

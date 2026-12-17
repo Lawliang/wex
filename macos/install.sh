@@ -232,3 +232,7 @@ fi
 echo "Switch with Wex's menu bar → Restart to Update (keeps your terminals)."
 echo "Don't Quit Wex to update: Quit ends every terminal session."
 if [ -n "$WARNING" ]; then echo "$WARNING" >&2; fi
+# The terminal that installs is the Installer: its card shows the install
+# queue without anyone naming the job. `wex +job Feature` undoes it.
+JOB_BIN=${WEX_BIN:-${LOSTTY_BIN:-}}
+if [ -n "${WEX_SURFACE:-${LOSTTY_SURFACE:-}}" ] && [ -x "$JOB_BIN" ]; then "$JOB_BIN" +job Installer || true; fi

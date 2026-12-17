@@ -63,14 +63,13 @@ private struct OrcaSmokeMount: ViewModifier {
         self.ink = ink
         self.full = full
         self.corner = corner
-        let smoking = working && (corner != nil || CardLookPreferences.shared.animation == .smoke)
+        let smoking = working && CardLookPreferences.shared.animation == .smoke
         _drifting = State(initialValue: smoking)
         _warm = State(initialValue: smoking)
     }
 
     @Environment(\.workingRowMarks) private var rowMarks
-    /// A side menu row always smokes; a card only when Settings picks smoke.
-    private var smoking: Bool { working && (corner != nil || look.animation == .smoke) }
+    private var smoking: Bool { working && look.animation == .smoke }
 
     func body(content: Content) -> some View {
         content
@@ -95,16 +94,21 @@ private struct OrcaSmokeMount: ViewModifier {
                     }
                 }
             }
-            // A card's row shows the working animation Settings picks: the
-            // turning dots after its words; in a card of several terminals,
-            // the edge ones on the row itself, so you see which one works.
+            // A card's tab always shows the turning dots after its words, so
+            // it reads as working whatever the animation. The edge animations
+            // also draw on the row itself in the side menu, and in a card of
+            // several terminals so you see which one works.
             .overlayPreferenceValue(OrcaSmokeText.self) { text in
-                if corner == nil, working {
+                if working {
                     GeometryReader { geometry in
-                        if look.animation == .dots, let words = text.map({ geometry[$0] }).max(by: { $0.maxX < $1.maxX }) {
-                            WexFidget().position(x: words.maxX + 10, y: words.midY)
-                        } else if rowMarks {
-                            WorkingRowMark(animation: look.animation, size: geometry.size)
+                        if corner == nil, let words = text.map({ geometry[$0] }).max(by: { $0.maxX < $1.maxX }) {
+                            WexFidget().position(x: words.maxX + 10, y: words.maxY - 9)
+                        }
+                        if corner != nil || rowMarks {
+                            // A new view per animation: each starts its motion when it
+                            // appears, so a switch mid-task would otherwise stand still.
+                            WorkingRowMark(animation: look.animation, color: CardAccent.color(zone: ink), size: geometry.size)
+                                .id(look.animation)
                         }
                     }
                     .allowsHitTesting(false)

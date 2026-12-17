@@ -134,7 +134,11 @@ struct LosttyRenderTests {
     @Test func renderCardLookSettings() throws {
         guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
         let look = CardLookPreferences(defaults: UserDefaults(suiteName: "render-card-look")!)
-        let form = WorkingTileGrid(look: look)
+        look.color = .blue
+        let form = VStack(alignment: .leading, spacing: 14) {
+            AccentSwatches(look: look)
+            WorkingTileGrid(look: look)
+        }
             .padding(16)
             .frame(width: 420)
             .environment(\.colorScheme, .dark)
@@ -152,7 +156,7 @@ struct LosttyRenderTests {
             host.layer?.backgroundColor = NSColor(white: 0.07, alpha: 1).cgColor
             let glow = CardWorkingGlow(frame: host.bounds)
             host.addSubview(glow)
-            glow.show(animation)
+            glow.show(animation, color: CardAccent.coral)
             glow.layoutSubtreeIfNeeded()
             let rep = try #require(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: rep)
@@ -171,7 +175,7 @@ struct LosttyRenderTests {
                 ZStack {
                     Color(white: 0.09)
                     Text("Gemini: sleeping look · \(animation.title)").font(.system(size: 12)).foregroundStyle(.white)
-                    WorkingRowMark(animation: animation, size: size)
+                    WorkingRowMark(animation: animation, color: CardAccent.coral, size: size)
                 }
                 .frame(width: size.width, height: size.height)
             }
@@ -179,6 +183,50 @@ struct LosttyRenderTests {
         .padding(12)
         .background(Color.black)
         try write(rows, scale: 2, to: "\(dir)/row-marks.png")
+    }
+
+    /// A working tab of a card of several terminals under each edge animation:
+    /// the turning dots stay beside its title in all of them.
+    @Test func renderWorkingTabs() throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        let look = CardLookPreferences.shared
+        let saved = look.animation
+        defer { look.animation = saved }
+        for animation in [WorkingAnimation.sweep, .orbit, .breathe, .scan, .off] {
+            look.animation = animation
+            let tab = HStack {
+                Text("Gemini: sleeping look").font(.system(size: 12)).foregroundStyle(.white).orcaSmokeText()
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .frame(width: 280, height: 30)
+            .orcaSmoke(working: true, tint: CardAccent.coral)
+            .environment(\.workingRowMarks, true)
+            .padding(8)
+            .background(Color(white: 0.07))
+            try write(tab, scale: 2, to: "\(dir)/tab-\(animation.rawValue).png")
+        }
+    }
+
+    /// A working side menu row under each animation Settings can pick.
+    @Test func renderSideMenuWorkingRows() throws {
+        guard let dir = ProcessInfo.processInfo.environment["LOSTTY_RENDER_DIR"] else { return }
+        let look = CardLookPreferences.shared
+        let saved = look.animation
+        defer { look.animation = saved }
+        for animation in [WorkingAnimation.smoke, .sweep, .orbit, .breathe, .scan] {
+            look.animation = animation
+            let row = HStack {
+                Text("Gemini: sleeping look").font(.system(size: 13)).foregroundStyle(.white).orcaSmokeText()
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .frame(width: 260, height: 46)
+            .wexRowSmoke(working: true, ink: CardAccent.coral)
+            .padding(8)
+            .background(Color(white: 0.07))
+            try write(row, scale: 2, to: "\(dir)/side-row-\(animation.rawValue).png")
+        }
     }
 
     /// The card header's fold button in each state, on the header's surface:

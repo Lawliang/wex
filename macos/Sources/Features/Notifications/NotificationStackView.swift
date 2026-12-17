@@ -359,6 +359,7 @@ private struct NotificationBubble: View {
         case .update: "arrow.up"
         case .zoneLeft: "square.dashed"
         case .keptInside: "hand.raised.fill"
+        case .enteredZone: "envelope.fill"
         case .keptWorktree: "arrow.triangle.branch"
         case .silentStop: "pause"
         }

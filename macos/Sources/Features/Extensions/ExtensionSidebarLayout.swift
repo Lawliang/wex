@@ -25,6 +25,7 @@ struct ExtensionSidebarLayout<Content: View>: View {
                     .overlay(alignment: .bottom) { SharpenedOverlay(model: model) }
             }
             .overlay { PaneTaskOverlay(model: model) }
+            .modifier(WexShellBox())
             .overlay {
                 if let ext = model.active, ext.presentation == .overlay {
                     ExtensionContentView(ext: ext, model: model)

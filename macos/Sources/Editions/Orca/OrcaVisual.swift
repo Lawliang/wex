@@ -37,10 +37,13 @@ enum OrcaVisual {
     }
 
     /// Whether the page may go to `url`: only to itself (a reload or an
-    /// anchor on it).
-    static func allows(_ url: URL?, page: URL) -> Bool {
+    /// anchor on it). A frame inside it may also show a file from the page's
+    /// own folder, as a page's earlier versions do in their tabs.
+    static func allows(_ url: URL?, page: URL, mainFrame: Bool = true) -> Bool {
         guard let url, url.isFileURL else { return false }
-        return url.standardizedFileURL.path == page.standardizedFileURL.path
+        let path = url.standardizedFileURL.path
+        if path == page.standardizedFileURL.path { return true }
+        return !mainFrame && path.hasPrefix(page.deletingLastPathComponent().standardizedFileURL.path + "/")
     }
 
     /// No storage that outlives the card, no script handlers, no windows.
@@ -159,7 +162,8 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
         _ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
         decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void
     ) {
-        decisionHandler(OrcaVisual.allows(navigationAction.request.url, page: page) ? .allow : .cancel)
+        let mainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+        decisionHandler(OrcaVisual.allows(navigationAction.request.url, page: page, mainFrame: mainFrame) ? .allow : .cancel)
     }
 }
 /// A visual card's pages, one tab each, in the order they came; the tab
