@@ -60,7 +60,7 @@ func memoryTight(_ reading: OrcaMonitorReading) -> Bool {
     return used >= 0.9 || reading.swapUsed > 2 * UInt64(OrcaMonitorFormat.gb) && used >= 0.8
 }
 
-/// The "Right now" tab.
+/// The "Monitor" tab: what's happening now.
 struct OrcaMonitorNow: View {
     @ObservedObject var model: OrcaMonitorModel
     let reading: OrcaMonitorReading
