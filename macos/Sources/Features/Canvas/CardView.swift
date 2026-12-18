@@ -426,7 +426,7 @@ struct CardTerminal: View {
 /// (an ancestor is magnified) SwiftUI finds the wrong spot for a click (its
 /// hit test is off by the zoom) and drops clicks on its own controls
 /// (spike check S5, and the apps): so then a click in a pane goes to
-/// that pane, and any other goes to the card, which zooms to 100%. Near
+/// that pane, bar buttons take their own clicks, and the rest go to the card. Near
 /// 100% the canvas goes there first, so the click lands (CanvasController).
 final class CardTerminalHost: NSHostingView<CardTerminal> {
     weak var card: CardController?
@@ -440,6 +440,11 @@ final class CardTerminalHost: NSHostingView<CardTerminal> {
         guard frame.contains(point) else { return nil }
         for pane in card.surfaceTree where pane.isShown(in: self) {
             if pane.bounds.contains(pane.convert(point, from: superview)) { return pane }
+        }
+        if point.y >= frame.maxY - ClaudeUsageBar.height,
+           card.sidebar.active?.presentation != .window,
+           let target = OrcaBarTarget.find(in: self, at: convert(point, from: superview)) {
+            return target
         }
         return enclosingCardView
     }

@@ -131,6 +131,7 @@ struct OrcaBottomBar: View {
             Color.clear
                 .frame(minWidth: 4, maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
+                .background(OrcaBarClick { edit.toggle() })
                 .onTapGesture { edit.toggle() }
                 .accessibilityElement()
                 .accessibilityLabel(edit.editing ? "Stop customizing the bottom bar" : "Customize bottom bar")
@@ -265,6 +266,7 @@ struct OrcaBottomBar: View {
                     .offset(x: 2)
                 .frame(width: 26, height: 30)
                 .contentShape(Rectangle())
+                .background(OrcaBarClick { edit.remove(module) })
                 .onTapGesture { edit.remove(module) }
                 .accessibilityElement()
                 .accessibilityLabel("Remove \(module.name)")
@@ -532,6 +534,7 @@ struct OrcaBottomBar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .background(OrcaBarClick { model.toggleApps() })
         .accessibilityLabel(model.showsApps ? "Hide apps" : "Show apps")
         .help("Apps")
     }
@@ -573,6 +576,7 @@ private struct OrcaBarAction<Icon: View>: View {
         .frame(height: 28)
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
+        .background(OrcaBarClick { if enabled { action() } })
         .onTapGesture { if enabled { action() } }
         .animation(OrcaLook.quick, value: bright)
         .accessibilityElement(children: .combine)
@@ -692,4 +696,37 @@ private struct OrcaBarTracks: PreferenceKey {
         value.merge(nextValue()) { $1 }
     }
 }
+/// The magnified card bypasses SwiftUI hit testing. Keep a native target
+/// behind each control so AppKit converts the click through the live layout.
+struct OrcaBarClick: NSViewRepresentable {
+    let action: () -> Void
+
+    func makeNSView(context: Context) -> OrcaBarTarget { OrcaBarTarget() }
+
+    func updateNSView(_ view: OrcaBarTarget, context: Context) {
+        view.action = action
+    }
+}
+
+final class OrcaBarTarget: NSView {
+    var action: (() -> Void)?
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    static func find(in view: NSView, at point: NSPoint) -> OrcaBarTarget? {
+        guard !view.isHidden, view.alphaValue > 0, view.bounds.contains(point) else { return nil }
+        if let target = view as? OrcaBarTarget { return target }
+        for child in view.subviews.reversed() {
+            if let target = find(in: child, at: child.convert(point, from: view)) { return target }
+        }
+        return nil
+    }
+
+    override func mouseDown(with event: NSEvent) {}
+
+    override func mouseUp(with event: NSEvent) {
+        if visibleRect.contains(convert(event.locationInWindow, from: nil)) { action?() }
+    }
+}
+
 #endif
