@@ -135,7 +135,8 @@ final class WexDesignNotes: ObservableObject {
         let json = (try? JSONEncoder().encode(notes)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
         return Self.under + """
             (function(n){var o=document.getElementById('__wexMarks');if(o)o.remove();
-            if(window.__wexMarksTick){clearInterval(window.__wexMarksTick);window.__wexMarksTick=null}if(!n.length)return;
+            if(window.__wexMarksTick){clearInterval(window.__wexMarksTick);window.__wexMarksTick=null}
+            (window.__wexMarksStop||[]).forEach(function(f){f()});window.__wexMarksStop=[];if(!n.length)return;
             var c=document.createElement('div');c.id='__wexMarks';
             c.style.cssText='position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';
             n.forEach(function(m,i){var col=m.keep?'#3FB27F':'#E0A93B';var b=document.createElement('div');
@@ -148,7 +149,16 @@ final class WexDesignNotes: ObservableObject {
             return s.filter(function(x){return now.indexOf(x)>=0}).length>=s.length/2};
             var check=function(){[].forEach.call(c.children,function(b,i){var m=n[i];if(m.seen==null)return;
             b.style.display=same(m.seen,window.__wexUnder(m.x-scrollX,m.y-scrollY,m.w,m.h))?'':'none'})};
-            check();window.__wexMarksTick=setInterval(check,400)})(\(json));
+            var q=false,docs=[];var soon=function(){if(q)return;q=true;setTimeout(function(){q=false;check()},30)};
+            var watch=function(d){if(docs.indexOf(d)>=0)return;docs.push(d);
+            var o=new MutationObserver(function(rs){if(rs.some(function(r){return !c.contains(r.target)}))soon()});
+            o.observe(d.documentElement,{subtree:true,childList:true,attributes:true,characterData:true});
+            var evs=['click','keyup','scroll','transitionend','animationend'];evs.forEach(function(e){d.addEventListener(e,soon,true)});
+            window.__wexMarksStop.push(function(){o.disconnect();evs.forEach(function(e){d.removeEventListener(e,soon,true)})})};
+            var frames=function(d){[].forEach.call(d.querySelectorAll('iframe'),function(f){try{var x=f.contentDocument;
+            if(x&&x.documentElement){watch(x);frames(x)}}catch(e){}})};
+            var tick=function(){frames(document);check()};
+            watch(document);tick();window.__wexMarksTick=setInterval(tick,400)})(\(json));
             """
     }
 }
