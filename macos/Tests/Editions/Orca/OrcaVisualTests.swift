@@ -69,6 +69,10 @@ struct OrcaVisualTests {
         #expect(!OrcaVisual.allows(URL(fileURLWithPath: "/tmp/vx/v1.html"), page: page, mainFrame: false))
         #expect(!OrcaVisual.allows(URL(fileURLWithPath: "/tmp/v/../w/v1.html"), page: page, mainFrame: false))
         #expect(!OrcaVisual.allows(URL(string: "https://example.com"), page: page, mainFrame: false))
+        // A frame may also show markup the page wrote into it; the page itself may not leave for it.
+        #expect(OrcaVisual.allows(URL(string: "about:srcdoc"), page: page, mainFrame: false))
+        #expect(OrcaVisual.allows(URL(string: "about:blank"), page: page, mainFrame: false))
+        #expect(!OrcaVisual.allows(URL(string: "about:srcdoc"), page: page))
     }
 
     @Test func theBlockerStopsEverythingButFiles() throws {
