@@ -391,6 +391,7 @@ extension CanvasController {
     /// A move of cards ends: the zones that went with them take their new
     /// frames, one Undo for the lot.
     func endMove() {
+        stopDragPan()
         if let zoneMove {
             self.zoneMove = nil
             if zoneMove.delta != .zero { _ = shiftZones(zoneMove.zones, by: zoneMove.delta) }

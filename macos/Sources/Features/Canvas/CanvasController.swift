@@ -124,6 +124,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// Where the cards and zones a move or resize under way started, for
     /// its Undo.
     var moveBefore: CanvasZoneSnapshot?
+    /// Cards dragged near the canvas's edge pan it (CanvasDragPan).
+    var dragPanning: CanvasDragPan?
     var drawsZone = false {
         didSet { if drawsZone != oldValue { updateGroupHover(at: window?.mouseLocationOutsideOfEventStream ?? .zero) } }
     }
@@ -1377,6 +1379,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         groupDrag = drag
         NSCursor.closedHand.setIfNeeded()
         move(drag.origins, by: delta)
+        dragPan(drag.origins, from: drag.point, at: event.locationInWindow)
         return true
     }
 
