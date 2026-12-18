@@ -8,9 +8,10 @@ import Combine
 /// memory, so under strain it frees what its own idle terminals hold.
 enum MacStrain: Int, Comparable {
     case none
+    /// Memory pressure "warning": a Mac full of agents can sit there all day, so idle cards only
+    /// sleep a little sooner (`pressedSleepMinutes`), and nothing else changes.
+    case pressed
     /// Thermal state "serious", or a lid closed over a Mac kept awake.
-    /// Not memory pressure "warning": a Mac full of agents sits there
-    /// all day, so it says nothing about now.
     case high
     /// Memory pressure or thermal state "critical".
     case critical
@@ -26,6 +27,7 @@ enum MacStrain: Int, Comparable {
         switch (memory, thermal) {
         case (.critical, _), (_, .critical): self = .critical
         case (_, .serious): self = .high
+        case (.warning, _): self = lidShut ? .high : .pressed
         default: self = lidShut ? .high : .none
         }
     }
@@ -35,10 +37,13 @@ enum MacStrain: Int, Comparable {
     /// minutes: an idle Claude holds a few hundred megabytes, and it comes
     /// back where it left off. Sleep turned off (0) stays off.
     func sleepMinutes(setting: Int) -> Int {
-        setting > 0 && self >= .high ? min(setting, Self.strainedSleepMinutes) : setting
+        guard setting > 0 else { return 0 }
+        if self >= .high { return min(setting, Self.strainedSleepMinutes) }
+        return self == .pressed ? min(setting, Self.pressedSleepMinutes) : setting
     }
 
     static let strainedSleepMinutes = 5
+    static let pressedSleepMinutes = 10
 }
 
 /// Follows the Mac's memory pressure and thermal state. Both arrive as

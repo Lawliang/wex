@@ -8,7 +8,7 @@ struct MacStrainTests {
     @Test func theWorseOfMemoryAndHeatDecides() {
         #expect(MacStrain(memory: .normal, thermal: .nominal) == .none)
         #expect(MacStrain(memory: .normal, thermal: .fair) == .none)
-        #expect(MacStrain(memory: .warning, thermal: .nominal) == .none)
+        #expect(MacStrain(memory: .warning, thermal: .nominal) == .pressed)
         #expect(MacStrain(memory: .normal, thermal: .serious) == .high)
         #expect(MacStrain(memory: .critical, thermal: .nominal) == .critical)
         #expect(MacStrain(memory: .warning, thermal: .critical) == .critical)
@@ -17,6 +17,12 @@ struct MacStrainTests {
     @Test func aStrainedMacSleepsIdleCardsAfterFiveMinutes() {
         #expect(MacStrain.high.sleepMinutes(setting: 20) == 5)
         #expect(MacStrain.critical.sleepMinutes(setting: 120) == 5)
+    }
+
+    @Test func memoryWarningSleepsIdleCardsAfterTenMinutes() {
+        #expect(MacStrain.pressed.sleepMinutes(setting: 20) == 10)
+        #expect(MacStrain.pressed.sleepMinutes(setting: 5) == 5)
+        #expect(MacStrain.pressed.sleepMinutes(setting: 0) == 0)
     }
 
     @Test func theOwnersSettingHoldsOtherwise() {
