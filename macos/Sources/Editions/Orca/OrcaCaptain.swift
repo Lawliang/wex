@@ -37,6 +37,9 @@ final class OrcaCaptain: ObservableObject {
     static let job = "Captain"
     static let userVar = "LOSTTY_CAPTAIN"
     @Published private(set) var revision = 0
+    /// Each Captain pane's zone: its name and the terminals in it, for the header, the quiet state and chips.
+    struct ZoneInfo: Equatable { var name: String; var terminals: [String] }
+    @Published private(set) var zones: [UUID: ZoneInfo] = [:]
     private var answers: [String: (stamp: Date, text: String)] = [:]
     private var readingAnswers = Set<String>()
 
@@ -46,6 +49,9 @@ final class OrcaCaptain: ObservableObject {
         let conversation: String?
         var anchor: String?
         var targets: [UUID?]
+        /// The owner's message whose turn showed this part, when no reply of that turn existed yet:
+        /// the part then sits under that turn's last reply.
+        var prompt: String?
     }
 
     private struct Delivery {
@@ -208,6 +214,14 @@ final class OrcaCaptain: ObservableObject {
         Data(SHA256.hash(data: Data(text.utf8))).base64EncodedString()
     }
 
+    /// The owner's message a reply answers, and whether it is that turn's last reply.
+    nonisolated static func turn(of index: Int, in items: [OrcaAgentItem]) -> (prompt: String, last: Bool)? {
+        guard let start = items[..<index].lastIndex(where: { if case .you = $0.kind { return true }; return false }),
+              case .you(let prompt) = items[start].kind else { return nil }
+        let after = items[(index + 1)...].prefix { if case .you = $0.kind { return false }; return true }
+        return (prompt, !after.contains { if case .reply = $0.kind { return true }; return false })
+    }
+
     nonisolated static func anchor(in items: [OrcaAgentItem], at index: Int) -> String? {
         guard items.indices.contains(index), case .reply(let reply) = items[index].kind else { return nil }
         var earlierReplies = 0
@@ -229,7 +243,13 @@ final class OrcaCaptain: ObservableObject {
         let key = Self.anchor(in: items, at: index)
         let later = items.suffix(from: index + 1)
         let latest = !later.contains { if case .reply = $0.kind { return true }; return false }
+        let turn = Self.turn(of: index, in: items)
         return entries.compactMap { entry in
+            if entry.anchor == nil, let prompt = entry.prompt {
+                if turn?.prompt == prompt, turn?.last == true { return entry.part }
+                let shown = items.indices.contains { if case .you(prompt) = items[$0].kind { return true }; return false }
+                return latest && !shown && entry.part.id == pending(pane) ? entry.part : nil
+            }
             if entry.anchor == nil { return latest ? entry.part : nil }
             if entry.anchor == key {
                 return later.indices.contains { items[$0].kind == .reply(text) && Self.anchor(in: items, at: $0) == key }
@@ -289,19 +309,21 @@ final class OrcaCaptain: ObservableObject {
             logs[zone, default: []].append(entry)
             if let path = conversation {
                 Task { @MainActor in
-                    let anchor = await Task.detached(priority: .utility) { () -> String? in
+                    let (anchor, prompt) = await Task.detached(priority: .utility) { () -> (String?, String?) in
                         let items = OrcaAgentFeed.read(path, from: 0, first: 0)?.items ?? []
                         for index in items.indices.reversed() {
-                            if case .you = items[index].kind { break }
-                            if let key = Self.anchor(in: items, at: index) { return key }
+                            if case .you(let prompt) = items[index].kind { return (nil, prompt) }
+                            if let key = Self.anchor(in: items, at: index) { return (key, nil) }
                         }
-                        return nil
+                        return (nil, nil)
                     }.value
-                    guard let anchor, let i = self.logs[zone]?.firstIndex(where: {
+                    guard anchor != nil || prompt != nil, let i = self.logs[zone]?.firstIndex(where: {
                         $0.pane == pane && $0.conversation == path && $0.part.id == part.id
                     }) else { return }
                     self.logs[zone]?[i].anchor = anchor
+                    self.logs[zone]?[i].prompt = prompt
                     self.save(zone)
+                    self.revision &+= 1
                 }
             }
         }
@@ -392,6 +414,17 @@ final class OrcaCaptain: ObservableObject {
         return "The owner approved only these steps, subject to existing permissions and Installer rules: "
             + text
     }
+
+    /// The owner stops a promise: it stays in the chat, marked cancelled.
+    func cancelPromise(_ part: CaptainAttachment, from pane: UUID) {
+        guard let id = captains()[pane], part.promise != nil, part.result == nil,
+              let i = logs[id]?.firstIndex(where: { $0.pane == pane && $0.part.id == part.id }) else { return }
+        logs[id]?[i].part.result = Self.cancelled
+        save(id)
+        revision &+= 1
+    }
+
+    static let cancelled = "Cancelled"
 
     func resolve(_ part: CaptainAttachment, selected: Set<Int>, accept: Bool, from pane: UUID) {
         guard let canvas = CanvasController.shared, let id = captains()[pane],
@@ -500,6 +533,9 @@ final class OrcaCaptain: ObservableObject {
             let folder = directory(id)
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             var lines = ["Zone: " + (snapshot.zone(id)?.name ?? "Untitled")]
+            let info = ZoneInfo(name: snapshot.zone(id)?.name ?? "Untitled",
+                                terminals: snapshot.panes.filter { $0.zone == id && $0.id != pane }.map(\.name))
+            if zones[pane] != info { zones[pane] = info }
             for lead in snapshot.panes where lead.zone == id {
                 guard let view = views.first(where: { $0.id == lead.id }) else { continue }
                 if let path = view.pwd { folders.insert(path) }

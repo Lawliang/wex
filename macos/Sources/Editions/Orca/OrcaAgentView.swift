@@ -45,6 +45,18 @@ final class OrcaAgentViewPanel: NSHostingView<OrcaAgentViewRoot> {
         super.init(rootView: OrcaAgentViewRoot(model: model))
     }
 
+    /// The top strip whose clicks go to the card's header underneath, all but its right end ("Show terminal").
+    var passThroughTop: CGFloat = 0
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        if passThroughTop > 0, let superview {
+            let local = convert(point, from: superview)
+            let fromTop = isFlipped ? local.y : bounds.height - local.y
+            if fromTop >= 0, fromTop < passThroughTop, local.x >= 0, local.x < bounds.width - 140 { return nil }
+        }
+        return super.hitTest(point)
+    }
+
     @available(*, unavailable)
     required init(rootView: OrcaAgentViewRoot) { fatalError() }
 
@@ -423,20 +435,25 @@ struct OrcaAgentConversation: View {
     @FocusState private var focused: Bool
 
     private var isCaptain: Bool { model.paneID.map { captain.isCaptain($0) } ?? false }
+    private var zone: String? { model.paneID.flatMap { captain.zones[$0]?.name } }
+    private var zoneTerminals: [String] { model.paneID.flatMap { captain.zones[$0]?.terminals } ?? [] }
 
     var body: some View {
         VStack(spacing: 0) {
             if isCaptain {
-                OrcaCaptainHeaderView { model.showTerminal() }
+                OrcaCaptainHeaderView(zone: zone) { model.showTerminal() }
+                Rectangle().fill(OrcaCaptainMetrics.barRule).frame(height: 1)
+                conversation
+                bottom
             } else {
                 top
+                Rectangle().fill(WexTheme.rowRule).frame(height: 1)
+                conversation
+                Rectangle().fill(WexTheme.rowRule).frame(height: 1)
+                bottom
             }
-            Rectangle().fill(WexTheme.rowRule).frame(height: 1)
-            conversation
-            Rectangle().fill(WexTheme.rowRule).frame(height: 1)
-            bottom
         }
-        .background(WexTheme.terminalBackground)
+        .background(isCaptain ? OrcaCaptainMetrics.pane : WexTheme.terminalBackground)
         .onChange(of: model.focusTick) { _, _ in focused = true }
         .onAppear { focused = true }
     }
@@ -470,21 +487,21 @@ struct OrcaAgentConversation: View {
             }
         } else if model.file == nil && model.held == nil {
             if isCaptain {
-                OrcaCaptainEmptyView(ready: true)
+                OrcaCaptainEmptyView(ready: true, zone: zone)
             } else {
                 empty("The conversation shows after Claude's next message or turn end. Send one below to start.")
             }
         } else if isCaptain && model.items.isEmpty && model.held == nil {
-            OrcaCaptainEmptyView(ready: true)
+            OrcaCaptainEmptyView(ready: true, zone: zone)
         } else {
             ScrollViewReader { reader in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: isCaptain ? 14 : 10) {
+                    LazyVStack(alignment: .leading, spacing: isCaptain ? 18 : 10) {
                         ForEach(groups, id: \.id) { group($0) }
                         if let held = model.held { heldRow(held) }
                         Color.clear.frame(height: 1).id("end")
                     }
-                    .padding(14)
+                    .padding(isCaptain ? EdgeInsets(top: 22, leading: 28, bottom: 12, trailing: 28) : EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
                     .frame(maxWidth: 760, alignment: .leading)
                     .frame(maxWidth: .infinity)
                 }
@@ -514,6 +531,10 @@ struct OrcaAgentConversation: View {
     private var groups: [Group] {
         var groups: [Group] = []
         for item in model.items {
+            if isCaptain, case .reply = item.kind, let last = groups.last, last.item == nil {
+                groups[groups.count - 1] = Group(id: last.id, item: item, steps: last.steps)
+                continue
+            }
             if case .step(let words) = item.kind {
                 if let last = groups.last, last.item == nil {
                     groups[groups.count - 1].steps.append(words)
@@ -534,31 +555,105 @@ struct OrcaAgentConversation: View {
             case .you(let text): you(text)
             case .reply(let text):
                 if let pane = model.paneID, isCaptain {
-                    VStack(alignment: .leading, spacing: 8) {
-                        OrcaCaptainSpeakerHeader()
-                        reply(text)
-                        ForEach(captain.attachments(for: item.id, items: model.items, pane: pane)) { part in
-                            OrcaCaptainAttachmentView(part: part, pane: pane, captain: captain)
-                        }
-                    }
+                    captainReply(text, group: group, item: item, pane: pane)
                 } else {
                     reply(text)
                 }
             case .step: EmptyView()
             }
-        } else {
+        } else if !isCaptain {
             steps(group)
         }
+    }
+
+    /// The mockup's reply: promises pinned on the right above it, the Captain's mark and name, the words
+    /// indented under them with terminal chips, then cards and the folded steps as sources.
+    private func captainReply(_ text: String, group: Group, item: OrcaAgentItem, pane: UUID) -> some View {
+        let parts = captain.attachments(for: item.id, items: model.items, pane: pane)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(parts.filter { $0.promise != nil }) { part in
+                HStack {
+                    Spacer(minLength: 40)
+                    OrcaCaptainAttachmentView(part: part, pane: pane, captain: captain, extras: false)
+                }
+                .padding(.bottom, 18)
+            }
+            OrcaCaptainSpeakerHeader().padding(.bottom, 6)
+            VStack(alignment: .leading, spacing: 0) {
+                OrcaCaptainWords(text: text, terminals: zoneTerminals) { captain.visit($0, from: pane) }
+                let cards = parts.filter { $0.promise == nil && ($0.decision != nil || $0.rule != nil || $0.receipt != nil || $0.result != nil) }
+                ForEach(cards) { part in
+                    OrcaCaptainAttachmentView(part: part, pane: pane, captain: captain, extras: false).padding(.top, 12)
+                }
+                let named = parts.flatMap { $0.terminals ?? [] }.filter { !text.contains($0) }
+                if !named.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(named, id: \.self) { name in OrcaCaptainTerminalChip(name: name) { captain.visit(name, from: pane) } }
+                    }
+                    .padding(.top, 10)
+                }
+                let found = group.steps + parts.flatMap { $0.sources ?? [] }
+                if !found.isEmpty { sources(group.id, found) }
+            }
+            .padding(.leading, 30)
+        }
+    }
+
+    private func sources(_ id: Int, _ lines: [String]) -> some View {
+        let open = opened.contains(id)
+        let toggle = { if open { opened.remove(id) } else { opened.insert(id) } }
+        return VStack(alignment: .leading, spacing: 6) {
+            Button(action: toggle) {
+                HStack(spacing: 5) {
+                    Text("Show sources")
+                    Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .semibold))
+                        .rotationEffect(.degrees(open ? 180 : 0))
+                }
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(OrcaCaptainPalette.textTertiary)
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(OrcaMonitorPressStyle())
+            .modifier(WexKeyFocus(radius: 6, action: toggle))
+            .accessibilityLabel(open ? "Hide sources" : "Show sources")
+            if open {
+                VStack(alignment: .leading, spacing: 2) {
+                    ForEach(Array(lines.enumerated()), id: \.offset) { _, step in
+                        Text(step).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .font(.system(size: 12.5))
+                .foregroundStyle(WexTheme.textSecondary)
+                .lineSpacing(4)
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.surface))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(WexTheme.rowRule))
+            }
+        }
+        .padding(.top, 8)
     }
 
     private func you(_ text: String) -> some View {
         HStack {
             Spacer(minLength: 60)
-            Text(text).font(.system(size: 13)).foregroundStyle(WexTheme.textPrimary)
-                .textSelection(.enabled)
-                .lineLimit(12)
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                .background(RoundedRectangle(cornerRadius: 12).fill(WexTheme.surfaceRaised))
+            if isCaptain {
+                let shape = UnevenRoundedRectangle(topLeadingRadius: 14, bottomLeadingRadius: 14,
+                                                   bottomTrailingRadius: 4, topTrailingRadius: 14, style: .continuous)
+                Text(text).font(.system(size: 13.5)).foregroundStyle(WexTheme.textPrimary)
+                    .lineSpacing(3)
+                    .textSelection(.enabled)
+                    .lineLimit(12)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(shape.fill(OrcaCaptainMetrics.raised))
+                    .overlay(shape.strokeBorder(WexTheme.rowRule))
+            } else {
+                Text(text).font(.system(size: 13)).foregroundStyle(WexTheme.textPrimary)
+                    .textSelection(.enabled)
+                    .lineLimit(12)
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(WexTheme.surfaceRaised))
+            }
         }
     }
 
@@ -622,15 +717,54 @@ struct OrcaAgentConversation: View {
 
     // MARK: - Bottom
 
+    @ViewBuilder
     private var bottom: some View {
+        if isCaptain { captainBottom } else { plainBottom }
+    }
+
+    /// The mockup's dock: suggestions, then one box with the amber send inside it.
+    private var captainBottom: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            status
+            if let pane = model.paneID, captain.pending(pane) == nil, !model.working, model.held == nil {
+                OrcaCaptainSuggestionsView(quiet: model.items.isEmpty) { model.send($0) }
+            }
+            HStack(spacing: 8) {
+                TextField("", text: $draft, prompt: Text("Ask Captain or give a direction…")
+                    .foregroundStyle(OrcaCaptainPalette.textTertiary), axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 13.5))
+                    .lineLimit(1...8)
+                    .focused($focused)
+                    .onSubmit(send)
+                Button(action: send) {
+                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(OrcaCaptainPalette.amberInk)
+                        .frame(width: 30, height: 30)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(OrcaCaptainPalette.amber))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(OrcaCaptainPalette.amberBright))
+                }
+                .buttonStyle(OrcaMonitorPressStyle())
+                .help("Send (Return)")
+                .accessibilityLabel("Send message")
+            }
+            .padding(.leading, 14).padding([.trailing, .vertical], 6)
+            .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(OrcaCaptainMetrics.inset))
+            .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(focused ? OrcaCaptainPalette.amber : OrcaCaptainMetrics.hairline))
+            .background(RoundedRectangle(cornerRadius: 12.5, style: .continuous)
+                .stroke(OrcaCaptainPalette.amber.opacity(focused ? 0.2 : 0), lineWidth: 2.5).padding(-1.25))
+            if let note = model.note {
+                Text(note).font(.system(size: 11)).foregroundStyle(WexTheme.textSecondary)
+            }
+        }
+        .padding(EdgeInsets(top: 8, leading: 24, bottom: 18, trailing: 24))
+        .disabled(!model.runsClaude)
+    }
+
+    private var plainBottom: some View {
         VStack(alignment: .leading, spacing: 8) {
             status
-            if isCaptain, let pane = model.paneID, captain.pending(pane) == nil, !model.working, model.held == nil {
-                OrcaCaptainSuggestionsView { text in
-                    NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
-                    model.send(text)
-                }
-            }
             HStack(alignment: .bottom, spacing: 8) {
                 let sendColor = isCaptain ? OrcaCaptainPalette.amber : WexTheme.accent
                 let sendInk = isCaptain ? OrcaCaptainPalette.amberInk : WexTheme.textPrimary

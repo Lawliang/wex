@@ -13,8 +13,15 @@ enum OrcaCaptainPanel {
     }
 
     @MainActor
+    /// A Captain's chat covers the card's own header too, as the mockup has one header: its own. Clicks on
+    /// that header's empty part fall through to the card's, which moves, selects and renames the card.
     static func layOut(_ panel: inout OrcaAgentViewPanel?, card: CardController, in content: NSView, area: NSRect) {
+        var area = area
+        let header = OrcaStack.headerHeight(of: card)
+        let captain = isCaptain(card) && !OrcaAgentViews.shared.terminal.contains(card.id)
+        if captain { area = NSRect(x: area.minX, y: area.minY - header, width: area.width, height: area.height + header) }
         OrcaAgentViewPanel.layOut(&panel, card: card, in: content, area: area)
+        panel?.passThroughTop = captain ? min(header, OrcaCaptainMetrics.header) : 0
     }
 }
 
