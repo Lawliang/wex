@@ -21,7 +21,8 @@ own door, and has its own home and tmux. The installed Wex and its sessions are 
    canvas of sample cards, zones and agents.
 3. **Drive it.** The door feeds its window. Points count from the window's top-left at 1x, as in a
    screenshot: `door click 300 40`, `door type hello`, `door key return`, `door key cmd+k`,
-   `door scroll X Y 3`, `door move X Y` (hover), `door areas X Y` (what's under a point). Shells and agents:
+   `door scroll X Y 3`, `door move X Y` (hover), `door areas X Y` (what's under a point). `door clicks 2` makes the presses after it a double click's
+   second (`door clicks 1` to go back). Shells and agents:
    `debug-window.sh titles tmux send-keys -t <session> '…' Enter`. A Wex restart: `restart`.
 4. **Look.** `debug-window.sh titles shot /path/out.png`, then read the picture. Check the test happened:
    the click landed on what you meant, and the text you typed is there.
