@@ -519,7 +519,13 @@ final class CardEdgeHandle: NSView {
             resize: { [weak canvas] frame in canvas?.setFrame(frame, of: id) },
             hold: { [weak canvas] holding in
                 hold(holding)
-                if !holding { canvas?.cardFrameDidSettle() }
+                guard let canvas else { return }
+                if holding {
+                    canvas.moveBefore = canvas.model.zoneSnapshot(cards: [id])
+                } else {
+                    canvas.registerMoveUndo("Resize")
+                    canvas.cardFrameDidSettle()
+                }
             })
     }
 
