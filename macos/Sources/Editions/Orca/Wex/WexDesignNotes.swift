@@ -14,11 +14,25 @@ final class WexDesignNotes: ObservableObject {
         var text: String
         /// Keep this part as it is; else change it.
         var keep: Bool
+        /// The words under the box when it was drawn. The box shows only while they're under it again,
+        /// so it hides when the design switches to another tab, state or alternative. Nil: always shown.
+        var seen: String?
 
         var valid: Bool {
             [x, y, w, h].allSatisfy { $0.isFinite && Int(exactly: $0.rounded(.towardZero)) != nil }
         }
     }
+
+    /// `__wexUnder(x, y, w, h)`: the words of the part of the page under a box (in the window's own
+    /// pixels), looking inside frames the page draws its designs in. The smallest element that covers
+    /// most of the box is the part.
+    static let under = """
+        window.__wexUnder=function(x,y,w,h){var d=document,ox=0,oy=0,e=null;
+        for(var depth=0;depth<6;depth++){var at=d.elementFromPoint(x+w/2-ox,y+h/2-oy);if(!at)break;e=at;
+        if(at.tagName==='IFRAME'){try{var r=at.getBoundingClientRect();if(!at.contentDocument)break;ox+=r.left;oy+=r.top;d=at.contentDocument;continue}catch(_){break}}break}
+        while(e&&e.parentElement){var b=e.getBoundingClientRect();if(b.width*b.height>=0.8*w*h)break;e=e.parentElement}
+        return e?(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,240):''};
+        """
 
     let page: URL
     @Published private(set) var notes: [Note] = []
@@ -117,15 +131,22 @@ final class WexDesignNotes: ObservableObject {
     /// The script that draws the notes on the page: a numbered box each, green to keep, amber to change.
     var script: String {
         let json = (try? JSONEncoder().encode(notes)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
-        return """
-            (function(n){var o=document.getElementById('__wexMarks');if(o)o.remove();if(!n.length)return;
+        return Self.under + """
+            (function(n){var o=document.getElementById('__wexMarks');if(o)o.remove();
+            if(window.__wexMarksTick){clearInterval(window.__wexMarksTick);window.__wexMarksTick=null}if(!n.length)return;
             var c=document.createElement('div');c.id='__wexMarks';
             c.style.cssText='position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';
             n.forEach(function(m,i){var col=m.keep?'#3FB27F':'#E0A93B';var b=document.createElement('div');
             b.style.cssText='position:absolute;box-sizing:border-box;border-radius:6px;left:'+m.x+'px;top:'+m.y+'px;width:'+m.w+'px;height:'+m.h+'px;border:2px solid '+col+';background:'+col+'1f';
             var t=document.createElement('div');t.textContent=i+1;
             t.style.cssText='position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:10px;display:grid;place-items:center;font:600 11px -apple-system,sans-serif;color:#111;background:'+col;
-            b.appendChild(t);c.appendChild(b)});document.body.appendChild(c)})(\(json));
+            b.appendChild(t);c.appendChild(b)});document.body.appendChild(c);
+            var words=function(t){return (t||'').toLowerCase().split(/[^a-z0-9]+/).filter(function(x){return x.length>2})};
+            var same=function(a,b){var s=words(a);if(!s.length)return true;var now=words(b);
+            return s.filter(function(x){return now.indexOf(x)>=0}).length>=s.length/2};
+            var check=function(){[].forEach.call(c.children,function(b,i){var m=n[i];if(m.seen==null)return;
+            b.style.display=same(m.seen,window.__wexUnder(m.x-scrollX,m.y-scrollY,m.w,m.h))?'':'none'})};
+            check();window.__wexMarksTick=setInterval(check,400)})(\(json));
             """
     }
 }
@@ -159,13 +180,22 @@ final class WexMarkLayer: NSView {
             return
         }
         // From the view's points to the page's own pixels: its zoom, then where it's scrolled to.
-        web.evaluateJavaScript("[scrollX, scrollY, innerWidth]") { [weak self] value, _ in
+        // Also the words under it, so the box hides when the design shows something else there.
+        let view = web.bounds.width
+        let js = WexDesignNotes.under + """
+            (function(){var s=innerWidth/\(view);return [scrollX,scrollY,innerWidth,
+            window.__wexUnder(\(box.minX)*s,\(box.minY)*s,\(box.width)*s,\(box.height)*s)]})()
+            """
+        web.evaluateJavaScript(js) { [weak self] value, _ in
             MainActor.assumeIsolated {
-                guard let self, let parts = value as? [Double], parts.count == 3, parts[2] > 0 else { return }
-                let scale = web.bounds.width / parts[2]
+                guard let self, let parts = value as? [Any], parts.count == 4,
+                      let scrollX = parts[0] as? Double, let scrollY = parts[1] as? Double,
+                      let width = parts[2] as? Double, width > 0 else { return }
+                let scale = view / width
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                let draft = WexDesignNotes.Note(x: box.minX / scale + parts[0], y: box.minY / scale + parts[1],
-                                          w: box.width / scale, h: box.height / scale, text: "", keep: false)
+                let draft = WexDesignNotes.Note(x: box.minX / scale + scrollX, y: box.minY / scale + scrollY,
+                                                w: box.width / scale, h: box.height / scale, text: "", keep: false,
+                                                seen: parts[3] as? String)
                 if draft.valid { self.notes?.draft = draft }
             }
         }
