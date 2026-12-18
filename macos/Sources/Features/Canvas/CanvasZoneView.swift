@@ -46,7 +46,7 @@ final class CanvasZoneLayer: NSView {
             let parent = zone.parent.flatMap { id in zones.first { $0.id == id } }
             let style = WexCanvas.ZoneStyle(color: parent?.color ?? zone.color, sub: parent != nil)
             view.show(zone, style: style)
-            title.show(zone, style: style, parent: parent.map(\.shownName))
+            title.show(zone, style: style)
             return (view: view, title: title)
         }
         if subviews != shown.map(\.view) { subviews = shown.map(\.view) }
@@ -157,9 +157,9 @@ final class CanvasZoneTitle: NSView {
         return hit === self ? nil : hit
     }
 
-    /// `parent`: a sub-zone's project, whose name goes first ("wex › Canvas").
-    func show(_ zone: CanvasZone, style: WexCanvas.ZoneStyle, parent: String?) {
-        label.show(parent.map { "\($0) › \(zone.shownName)" } ?? zone.shownName, style: style)
+    /// A sub-zone shows its own name alone, without its project's.
+    func show(_ zone: CanvasZone, style: WexCanvas.ZoneStyle) {
+        label.show(zone.shownName, style: style)
         let origin = style.labelOrigin
         frame = CGRect(
             x: zone.frame.minX + origin.x, y: zone.frame.minY + origin.y,
