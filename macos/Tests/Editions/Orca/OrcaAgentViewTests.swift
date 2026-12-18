@@ -35,6 +35,46 @@ struct OrcaAgentViewTests {
         #expect(parsed.consumed == text.utf8.count - "{\"type\":\"user\",\"message\":{\"content\":\"half wri".utf8.count)
     }
 
+    @Test func anEditCarriesItsLinesAndACommandItsText() {
+        let text = claude([["type": "tool_use", "name": "Edit", "input": ["file_path": "/a/Bar.swift", "old_string": "a\nb", "new_string": "c"]]])
+            + claude([["type": "tool_use", "name": "Bash", "input": ["command": "swift test", "description": "Run the tests"]]])
+        let items = OrcaAgentTranscript.parse(Data(text.utf8)).items
+        #expect(items[0].diff == OrcaAgentDiff(removed: ["a", "b"], added: ["c"]))
+        #expect(items[0].command == "/a/Bar.swift")
+        #expect(items[1].tool == "Bash")
+        #expect(items[1].command == "swift test")
+        #expect(items[1].why == "Run the tests")
+        #expect(items[1].diff == nil)
+    }
+
+    @Test func claudesScreenNamesItsModeAndMenu() {
+        #expect(OrcaAgentScreen.mode("> \n  ⏸ plan mode on (shift+tab to cycle)") == .plan)
+        #expect(OrcaAgentScreen.mode("  ⏵⏵ accept edits on (shift+tab to cycle)") == .acceptEdits)
+        #expect(OrcaAgentScreen.mode("  ⏵⏵ bypass permissions on") == .bypass)
+        #expect(OrcaAgentScreen.mode("> \n  ? for shortcuts") == .normal)
+        let screen = """
+            │ Bash command                                   │
+            │   swift test                                   │
+            │ Do you want to proceed?                        │
+            │ ❯ 1. Yes                                       │
+            │   2. Yes, and don't ask again for swift test   │
+            │   3. No, and tell Claude what to do differently│
+            """
+        let options = OrcaAgentScreen.options(screen)
+        #expect(options.map(\.number) == [1, 2, 3])
+        #expect(OrcaAgentScreen.always(options)?.number == 2)
+        #expect(OrcaAgentScreen.question(screen) == "Do you want to proceed?")
+        #expect(OrcaAgentScreen.options("1. Only one").isEmpty)
+        #expect(OrcaAgentScreen.options("Version 2.1 is out\nnothing else").isEmpty)
+    }
+
+    @Test func aReplySplitsIntoWordsAndCode() {
+        let blocks = OrcaAgentBlocks.split("Here:\n```swift\nlet a = 1\n```\nDone.")
+        #expect(blocks == [.words("Here:"), .code(language: "swift", body: "let a = 1"), .words("Done.")])
+        #expect(OrcaAgentBlocks.split("```\nopen") == [.code(language: "", body: "open")])
+        #expect(OrcaAgentReply.bullets("Two:\n- one\n  * two\n## Next") == "Two:\n• one\n  • two\n**Next**")
+    }
+
     @Test func aStepIsAFewPlainWords() {
         #expect(OrcaAgentTranscript.step("Bash", ["command": "git status\n--short"]) == "Run git status")
         #expect(OrcaAgentTranscript.step("Read", ["file_path": "/x/y/README.md"]) == "Read README.md")

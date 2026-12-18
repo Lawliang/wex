@@ -179,7 +179,7 @@ struct OrcaCaptainTerminalChip: View {
     var body: some View {
         Button(action: trigger) {
             Text(name)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .lineLimit(1)
         }
         .buttonStyle(ChipStyle())
@@ -208,12 +208,12 @@ struct OrcaCaptainTerminalChip: View {
                     configuration.label
                         .foregroundStyle(hovered ? OrcaCaptainPalette.amberBright : WexTheme.textPrimary)
                     Image(systemName: "arrow.up.right")
-                        .font(.system(size: 9, weight: .semibold))
+                        .font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(hovered ? OrcaCaptainPalette.amberBright : OrcaCaptainPalette.textTertiary)
                         .offset(x: hovered && !reduceMotion ? 1 : 0, y: hovered && !reduceMotion ? -1 : 0)
                 }
                 .padding(.horizontal, 7)
-                .padding(.vertical, 3)
+                .padding(.vertical, 2)
                 .background(
                     RoundedRectangle(cornerRadius: 6, style: .continuous)
                         .fill(
@@ -290,135 +290,277 @@ private struct OrcaCaptainCheckbox: View {
 /// Wraps terminal chips neatly onto subsequent lines when a reply references several terminals.
 private struct OrcaCaptainFlow: Layout {
     var spacing: CGFloat = 6
+    var lineSpacing: CGFloat?
+
+    /// Each line's views, their sizes and the line's height.
+    private func lines(_ subviews: Subviews, width: CGFloat) -> [(items: [(Int, CGSize)], height: CGFloat)] {
+        var lines: [(items: [(Int, CGSize)], height: CGFloat)] = [([], 0)]
+        var x: CGFloat = 0
+        for (index, view) in subviews.enumerated() {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                lines.append(([], 0))
+                x = 0
+            }
+            lines[lines.count - 1].items.append((index, size))
+            lines[lines.count - 1].height = max(lines[lines.count - 1].height, size.height)
+            x += size.width + spacing
+        }
+        return lines
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .infinity
-        var x: CGFloat = 0
-        var y: CGFloat = 0
-        var lineHeight: CGFloat = 0
-        var usedWidth: CGFloat = 0
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > maxWidth {
-                x = 0
-                y += lineHeight + spacing
-                lineHeight = 0
-            }
-            usedWidth = max(usedWidth, x + size.width)
-            x += size.width + spacing
-            lineHeight = max(lineHeight, size.height)
-        }
-        return CGSize(width: min(usedWidth, maxWidth), height: y + lineHeight)
+        let width = proposal.width ?? .infinity
+        let found = lines(subviews, width: width)
+        let used = found.map { line in line.items.reduce(0) { $0 + $1.1.width } + spacing * CGFloat(max(line.items.count - 1, 0)) }.max() ?? 0
+        let height = found.reduce(0) { $0 + $1.height } + (lineSpacing ?? spacing) * CGFloat(max(found.count - 1, 0))
+        return CGSize(width: min(used, width), height: height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var x = bounds.minX
         var y = bounds.minY
-        var lineHeight: CGFloat = 0
-        for view in subviews {
-            let size = view.sizeThatFits(.unspecified)
-            if x > bounds.minX, x + size.width > bounds.maxX {
-                x = bounds.minX
-                y += lineHeight + spacing
-                lineHeight = 0
+        for line in lines(subviews, width: bounds.width) {
+            var x = bounds.minX
+            for (index, size) in line.items {
+                subviews[index].place(at: CGPoint(x: x, y: y + (line.height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + spacing
             }
-            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
-            x += size.width + spacing
-            lineHeight = max(lineHeight, size.height)
+            y += line.height + (lineSpacing ?? spacing)
         }
     }
 }
 
 /// Captain card top bar: compass badge, title, and "Show terminal" toggle. No status strip.
 struct OrcaCaptainHeaderView: View {
+    let zone: String?
     let showTerminal: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(OrcaCaptainPalette.amberSoft)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .strokeBorder(OrcaCaptainPalette.amberBorder, lineWidth: 1)
                     )
-                OrcaCaptainCompass(size: 14)
+                OrcaCaptainCompass(size: 16)
             }
-            .frame(width: 24, height: 24)
+            .frame(width: 28, height: 28)
 
             Text("Captain")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
+                .tracking(-0.14)
                 .foregroundStyle(WexTheme.textPrimary)
+            if let zone {
+                Text("·").font(.system(size: 12)).foregroundStyle(OrcaCaptainPalette.textTertiary)
+                Text(zone).font(.system(size: 12)).foregroundStyle(WexTheme.textSecondary).lineLimit(1)
+            }
 
             Spacer(minLength: 8)
 
             Button(action: showTerminal) {
-                Text("Show terminal")
+                Text("Show terminal").font(.system(size: 12))
             }
             .buttonStyle(OrcaCaptainButtonStyle(tone: .quiet))
             .modifier(WexKeyFocus(radius: 7, action: showTerminal))
             .help("Show the raw terminal underneath")
             .accessibilityLabel("Show terminal")
         }
-        .padding(.horizontal, 12)
-        .frame(height: 38)
+        .padding(.horizontal, 18)
+        .frame(height: OrcaCaptainMetrics.header)
+        .background(WexTheme.surface)
     }
+}
+
+/// The approved mockup's sizes, in one place.
+enum OrcaCaptainMetrics {
+    static let header: CGFloat = 54
+    static let pane = Color(losttyHex: 0x141218)
+    static let raised = Color(losttyHex: 0x1F1C25)
+    static let inset = Color(losttyHex: 0x0E0C11)
+    static let barRule = Color(losttyHex: 0x24202B)
+    static let hairline = Color(losttyHex: 0x2C2833)
+    static let rowHover = Color(losttyHex: 0x221E28)
+    static let ruleStrong = Color(losttyHex: 0xF4F1F6).opacity(0.14)
 }
 
 /// Calm quiet empty state before the first conversation turn.
 struct OrcaCaptainEmptyView: View {
     let ready: Bool
+    var zone: String?
 
     var body: some View {
         VStack(spacing: 10) {
             ZStack {
-                RoundedRectangle(cornerRadius: 13, style: .continuous)
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
                     .fill(OrcaCaptainPalette.amberSoft)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(OrcaCaptainPalette.amberBorder, lineWidth: 1)
                     )
-                OrcaCaptainCompass(size: 22)
+                OrcaCaptainCompass(size: 24)
             }
-            .frame(width: 46, height: 46)
+            .frame(width: 48, height: 48)
 
-            Text(ready ? "All quiet." : "Captain isn't running yet.")
-                .font(.system(size: 15.5, weight: .semibold))
+            Text(ready ? (zone.map { "All quiet in \($0)." } ?? "All quiet.") : "Captain isn't running yet.")
+                .font(.system(size: 17, weight: .semibold))
+                .tracking(-0.25)
                 .foregroundStyle(WexTheme.textPrimary)
 
             Text(ready ? "I've got an eye on things. Nothing needs you right now." : "Start Claude in this terminal to talk to Captain.")
-                .font(.system(size: 12.5))
+                .font(.system(size: 13))
                 .foregroundStyle(WexTheme.textSecondary)
                 .multilineTextAlignment(.center)
-                .frame(maxWidth: 320)
+                .frame(maxWidth: 340)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
-/// Quick suggestion pills docked above Captain's composer when no decision is waiting.
+/// Quick suggestion pills docked above Captain's composer when no decision is waiting:
+/// three at a time, as the mockup shows, and "More…" opens the rest in place.
 struct OrcaCaptainSuggestionsView: View {
-    static let prompts: [(label: String, message: String)] = [
+    static let all: [(label: String, message: String)] = [
         ("Catch me up", "Catch me up on this zone."),
         ("What's left?", "What's left?"),
-        ("Close finished terminals", "Which finished terminals are safe to close?"),
-        ("Who should take this on?", "Who should take this on?")
+        ("Why?", "Why?"),
+        ("Who should take this on?", "Who should take this on?"),
+        ("Close finished terminals", "Which finished terminals are safe to close?")
     ]
 
+    let quiet: Bool
     let send: (String) -> Void
+    @State private var more = false
+
+    private var shown: [(label: String, message: String)] {
+        let first = quiet ? ["Catch me up", "Who should take this on?"] : ["What's left?", "Why?"]
+        return more ? Self.all : Self.all.filter { first.contains($0.label) }
+    }
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(Self.prompts, id: \.label) { item in
-                    let fire = { send(item.message) }
-                    Button(item.label, action: fire)
-                        .buttonStyle(OrcaCaptainButtonStyle(tone: .secondary, cornerRadius: 999))
-                        .modifier(WexKeyFocus(radius: 999, action: fire))
-                        .accessibilityLabel(item.label)
+        OrcaCaptainFlow(spacing: 6) {
+            ForEach(shown, id: \.label) { item in
+                let fire = { more = false; send(item.message) }
+                Button(item.label, action: fire)
+                    .buttonStyle(OrcaCaptainPillStyle())
+                    .modifier(WexKeyFocus(radius: 999, action: fire))
+                    .accessibilityLabel(item.label)
+            }
+            if !more {
+                let open = { more = true }
+                Button("More…", action: open)
+                    .buttonStyle(OrcaCaptainPillStyle())
+                    .modifier(WexKeyFocus(radius: 999, action: open))
+                    .accessibilityLabel("More suggestions")
+            }
+        }
+    }
+}
+
+/// A suggestion pill: card fill and hairline, lighter on hover, smaller pressed, pointer cursor and a tap.
+struct OrcaCaptainPillStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { PillBody(configuration: configuration) }
+
+    private struct PillBody: View {
+        let configuration: Configuration
+        @State private var hovered = false
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(hovered ? WexTheme.textPrimary : WexTheme.textSecondary)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(configuration.isPressed ? WexTheme.rowSelected
+                    : hovered ? OrcaCaptainMetrics.rowHover : WexTheme.surface))
+                .overlay(Capsule().strokeBorder(hovered ? OrcaCaptainMetrics.ruleStrong : OrcaCaptainMetrics.hairline, lineWidth: 1))
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .contentShape(Capsule())
+                .onHover { hovered = $0 }
+                .backport.pointerStyle(.link)
+                .onChange(of: configuration.isPressed) { _, pressed in
+                    if pressed { NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now) }
+                }
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovered)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: configuration.isPressed)
+        }
+    }
+}
+
+/// A Captain reply's words, one line each, with the zone's terminal names as tappable chips.
+struct OrcaCaptainWords: View {
+    let text: String
+    let terminals: [String]
+    let visit: (String) -> Void
+
+    private enum Piece: Hashable { case words(String), chip(String) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(Array(text.split(separator: "\n", omittingEmptySubsequences: false).enumerated()), id: \.offset) { _, line in
+                let pieces = Self.pieces(String(line), terminals: terminals)
+                if !pieces.contains(where: { if case .chip = $0 { true } else { false } }) {
+                    Text(OrcaAgentConversation.markdown(String(line)))
+                        .lineSpacing(5)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    OrcaCaptainFlow(spacing: 0, lineSpacing: 5) {
+                        ForEach(Array(Self.tokens(pieces).enumerated()), id: \.offset) { _, piece in
+                            switch piece {
+                            case .words(let word): Text(OrcaAgentConversation.markdown(word))
+                            case .chip(let name):
+                                OrcaCaptainTerminalChip(name: name) { visit(name) }.padding(.horizontal, 2)
+                            }
+                        }
+                    }
                 }
             }
+        }
+        .font(.system(size: 14))
+        .tracking(-0.08)
+        .foregroundStyle(WexTheme.textPrimary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The line cut at each terminal name, longest names first; quotes around a name go with it.
+    private static func pieces(_ line: String, terminals: [String]) -> [Piece] {
+        let names = terminals.filter { $0.count > 2 }.sorted { $0.count > $1.count }
+        guard !names.isEmpty else { return [.words(line)] }
+        var out: [Piece] = []
+        var rest = Substring(line)
+        while !rest.isEmpty {
+            let hit = names.compactMap { name in rest.range(of: name).map { (name, $0) } }
+                .min { $0.1.lowerBound < $1.1.lowerBound }
+            guard let (name, range) = hit else { out.append(.words(String(rest))); break }
+            var before = rest[..<range.lowerBound]
+            var after = rest[range.upperBound...]
+            for quote in ["\"", "\u{201C}", "'"] where before.hasSuffix(quote) {
+                let close = quote == "\u{201C}" ? "\u{201D}" : quote
+                if after.hasPrefix(close) { before = before.dropLast(); after = after.dropFirst() }
+            }
+            if !before.isEmpty { out.append(.words(String(before))) }
+            out.append(.chip(name))
+            rest = after
+        }
+        return out
+    }
+
+    /// Words split at spaces, so a line wraps between them as plain text does.
+    private static func tokens(_ pieces: [Piece]) -> [Piece] {
+        pieces.flatMap { piece -> [Piece] in
+            guard case .words(let text) = piece else { return [piece] }
+            var words: [Piece] = []
+            var current = ""
+            for char in text {
+                current.append(char)
+                if char == " " { words.append(.words(current)); current = "" }
+            }
+            if !current.isEmpty { words.append(.words(current)) }
+            return words
         }
     }
 }
@@ -426,10 +568,10 @@ struct OrcaCaptainSuggestionsView: View {
 /// Speaker header above a Captain reply.
 struct OrcaCaptainSpeakerHeader: View {
     var body: some View {
-        HStack(spacing: 6) {
-            OrcaCaptainCompass(size: 15, color: OrcaCaptainPalette.amber)
+        HStack(spacing: 8) {
+            OrcaCaptainCompass(size: 19, color: OrcaCaptainPalette.amber)
             Text("Captain")
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(OrcaCaptainPalette.amberBright)
         }
     }
@@ -440,14 +582,17 @@ struct OrcaCaptainAttachmentView: View {
     let part: CaptainAttachment
     let pane: UUID
     @ObservedObject var captain: OrcaCaptain
+    /// Off under a reply: its words already show the names as chips, and its one fold holds the sources.
+    var extras = true
     @State private var selected: Set<Int> = []
     @State private var initializedRows = -1
     @State private var sourcesOpen = false
+    @State private var pulse = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            if let terminals = part.terminals, !terminals.isEmpty {
+            if extras, let terminals = part.terminals, !terminals.isEmpty {
                 OrcaCaptainFlow(spacing: 6) {
                     ForEach(Array(terminals.enumerated()), id: \.offset) { _, name in
                         OrcaCaptainTerminalChip(name: name) {
@@ -473,7 +618,7 @@ struct OrcaCaptainAttachmentView: View {
                 resolvedBanner(result)
             }
 
-            if let sources = part.sources, !sources.isEmpty {
+            if extras, let sources = part.sources, !sources.isEmpty {
                 sourcesFold(sources)
             }
         }
@@ -491,34 +636,48 @@ struct OrcaCaptainAttachmentView: View {
     // MARK: - Promise Pin
 
     private func promisePin(_ text: String, done: String?) -> some View {
-        let ready = done != nil
-        return HStack(spacing: 8) {
-            HStack(spacing: 5) {
+        let cancelled = done == OrcaCaptain.cancelled
+        let ready = done != nil && !cancelled
+        let badge = cancelled ? "Cancelled" : ready ? "Ready" : "Watching"
+        let cancel = { captain.cancelPromise(part, from: pane) }
+        return HStack(spacing: 10) {
+            HStack(spacing: 6) {
                 Circle()
-                    .fill(ready ? WexTheme.success : OrcaCaptainPalette.amber)
-                    .frame(width: 6.5, height: 6.5)
-                Text(ready ? "Ready" : "Watching")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(ready ? WexTheme.success : OrcaCaptainPalette.amberBright)
+                    .fill(ready ? WexTheme.success : cancelled ? OrcaCaptainPalette.textTertiary : OrcaCaptainPalette.amber)
+                    .frame(width: 7, height: 7)
+                    .opacity(ready || cancelled || reduceMotion ? 1 : (pulse ? 0.35 : 1))
+                    .animation(ready || cancelled || reduceMotion ? nil : .easeInOut(duration: 1).repeatForever(autoreverses: true), value: pulse)
+                    .onAppear { pulse = true }
+                Text(badge)
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundStyle(ready ? Color(losttyHex: 0x7FD49A) : cancelled ? OrcaCaptainPalette.textTertiary : OrcaCaptainPalette.amberBright)
             }
-            Text(done ?? text)
-                .font(.system(size: 12))
-                .foregroundStyle(ready ? WexTheme.textPrimary : WexTheme.textSecondary)
+            Text(ready ? (done ?? text) : text)
+                .font(.system(size: 12.5))
+                .foregroundStyle(ready ? WexTheme.textPrimary : cancelled ? OrcaCaptainPalette.textTertiary : WexTheme.textSecondary)
                 .lineLimit(2)
+            if done == nil {
+                Button("Cancel", action: cancel)
+                    .buttonStyle(OrcaCaptainButtonStyle(tone: .secondary, cornerRadius: 6))
+                    .controlSize(.small)
+                    .modifier(WexKeyFocus(radius: 6, action: cancel))
+                    .accessibilityLabel("Cancel this promise")
+            }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.leading, 12)
+        .padding(.trailing, 10)
+        .padding(.vertical, 7)
         .background(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(ready ? WexTheme.success.opacity(0.10) : WexTheme.surface)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(ready ? WexTheme.success.opacity(0.08) : WexTheme.surface)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(ready ? WexTheme.success.opacity(0.35) : OrcaCaptainPalette.amberBorder, lineWidth: 1)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(ready ? WexTheme.success.opacity(0.38) : cancelled ? OrcaCaptainMetrics.hairline : OrcaCaptainPalette.amberBorder, lineWidth: 1)
         )
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: ready)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(ready ? "Ready" : "Watching"): \(done ?? text)")
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: done)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(badge): \(done ?? text)")
     }
 
     // MARK: - Receipt Card
@@ -579,27 +738,20 @@ struct OrcaCaptainAttachmentView: View {
 
     private func decisionCard(_ decision: CaptainAttachment.Decision) -> some View {
         let count = selected.count
-        let primaryLabel: String = {
-            if count == 0 { return decision.kind == .close ? "Select a session" : "Select an item" }
-            return decision.kind == .close
-                ? "Close \(count) session\(count == 1 ? "" : "s")"
-                : "Approve \(count) selected"
-        }()
+        let primaryLabel = decision.kind == .close ? "Close selected" : "Approve selected"
         let declineLabel = decision.kind == .close ? "Keep all open" : "Leave parked"
-        let hint = decision.kind == .close
-            ? "Saved folders stay; only the conversations end."
-            : "Unchecked requests stay parked while other work keeps moving."
-
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 12) {
             if decision.kind == .approve {
-                approveRows(decision.rows)
+                VStack(alignment: .leading, spacing: 0) {
+                    approveRows(decision.rows)
+                    Text("Unchecked requests stay parked while other work keeps moving.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(OrcaCaptainPalette.textTertiary)
+                        .padding(.top, 8)
+                }
             } else {
                 closeRows(decision.rows)
             }
-
-            Text(hint)
-                .font(.system(size: 11))
-                .foregroundStyle(OrcaCaptainPalette.textTertiary)
 
             HStack(spacing: 8) {
                 let accept = {
@@ -621,23 +773,25 @@ struct OrcaCaptainAttachmentView: View {
                     .accessibilityLabel(declineLabel)
             }
         }
-        .padding(12)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(WexTheme.surface))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(OrcaCaptainPalette.amberBorder, lineWidth: 1))
-        .frame(maxWidth: 520, alignment: .leading)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(WexTheme.surface))
+        .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).strokeBorder(OrcaCaptainPalette.amberBorder, lineWidth: 1))
+        .frame(maxWidth: 540, alignment: .leading)
     }
 
     private func approveRows(_ rows: [CaptainAttachment.Decision.Row]) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Text("Allow").frame(width: 34, alignment: .leading)
-                Text("Terminal").frame(width: 150, alignment: .leading)
+                Text("Terminal").frame(width: 210, alignment: .leading)
                 Text("Next step").frame(maxWidth: .infinity, alignment: .leading)
             }
-            .font(.system(size: 11, weight: .medium))
+            .font(.system(size: 11.5, weight: .medium))
             .foregroundStyle(OrcaCaptainPalette.textTertiary)
-            .padding(.bottom, 6)
-            Rectangle().fill(WexTheme.hairline).frame(height: 1)
+            .padding(.horizontal, 6)
+            .padding(.bottom, 8)
+            Rectangle().fill(OrcaCaptainMetrics.hairline).frame(height: 1)
 
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 HStack(spacing: 10) {
@@ -649,15 +803,16 @@ struct OrcaCaptainAttachmentView: View {
                     OrcaCaptainTerminalChip(name: row.terminal) {
                         captain.visit(row.terminal, from: pane)
                     }
-                    .frame(width: 150, alignment: .leading)
+                    .frame(width: 210, alignment: .leading)
 
                     Text(row.detail)
-                        .font(.system(size: 12))
+                        .font(.system(size: 13))
                         .foregroundStyle(WexTheme.textPrimary)
                         .lineLimit(2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.vertical, 7)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 9)
                 if index < rows.count - 1 {
                     Rectangle().fill(WexTheme.rowRule).frame(height: 1)
                 }
@@ -668,7 +823,7 @@ struct OrcaCaptainAttachmentView: View {
     private func closeRows(_ rows: [CaptainAttachment.Decision.Row]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                HStack(alignment: .top, spacing: 10) {
+                HStack(alignment: .top, spacing: 11) {
                     OrcaCaptainCheckbox(checked: selected.contains(index), label: "Close \(row.terminal)") {
                         toggleRow(index)
                     }
@@ -680,14 +835,14 @@ struct OrcaCaptainAttachmentView: View {
                         }
                         if !row.detail.isEmpty {
                             Text(row.detail)
-                                .font(.system(size: 11.5))
+                                .font(.system(size: 12))
                                 .foregroundStyle(WexTheme.textSecondary)
                                 .lineLimit(2)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.vertical, 7)
+                .padding(.vertical, 9)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)

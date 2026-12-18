@@ -52,6 +52,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   installs and merges. Saved rules and attachments live under
   `editions/orca/captain/`. Chat stays in Claude’s conversation.
   Promises update when the Captain reports again, without background model calls.
+- The Captain's card matches the approved mockup: one header (compass, Captain, zone name, Show terminal) drawn over the card's own, whose clicks still move and select the card; replies with terminal names as tappable chips and the steps folded into "Show sources"; three suggestion pills with "More…"; a promise pinned on the right under your message, with Cancel; close and approval cards that stay under the reply that offered them.
 - The zone summary ends each lead's row with its last answer, so the Captain can report what a lead said. A message he sends keeps one receipt row, which updates in place (queued, delivered, started, done).
 - His routine ships in the app as the `wex-captain` skill (`skills/wex-captain/`); `wex +job Captain` tells the agent to print it with `wex +captain skill`. It adds no hook.
 - Picking Captain for a card outside a zone, or in a zone that has one, shows a toast saying why it didn't take.
@@ -149,6 +150,16 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   terminal. Terminal, top right, shows the real terminal, with every menu
   and command; a small Wex view button brings the view back. Claude only
   for now. The card remembers the switch.
+  The header shows Claude's model and mode (Plan, Accept edits…) as pills
+  that switch them, and how full its context is; on a narrow card the two
+  pills merge into one ("Opus · Plan"). Code in a reply sits in a box with
+  Copy; an edit step shows "+3 −2" and opens its lines. A permission ask is
+  a card with what Claude wants to run and Deny, Allow once and Always
+  allow (quieter, its own row on narrow cards). A question shows its
+  choices as buttons. While Claude works, Stop interrupts it as Esc does;
+  a held message can be edited or cancelled. A new card offers a few
+  first asks; a card whose Claude quit says so and opens the terminal.
+  Mode and menus are read from Claude's screen.
 - **Agents can open agents.** An agent can open another agent's card beside
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
