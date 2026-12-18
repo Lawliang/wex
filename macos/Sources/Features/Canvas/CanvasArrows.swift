@@ -5,6 +5,8 @@ import SwiftUI
 /// Edge pills: each card off screen whose terminal finished and waits on
 /// you shows a tab docked flush to the window's edge nearest it (or its
 /// corner), with its name and title and an arrow pointing out at that edge.
+/// Only a royal agent gets a tab: helpers that wait are counted on their
+/// royal's.
 /// Tabs that would overlap line up along the edge. Notifications → Edge
 /// pills in Settings.
 enum CanvasArrows {
@@ -16,6 +18,24 @@ enum CanvasArrows {
         var title: String?
         /// Its card's zone's color; nil outside every zone.
         var tint: NSColor?
+        /// How many of its helpers wait on you.
+        var helpers = 0
+    }
+
+    /// The panes a tab stands for, oldest wait first: each royal once, with
+    /// how many of its helpers wait. A waiting helper (a pane in `parents`
+    /// whose royal is still `open`) is counted on its royal's tab, which
+    /// shows whether the royal itself waits or not.
+    static func royals(_ waiting: [UUID], parents: [String: String], open: Set<UUID>) -> [(royal: UUID, helpers: Int)] {
+        var order: [UUID] = []
+        var helpers: [UUID: Int] = [:]
+        for pane in waiting {
+            let parent = parents[pane.uuidString].flatMap(UUID.init(uuidString:)).flatMap { open.contains($0) ? $0 : nil }
+            let royal = parent ?? pane
+            if !order.contains(royal) { order.append(royal) }
+            if parent != nil { helpers[royal, default: 0] += 1 }
+        }
+        return order.map { ($0, helpers[$0] ?? 0) }
     }
 
     /// The edge, or corner, a tab is docked to: its arrow points that way.
@@ -69,6 +89,8 @@ enum CanvasArrows {
         var title: String?
         /// The zone color of its first card; nil outside every zone.
         var tint: NSColor?
+        /// How many of its royal's helpers wait on you.
+        var helpers = 0
 
         var id: UUID { panes[0] }
     }
@@ -91,12 +113,19 @@ enum CanvasArrows {
         return (name, title.map { " · \($0)" } ?? "")
     }
 
-    /// A tab's width for its words, up to `maxWidth`.
-    static func width(name: String?, title: String?) -> CGFloat {
+    /// The helpers' count on a royal's tab: "+2".
+    static func helperCount(_ helpers: Int) -> String? { helpers > 0 ? "+\(helpers)" : nil }
+    static let countFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+    /// The count chip's padding inside and its space from the words.
+    static let countChrome: CGFloat = 2 * 6 + 7
+
+    /// A tab's width for its words and helpers' count, up to `maxWidth`.
+    static func width(name: String?, title: String?, helpers: Int = 0) -> CGFloat {
         let (bold, rest) = words(name: name, title: title)
         let text = (bold as NSString).size(withAttributes: [.font: nameFont]).width
             + (rest as NSString).size(withAttributes: [.font: font]).width
-        return min(maxWidth, ceil(chrome + text + 1))
+        let count = helperCount(helpers).map { ($0 as NSString).size(withAttributes: [.font: countFont]).width + countChrome } ?? 0
+        return min(maxWidth + count, ceil(chrome + text + count + 1))
     }
 
     /// The tabs for `targets`, oldest first, on a view of `size` showing
@@ -114,7 +143,8 @@ enum CanvasArrows {
             let hit = CGPoint(x: middle.x + way.dx * scale, y: middle.y + way.dy * scale)
             var dock = dock(at: hit, size: size)
             let arrow = dock
-            var frame = place(width: width(name: target.name, title: target.title), at: hit, dock: dock, size: size)
+            var frame = place(width: width(name: target.name, title: target.title, helpers: target.helpers),
+                              at: hit, dock: dock, size: size)
             // Each terminal has its own tab; one that would overlap another
             // moves along the edge, away from the corner it's nearer.
             for _ in markers.indices {
@@ -127,7 +157,7 @@ enum CanvasArrows {
                 }
             }
             markers.append(Marker(panes: [target.pane], frame: frame, dock: dock, arrow: arrow,
-                                  name: target.name, title: target.title, tint: target.tint))
+                                  name: target.name, title: target.title, tint: target.tint, helpers: target.helpers))
         }
         return markers
     }
@@ -204,6 +234,7 @@ struct CanvasArrowsMarkers: View {
             Color.clear
             ForEach(state.markers) { marker in
                 let who = marker.name ?? marker.title ?? "A terminal"
+                let helpers = marker.helpers == 1 ? ", and 1 helper" : marker.helpers > 1 ? ", and \(marker.helpers) helpers" : ""
                 Button {
                     NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
                     state.open(marker.id)
@@ -212,8 +243,8 @@ struct CanvasArrowsMarkers: View {
                 }
                 .buttonStyle(CanvasArrowTabStyle(dock: marker.dock, tint: CanvasArrowTabStyle.ink(marker.tint)))
                 .backport.pointerStyle(.link)
-                .help("\(who) is ready")
-                .accessibilityLabel("Go to \(who), waiting, \(marker.arrow.words)")
+                .help(marker.helpers > 0 ? "\(who) or its helpers are ready" : "\(who) is ready")
+                .accessibilityLabel("Go to \(who)\(helpers), waiting, \(marker.arrow.words)")
                 .frame(width: marker.frame.width, height: marker.frame.height)
                 .position(x: marker.frame.midX, y: marker.frame.midY)
                 .transition(reduceMotion ? .opacity : .move(edge: marker.dock.slideEdge).combined(with: .opacity))
@@ -248,8 +279,17 @@ struct CanvasArrowMarker: View {
             + Text(rest).font(Font(CanvasArrows.font)).foregroundColor(Color(red: 0.565, green: 0.541, blue: 0.592)))
             .lineLimit(1)
             .truncationMode(.tail)
+        let count = CanvasArrows.helperCount(marker.helpers).map { count in
+            Text(count)
+                .font(Font(CanvasArrows.countFont))
+                .foregroundStyle(CanvasArrowTabStyle.ink(marker.tint))
+                .padding(.horizontal, 6)
+                .frame(height: 17)
+                .background(Capsule().fill(CanvasArrowTabStyle.ink(marker.tint).opacity(0.16)))
+                .fixedSize()
+        }
         HStack(spacing: 7) {
-            if trails { words; arrow } else { arrow; words }
+            if trails { count; words; arrow } else { arrow; words; count }
         }
         .padding(.leading, trails ? 11 : 9)
         .padding(.trailing, trails ? 9 : 11)
