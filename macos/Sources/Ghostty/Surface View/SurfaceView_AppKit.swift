@@ -787,6 +787,8 @@ extension Ghostty {
             // The clicked location in this window should be this view.
             let location = convert(event.locationInWindow, from: nil)
             guard hitTest(location) == self else { return event }
+            // Lostty: not on the part of a lowered pane cut off under the bottom bar.
+            guard visibleRect.contains(location) else { return event }
             // Lostty Canvas: a card in front covering this pane takes the click.
             guard isUncoveredByCards(at: event.locationInWindow) else { return event }
             PaneSleep.shared.wake(id)
