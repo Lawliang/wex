@@ -381,6 +381,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
                     scrollView.zoomToActual(around: event.locationInWindow)
                     settleZoom()
                 }
+                zoomClicked(event)
                 ticketClicked(event)
                 return event
             case .rightMouseDown:
@@ -1466,6 +1467,16 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         guard point.y < frame.minY + header else { return false }
         toggleSelection(id)
         return true
+    }
+
+    /// A double click on a terminal's card while the canvas is zoomed
+    /// glides to it at 100%. One click only makes it the active card.
+    private func zoomClicked(_ event: NSEvent) {
+        guard event.clickCount == 2, scrollView.magnification != 1, !surface.floats(at: event.locationInWindow) else { return }
+        let point = scrollView.document.convert(event.locationInWindow, from: nil)
+        guard scrollView.documentVisibleRect.contains(point), let id = model.card(at: point),
+              let card = cards.first(where: { $0.id == id }) else { return }
+        zoom(to: card)
     }
 
     /// A click in the canvas's view on a panel, not on what floats over it.
