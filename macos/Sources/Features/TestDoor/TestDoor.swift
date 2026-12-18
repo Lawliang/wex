@@ -298,6 +298,8 @@ enum TestDoor {
             return (NSPoint(x: screen.x - top.frame.minX, y: screen.y - top.frame.minY), top)
         }
         switch verb {
+        case "clicks":
+            clicks = Int(args.first ?? "1") ?? 1
         case "move":
             guard let (p, at) = point() else { return "needs X Y" }
             hover(p, in: at)
@@ -320,7 +322,7 @@ enum TestDoor {
             eventNumber += 1
             guard let event = NSEvent.mouseEvent(
                 with: .leftMouseDown, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: at.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
+                windowNumber: at.windowNumber, context: nil, eventNumber: eventNumber, clickCount: clicks,
                 pressure: 1) else { return nil }
             NSApp.preventWindowOrdering()
             NSApp.sendEvent(event)
@@ -348,6 +350,9 @@ enum TestDoor {
     }
 
     private static var eventNumber = 0
+    /// The click count `clicks N` sets for the presses after it: 2 makes
+    /// the next press a double click's second.
+    private static var clicks = 1
 
     /// Into the app's own queue, so a control that tracks the mouse in a
     /// loop of its own reads the rest from there.
@@ -355,7 +360,7 @@ enum TestDoor {
         eventNumber += 1
         guard let event = NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
+            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: clicks,
             pressure: type == .leftMouseUp || type == .rightMouseUp || type == .mouseMoved ? 0 : 1) else { return }
         NSApp.postEvent(event, atStart: false)
     }
@@ -367,7 +372,7 @@ enum TestDoor {
         eventNumber += 1
         guard let event = NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
+            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: clicks,
             pressure: type == .leftMouseUp ? 0 : 1) else { return }
         stayBack(at: point, in: window)
         NSApp.preventWindowOrdering()
