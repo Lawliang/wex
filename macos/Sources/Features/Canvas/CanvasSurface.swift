@@ -324,10 +324,12 @@ final class CanvasDocumentView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // A double click turns select mode on or off; turning it on, the
+        // same press drags the marquee at once.
         if event.clickCount == 2 {
             start = nil
             doubleClicked?()
-            return
+            guard marquees?(event) == true else { return }
         }
         start = convert(event.locationInWindow, from: nil)
         if marquees?(event) == false, let scrollView = enclosingScrollView as? CanvasScrollView {
