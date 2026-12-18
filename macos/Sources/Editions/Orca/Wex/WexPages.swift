@@ -654,6 +654,7 @@ final class WexPagePopup: NSView {
             let size = bar.fittingSize
             bar.frame = NSRect(x: width - size.width, y: height - size.height, width: size.width, height: size.height)
         }
+        markLayer.bar = designBar.map { markLayer.convert($0.frame, from: panel) } ?? .zero
     }
 
     /// Esc on the page closes what's open over it first: the Ask field, a note being written, marking.
