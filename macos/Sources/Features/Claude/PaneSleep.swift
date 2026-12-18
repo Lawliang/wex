@@ -27,7 +27,8 @@ struct SleepingAgent: Codable, Equatable {
             return "cd \(quote(folder)) && " + AgentLaunchFlags.resumeLine(agent: kind, id: quote(sessionId), flags: [])
         }
         let flag = model.flatMap { PaneConversation.isModel($0) ? " --model \(quote($0))" : nil } ?? ""
-        return "cd \(quote(folder)) && claude --resume \(quote(sessionId)) --name \(quote(name))" + flag
+        let named = name.isEmpty ? "" : " --name \(quote(name))"
+        return "cd \(quote(folder)) && claude --resume \(quote(sessionId))" + named + flag
     }
 }
 

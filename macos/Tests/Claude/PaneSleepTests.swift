@@ -97,6 +97,11 @@ struct PaneSleepTests {
         #expect(agent.resumeCommand.contains("claude --resume"))
     }
 
+    @Test func aClaudeHelperWithNoNameResumesWithoutOne() {
+        let helper = SleepingAgent(pane: agent.pane, sessionId: agent.sessionId, name: "", tmux: agent.tmux, folder: agent.folder)
+        #expect(helper.resumeCommand == "cd '/Users/me/My Repo' && claude --resume 0F8C2A5E-1B2C-4D3E-8F90-A1B2C3D4E5F6")
+    }
+
     @Test func fallingAsleepTypesExitAndVeilsThePane() {
         let sleep = makeSleep()
         sleep.fallAsleep(agent)
