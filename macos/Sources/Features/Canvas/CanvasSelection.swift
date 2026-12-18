@@ -356,11 +356,12 @@ extension CanvasController {
         surface.selection.selected = at.cards.filter { selection.contains($0.id) }.map(\.frame) + zones
     }
 
-    /// A title bar drag on card `id` starts: where it, and the rest of the
+    /// A drag on card or zone `id` starts: where it, and the whole
     /// selection if it's selected, started out. Selected zones go along.
     func beginMove(_ id: UUID) -> [UUID: CGPoint] {
-        let moving = selection.contains(id) ? selection : [id]
-        zoneMove = selection.contains(id) && !selectedZones.isEmpty
+        let group = selection.contains(id) || selectedZones.contains(id)
+        let moving = group ? selection : [id]
+        zoneMove = group && !selectedZones.isEmpty
             ? (selectedZones, model.zoneSnapshot(cards: moving), .zero) : nil
         return Dictionary(uniqueKeysWithValues: model.cards.filter { moving.contains($0.id) }.map { ($0.id, $0.frame.origin) })
     }

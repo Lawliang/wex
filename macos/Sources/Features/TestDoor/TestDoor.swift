@@ -11,6 +11,8 @@ import AppKit
 ///     move X Y            the pointer moves there (hover)
 ///     click X Y [right]   a click
 ///     down X Y | drag X Y | up X Y
+///     appdown X Y [shift] | appdrag X Y | appup X Y   the same, as the app takes them from the
+///                                             mouse: its event monitors see them
 ///     scroll X Y DY       a scroll, DY lines (positive is up)
 ///     swipe X Y DY MS     a two-finger swipe of DY points over MS ms, then its momentum
 ///     key SPEC            a key, such as `escape`, `return`, `cmd+k`, `shift+tab`, `a`
@@ -317,13 +319,12 @@ enum TestDoor {
             guard let (p, at) = point() else { return "needs X Y" }
             // The release waits in the queue, for a control that tracks the press in a loop.
             post(.leftMouseUp, at: p, in: at)
-            eventNumber += 1
-            guard let event = NSEvent.mouseEvent(
-                with: .leftMouseDown, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                windowNumber: at.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
-                pressure: 1) else { return nil }
-            NSApp.preventWindowOrdering()
-            NSApp.sendEvent(event)
+            appSend(.leftMouseDown, at: p, in: at)
+        case "appdown", "appdrag", "appup":
+            guard let (p, at) = point() else { return "needs X Y" }
+            let flags: NSEvent.ModifierFlags = args.count > 2 && args[2] == "shift" ? .shift : []
+            appSend(verb == "appdown" ? .leftMouseDown : verb == "appup" ? .leftMouseUp : .leftMouseDragged,
+                    at: p, in: at, flags: flags)
         case "down", "drag", "up":
             guard let (p, at) = point() else { return "needs X Y" }
             press(verb == "down" ? .leftMouseDown : verb == "up" ? .leftMouseUp : .leftMouseDragged, at: p, in: at)
@@ -348,6 +349,20 @@ enum TestDoor {
     }
 
     private static var eventNumber = 0
+
+    /// A mouse event as the app takes it from the mouse, through its event
+    /// monitors, without bringing the window forward.
+    private static func appSend(
+        _ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow, flags: NSEvent.ModifierFlags = []) {
+        eventNumber += 1
+        guard let event = NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
+            pressure: type == .leftMouseUp ? 0 : 1) else { return }
+        if type == .leftMouseDown { stayBack(at: point, in: window) }
+        NSApp.preventWindowOrdering()
+        NSApp.sendEvent(event)
+    }
 
     /// Into the app's own queue, so a control that tracks the mouse in a
     /// loop of its own reads the rest from there.
