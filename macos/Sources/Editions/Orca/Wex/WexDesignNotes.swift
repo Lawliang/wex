@@ -17,6 +17,9 @@ final class WexDesignNotes: ObservableObject {
         /// The words under the box when it was drawn. The box shows only while they're under it again,
         /// so it hides when the design switches to another tab, state or alternative. Nil: always shown.
         var seen: String?
+        /// Which screen the box was drawn on: the frame's title and the tabs, states and choices selected
+        /// on the way down ("Gemini r1 › Appearance"). The box shows only there. Nil: drawn before this.
+        var place: String?
 
         var valid: Bool {
             [x, y, w, h].allSatisfy { $0.isFinite && Int(exactly: $0.rounded(.towardZero)) != nil }
@@ -25,13 +28,23 @@ final class WexDesignNotes: ObservableObject {
 
     /// `__wexUnder(x, y, w, h)`: the words of the part of the page under a box (in the window's own
     /// pixels), looking inside frames the page draws its designs in. The smallest element that covers
-    /// most of the box is the part.
+    /// most of the box is the part. `__wexWhere(x, y, w, h)`: the screen it's on, each frame on the way
+    /// down named by its title and the tabs, states and choices selected in it.
     static let under = """
         window.__wexUnder=function(x,y,w,h){var d=document,ox=0,oy=0,e=null;
         for(var depth=0;depth<6;depth++){var at=d.elementFromPoint(x+w/2-ox,y+h/2-oy);if(!at)break;e=at;
         if(at.tagName==='IFRAME'){try{var r=at.getBoundingClientRect();if(!at.contentDocument)break;ox+=r.left;oy+=r.top;d=at.contentDocument;continue}catch(_){break}}break}
         while(e&&e.parentElement){var b=e.getBoundingClientRect();if(b.width*b.height>=0.8*w*h)break;e=e.parentElement}
         return e?(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,240):''};
+        window.__wexWhere=function(x,y,w,h){var d=document,ox=0,oy=0,out=[],name='';
+        var pick='[aria-selected="true"],[aria-pressed="true"],[aria-current]:not([aria-current="false"]),.is-active,.active,.selected,.current,.on';
+        for(var depth=0;depth<6;depth++){var seen=[];[].forEach.call(d.querySelectorAll(pick),function(el){
+        if(!el.getClientRects().length)return;var t=(el.innerText||'').replace(/\\s+/g,' ').trim();
+        if(t.length>1&&t.length<=30&&seen.indexOf(t)<0&&seen.length<5)seen.push(t)});
+        var level=[name].concat(seen).filter(function(t){return t}).join(' · ');if(level)out.push(level);
+        var at=d.elementFromPoint(x+w/2-ox,y+h/2-oy);if(!at||at.tagName!=='IFRAME')break;
+        try{var r=at.getBoundingClientRect();if(!at.contentDocument)break;ox+=r.left;oy+=r.top;name=at.title||'';d=at.contentDocument}catch(_){break}}
+        return out.join(' › ').slice(0,300)};
         """
 
     let page: URL
@@ -122,7 +135,8 @@ final class WexDesignNotes: ObservableObject {
         }
         let marks = notes.filter(\.valid).enumerated().map { index, note in
             let words = note.seen.map { $0.split(whereSeparator: \.isWhitespace).prefix(24).joined(separator: " ") }
-            let showing = words.flatMap { $0.isEmpty ? nil : ", showing \"\($0)\"" } ?? ""
+            let showing = (note.place.map { ", on \"\($0)\"" } ?? "")
+                + (words.flatMap { $0.isEmpty ? nil : ", showing \"\($0)\"" } ?? "")
             return "\(note.keep ? "keep" : "change") #\(index + 1) (box at \(Int(note.x)),\(Int(note.y)), "
                 + "\(Int(note.w))×\(Int(note.h)) px\(showing)): \(note.text.replacingOccurrences(of: "\n", with: " "))"
         }
@@ -145,10 +159,12 @@ final class WexDesignNotes: ObservableObject {
             t.style.cssText='position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:10px;display:grid;place-items:center;font:600 11px -apple-system,sans-serif;color:#111;background:'+col;
             b.appendChild(t);c.appendChild(b)});document.body.appendChild(c);
             var words=function(t){return (t||'').toLowerCase().split(/[^a-z0-9]+/).filter(function(x){return x.length>2})};
-            var same=function(a,b){var s=words(a);if(!s.length)return true;var now=words(b);
-            return s.filter(function(x){return now.indexOf(x)>=0}).length>=s.length/2};
+            var share=function(a,b,part){var s=words(a);if(!s.length)return true;var now=words(b);
+            return s.filter(function(x){return now.indexOf(x)>=0}).length>=s.length*part};
+            var same=function(a,b){return share(a,b,0.5)};
             var check=function(){[].forEach.call(c.children,function(b,i){var m=n[i];if(m.seen==null)return;
-            b.style.display=same(m.seen,window.__wexUnder(m.x-scrollX,m.y-scrollY,m.w,m.h))?'':'none'})};
+            var x=m.x-scrollX,y=m.y-scrollY,here=m.place==null||share(m.place,window.__wexWhere(x,y,m.w,m.h),0.7);
+            b.style.display=here&&same(m.seen,window.__wexUnder(x,y,m.w,m.h))?'':'none'})};
             var q=false,docs=[];var soon=function(){if(q)return;q=true;setTimeout(function(){q=false;check()},30)};
             var watch=function(d){if(docs.indexOf(d)>=0)return;docs.push(d);
             var o=new MutationObserver(function(rs){if(rs.some(function(r){return !c.contains(r.target)}))soon()});
@@ -213,19 +229,20 @@ final class WexMarkLayer: NSView {
         // Also the words under it, so the box hides when the design shows something else there.
         let view = web.bounds.width
         let js = WexDesignNotes.under + """
-            (function(){var s=innerWidth/\(view);return [scrollX,scrollY,innerWidth,
-            window.__wexUnder(\(box.minX)*s,\(box.minY)*s,\(box.width)*s,\(box.height)*s)]})()
+            (function(){var s=innerWidth/\(view),a=[\(box.minX)*s,\(box.minY)*s,\(box.width)*s,\(box.height)*s];
+            return [scrollX,scrollY,innerWidth,window.__wexUnder.apply(null,a),window.__wexWhere.apply(null,a)]})()
             """
         web.evaluateJavaScript(js) { [weak self] value, _ in
             MainActor.assumeIsolated {
-                guard let self, let parts = value as? [Any], parts.count == 4,
+                guard let self, let parts = value as? [Any], parts.count == 5,
                       let scrollX = parts[0] as? Double, let scrollY = parts[1] as? Double,
                       let width = parts[2] as? Double, width > 0 else { return }
                 let scale = view / width
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                 let draft = WexDesignNotes.Note(x: box.minX / scale + scrollX, y: box.minY / scale + scrollY,
                                                 w: box.width / scale, h: box.height / scale, text: "", keep: false,
-                                                seen: parts[3] as? String)
+                                                seen: parts[3] as? String,
+                                                place: (parts[4] as? String).flatMap { $0.isEmpty ? nil : $0 })
                 if draft.valid { self.notes?.draft = draft }
             }
         }
