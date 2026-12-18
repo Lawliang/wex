@@ -65,7 +65,7 @@ pid) cat $S/pid;;
 shot) python3 -I $D/shot.py $(cat $S/pid) "$1";;
 ax) $S/../ax $(cat $S/pid) "$@";;
 door)
-  n=$(cat $R/door.out 2>/dev/null | wc -l); echo "$*" > $R/door
+  n=$(cat $R/door.out 2>/dev/null | wc -l); print -r -- "$*" > $R/door
   for i in {1..40}; do [ "$(cat $R/door.out 2>/dev/null | wc -l)" -gt $n ] && break; sleep 0.05; done
   tail -1 $R/door.out 2>/dev/null;;
 front) python3 -I $D/front.py $(cat $S/pid);;
