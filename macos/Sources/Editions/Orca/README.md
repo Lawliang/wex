@@ -52,6 +52,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   installs and merges. Saved rules and attachments live under
   `editions/orca/captain/`. Chat stays in Claude’s conversation.
   Promises update when the Captain reports again, without background model calls.
+- The zone summary ends each lead's row with its last answer, so the Captain can report what a lead said. A message he sends keeps one receipt row, which updates in place (queued, delivered, started, done).
 - His routine ships in the app as the `wex-captain` skill (`skills/wex-captain/`); `wex +job Captain` tells the agent to print it with `wex +captain skill`. It adds no hook.
 - Picking Captain for a card outside a zone, or in a zone that has one, shows a toast saying why it didn't take.
 

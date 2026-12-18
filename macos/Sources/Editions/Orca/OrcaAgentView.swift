@@ -491,6 +491,9 @@ struct OrcaAgentConversation: View {
                 .onAppear { reader.scrollTo("end", anchor: .bottom) }
                 .onChange(of: model.items.last) { _, _ in reader.scrollTo("end", anchor: .bottom) }
                 .onChange(of: model.held) { _, _ in reader.scrollTo("end", anchor: .bottom) }
+                .onChange(of: captain.revision) { _, _ in
+                    DispatchQueue.main.async { reader.scrollTo("end", anchor: .bottom) }
+                }
             }
         }
     }

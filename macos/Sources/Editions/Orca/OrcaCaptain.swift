@@ -37,6 +37,8 @@ final class OrcaCaptain: ObservableObject {
     static let job = "Captain"
     static let userVar = "LOSTTY_CAPTAIN"
     @Published private(set) var revision = 0
+    private var answers: [String: (stamp: Date, text: String)] = [:]
+    private var readingAnswers = Set<String>()
 
     private struct Entry: Codable {
         var part: CaptainAttachment
@@ -264,6 +266,25 @@ final class OrcaCaptain: ObservableObject {
             logs[zone]?[i].part = part
             logs[zone]?[i].targets = targets
         } else {
+            // A receipt shown for a terminal already told updates that row: one row per message.
+            if let rows = part.receipt {
+                let found = rows.map { row in
+                    logs[zone]?.lastIndex {
+                        $0.pane == pane && $0.conversation == conversation
+                            && $0.part.receipt?.contains { $0.terminal == row.terminal } == true
+                    }
+                }
+                if !found.contains(nil) {
+                    for (row, i) in zip(rows, found) where row.state != "queued" {
+                        guard let i, let at = logs[zone]?[i].part.receipt?.firstIndex(where: { $0.terminal == row.terminal })
+                        else { continue }
+                        logs[zone]?[i].part.receipt?[at].state = row.state
+                    }
+                    save(zone)
+                    revision &+= 1
+                    return
+                }
+            }
             let entry = Entry(part: part, pane: pane, conversation: conversation, anchor: nil, targets: targets)
             logs[zone, default: []].append(entry)
             if let path = conversation {
@@ -487,6 +508,7 @@ final class OrcaCaptain: ObservableObject {
                 let age = lead.waitingSince.map { " for \(max(0, Int(Date().timeIntervalSince($0))))s" } ?? ""
                 PaneTurns.shared.loadOnce(lead.id)
                 let ask = PaneTurns.shared.turns[lead.id]?.ask.text
+                let said = lead.id == pane ? "" : lastAnswer(of: lead.id)
                 let task = ask.map { WexTaskSummaries.shared.line(for: $0) } ?? "unknown"
                 let helpers = views.filter {
                     SpawnCap.shared.parents[$0.id.uuidString] == lead.id.uuidString &&
@@ -496,7 +518,8 @@ final class OrcaCaptain: ObservableObject {
                 let main = SpawnCap.shared.parents[lead.id.uuidString] == nil && lead.index == 0
                 let role = lead.id == pane ? "you" : (main ? "lead" : "helper or split")
                 lines.append("\(lead.name) (\(role), \(lead.job ?? "Feature"), \(lead.agent?.name ?? "shell")) | "
-                    + "\(lead.status.rawValue) \(wait)\(age) | task: \(task.prefix(240)) | helpers: \(helpers.joined(separator: ", ")) | \(facts)")
+                    + "\(lead.status.rawValue) \(wait)\(age) | task: \(task.prefix(240)) | helpers: \(helpers.joined(separator: ", ")) | \(facts)"
+                    + (lead.id == pane ? "" : " | last answer: \(said.isEmpty ? "none seen" : String(said.prefix(240)))"))
             }
             if let memory = try? String(contentsOf: folder.appendingPathComponent("memory.md"), encoding: .utf8) {
                 lines.append("Owner-saved rules:\n" + memory)
@@ -505,6 +528,28 @@ final class OrcaCaptain: ObservableObject {
             if (try? Data(contentsOf: file(pane))) != data { try? data.write(to: file(pane), options: .atomic) }
         }
         refreshGit(folders)
+    }
+
+    /// What the lead's Claude last said, read again only when its conversation file changes.
+    private func lastAnswer(of lead: UUID) -> String {
+        guard let path = ClaudeRuntime.shared.conversations[lead],
+              let stamp = (try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date
+        else { return "" }
+        if answers[path]?.stamp != stamp, readingAnswers.insert(path).inserted {
+            Task { @MainActor in
+                let text = await Task.detached(priority: .utility) { () -> String in
+                    for item in (OrcaAgentFeed.read(path, from: 0, first: 0)?.items ?? []).reversed() {
+                        if case .reply(let text) = item.kind { return text.replacingOccurrences(of: "\n", with: " ") }
+                        if case .you = item.kind { break }
+                    }
+                    return ""
+                }.value
+                self.readingAnswers.remove(path)
+                self.answers[path] = (stamp, text)
+                self.lastDigest = .distantPast
+            }
+        }
+        return answers[path]?.text ?? ""
     }
 
     private func refreshGit(_ folders: Set<String>) {

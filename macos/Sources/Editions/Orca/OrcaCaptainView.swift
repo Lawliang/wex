@@ -547,6 +547,7 @@ struct OrcaCaptainAttachmentView: View {
     }
 
     private func receiptStatePill(_ state: String) -> some View {
+        let state = state.lowercased() == "none" ? "done" : state
         let lower = state.lowercased()
         let isWait = lower.contains("queued") || lower.contains("sent") || lower.contains("wait") || lower.contains("check")
         let isDone = !isWait && (lower.contains("replied") || lower.contains("started") || lower.contains("clear") || lower.contains("done") || lower.contains("delivered"))
