@@ -121,8 +121,10 @@ final class WexDesignNotes: ObservableObject {
             return head + " No notes: the same brief, a completely fresh take."
         }
         let marks = notes.filter(\.valid).enumerated().map { index, note in
-            "\(note.keep ? "keep" : "change") #\(index + 1) (box at \(Int(note.x)),\(Int(note.y)), "
-                + "\(Int(note.w))×\(Int(note.h)) px): \(note.text.replacingOccurrences(of: "\n", with: " "))"
+            let words = note.seen.map { $0.split(whereSeparator: \.isWhitespace).prefix(24).joined(separator: " ") }
+            let showing = words.flatMap { $0.isEmpty ? nil : ", showing \"\($0)\"" } ?? ""
+            return "\(note.keep ? "keep" : "change") #\(index + 1) (box at \(Int(note.x)),\(Int(note.y)), "
+                + "\(Int(note.w))×\(Int(note.h)) px\(showing)): \(note.text.replacingOccurrences(of: "\n", with: " "))"
         }
         return head + " The owner's notes (also in \(file.path)): " + marks.joined(separator: "; ")
             + ". Keep what's marked keep, change what's marked change, and leave the rest as it is."
@@ -332,7 +334,7 @@ struct WexDesignBar: View {
         guard var note = notes.draft else { return }
         // Keep or Change alone is a note too.
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        note.text = words.isEmpty ? (keep ? "Keep this as it is" : "Change this") : words
+        note.text = words.isEmpty ? (keep ? "Keep this exactly as it is" : "Rework this part, your call how") : words
         note.keep = keep
         notes.save(note)
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
