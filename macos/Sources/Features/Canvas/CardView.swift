@@ -110,8 +110,11 @@ final class CardView: NSView, CanvasStacked {
             .receive(on: RunLoop.main).sink { [weak self] phases, animation, _ in self?.updateGlow(phases, animation) }
         outlineWatch = look.$coralOutline.map { _ in () }.merge(with: look.$color.map { _ in () }).dropFirst(2)
             .receive(on: RunLoop.main).sink { [weak self] in self?.needsDisplay = true }
-        jobs = OrcaRowTitles.shared.$rows.map { [weak card] rows in
-            card.map { [OrcaInstallQueuePanel.isInstaller($0, rows: rows), OrcaMonitorPanel.isMonitor($0, rows: rows)] } ?? []
+        jobs = OrcaRowTitles.shared.$rows.combineLatest(OrcaCaptain.shared.$revision).map { [weak card] rows, _ in
+            card.map {
+                [OrcaInstallQueuePanel.isInstaller($0, rows: rows), OrcaMonitorPanel.isMonitor($0, rows: rows),
+                 OrcaCaptainPanel.isCaptain($0)]
+            } ?? []
         }
             .removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.needsLayout = true }
         agentViews = OrcaAgentViews.shared.$on.combineLatest(OrcaAgentViews.shared.$terminal)
@@ -253,7 +256,7 @@ final class CardView: NSView, CanvasStacked {
         let below = NSRect(x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight))
         terminal.frame = OrcaMonitorPanel.layOut(&monitor, card: card, in: content,
             area: OrcaInstallQueuePanel.layOut(&installQueue, card: card, in: content, area: below))
-        OrcaAgentViewPanel.layOut(&agentView, card: card, in: content, area: terminal.frame)
+        OrcaCaptainPanel.layOut(&agentView, card: card, in: content, area: terminal.frame)
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
         tier.frame = OrcaTierBadge.frame(in: bounds)
         glow.frame = bounds

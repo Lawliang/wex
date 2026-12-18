@@ -38,6 +38,23 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   terminals show what Codex is doing, and stop their light at once when you
   press Esc.
 
+### Captain
+
+- Choose Captain on a Claude card or run `wex +job Captain`. One Captain
+  coordinates a zone. Its pinned compass opens the same Wex View conversation.
+  A dot means a decision is waiting. Show terminal reveals the shell.
+- The Captain reads a local zone summary with `wex +captain zone`, adds
+  sources, decisions, rules or promises to a reply with `wex +captain show`,
+  and queues a message for a Claude lead with `wex +captain tell "Name"`.
+  Typing waits for a free input. A started turn still needs a real answer.
+- You choose which actions to approve and which finished terminals to close.
+  Wex rechecks each terminal and keeps its folder. Installer still handles
+  installs and merges. Saved rules and attachments live under
+  `editions/orca/captain/`. Chat stays in Claude’s conversation.
+  Promises update when the Captain reports again, without background model calls.
+- His routine ships in the app as the `wex-captain` skill (`skills/wex-captain/`); `wex +job Captain` tells the agent to print it with `wex +captain skill`. It adds no hook.
+- Picking Captain for a card outside a zone, or in a zone that has one, shows a toast saying why it didn't take.
+
 ### Tickets and managers
 
 - **Agents hear what happened.** When a ticket goes to review or gets
@@ -91,8 +108,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 - **Pick the folder, agent and job in one popup.** A new card (⌘T, ⌘N, +
   New Terminal) shows a search field over three columns, read left to
   right: Recent folders (Search results while you type, Browse… and New +
-  at the top), Agent (Claude, Codex, Gemini, Shell) and Job (only Feature for now,
-  the label its row shows).
+  at the top), Agent (Claude, Codex, Gemini, Shell) and Job (Feature, Monitor, Installer or Captain).
   The most recent folder, Claude and Feature are lit, so Return starts at
   once. Type "co hu /fea" for Codex in hustleberry on a feature (the
   agent's name counts once a space follows it). Clicks, ↑↓, 1–4 and Tab
@@ -150,8 +166,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   The command says whether it made a tab or a card. The card keeps the
   royal's header, and under it a row per helper, in the order they
   opened: the agent's logo, its job over its title. Every job reads
-  "Feature", whatever word the agent named, except Installer, the one
-  job that does something of its own (below). An agent names its job with `wex +job "Feature"`: the
+  "Feature", whatever word the agent named, except Monitor, Installer and Captain. An agent names its job with `wex +job "Feature"`: the
   royal when it starts, each helper as its first step, as the
   open-terminal skill tells it. The job changes nothing the agent may do. Click a helper to show its terminal in the
   card (it lights up); click it again to go back to the royal. The round

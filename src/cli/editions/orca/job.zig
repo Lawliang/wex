@@ -54,6 +54,7 @@ pub fn run(gpa: Allocator) !u8 {
 
 /// What the agent reads back: an Installer is pointed at its routine.
 fn reply(word: []const u8) []const u8 {
+    if (std.mem.eql(u8, word, "Captain")) return "Captain requested. Run wex +captain skill now, read all of it and follow it. Then run wex +captain zone to confirm.\n";
     if (std.mem.eql(u8, word, "Installer")) return "sent. Your terminal's row shows it, and your card shows the install queue.\n" ++
         "You're this zone's Installer: read .wex/team/skills/wex-installer/SKILL.md in this repo now and follow it.\n";
     return "sent. Your terminal's row shows it.\n";
@@ -83,6 +84,7 @@ test "job: parse" {
 
 test "job: an Installer is pointed at its routine, other jobs aren't" {
     const t = std.testing;
+    try t.expect(std.mem.indexOf(u8, reply("Captain"), "wex +captain skill") != null);
     try t.expect(std.mem.indexOf(u8, reply("Installer"), "wex-installer/SKILL.md") != null);
     try t.expectEqualStrings("sent. Your terminal's row shows it.\n", reply("Feature"));
 }

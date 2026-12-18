@@ -76,6 +76,7 @@ final class WexCanvasContent: NSView {
         }
         let toast = sideMenu.toast
         list.toast = { [weak toast] text in toast?.show(text) }
+        OrcaCaptain.shared.say = { [weak toast] text in toast?.show(text) }
         keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.window else { return event }
             let mods = event.modifierFlags.intersection(.deviceIndependentFlagsMask)

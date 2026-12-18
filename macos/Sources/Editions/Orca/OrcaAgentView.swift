@@ -54,7 +54,9 @@ final class OrcaAgentViewPanel: NSHostingView<OrcaAgentViewRoot> {
     /// Lays out `card`'s view over `area`, the terminal's frame, adding or removing `panel`.
     static func layOut(_ panel: inout OrcaAgentViewPanel?, card: CardController, in content: NSView, area: NSRect) {
         let views = OrcaAgentViews.shared
-        guard views.on.contains(card.id), area.width > 200, area.height > 120 else {
+        let mainPane = OrcaInstallQueuePanel.main(of: card)?.id
+        let isCaptain = mainPane.map { OrcaCaptain.shared.isCaptain($0) } ?? false
+        guard views.on.contains(card.id) || isCaptain, area.width > 200, area.height > 120 else {
             panel?.removeFromSuperview()
             panel = nil
             return
@@ -63,11 +65,11 @@ final class OrcaAgentViewPanel: NSHostingView<OrcaAgentViewRoot> {
         if view.superview !== content { content.addSubview(view, positioned: .above, relativeTo: nil) }
         panel = view
         view.model.pane = OrcaStack.shown(in: card) ?? card.surfaceTree.first { _ in true }
-        if views.shows(card.id) {
+        if !views.terminal.contains(card.id) {
             view.frame = area
             view.model.showing = true
         } else {
-            let size = NSSize(width: 112, height: 26)
+            let size = NSSize(width: isCaptain ? 116 : 112, height: 26)
             view.frame = NSRect(x: area.maxX - size.width - 10, y: area.minY + 8, width: size.width, height: size.height)
             view.model.showing = false
         }
@@ -381,21 +383,33 @@ final class OrcaAgentFeed: ObservableObject {
 
 struct OrcaAgentViewRoot: View {
     @ObservedObject var model: OrcaAgentFeed
+    @ObservedObject var captain = OrcaCaptain.shared
+
+    private var isCaptain: Bool { model.paneID.map { captain.isCaptain($0) } ?? false }
 
     var body: some View {
         if model.showing {
             OrcaAgentConversation(model: model)
         } else {
             Button { model.showView() } label: {
-                Label("Wex view", systemImage: "text.bubble")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .padding(.horizontal, 10)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Capsule().fill(WexTheme.surfaceRaised))
-                    .overlay(Capsule().stroke(WexTheme.rowRule))
+                HStack(spacing: 6) {
+                    if isCaptain {
+                        OrcaCaptainCompass(size: 12)
+                        Text("Show chat")
+                    } else {
+                        Label("Wex view", systemImage: "text.bubble")
+                    }
+                }
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(isCaptain ? OrcaCaptainPalette.amberBright : WexTheme.textPrimary)
+                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Capsule().fill(WexTheme.surfaceRaised))
+                .overlay(Capsule().stroke(isCaptain ? OrcaCaptainPalette.amberBorder : WexTheme.rowRule))
             }
             .buttonStyle(OrcaMonitorPressStyle())
-            .help("Show this card's Claude in the Wex view")
+            .help(isCaptain ? "Return to Captain chat" : "Show this card's Claude in the Wex view")
+            .accessibilityLabel(isCaptain ? "Show Captain chat" : "Show Wex view")
         }
     }
 }
@@ -403,13 +417,20 @@ struct OrcaAgentViewRoot: View {
 struct OrcaAgentConversation: View {
     @ObservedObject var model: OrcaAgentFeed
     @ObservedObject var runtime = ClaudeRuntime.shared
+    @ObservedObject var captain = OrcaCaptain.shared
     @State private var draft = ""
     @State private var opened: Set<Int> = []
     @FocusState private var focused: Bool
 
+    private var isCaptain: Bool { model.paneID.map { captain.isCaptain($0) } ?? false }
+
     var body: some View {
         VStack(spacing: 0) {
-            top
+            if isCaptain {
+                OrcaCaptainHeaderView { model.showTerminal() }
+            } else {
+                top
+            }
             Rectangle().fill(WexTheme.rowRule).frame(height: 1)
             conversation
             Rectangle().fill(WexTheme.rowRule).frame(height: 1)
@@ -442,13 +463,23 @@ struct OrcaAgentConversation: View {
     @ViewBuilder
     private var conversation: some View {
         if !model.runsClaude {
-            empty("Start Claude in this terminal to see it here.")
-        } else if model.file == nil {
-            empty("The conversation shows after Claude's next message or turn end. Send one below to start.")
+            if isCaptain {
+                OrcaCaptainEmptyView(ready: false)
+            } else {
+                empty("Start Claude in this terminal to see it here.")
+            }
+        } else if model.file == nil && model.held == nil {
+            if isCaptain {
+                OrcaCaptainEmptyView(ready: true)
+            } else {
+                empty("The conversation shows after Claude's next message or turn end. Send one below to start.")
+            }
+        } else if isCaptain && model.items.isEmpty && model.held == nil {
+            OrcaCaptainEmptyView(ready: true)
         } else {
             ScrollViewReader { reader in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
+                    LazyVStack(alignment: .leading, spacing: isCaptain ? 14 : 10) {
                         ForEach(groups, id: \.id) { group($0) }
                         if let held = model.held { heldRow(held) }
                         Color.clear.frame(height: 1).id("end")
@@ -498,7 +529,18 @@ struct OrcaAgentConversation: View {
         if let item = group.item {
             switch item.kind {
             case .you(let text): you(text)
-            case .reply(let text): reply(text)
+            case .reply(let text):
+                if let pane = model.paneID, isCaptain {
+                    VStack(alignment: .leading, spacing: 8) {
+                        OrcaCaptainSpeakerHeader()
+                        reply(text)
+                        ForEach(captain.attachments(for: item.id, items: model.items, pane: pane)) { part in
+                            OrcaCaptainAttachmentView(part: part, pane: pane, captain: captain)
+                        }
+                    }
+                } else {
+                    reply(text)
+                }
             case .step: EmptyView()
             }
         } else {
@@ -580,8 +622,17 @@ struct OrcaAgentConversation: View {
     private var bottom: some View {
         VStack(alignment: .leading, spacing: 8) {
             status
+            if isCaptain, let pane = model.paneID, captain.pending(pane) == nil, !model.working, model.held == nil {
+                OrcaCaptainSuggestionsView { text in
+                    NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+                    model.send(text)
+                }
+            }
             HStack(alignment: .bottom, spacing: 8) {
-                TextField("Message Claude", text: $draft, axis: .vertical)
+                let sendColor = isCaptain ? OrcaCaptainPalette.amber : WexTheme.accent
+                let sendInk = isCaptain ? OrcaCaptainPalette.amberInk : WexTheme.textPrimary
+                let emptyDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                TextField(isCaptain ? "Ask Captain or give a direction…" : "Message Claude", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .lineLimit(1...8)
@@ -589,16 +640,17 @@ struct OrcaAgentConversation: View {
                     .onSubmit(send)
                     .padding(.horizontal, 10).padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 10).fill(WexTheme.surfaceRaised))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(focused ? WexTheme.accent.opacity(0.6) : WexTheme.rowRule))
+                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(focused ? sendColor.opacity(0.6) : WexTheme.rowRule))
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(draft.isEmpty ? WexTheme.textSecondary : WexTheme.textPrimary)
+                        .foregroundStyle(emptyDraft ? WexTheme.textSecondary : sendInk)
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(draft.isEmpty ? WexTheme.surfaceRaised : WexTheme.accent))
+                        .background(Circle().fill(emptyDraft ? WexTheme.surfaceRaised : sendColor))
                 }
                 .buttonStyle(OrcaMonitorPressStyle())
-                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(emptyDraft)
                 .help("Send (Return)")
+                .accessibilityLabel("Send message")
             }
             if let note = model.note {
                 Text(note).font(.system(size: 11)).foregroundStyle(WexTheme.textSecondary)

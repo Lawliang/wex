@@ -120,8 +120,9 @@ final class NewWindowPrompt: ObservableObject, Identifiable {
     static func name(_ choice: TerminalAgent?) -> String { choice?.name ?? "Shell" }
 
     /// The jobs a terminal starts on, as its row names them (`lostty +job`). Each does something:
-    /// an Installer's card shows the install queue, a Monitor's shows what's loading the Mac.
-    static let jobs = ["Feature", "Installer", "Monitor"]
+    /// an Installer's card shows the install queue, a Monitor's shows what's loading the Mac,
+    /// and a Captain coordinates the zone.
+    static let jobs = ["Feature", "Installer", "Monitor", "Captain"]
 
     /// A Finder panel for a folder the list doesn't show; the folder picked
     /// starts like one clicked in the list.

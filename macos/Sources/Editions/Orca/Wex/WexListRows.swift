@@ -564,13 +564,16 @@ struct WexZoneBlock: View {
     let snapshot: WexSnapshot
     /// nil for "No zone".
     let zone: WexSnapshot.Zone?
+    @ObservedObject private var captain = OrcaCaptain.shared
 
     private var foldKey: String { zone?.id.uuidString ?? "none" }
 
     var body: some View {
-        let panes = snapshot.panes(in: zone?.id)
+        let rawPanes = snapshot.panes(in: zone?.id)
+        let captainPane = zone != nil ? rawPanes.first(where: { captain.isCaptain($0.id) }) : nil
+        let panes = captainPane.map { cap in rawPanes.filter { $0.id != cap.id } } ?? rawPanes
         let subs = zone.map { snapshot.subZones(of: $0.id) } ?? []
-        let all = zone.map { snapshot.deep($0.id).flatMap { snapshot.panes(in: $0) } } ?? panes
+        let all = zone.map { snapshot.deep($0.id).flatMap { snapshot.panes(in: $0) } } ?? rawPanes
         if !all.isEmpty {
             let folded = list.folded.contains(foldKey)
             VStack(alignment: .leading, spacing: 0) {
@@ -579,10 +582,15 @@ struct WexZoneBlock: View {
                 }
                 if !folded {
                     VStack(alignment: .leading, spacing: 0) {
+                        if let captainPane {
+                            OrcaCaptainMenuRow(list: list, pane: captainPane, needsYou: captain.needsYou(captainPane.id))
+                                .padding(.top, 3)
+                                .padding(.bottom, panes.isEmpty ? 0 : 3)
+                        }
                         WexRowRun(list: list, keys: panes.map(WexPaneRow.key)) { index, rule in
                             WexPaneRow(list: list, snapshot: snapshot, pane: panes[index], rule: rule)
                         }
-                        .padding(.top, panes.isEmpty ? 0 : 3)
+                        .padding(.top, captainPane == nil && !panes.isEmpty ? 3 : 0)
                         ForEach(list.ordered(subs.filter { snapshot.hasTerminals($0.id) })) { sub in
                             WexZoneBlock(list: list, snapshot: snapshot, zone: sub)
                                 .padding(.top, 4)

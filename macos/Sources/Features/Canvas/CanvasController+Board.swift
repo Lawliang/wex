@@ -33,6 +33,7 @@ extension CanvasController {
     /// else, or one that doesn't parse, is ignored.
     static func userVarChanged(_ pane: UUID, name: String, value: String) {
         if name == OrcaVisual.userVar { shared?.orcaOpenVisual(value, from: pane) }
+        if name == OrcaCaptain.userVar { OrcaCaptain.shared.received(value, from: pane) }
         if name == PaneQueue.userVar { PaneQueue.shared.received(value, from: pane) }
         if name == AgentRequest.userVar, let request = AgentRequest(json: value) {
             shared?.agentRequested(request, from: pane)
