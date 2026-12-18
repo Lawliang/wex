@@ -11,6 +11,8 @@ import AppKit
 ///     move X Y            the pointer moves there (hover)
 ///     click X Y [right]   a click
 ///     down X Y | drag X Y | up X Y
+///     appdown X Y [shift] | appdrag X Y | appup X Y   the same, as the app takes them from the
+///                                             mouse: its event monitors see them
 ///     scroll X Y DY       a scroll, DY lines (positive is up)
 ///     swipe X Y DY MS     a two-finger swipe of DY points over MS ms, then its momentum
 ///     key SPEC            a key, such as `escape`, `return`, `cmd+k`, `shift+tab`, `a`
@@ -326,6 +328,11 @@ enum TestDoor {
                 pressure: 1) else { return nil }
             NSApp.preventWindowOrdering()
             NSApp.sendEvent(event)
+        case "appdown", "appdrag", "appup":
+            guard let (p, at) = point() else { return "needs X Y" }
+            let flags: NSEvent.ModifierFlags = args.count > 2 && args[2] == "shift" ? .shift : []
+            appSend(verb == "appdown" ? .leftMouseDown : verb == "appup" ? .leftMouseUp : .leftMouseDragged,
+                    at: p, in: at, flags: flags)
         case "down", "drag", "up":
             guard let (p, at) = point() else { return "needs X Y" }
             press(verb == "down" ? .leftMouseDown : verb == "up" ? .leftMouseUp : .leftMouseDragged, at: p, in: at)
@@ -353,6 +360,21 @@ enum TestDoor {
     /// The click count `clicks N` sets for the presses after it: 2 makes
     /// the next press a double click's second.
     private static var clicks = 1
+
+    /// A press, drag or release as the app takes it from the mouse, through
+    /// its event monitors; a press is taken as a first click, and the window
+    /// stays back.
+    private static func appSend(
+        _ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow, flags: NSEvent.ModifierFlags = []) {
+        eventNumber += 1
+        guard let event = NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: clicks,
+            pressure: type == .leftMouseUp ? 0 : 1) else { return }
+        if type == .leftMouseDown { stayBack(at: point, in: window) }
+        NSApp.preventWindowOrdering()
+        NSApp.sendEvent(event)
+    }
 
     /// Into the app's own queue, so a control that tracks the mouse in a
     /// loop of its own reads the rest from there.

@@ -177,8 +177,15 @@ final class CanvasZoneTitle: NSView {
 /// A zone's name after a square of its color, as wex draws it. Dragging it
 /// moves the zone and everything in it; a click opens its settings, a
 /// right-click its menu.
+extension NSView {
+    /// The zone label this view is, or is in.
+    var zoneLabel: CanvasZoneLabel? {
+        self as? CanvasZoneLabel ?? superview?.zoneLabel
+    }
+}
+
 final class CanvasZoneLabel: NSView {
-    private let id: UUID
+    let id: UUID
     private weak var canvas: CanvasController?
     private var text = NSAttributedString()
     private var style: WexCanvas.ZoneStyle?
