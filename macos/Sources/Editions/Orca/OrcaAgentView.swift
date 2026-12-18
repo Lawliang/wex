@@ -863,9 +863,9 @@ struct OrcaAgentConversation: View {
             VStack(alignment: .trailing, spacing: 4) {
                 Text(text).font(.system(size: 13)).foregroundStyle(WexTheme.textSecondary).lineLimit(6)
                     .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 12).stroke(OrcaAgentLook.ruleStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                    .background(RoundedRectangle(cornerRadius: 12).stroke(isCaptain ? WexTheme.rowRule : OrcaAgentLook.ruleStrong, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
                 HStack(spacing: 8) {
-                    Text("Queued · sends when Claude finishes").font(.system(size: 10.5)).foregroundStyle(WexTheme.textSecondary)
+                    Text(isCaptain ? "Sends when Claude is done" : "Queued · sends when Claude finishes").font(.system(size: 10.5)).foregroundStyle(WexTheme.textSecondary)
                     if !isCaptain {
                         Button("Edit") {
                             if let held = model.takeHeld() { draft = held }
