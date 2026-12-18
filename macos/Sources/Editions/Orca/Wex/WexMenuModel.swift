@@ -132,9 +132,6 @@ final class WexMenuModel: ObservableObject {
     /// redraw every row mid-scroll. It catches up when the scroll ends.
     private var scrolling: Date?
     private var scrolls: [NSObjectProtocol] = []
-    /// Each pane's name while it was last awake: asleep, its title is the shell's, and the row
-    /// keeps the name it had.
-    private static var awakeNames: [UUID: String] = [:]
 
     init(canvas: CanvasController?) {
         self.canvas = canvas
@@ -215,22 +212,7 @@ final class WexMenuModel: ObservableObject {
             for (index, pane) in rows.enumerated() {
                 let status = status(of: pane.id)
                 let agent = OrcaStack.agent(in: pane)
-                let name: String = {
-                    if status == .asleep, let name = awakeNames[pane.id] { return name }
-                    if index == 0, let title = card.titleOverride, !title.isEmpty { return title }
-                    let claim = canvas.featureClaims[pane.id]?.first, recap = RecapTitles.shared.titles[pane.id]
-                    let title = canvas.title(of: pane)
-                    // A topic named since beats the title its opener gave it.
-                    let named = recap != nil && CardController.titleIsClaude(title)
-                    if !named, let title = titles.rows[pane.id.uuidString]?.title, !title.isEmpty { return title }
-                    if let name = WexNewAgentName.shown(pane: pane.id, title: title, claim: claim, recap: recap) {
-                        return name
-                    }
-                    let topic = CardController.bareTopic(title: title, claim: claim, recap: recap)
-                    // No title yet: the agent's own name, as its card header shows it.
-                    return topic.isEmpty ? agent?.name ?? "zsh" : topic
-                }()
-                if status != .asleep { awakeNames[pane.id] = name }
+                let name = PaneName.of(pane, canvas: canvas, rows: titles.rows)
                 panes.append(WexSnapshot.Pane(
                     id: pane.id, card: card.id, index: index, name: name, status: status,
                     isShell: agent == nil, agent: agent,

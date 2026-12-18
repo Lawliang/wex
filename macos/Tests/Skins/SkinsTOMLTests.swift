@@ -9,24 +9,24 @@ struct SkinsTOMLTests {
         texture_opacity = 0.2   # trailing comment
         auto = false
 
-        [skins.arca]
+        [skins.cedar]
         background = "#12222b"
         logo = "~/a b/logo.svg"
 
         [[match]]
-        path = "~/projectrepos/arca"
-        skin = "arca"
+        path = "~/projectrepos/cedar"
+        skin = "cedar"
 
         [[match]]
         path = "~/x#y"
-        skin = "arca"
+        skin = "cedar"
         """)
         #expect(sections.count == 5)
         #expect(sections[0] == TOMLSection(path: [], isArrayElement: false, values: [:], line: 0))
         #expect(sections[1] == TOMLSection(
             path: ["defaults"], isArrayElement: false,
             values: ["texture_opacity": .number(0.2), "auto": .bool(false)], line: 2))
-        #expect(sections[2].path == ["skins", "arca"])
+        #expect(sections[2].path == ["skins", "cedar"])
         #expect(sections[2].values["logo"] == .string("~/a b/logo.svg"))
         #expect(sections[3].isArrayElement)
         #expect(sections[4].values["path"] == .string("~/x#y"))

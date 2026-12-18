@@ -94,14 +94,14 @@ struct TerminalNoticesTests {
         }
         let earlier = [user("an older request"), assistant([["type": "text", "text": "Older reply"]])]
         let lines = earlier + [
-            user("\n  Track the karaoke mic in the logs\nwith detail"),
+            user("\n  Track the studio mic in the logs\nwith detail"),
             assistant([["type": "text", "text": "Looking."], ["type": "tool_use", "name": "Bash", "input": [:]]]),
             user([["type": "tool_result", "content": "ok"]]),
             user("<task-notification>done</task-notification>"),
             user("Caveat: the messages below…", meta: true),
             assistant([["type": "text", "text": "Added mode and mic logs.\nDetails follow."]]),
         ]
-        #expect(RequestRecap.from(lines) == RequestRecap(request: "Track the karaoke mic in the logs", reply: "Added mode and mic logs."))
+        #expect(RequestRecap.from(lines) == RequestRecap(request: "Track the studio mic in the logs", reply: "Added mode and mic logs."))
         #expect(RequestRecap.from(lines + [user("next one")]) == RequestRecap(request: "next one", reply: nil))
         #expect(RequestRecap.from([]) == RequestRecap())
     }

@@ -16,8 +16,8 @@ set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
 all=false
 [ "${1:-}" = "--all" ] && all=true
-logs="${TMPDIR:-/tmp}/wex-check"
-mkdir -p "$logs"
+logs=$(mktemp -d "${TMPDIR:-/tmp}/wex-check.XXXXXXXX") || exit 1
+echo "Logs: $logs"
 failed=0
 
 xcode() {
@@ -85,7 +85,8 @@ if [ ${#mac[@]} -gt 0 ]; then
       args=()
       for suite in $suites; do args+=("-only-testing:LosttyTests/$suite"); done
       xcode test "${args[@]}" > "$logs/mac.log" 2>&1
-      report "Mac app tests: $(echo $suites | wc -w | tr -d ' ') suites ($(echo $suites | tr '\n' ' ' | cut -c1-120))" "$logs/mac.log" $?
+      status=$?
+      report "Mac app tests: $(echo $suites | wc -w | tr -d ' ') suites ($(echo $suites | tr '\n' ' ' | cut -c1-120))" "$logs/mac.log" "$status"
     fi
   fi
 fi

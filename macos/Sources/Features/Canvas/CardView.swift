@@ -271,8 +271,10 @@ final class CardView: NSView, CanvasStacked {
     /// a click away took it.
     func beginRename() {
         guard rename == nil else { return }
-        let shown = CardController.renameText(title: card.title, claim: card.claim, recap: card.recap)
-        let overlay = CardRenameOverlay(title: card.titleOverride ?? shown) { [weak self] title in
+        let pane = card.focusedSurface
+        let shown = pane.map { PaneName.of($0, canvas: canvas) } ?? ""
+        let overlay = CardRenameOverlay(title: shown) { [weak self] title in
+            if let pane { OrcaRowTitles.shared.rename(title.isEmpty ? nil : title, for: pane.id) }
             self?.card.renameTab(to: title.isEmpty ? nil : title)
         } closed: { [weak self] refocus in
             guard let self else { return }
@@ -296,11 +298,11 @@ final class CardView: NSView, CanvasStacked {
     }
 
     /// A click on the card's SwiftUI controls while the canvas is zoomed
-    /// (see CardTerminalHost) zooms to the card at 100%, where they take
-    /// clicks.
+    /// (see CardTerminalHost) makes the card the active one. A double
+    /// click zooms to it at 100%, where they take clicks
+    /// (CanvasController's `zoomClicked`).
     override func mouseDown(with event: NSEvent) {
         canvas?.focus(card)
-        canvas?.zoom(to: card)
     }
 
     /// The card's controller answers menu actions (Split Right, Close…) for
@@ -439,8 +441,11 @@ struct CardTerminal: View {
 /// (an ancestor is magnified) SwiftUI finds the wrong spot for a click (its
 /// hit test is off by the zoom) and drops clicks on its own controls
 /// (spike check S5, and the apps): so then a click in a pane goes to
-/// that pane, and any other goes to the card, which zooms to 100%. Near
-/// 100% the canvas goes there first, so the click lands (CanvasController).
+/// that pane, and any other goes to the card, which a double click zooms
+/// to 100%. Only the part of a pane that shows counts: a short screen's
+/// pane is drawn lower, cut off under the bottom bar
+/// (SurfaceScrollView.lowered). Near 100% the canvas goes there first, so
+/// the click lands (CanvasController).
 final class CardTerminalHost: NSHostingView<CardTerminal> {
     weak var card: CardController?
 
@@ -452,7 +457,7 @@ final class CardTerminalHost: NSHostingView<CardTerminal> {
         }
         guard frame.contains(point) else { return nil }
         for pane in card.surfaceTree where pane.isShown(in: self) {
-            if pane.bounds.contains(pane.convert(point, from: superview)) { return pane }
+            if pane.visibleRect.contains(pane.convert(point, from: superview)) { return pane }
         }
         return enclosingCardView
     }
@@ -468,7 +473,7 @@ final class CardTerminalHost: NSHostingView<CardTerminal> {
         }
         let inWindow = window.convertPoint(fromScreen: point)
         for pane in card.surfaceTree where pane.isShown(in: self) {
-            if pane.bounds.contains(pane.convert(inWindow, from: nil)) { return pane }
+            if pane.visibleRect.contains(pane.convert(inWindow, from: nil)) { return pane }
         }
         return self
     }

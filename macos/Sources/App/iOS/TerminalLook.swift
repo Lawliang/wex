@@ -201,10 +201,14 @@ enum TextureTile {
     /// Keeps a logo tile the Mac drew (a PNG at its pixels), redrawn at
     /// `displayScale`. False when it isn't an image.
     static func storeLogo(_ png: Data, tile: String, displayScale: CGFloat) -> Bool {
-        guard let source = CGImageSourceCreateWithData(png as CFData, nil),
-              let mac = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return false }
-        let pixels = Int((CGFloat(mac.width) * displayScale / macScale).rounded())
-        guard pixels > 0, let ctx = CGContext(
+        guard png.count <= 1_048_576, let source = CGImageSourceCreateWithData(png as CFData, nil),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = info[kCGImagePropertyPixelWidth] as? Int, (1...4096).contains(width),
+              let height = info[kCGImagePropertyPixelHeight] as? Int, (1...4096).contains(height),
+              let pixels = Int(exactly: (CGFloat(width) * displayScale / macScale).rounded()),
+              (1...4096).contains(pixels),
+              let mac = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let ctx = CGContext(
             data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: pixels * 4,
             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return false }

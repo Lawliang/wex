@@ -83,6 +83,11 @@ extension CanvasController {
     func conversationEnded(_ pane: UUID) {
         setClaims([], of: pane)
         RecapTitles.shared.forget(pane)
+        if let surface = cards.lazy.compactMap({ $0.surfaceTree.first { $0.id == pane } }).first {
+            PaneName.conversationEnded(pane, title: title(of: surface))
+        } else {
+            OrcaRowTitles.shared.conversationEnded(pane)
+        }
     }
 
     private func setClaims(_ claims: [String], of pane: UUID) {

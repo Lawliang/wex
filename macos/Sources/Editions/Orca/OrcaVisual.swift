@@ -30,20 +30,23 @@ enum OrcaVisual {
               let attributes = try? FileManager.default.attributesOfItem(atPath: path),
               attributes[.type] as? FileAttributeType == .typeRegular,
               (attributes[.size] as? Int ?? .max) <= sizeLimit else { return nil }
-        let url = URL(fileURLWithPath: path).standardizedFileURL
+        let url = URL(fileURLWithPath: path).resolvingSymlinksInPath().standardizedFileURL
         let folder = url.deletingLastPathComponent().path
-        guard folder != "/", folder != URL(fileURLWithPath: home).standardizedFileURL.path else { return nil }
+        guard folder != "/", folder != URL(fileURLWithPath: home).resolvingSymlinksInPath().standardizedFileURL.path else { return nil }
         return url
     }
 
     /// Whether the page may go to `url`: only to itself (a reload or an
     /// anchor on it). A frame inside it may also show a file from the page's
-    /// own folder, as a page's earlier versions do in their tabs.
+    /// own folder, as a page's earlier versions do in their tabs, or the page's
+    /// own markup (`srcdoc`, or a blank frame it fills in), as UI design pages do.
     static func allows(_ url: URL?, page: URL, mainFrame: Bool = true) -> Bool {
+        if !mainFrame, let url, ["about:srcdoc", "about:blank"].contains(url.absoluteString) { return true }
         guard let url, url.isFileURL else { return false }
-        let path = url.standardizedFileURL.path
-        if path == page.standardizedFileURL.path { return true }
-        return !mainFrame && path.hasPrefix(page.deletingLastPathComponent().standardizedFileURL.path + "/")
+        let path = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolvedPage = page.resolvingSymlinksInPath().standardizedFileURL
+        if path == resolvedPage.path { return true }
+        return !mainFrame && path.hasPrefix(resolvedPage.deletingLastPathComponent().path + "/")
     }
 
     /// No storage that outlives the card, no script handlers, no windows.
@@ -120,8 +123,8 @@ final class OrcaVisualView: NSView, WKNavigationDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     func reload() {
-        guard isOffline else { return }
-        web.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent())
+        guard isOffline, let resolved = OrcaVisual.page(page.path) else { return }
+        web.loadFileURL(resolved, allowingReadAccessTo: resolved.deletingLastPathComponent())
     }
 
     /// Each time the page finishes loading.

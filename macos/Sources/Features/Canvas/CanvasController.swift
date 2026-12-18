@@ -124,6 +124,12 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     var drawsZone = false {
         didSet { if drawsZone != oldValue { updateGroupHover(at: window?.mouseLocationOutsideOfEventStream ?? .zero) } }
     }
+    /// Select mode: a double click on the bare canvas turns it on or off,
+    /// Esc turns it off. In it a plain drag draws the marquee, and the
+    /// pointer is a crosshair in the selection's color.
+    var selects = false {
+        didSet { if selects != oldValue { updateGroupHover(at: window?.mouseLocationOutsideOfEventStream ?? .zero) } }
+    }
     /// The layout Re-organize uses, chosen on the selection's bar.
     var tidyLayout = CanvasModel.Tidy.row
     /// A press on a group of selected cards under way: where it started,
@@ -263,7 +269,12 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             self?.marqueeBegan(adding: adding)
         }
         document.marquees = { [weak self] event in
-            event.modifierFlags.contains(.shift) || self?.drawsZone == true
+            event.modifierFlags.contains(.shift) || self?.drawsZone == true || self?.selects == true
+        }
+        document.doubleClicked = { [weak self] in
+            guard let self, !drawsZone else { return }
+            selects.toggle()
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
         }
         document.dragged = { [weak self] rect in self?.marqueeMoved(to: rect) }
         document.dragEnded = { [weak self] in self?.marqueeEnded() }
@@ -271,6 +282,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         document.deselected = { [weak self] in
             self?.selection = []
             self?.drawsZone = false
+            self?.selects = false
         }
         surface.zones.canvas = self
         surface.kin.canvas = self
@@ -360,15 +372,16 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
                 return nil
             case .leftMouseDown:
                 wakeClicked(event)
-                if drawsZone, surface.hitTest(event.locationInWindow) !== scrollView.document { drawsZone = false }
+                if drawsZone, hit(at: event.locationInWindow) !== scrollView.document { drawsZone = false }
                 if groupPressed(event) || selectionClicked(event) { return nil }
                 // Zoomed, a click on a card's controls finds only the card
                 // (CardTerminalHost): at 100% the same click finds them.
                 if scrollView.magnification != 1, CanvasZoom.nearActual.contains(scrollView.magnification),
-                   surface.hitTest(event.locationInWindow) is CanvasStacked {
+                   hit(at: event.locationInWindow) is CanvasStacked {
                     scrollView.zoomToActual(around: event.locationInWindow)
                     settleZoom()
                 }
+                zoomClicked(event)
                 ticketClicked(event)
                 return event
             case .rightMouseDown:
@@ -1139,10 +1152,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     func headerTitle(ofPane pane: UUID) -> (agent: String?, topic: String)? {
         guard let card = cards.first(where: { $0.surfaceTree.contains { $0.id == pane } }),
               let surface = card.surfaceTree.first(where: { $0.id == pane }) else { return nil }
-        let recap = card.titleOverride == nil ? RecapTitles.shared.titles[pane] : nil
-        let topic = CardController.topic(
-            title: card.titleOverride ?? surface.title, claim: featureClaims[pane]?.first, recap: recap)
-        return (agentName(of: pane), topic)
+        return (agentName(of: pane), PaneName.of(surface, canvas: self))
     }
 
     /// The project zone pane `pane` is in, if any.
@@ -1311,7 +1321,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         let inDocument = scrollView.document.convert(point, from: nil)
         guard scrollView.documentVisibleRect.contains(inDocument), let id = model.card(at: inDocument),
               selection.contains(id), views[id]?.isRenaming != true else { return nil }
-        let hit = surface.hitTest(point)
+        let hit = hit(at: point)
         return hit is CardEdgeHandle || hit is CardWindowButtons || hit is CardRenameButton ? nil : id
     }
 
@@ -1351,12 +1361,19 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         return true
     }
 
+    /// The view under `point`, in the window. The canvas sits in a flipped
+    /// view (WexCanvasContent), so a window point is turned to that view's
+    /// before the hit test: untouched, it lands mirrored top to bottom.
+    func hit(at point: NSPoint) -> NSView? {
+        surface.hitTest(surface.superview?.convert(point, from: nil) ?? point)
+    }
+
     /// While New Zone waits, a crosshair with New Zone's icon where a drag
     /// draws the zone; else the arrow over the bare canvas (a pan shows the
     /// closed hand only while it drags), an open hand over a group of
     /// selected cards, which drags them; the panes' own cursors elsewhere.
     func updateGroupHover(at point: NSPoint) {
-        let bare = surface.hitTest(point) === scrollView.document
+        let bare = hit(at: point) === scrollView.document
         let draws = drawsZone && bare
         let over = bare || groupCard(at: point) != nil
         if over != ownsCursor {
@@ -1371,12 +1388,42 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         }
         if draws {
             Self.zoneCursor.setIfNeeded()
+        } else if bare, selects {
+            Self.selectCursor.setIfNeeded()
         } else if bare, groupDrag == nil {
             NSCursor.arrow.setIfNeeded()
         } else if over, groupDrag == nil {
             NSCursor.openHand.setIfNeeded()
         }
     }
+
+    /// Select mode's pointer: the arrow, in the selection's color with a
+    /// dark edge, and a dashed box at its end, the marquee's shape.
+    static let selectCursor: NSCursor = {
+        let image = NSImage(size: NSSize(width: 30, height: 32), flipped: true) { _ in
+            let arrow = NSBezierPath()
+            arrow.move(to: NSPoint(x: 2, y: 2))
+            for (x, y) in [(2, 19), (6.5, 15), (9.5, 22), (12.5, 20.7), (9.5, 14), (15, 14)] {
+                arrow.line(to: NSPoint(x: x, y: y))
+            }
+            arrow.close()
+            arrow.lineJoinStyle = .round
+            CanvasSelectionView.color.setFill()
+            arrow.fill()
+            CanvasSelectionView.ink.setStroke()
+            arrow.lineWidth = 1.5
+            arrow.stroke()
+            let box = NSBezierPath(roundedRect: NSRect(x: 15, y: 19, width: 13, height: 10), xRadius: 2, yRadius: 2)
+            for (color, width) in [(CanvasSelectionView.ink, CGFloat(4)), (CanvasSelectionView.color, 2)] {
+                color.setStroke()
+                box.lineWidth = width
+                box.setLineDash(width > 2 ? [] : [3, 2], count: width > 2 ? 0 : 2, phase: 0)
+                box.stroke()
+            }
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: 2, y: 2))
+    }()
 
     /// The crosshair with New Zone's icon on a white tag at its bottom right.
     static let zoneCursor: NSCursor = {
@@ -1423,6 +1470,16 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         guard point.y < frame.minY + header else { return false }
         toggleSelection(id)
         return true
+    }
+
+    /// A double click on a terminal's card while the canvas is zoomed
+    /// glides to it at 100%. One click only makes it the active card.
+    private func zoomClicked(_ event: NSEvent) {
+        guard event.clickCount == 2, scrollView.magnification != 1, !surface.floats(at: event.locationInWindow) else { return }
+        let point = scrollView.document.convert(event.locationInWindow, from: nil)
+        guard scrollView.documentVisibleRect.contains(point), let id = model.card(at: point),
+              let card = cards.first(where: { $0.id == id }) else { return }
+        zoom(to: card)
     }
 
     /// A click in the canvas's view on a panel, not on what floats over it.

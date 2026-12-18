@@ -25,6 +25,15 @@ struct NotesTests {
             skin: SessionSkin(encoded: skin))
     }
 
+    @Test func installLinksOnlyOpenTheInstaller() {
+        var build = lostty
+        #expect(build.installerURL != nil)
+        for link in ["file:///tmp/x", "lostty://pair", "https://example.org", "relative"] {
+            build.installURL = link
+            #expect(build.installerURL == nil)
+        }
+    }
+
     let lostty = NoteBuild(
         app: "Lostty", bundleID: "com.lawliang.lostty-mobile", build: "202610131331", commit: "cf0a354c9",
         branch: "skins", project: "lostty",

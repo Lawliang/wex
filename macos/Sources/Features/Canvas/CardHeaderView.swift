@@ -389,7 +389,7 @@ struct CardHeaderContent: View {
     /// the title under them, a little bigger. A plain shell, with no agent
     /// or ticket: its icon alone.
     private var mockupTitle: some View {
-        let topic = CardController.bareTopic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil)
+        let topic = shownName
         return HStack(spacing: 8) {
             TerminalLogo(agent: agent, size: 20, ink: mockupTitleColor)
             VStack(alignment: .leading, spacing: 2) {
@@ -403,6 +403,11 @@ struct CardHeaderContent: View {
                 }
             }
         }
+    }
+
+    /// The focused terminal's name (PaneName).
+    private var shownName: String {
+        card.focusedSurface.map { PaneName.of($0, canvas: card.canvas) } ?? ""
     }
 
     private var mockupName: some View {
@@ -446,7 +451,7 @@ struct CardHeaderContent: View {
                     .foregroundStyle(color)
                     .fixedSize()
             }
-            Text(CardController.bareTopic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil))
+            Text(shownName)
                 .font(PaneFont.mono(size, card.agentName == nil ? .bold : .regular))
                 .foregroundStyle(card.agentName == nil ? AnyShapeStyle(color) : AnyShapeStyle(.secondary))
                 .lineLimit(1)
