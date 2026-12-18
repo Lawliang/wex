@@ -1,22 +1,16 @@
 # Contributing to Wex
 
-Thanks for helping out. Bug reports, ideas and changes are all welcome.
+A short reproduction, a clearer setup step or a focused fix all help.
 
-## Report a bug or suggest an idea
+## Report a problem or suggest a change
 
-GitHub Issues are disabled. For security reports, follow [SECURITY.md](SECURITY.md).
+Check [Support](SUPPORT.md) and search [open and closed issues](https://github.com/Lawliang/wex/issues?q=is%3Aissue). If you find a match, add any new steps or version details there. Otherwise [choose a form](https://github.com/Lawliang/wex/issues/new/choose). For a feature, describe one task and where you get stuck.
 
-Wex runs on [Ghostty](https://github.com/ghostty-org/ghostty)'s terminal
-engine. If a bug also happens in plain Ghostty (rendering, fonts, escape
-sequences, input), it belongs upstream at
-<https://github.com/ghostty-org/ghostty>.
+For text rendering or input bugs, mention whether the same example fails in unmodified [Ghostty](https://github.com/ghostty-org/ghostty). [Report security problems privately](SECURITY.md).
 
 ## Send a change
 
-1. Fork the repo and make a branch.
-2. Keep the change focused: one fix or feature per pull request.
-3. Run the tests that cover what you touched (see [Test](#test)).
-4. Open a pull request saying what changed and why. Screenshots help for UI.
+Discuss large changes first so the maintainer can confirm the scope. Fork the repository, branch from main and keep each pull request to one change. Explain how to see the difference, include [relevant test results](#test) and crop any UI captures to remove private data. Follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Develop Wex
 

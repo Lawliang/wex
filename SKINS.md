@@ -1,5 +1,8 @@
 # Wex Skins
 
+> [!NOTE]
+> Skins are switched off for now, while Wex's look is being rebuilt. This page describes how they worked and will be updated when they return.
+
 Wex gives every pane a background color and texture based on the project
 it is in.
 
