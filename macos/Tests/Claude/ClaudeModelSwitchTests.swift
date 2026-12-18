@@ -229,6 +229,9 @@ struct AgentDraftTests {
         let empty = "\(rule)\n> Auto mode: edits & safe commands auto-approved (shift+tab to cycle)\n\(rule)\n\(footer)"
         #expect(TicketDelivery.draft(in: empty, of: .agy) == .empty)
         #expect(TicketDelivery.draft(in: "\(rule)\n>\n\(rule)\n\(footer)", of: .agy) == .empty)
+        // A narrow tab cuts the hint short.
+        #expect(TicketDelivery.draft(in: "\(rule)\n> Auto mode: edits & safe commands auto-ap...\n\(rule)\n\(footer)", of: .agy) == .empty)
+        #expect(TicketDelivery.draft(in: "\(rule)\n> fix the login bug...\n\(rule)\n\(footer)", of: .agy) == .line)
         #expect(TicketDelivery.draft(in: "\(rule)\n> one line draft\n\(rule)\n\(footer)", of: .agy) == .line)
         #expect(TicketDelivery.draft(in: "\(rule)\n> one\n  two\n\(rule)\n\(footer)", of: .agy) == .lines)
         #expect(TicketDelivery.draft(in: "> Yes, I trust this folder\n  No, exit", of: .agy) == .none)

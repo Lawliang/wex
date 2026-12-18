@@ -46,7 +46,11 @@ extension CanvasController {
         let runtime = ClaudeRuntime.shared
         let signals = SleepSignals.shared
         let now = Date()
-        var focused = Set(focusedCard.map { $0.surfaceTree.map(\.id) } ?? [])
+        // A card zoomed to one pane (helper tabs share their opener's card) shows only that pane.
+        var focused = Set(focusedCard.map { card -> [UUID] in
+            if case .leaf(let shown) = card.surfaceTree.zoomed { return [shown.id] }
+            return card.surfaceTree.map(\.id)
+        } ?? [])
         if let view = NSApp.keyWindow?.firstResponder as? Ghostty.SurfaceView { focused.insert(view.id) }
         let pid = ProcessInfo.processInfo.processIdentifier
         return cards.flatMap { Array($0.surfaceTree) }.filter { view in
@@ -79,13 +83,13 @@ extension CanvasController {
         var count = 0
         for view in views {
             guard let session = TmuxOwnership.showing(view.id, ownedBy: pid, in: tmuxSessions).first,
-                  let name = agentName(of: view.id),
                   let conversation = LastSessionStore.shared.conversation(in: view.id),
                   let kind = HookAgent(rawValue: conversation.agent),
                   let folder = view.pwd,
                   idleBox(of: view, kind, session: session.id) else { continue }
+            // A Claude helper `+open-terminal` started has no name: it resumes without one.
             sleep.fallAsleep(SleepingAgent(
-                pane: view.id, sessionId: conversation.id, name: name, tmux: session.name, folder: folder,
+                pane: view.id, sessionId: conversation.id, name: agentName(of: view.id) ?? "", tmux: session.name, folder: folder,
                 model: conversation.model, agent: kind.rawValue))
             count += 1
         }
