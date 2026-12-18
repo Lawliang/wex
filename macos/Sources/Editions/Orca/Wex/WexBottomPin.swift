@@ -16,7 +16,17 @@ final class WexBottomPin {
     /// never waits under the cut.
     static let tick: TimeInterval = 0.05
 
+    /// A pane's text is read again only when its size, cursor or scrollback moved, or a second has
+    /// passed: reading it takes the pane's lock on the main thread.
+    static let reread: TimeInterval = 1
+
     private var timer: Timer?
+    private var last: [ObjectIdentifier: (sign: Sign, at: Date)] = [:]
+
+    /// What the rows under the last line depend on, cheap to read.
+    private struct Sign: Equatable {
+        var rows: Int, cursor: Double, total: UInt64, offset: UInt64, len: UInt64
+    }
 
     func start() {
         guard timer == nil else { return }
@@ -27,14 +37,34 @@ final class WexBottomPin {
 
     private func update() {
         let on = LosttyWindowStyle.isMockup
+        let now = Date()
+        var live = Set<ObjectIdentifier>()
         for card in CanvasController.shared?.cards ?? [] {
             for view in card.surfaceTree {
                 guard let host = Self.host(of: view) else { continue }
                 // Mid-pinch the pane keeps its pixels: leave it where it is.
                 if view.canvasZoomInFlight { continue }
-                host.lowered = on ? Self.blankHeight(view) : 0
+                guard on else { host.lowered = 0; continue }
+                // A pane nobody can see is read again when it shows.
+                guard view.window != nil, !view.isHiddenOrHasHiddenAncestor, !view.visibleRect.isEmpty,
+                      let sign = Self.sign(view) else { continue }
+                let id = ObjectIdentifier(view)
+                live.insert(id)
+                if let seen = last[id], seen.sign == sign, now.timeIntervalSince(seen.at) < Self.reread { continue }
+                last[id] = (sign, now)
+                host.lowered = Self.blankHeight(view)
             }
         }
+        last = last.filter { live.contains($0.key) }
+    }
+
+    private static func sign(_ view: Ghostty.SurfaceView) -> Sign? {
+        guard let surface = view.surface else { return nil }
+        var x = 0.0, y = 0.0, width = 0.0, height = 0.0
+        ghostty_surface_ime_point(surface, &x, &y, &width, &height)
+        let bar = view.scrollbar
+        return Sign(rows: Int(ghostty_surface_size(surface).rows), cursor: y,
+                    total: UInt64(bar?.total ?? 0), offset: UInt64(bar?.offset ?? 0), len: UInt64(bar?.len ?? 0))
     }
 
     private static func host(of view: Ghostty.SurfaceView) -> SurfaceScrollView? {
