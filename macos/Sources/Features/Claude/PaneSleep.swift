@@ -114,6 +114,25 @@ final class PaneSleep: ObservableObject {
         var resume: @MainActor (SleepingAgent) -> Bool
         /// Runs `work` after `delay` seconds.
         var schedule: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void
+        /// Takes the next step towards yes on Claude's folder question when
+        /// the pane shows it (`trustStep`); true once yes is confirmed.
+        var answerTrust: @MainActor (UUID) -> Bool = { _ in false }
+    }
+
+    /// How often a waking pane looks for Claude's folder question.
+    static let trustPoll: TimeInterval = 0.5
+
+    /// The next key towards yes on Claude's "Trust this folder?", which
+    /// opens on "❯ No, exit" with "Yes, I trust this folder" below it.
+    enum TrustStep { case pickYes, confirm }
+
+    /// In your home folder Claude asks every run: yes there "lasts for this
+    /// session only". Nil when the screen isn't asking.
+    static func trustStep(_ screen: String) -> TrustStep? {
+        let lines = screen.split(separator: "\n")
+        guard let yes = lines.first(where: { $0.contains("Yes, I trust this folder") }),
+              lines.contains(where: { $0.contains("No, exit") }) else { return nil }
+        return yes.contains("❯") ? .confirm : .pickYes
     }
 
     static let shared = PaneSleep()
@@ -162,6 +181,17 @@ final class PaneSleep: ObservableObject {
         hands.schedule(Self.wakeTimeout) { [weak self] in
             guard let self, phases[pane] == .waking(agent) else { return }
             set(nil, for: pane)
+        }
+        answerTrust(agent)
+    }
+
+    /// The conversation ran in this folder before, so you trusted it then:
+    /// Claude asking again on the way back (your home folder, whose trust
+    /// isn't saved) gets the yes you gave, until Claude starts.
+    private func answerTrust(_ agent: SleepingAgent) {
+        hands.schedule(Self.trustPoll) { [weak self] in
+            guard let self, phases[agent.pane] == .waking(agent), !hands.answerTrust(agent.pane) else { return }
+            answerTrust(agent)
         }
     }
 
@@ -237,6 +267,17 @@ extension PaneSleep.Hands {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                 MainActor.assumeIsolated { work() }
             }
+        },
+        answerTrust: { pane in
+            guard let view = PaneTyping.surface(pane) else { return false }
+            switch PaneSleep.trustStep(TicketDelivery.screen(of: view)) {
+            case .pickYes: PaneTyping.type(pane, [.down])
+            case .confirm:
+                PaneTyping.type(pane, [.enter])
+                return true
+            case nil: break
+            }
+            return false
         })
     }
 }

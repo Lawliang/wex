@@ -57,6 +57,8 @@ struct PaneSleepTests {
         var exitWorks = true
         var atShell = true
         var pending: [@MainActor () -> Void] = []
+        var screen = ""
+        var keys: [String] = []
     }
 
     let terminals = Terminals()
@@ -78,7 +80,21 @@ struct PaneSleepTests {
                 terminals.resumes.append(agent.resumeCommand)
                 return true
             },
-            schedule: { _, work in terminals.pending.append(work) }))
+            schedule: { _, work in terminals.pending.append(work) },
+            answerTrust: { _ in
+                switch PaneSleep.trustStep(terminals.screen) {
+                case .pickYes:
+                    terminals.screen = terminals.screen
+                        .replacingOccurrences(of: "❯ No, exit", with: "  No, exit")
+                        .replacingOccurrences(of: "  Yes, I trust", with: "❯ Yes, I trust")
+                    terminals.keys.append("down")
+                    return false
+                case .confirm:
+                    terminals.keys.append("enter")
+                    return true
+                case nil: return false
+                }
+            }))
     }
 
     func saved() throws -> [SleepingAgent] {
@@ -169,6 +185,54 @@ struct PaneSleepTests {
         sleep.wake(agent.pane)
         terminals.pending.forEach { $0() }
         #expect(sleep.phase(agent.pane) == nil)
+    }
+
+    /// Runs what's due now, not what those schedule.
+    func tick() {
+        let due = terminals.pending
+        terminals.pending.removeAll()
+        due.forEach { $0() }
+    }
+
+    @Test func wakingInAFolderClaudeAsksAboutAgainSaysTheYesYouGaveOnce() {
+        let sleep = makeSleep()
+        sleep.fallAsleep(agent)
+        _ = sleep.exited(agent.pane)
+        terminals.pending.removeAll()
+        sleep.wake(agent.pane)
+        terminals.pending.removeFirst()  // the wake timeout: not due yet
+        terminals.screen = "Resuming…"
+        tick()
+        #expect(terminals.keys.isEmpty)
+        // As Claude 2.1.353 draws it.
+        terminals.screen = """
+         Trust this folder?
+         /Users/me
+         This is your home folder, so Yes lasts for this session only.
+         ❯ No, exit
+           Yes, I trust this folder
+         enter to confirm · esc to cancel
+        """
+        tick()
+        tick()
+        tick()
+        #expect(terminals.keys == ["down", "enter"])
+        #expect(terminals.pending.isEmpty)
+    }
+
+    @Test func noAnswerOnceClaudeStartsOrWithoutTheQuestion() {
+        #expect(PaneSleep.trustStep("❯ No, exit\n  Yes, I trust this folder") == .pickYes)
+        #expect(PaneSleep.trustStep("❯ Yes, I trust this folder") == nil)
+        let sleep = makeSleep()
+        sleep.fallAsleep(agent)
+        _ = sleep.exited(agent.pane)
+        terminals.pending.removeAll()
+        sleep.wake(agent.pane)
+        sleep.started(agent.pane)
+        terminals.screen = "  No, exit\n❯ Yes, I trust this folder"
+        tick()
+        #expect(terminals.keys.isEmpty)
+        #expect(terminals.pending.isEmpty)
     }
 
     @Test func wakingComesBackOnTheModelItWasOn() {

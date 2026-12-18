@@ -57,7 +57,7 @@ start)
   codesign --force --deep -s - $A >/dev/null 2>&1 || { echo "sign failed"; exit 1; }
   if [ "$1" = --sample ]; then
     WEX_SHOT_DELAY=0 WEX_BIN=$A/Contents/MacOS/wex-$NAME \
-      python3 -I $WT/docs/superpowers/specs/2026-12-12-wex-artifact/tools/fixture.py $R/home $BID || exit 1
+      python3 -I $D/fixture.py $R/home $BID || exit 1
   fi
   launch;;
 restart) quit_app; launch;;
