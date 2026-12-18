@@ -28,10 +28,10 @@ struct WexDesignNotesTests {
 
     @MainActor @Test func reshootNamesWhatEachBoxShows() {
         let note = WexDesignNotes.Note(x: 10, y: 20, w: 300, h: 40, text: "Keep this exactly as it is", keep: true,
-                                       seen: "api-refactor\n  main · 2 changes")
+                                       seen: "api-refactor\n  main · 2 changes", place: "Gemini r1 · Appearance")
         let text = WexDesignNotes.message(page: URL(fileURLWithPath: "/d/p.html"), notes: [note],
                                           file: URL(fileURLWithPath: "/d/p.notes.json"))
-        #expect(text.contains("keep #1 (box at 10,20, 300×40 px, showing \"api-refactor main · 2 changes\"): Keep this exactly as it is"))
+        #expect(text.contains("keep #1 (box at 10,20, 300×40 px, on \"Gemini r1 · Appearance\", showing \"api-refactor main · 2 changes\"): Keep this exactly as it is"))
     }
 }
 #endif
