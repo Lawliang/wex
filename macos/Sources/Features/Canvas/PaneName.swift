@@ -3,7 +3,8 @@ import Foundation
 import LosttyRemote
 
 /// The one name a terminal shows: in its card's header, the side menu,
-/// Rename and the arrows at the canvas's edge. It holds still: your rename,
+/// Rename and the arrows at the canvas's edge. It holds still: your rename
+/// (or the title you set on the terminal itself),
 /// else the title its opener gave it, else the first topic it named (what
 /// its agent said it works on, its recap, or Claude's own title), kept from
 /// then on. Until it has one: its agent's name, or its folder's.
@@ -21,6 +22,7 @@ enum PaneName {
     static func of(_ pane: Ghostty.SurfaceView, canvas: CanvasController?,
                    rows: [String: OrcaRowTitles.Row]? = nil) -> String {
         if let label = SessionSync.shared.labels[pane.id], !label.isEmpty { return label }
+        if pane.hasUserSetTitle, !pane.title.isEmpty { return pane.title }
         if let title = (rows ?? OrcaRowTitles.shared.rows)[pane.id.uuidString]?.title, !title.isEmpty { return title }
         let title = canvas?.title(of: pane) ?? pane.title
         if let topic = firstTopic(title: title, claim: canvas?.featureClaims[pane.id]?.first,

@@ -269,6 +269,9 @@ extension Ghostty {
         // by the user, this is set to the prior value (which may be empty, but non-nil).
         private var titleFromTerminal: String?
 
+        /// Wex: the user set this terminal's title (Change Title…), so the terminal can't change it.
+        var hasUserSetTitle: Bool { titleFromTerminal != nil }
+
         // The cached contents of the screen.
         private(set) var cachedScreenContents: CachedValue<String>
         private(set) var cachedVisibleContents: CachedValue<String>
