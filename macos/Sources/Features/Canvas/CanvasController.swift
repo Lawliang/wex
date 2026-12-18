@@ -126,6 +126,10 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     var moveBefore: CanvasZoneSnapshot?
     /// Cards dragged near the canvas's edge pan it (CanvasDragPan).
     var dragPanning: CanvasDragPan?
+    /// A move of cards is under way; Esc cancelled it, so the rest of its
+    /// drag does nothing.
+    var moveUnderWay = false
+    var moveCancelled = false
     var drawsZone = false {
         didSet { if drawsZone != oldValue { updateGroupHover(at: window?.mouseLocationOutsideOfEventStream ?? .zero) } }
     }
@@ -357,7 +361,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         // (its rows and fields take the click themselves). A click on a card
         // changes the selection first, and a press on a group of selected
         // cards drags them all.
-        let events: NSEvent.EventTypeMask = [.magnify, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved]
+        let events: NSEvent.EventTypeMask = [.magnify, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved, .keyDown]
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
             guard let self, event.window === window else { return event }
             // Wex's page popup, open over the canvas, keeps its clicks, moves and pinches to itself.
@@ -395,6 +399,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
                 return event
             case .leftMouseDragged, .leftMouseUp:
                 return groupDragged(event) ? nil : event
+            case .keyDown:
+                return event.keyCode == 53 && cancelMove() ? nil : event
             default:
                 updateGroupHover(at: event.locationInWindow)
                 orcaTetherHover(at: event.locationInWindow)
@@ -1352,7 +1358,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     private func endGroupDrag() {
         guard let drag = groupDrag else { return }
         groupDrag = nil
-        if drag.moved { endMove() }
+        if drag.moved { endMove() } else { moveUnderWay = false }
     }
 
     private func groupDragged(_ event: NSEvent) -> Bool {
@@ -1362,6 +1368,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             if drag.moved {
                 endMove()
             } else {
+                moveUnderWay = false
                 selection = []
                 if ticketPanels[drag.id] != nil {
                     ticketWillFocus(drag.id)
