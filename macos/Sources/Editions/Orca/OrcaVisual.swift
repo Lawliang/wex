@@ -38,8 +38,10 @@ enum OrcaVisual {
 
     /// Whether the page may go to `url`: only to itself (a reload or an
     /// anchor on it). A frame inside it may also show a file from the page's
-    /// own folder, as a page's earlier versions do in their tabs.
+    /// own folder, as a page's earlier versions do in their tabs, or the page's
+    /// own markup (`srcdoc`, or a blank frame it fills in), as UI design pages do.
     static func allows(_ url: URL?, page: URL, mainFrame: Bool = true) -> Bool {
+        if !mainFrame, let url, ["about:srcdoc", "about:blank"].contains(url.absoluteString) { return true }
         guard let url, url.isFileURL else { return false }
         let path = url.standardizedFileURL.path
         if path == page.standardizedFileURL.path { return true }
