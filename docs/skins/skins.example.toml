@@ -4,11 +4,11 @@
 texture_opacity = 0.16   # 0–1; how visible textures are
 auto = true              # automatic skin for any git repo not listed below
 
-[skins.arca]
+[skins.cedar]
 background = "#12222b"
 foreground = "#eaf3ff"
 accent     = "#46a2ff"   # logo color
-logo       = "~/projectrepos/arca-labs/website/assets/favicon.svg"
+logo       = "~/projectrepos/cedar-labs/website/assets/favicon.svg"
 
 [skins.prod]             # not tied to a folder; use with `skins set prod`
 background = "#3a0f14"
@@ -16,12 +16,12 @@ texture    = "diagonal"  # dots, grid, diagonal, cross, waves, noise, scanlines,
                          # rings, lightning, tide, blades, petals, starfield, tempest, none
 
 [[match]]
-path = "~/projectrepos/arca"
-skin = "arca"
+path = "~/projectrepos/cedar"
+skin = "cedar"
 
 [[match]]
-path = "~/projectrepos/arca-labs"
-skin = "arca"
+path = "~/projectrepos/cedar-labs"
+skin = "cedar"
 
 # Claude trace (shown while Claude Code works in a pane). Optional per skin:
 # trace = "bolt"           # or beam, comet, sunset, datastream, sonar, ember,

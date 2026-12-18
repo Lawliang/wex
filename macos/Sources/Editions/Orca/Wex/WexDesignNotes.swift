@@ -1,0 +1,364 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+import WebKit
+
+/// A UI design page's notes: boxes the owner drags over parts of the design, each with what to keep or
+/// change. Kept beside the page as `<name>.notes.json`, drawn on the page, and sent with Reshoot.
+@MainActor
+final class WexDesignNotes: ObservableObject {
+    struct Note: Codable, Identifiable, Equatable {
+        var id = UUID()
+        /// The box, in the page's own pixels from its top left, so it stays on the part it marks.
+        var x, y, w, h: Double
+        var text: String
+        /// Keep this part as it is; else change it.
+        var keep: Bool
+
+        var valid: Bool {
+            [x, y, w, h].allSatisfy { $0.isFinite && Int(exactly: $0.rounded(.towardZero)) != nil }
+        }
+    }
+
+    let page: URL
+    @Published private(set) var notes: [Note] = []
+    /// Dragging boxes over the page.
+    @Published var marking = false
+    /// A box just dragged, waiting for its note.
+    @Published var draft: Note?
+    /// What Reshoot did, shown in the bar for a moment.
+    @Published var said: String?
+    /// Draws the notes on the page again.
+    var redraw: () -> Void = {}
+    /// Sends `text` to the terminal that made the page: its name, or nil when it's gone.
+    var send: (String) -> String? = { _ in nil }
+
+    init(page: URL) {
+        self.page = page
+        notes = BoundedFile.read(Self.file(for: page), limit: 8 * 1024 * 1024)
+            .flatMap { try? JSONDecoder().decode([Note].self, from: $0) }?.filter(\.valid) ?? []
+    }
+
+    static func file(for page: URL) -> URL {
+        page.deletingLastPathComponent().appendingPathComponent(page.deletingPathExtension().lastPathComponent + ".notes.json")
+    }
+
+    func save(_ note: Note) {
+        guard note.valid else { return }
+        notes.append(note)
+        draft = nil
+        write()
+    }
+
+    func remove(_ note: Note) {
+        notes.removeAll { $0.id == note.id }
+        write()
+    }
+
+    private func write() {
+        let url = Self.file(for: page)
+        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) == nil else { return }
+        if let data = try? JSONEncoder().encode(notes) { try? data.write(to: url, options: .atomic) }
+        redraw()
+    }
+
+    /// A name beside `file` that isn't taken: `<name>.<tag>-1.json`, `-2`, …
+    private func spare(_ file: URL, _ tag: String) -> URL {
+        let base = file.deletingPathExtension().path
+        var index = 1
+        while FileManager.default.fileExists(atPath: "\(base).\(tag)-\(index).json") { index += 1 }
+        return URL(fileURLWithPath: "\(base).\(tag)-\(index).json")
+    }
+
+    /// Asks the terminal that made the page for another take: the same brief with no notes, else with
+    /// them. The notes go with it, kept in a file of their own, and the page starts clean.
+    func reshoot() {
+        var kept: URL?
+        if !notes.isEmpty {
+            let file = Self.file(for: page)
+            let sent = spare(file, "sent")
+            if (try? FileManager.default.moveItem(at: file, to: sent)) != nil { kept = sent }
+        }
+        let text = Self.message(page: page, notes: notes, file: kept)
+        guard let name = send(text) else {
+            if let kept { try? FileManager.default.moveItem(at: kept, to: Self.file(for: page)) }
+            show("Its terminal is gone")
+            return
+        }
+        notes = []
+        marking = false
+        draft = nil
+        redraw()
+        show("Sent to \(name)")
+    }
+
+    private func show(_ text: String) {
+        said = text
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            MainActor.assumeIsolated { if self?.said == text { self?.said = nil } }
+        }
+    }
+
+    /// One line, as it's typed into the terminal.
+    static func message(page: URL, notes: [Note], file: URL?) -> String {
+        let readme = "~/.claude/skills/artifact-templates/templates/ui-design/README.md"
+        let head = "Reshoot the UI design \(page.path) (its template: \(readme), \"Reshoot\")."
+        guard !notes.isEmpty, let file else {
+            return head + " No notes: the same brief, a completely fresh take."
+        }
+        let marks = notes.filter(\.valid).enumerated().map { index, note in
+            "\(note.keep ? "keep" : "change") #\(index + 1) (box at \(Int(note.x)),\(Int(note.y)), "
+                + "\(Int(note.w))×\(Int(note.h)) px): \(note.text.replacingOccurrences(of: "\n", with: " "))"
+        }
+        return head + " The owner's notes (also in \(file.path)): " + marks.joined(separator: "; ")
+            + ". Keep what's marked keep, change what's marked change, and leave the rest as it is."
+    }
+
+    /// The script that draws the notes on the page: a numbered box each, green to keep, amber to change.
+    var script: String {
+        let json = (try? JSONEncoder().encode(notes)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        return """
+            (function(n){var o=document.getElementById('__wexMarks');if(o)o.remove();if(!n.length)return;
+            var c=document.createElement('div');c.id='__wexMarks';
+            c.style.cssText='position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';
+            n.forEach(function(m,i){var col=m.keep?'#3FB27F':'#E0A93B';var b=document.createElement('div');
+            b.style.cssText='position:absolute;box-sizing:border-box;border-radius:6px;left:'+m.x+'px;top:'+m.y+'px;width:'+m.w+'px;height:'+m.h+'px;border:2px solid '+col+';background:'+col+'1f';
+            var t=document.createElement('div');t.textContent=i+1;
+            t.style.cssText='position:absolute;left:-10px;top:-10px;width:20px;height:20px;border-radius:10px;display:grid;place-items:center;font:600 11px -apple-system,sans-serif;color:#111;background:'+col;
+            b.appendChild(t);c.appendChild(b)});document.body.appendChild(c)})(\(json));
+            """
+    }
+}
+
+/// Over the page while marking: a drag draws a box, and letting go asks for its note.
+final class WexMarkLayer: NSView {
+    weak var web: WKWebView?
+    var notes: WexDesignNotes?
+    private var start: NSPoint?
+    private var box: NSRect? { didSet { needsDisplay = true } }
+
+    override var isFlipped: Bool { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+
+    override func mouseDown(with event: NSEvent) {
+        start = convert(event.locationInWindow, from: nil)
+        box = nil
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start else { return }
+        let now = convert(event.locationInWindow, from: nil)
+        box = NSRect(x: min(start.x, now.x), y: min(start.y, now.y), width: abs(now.x - start.x), height: abs(now.y - start.y))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        start = nil
+        guard let box, box.width > 8, box.height > 8, let web else {
+            self.box = nil
+            return
+        }
+        // From the view's points to the page's own pixels: its zoom, then where it's scrolled to.
+        web.evaluateJavaScript("[scrollX, scrollY, innerWidth]") { [weak self] value, _ in
+            MainActor.assumeIsolated {
+                guard let self, let parts = value as? [Double], parts.count == 3, parts[2] > 0 else { return }
+                let scale = web.bounds.width / parts[2]
+                NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                let draft = WexDesignNotes.Note(x: box.minX / scale + parts[0], y: box.minY / scale + parts[1],
+                                          w: box.width / scale, h: box.height / scale, text: "", keep: false)
+                if draft.valid { self.notes?.draft = draft }
+            }
+        }
+    }
+
+    /// The box just dragged stays drawn until its note is saved or dropped.
+    func clear() { box = nil }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.black.withAlphaComponent(0.12).setFill()
+        bounds.fill()
+        guard let box else { return }
+        let path = NSBezierPath(roundedRect: box, xRadius: 6, yRadius: 6)
+        NSColor(losttyHex: 0xE0A93B).withAlphaComponent(0.14).setFill()
+        path.fill()
+        NSColor(losttyHex: 0xE0A93B).setStroke()
+        path.lineWidth = 2
+        path.setLineDash([6, 4], count: 2, phase: 0)
+        path.stroke()
+    }
+}
+
+/// A UI design page's two buttons, at its bottom right: Mark, to drag a box over a part and note what
+/// to keep or change, and Reshoot, for another take with those notes. Marking, it turns into the note.
+struct WexDesignBar: View {
+    @ObservedObject var notes: WexDesignNotes
+    @State private var text = ""
+    @State private var keep = false
+    @State private var listing = false
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            if notes.draft != nil { editor.transition(.opacity.combined(with: .move(edge: .bottom))) }
+            HStack(spacing: 6) {
+                if let said = notes.said {
+                    Text(said).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary).padding(.horizontal, 6)
+                        .transition(.opacity)
+                }
+                if !notes.notes.isEmpty {
+                    WexDesignButton(symbol: "list.bullet", title: "\(notes.notes.count)", help: "The notes on this design") {
+                        listing.toggle()
+                    }
+                    .popover(isPresented: $listing, arrowEdge: .top) { list }
+                }
+                WexDesignButton(symbol: "rectangle.dashed", title: notes.marking ? "Done" : "Mark", on: notes.marking,
+                                help: "Drag a box over a part of the design and note what to keep or change") {
+                    notes.marking.toggle()
+                    if !notes.marking { notes.draft = nil }
+                }
+                WexDesignButton(symbol: "arrow.triangle.2.circlepath",
+                                title: notes.notes.isEmpty ? "Reshoot" : "Reshoot with \(notes.notes.count)",
+                                help: notes.notes.isEmpty ? "Ask for a fresh take on the same brief"
+                                    : "Ask for another take that keeps and changes what the notes say") {
+                    notes.reshoot()
+                }
+            }
+            .padding(5)
+            .background(Capsule().fill(Color(losttyHex: 0x17151B).opacity(0.96)))
+            .overlay(Capsule().strokeBorder(WexTheme.hairline, lineWidth: 1))
+            .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+        }
+        .animation(.easeOut(duration: 0.16), value: notes.draft)
+        .animation(.easeOut(duration: 0.16), value: notes.said)
+        .padding(14)
+    }
+
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Note \(notes.notes.count + 1)").font(.system(size: 11, weight: .semibold)).foregroundStyle(WexTheme.textSecondary)
+            TextField("What to keep or change here", text: $text, axis: .vertical)
+                .textFieldStyle(.plain).font(.system(size: 12.5)).lineLimit(2...5)
+                .padding(8).background(RoundedRectangle(cornerRadius: 7).fill(Color(losttyHex: 0x0E0C11)))
+                .focused($typing)
+                .onSubmit(save)
+                .backport.onKeyPress(.return) { _ in save(); return .handled }
+            HStack(spacing: 6) {
+                WexDesignChoice(title: "Keep", color: Color(losttyHex: 0x3FB27F), on: keep) { keep = true }
+                WexDesignChoice(title: "Change", color: Color(losttyHex: 0xE0A93B), on: !keep) { keep = false }
+                Spacer()
+                WexDesignButton(symbol: "xmark", title: "", help: "Drop this box") { close() }
+                WexDesignButton(symbol: "checkmark", title: "Save", on: true, help: "Save the note (Return)") { save() }
+                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(12)
+        .frame(width: 320)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(losttyHex: 0x17151B).opacity(0.97)))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(WexTheme.hairline, lineWidth: 1))
+        .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+        .onAppear { typing = true }
+        .onExitCommand(perform: close)
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(notes.notes.enumerated()), id: \.element.id) { index, note in
+                HStack(alignment: .top, spacing: 8) {
+                    Text("\(index + 1)").font(.system(size: 10.5, weight: .bold)).foregroundStyle(.black)
+                        .frame(width: 18, height: 18)
+                        .background(Circle().fill(note.keep ? Color(losttyHex: 0x3FB27F) : Color(losttyHex: 0xE0A93B)))
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(note.keep ? "Keep" : "Change").font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(WexTheme.textSecondary)
+                        Text(note.text).font(.system(size: 12)).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    WexDesignButton(symbol: "trash", title: "", help: "Remove this note") { notes.remove(note) }
+                }
+            }
+        }
+        .padding(12)
+        .frame(width: 300)
+    }
+
+    private func save() {
+        guard var note = notes.draft, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        note.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        note.keep = keep
+        notes.save(note)
+        NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+        text = ""
+        keep = false
+    }
+
+    private func close() {
+        notes.draft = nil
+        text = ""
+    }
+}
+
+/// A button in the design bar: a soft tile under the pointer, pressed in, the pointing hand, a tap.
+struct WexDesignButton: View {
+    let symbol: String
+    let title: String
+    var on = false
+    let help: String
+    let action: () -> Void
+    @State private var inside = false
+
+    var body: some View {
+        Button {
+            NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
+            action()
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 11, weight: .semibold))
+                if !title.isEmpty { Text(title).font(.system(size: 12, weight: .medium)) }
+            }
+            .foregroundStyle(on ? Color.black : inside ? WexTheme.textPrimary : WexTheme.textSecondary)
+            .padding(.horizontal, title.isEmpty ? 7 : 10)
+            .frame(height: 26)
+            .background(Capsule().fill(on ? Color(losttyHex: 0xE0A93B) : inside ? Color.white.opacity(0.09) : .clear))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(WexDesignPress())
+        .onHover { inside = $0 }
+        .backport.pointerStyle(.link)
+        .help(help)
+        .accessibilityLabel(title.isEmpty ? help : title)
+        .animation(.easeOut(duration: 0.12), value: inside)
+        .animation(.easeOut(duration: 0.12), value: on)
+    }
+}
+
+private struct WexDesignChoice: View {
+    let title: String
+    let color: Color
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Circle().fill(color).frame(width: 7, height: 7)
+                Text(title).font(.system(size: 11.5, weight: .medium))
+            }
+            .foregroundStyle(on ? WexTheme.textPrimary : WexTheme.textSecondary)
+            .padding(.horizontal, 9).frame(height: 24)
+            .background(Capsule().fill(on ? color.opacity(0.22) : Color.white.opacity(0.05)))
+            .overlay(Capsule().strokeBorder(on ? color.opacity(0.7) : .clear, lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(WexDesignPress())
+        .backport.pointerStyle(.link)
+        .animation(.easeOut(duration: 0.12), value: on)
+    }
+}
+
+private struct WexDesignPress: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed ? 0.95 : 1)
+            .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+    }
+}
+#endif

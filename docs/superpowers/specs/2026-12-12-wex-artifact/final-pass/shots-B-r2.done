@@ -1,7 +1,0 @@
-# Area B, round 2 shots
-
-Shots: shots/B-r2-*.png (a01-initial, a05-nofocus, a10-card-c1..c7, a11-taskview). Artifact LEFT, app RIGHT, same scale. App side now converted to sRGB.
-
-Fixed since r1: cards keep their size (B-01, B-09), header smoke at screen size (B-05), split divider #26222C (B-03), now line 'Edit index.html', bar edit timings, task row toggle, failed rows kept.
-
-Test-data limits as in r1: fake agents ('No agent' in the bar, no model), no helper rows, c4 not Asleep, 'Claude isn't connected' toast, sample chips, task order/times follow my fake hooks. B-02 (active ring) still unverified: my clicks are posted by pid.

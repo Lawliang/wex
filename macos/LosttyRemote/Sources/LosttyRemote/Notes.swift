@@ -54,6 +54,10 @@ public struct NoteBuild: Codable, Equatable, Sendable {
     public var project: String
     /// The `itms-services` link that starts the install.
     public var installURL: String
+    public var installerURL: URL? {
+        guard let url = URL(string: installURL), url.scheme?.lowercased() == "itms-services" else { return nil }
+        return url
+    }
 
     public init(app: String, bundleID: String, build: String, commit: String, branch: String, project: String, installURL: String) {
         self.app = app

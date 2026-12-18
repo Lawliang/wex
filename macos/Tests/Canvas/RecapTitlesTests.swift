@@ -17,11 +17,41 @@ struct RecapTitlesTests {
         #expect(CardController.topic(title: "zsh", claim: nil, recap: "Canvas dock glass restyle") == "zsh")
     }
 
-    @MainActor @Test func renameStartsWithTheShownTitleWithoutItsMark() {
-        #expect(CardController.renameText(title: "✳ Claude Code", claim: nil, recap: "Voice auto-send") == "Voice auto-send")
-        #expect(CardController.renameText(title: "✳ Claude Code", claim: "terminal reskin", recap: nil) == "terminal reskin")
-        #expect(CardController.renameText(title: "zsh", claim: nil, recap: "Voice auto-send") == "zsh")
-        #expect(CardController.renameText(title: "~/projects", claim: nil) == "~/projects")
+    @MainActor @Test func aTerminalsFirstTopicIsWhatItSaidItWorksOnElseItsRecapElseClaudesTitle() {
+        #expect(PaneName.firstTopic(title: "✳ Wake fix", claim: "Sleep cover B", recap: "Tab titles") == "Sleep cover B")
+        #expect(PaneName.firstTopic(title: "✳ Wake fix", claim: nil, recap: "Tab titles") == "Tab titles")
+        #expect(PaneName.firstTopic(title: "⠂ Wake fix", claim: "  ", recap: nil) == "Wake fix")
+        // Claude's default, a bare mark, a shell's command line or a folder name nothing.
+        #expect(PaneName.firstTopic(title: "✳ Claude Code", claim: nil, recap: nil) == nil)
+        #expect(PaneName.firstTopic(title: "✳", claim: nil, recap: nil) == nil)
+        #expect(PaneName.firstTopic(title: "npm test -- --token=abc", claim: nil, recap: nil) == nil)
+        #expect(PaneName.firstTopic(title: "cd '/repo' && claude --resume x", claim: nil, recap: nil) == nil)
+        #expect(PaneName.firstTopic(title: "~/repo", claim: nil, recap: nil) == nil)
+        // After /clear, Claude's title still names the old work until it titles the new one.
+        #expect(PaneName.firstTopic(title: "✳ Wake fix", claim: nil, recap: nil, ended: "Wake fix") == nil)
+        #expect(PaneName.firstTopic(title: "✳ Tab names", claim: nil, recap: nil, ended: "Wake fix") == "Tab names")
+    }
+
+    @MainActor @Test func aSettledNameHoldsUntilYouRenameItOrItsConversationEnds() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("rows-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let rows = OrcaRowTitles(url: url)
+        let pane = UUID(), opened = UUID()
+        rows.settle("Sleep cover B", for: pane)
+        rows.settle("Tab titles", for: pane)
+        #expect(rows.rows[pane.uuidString]?.title == "Sleep cover B")
+        #expect(OrcaRowTitles(url: url).rows[pane.uuidString]?.title == "Sleep cover B")
+        // A new conversation names it again; your name stays through one.
+        rows.conversationEnded(pane)
+        #expect(rows.rows[pane.uuidString]?.title == nil)
+        rows.rename("Mine", for: pane)
+        rows.conversationEnded(pane)
+        #expect(rows.rows[pane.uuidString]?.title == "Mine")
+        // So does the title its opener gave it.
+        rows.set("Review: titles", for: opened, open: [pane.uuidString, opened.uuidString])
+        rows.settle("Something else", for: opened)
+        rows.conversationEnded(opened)
+        #expect(rows.rows[opened.uuidString]?.title == "Review: titles")
     }
 
     @Test func theLastTurnIsYourLatestMessageThatWorkedAndTheAgentsWordsAfterIt() {
@@ -158,6 +188,13 @@ struct RecapTitlesTests {
         titles.quit()
         titles.forget(pane)
         #expect(RecapTitles(store: url).titles[pane] == "Photos in chats")
+        // The first turn after the restart watches its conversation again
+        // and keeps the title until a newer one is made.
+        let again = RecapTitles(store: url)
+        let file = try conversation("")
+        defer { try? FileManager.default.removeItem(at: file) }
+        again.watch(pane, path: file.path)
+        #expect(again.titles[pane] == "Photos in chats")
     }
 
     @MainActor @Test func anAgentsStartLineTitlesTheCardWithItsName() {
@@ -168,6 +205,16 @@ struct RecapTitlesTests {
         #expect(CardController.bareTopic(title: line, claim: "Photo upload") == "Photo upload")
         #expect(CardController.launchedAgent("agyle") == nil)
         #expect(CardController.launchedAgent("claude --resume x") == nil)
+    }
+
+    @MainActor @Test func wakingKeepsTheTopicTheCardSleptWith() {
+        let line = "cd '/repo/wt-7' && claude --resume 'b1f5' --name 'Gemini: sleeping look' --model 'opus'"
+        #expect(CardController.bareTopic(title: line, claim: nil, recap: "Sleeping terminal cover") == "Sleeping terminal cover")
+        #expect(CardController.bareTopic(title: line, claim: "Sleep cover B", recap: nil) == "Sleep cover B")
+        #expect(CardController.bareTopic(title: line, claim: nil) == "Claude")
+        #expect(CardController.bareTopic(title: "claude --resume x", claim: nil) == "Claude")
+        #expect(CardController.bareTopic(title: "cd /repo && make", claim: nil) == "cd /repo && make")
+        #expect(CardController.bareTopic(title: "claudette", claim: nil) == "claudette")
     }
 
     @Test func aPanesFolderAndAgentComeFromTmux() {

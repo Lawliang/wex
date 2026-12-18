@@ -269,6 +269,9 @@ extension Ghostty {
         // by the user, this is set to the prior value (which may be empty, but non-nil).
         private var titleFromTerminal: String?
 
+        /// Wex: the user set this terminal's title (Change Title…), so the terminal can't change it.
+        var hasUserSetTitle: Bool { titleFromTerminal != nil }
+
         // The cached contents of the screen.
         private(set) var cachedScreenContents: CachedValue<String>
         private(set) var cachedVisibleContents: CachedValue<String>
@@ -787,6 +790,8 @@ extension Ghostty {
             // The clicked location in this window should be this view.
             let location = convert(event.locationInWindow, from: nil)
             guard hitTest(location) == self else { return event }
+            // Lostty: not on the part of a lowered pane cut off under the bottom bar.
+            guard visibleRect.contains(location) else { return event }
             // Lostty Canvas: a card in front covering this pane takes the click.
             guard isUncoveredByCards(at: event.locationInWindow) else { return event }
             PaneSleep.shared.wake(id)
@@ -1213,6 +1218,22 @@ extension Ghostty {
             self.mouseMoved(with: event)
         }
 
+        /// Lostty: the engine drops a scroll it thinks is outside the pane, and
+        /// it last heard of the pointer when it moved. The canvas can bring a pane
+        /// under a still pointer, or a glide outlast the pointer's stay, so a
+        /// scroll says where it is, kept inside the pane.
+        private func placeMouseForScroll(_ event: NSEvent) {
+            if let known = mouseLocationInSurface, bounds.contains(known) { return }
+            guard let surfaceModel, let window else { return }
+            // An event with no window has its place on the screen.
+            let place = event.window == nil ? window.convertPoint(fromScreen: event.locationInWindow) : event.locationInWindow
+            let pos = convert(place, from: nil)
+            surfaceModel.sendMousePos(.init(
+                x: min(max(pos.x, 1), max(bounds.width - 1, 1)),
+                y: min(max(bounds.height - pos.y, 1), max(bounds.height - 1, 1)),
+                mods: .init(nsFlags: event.modifierFlags)))
+        }
+
         override func scrollWheel(with event: NSEvent) {
             // Lostty Canvas: scrolling over the focused pane on a card scrolls
             // it, and over any other pane pans the canvas; ⌥ swaps the two,
@@ -1234,6 +1255,7 @@ extension Ghostty {
                 }
             }
             guard let surfaceModel else { return }
+            placeMouseForScroll(event)
 
             var x = event.scrollingDeltaX
             var y = event.scrollingDeltaY
@@ -2384,10 +2406,10 @@ extension Ghostty.SurfaceView {
 
         if let content {
             DispatchQueue.main.async {
-                self.insertText(
-                    content,
-                    replacementRange: NSRange(location: 0, length: 0)
-                )
+                // Dropped text is untrusted, so it goes through the same
+                // paste protection as a clipboard paste.
+                self.unmarkText()
+                self.surfaceModel?.pasteText(content)
             }
             return true
         }

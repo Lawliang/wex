@@ -24,15 +24,5 @@ enum WexNewAgentName {
     static func set(_ name: String, for pane: UUID) {
         byPane[pane] = name
     }
-
-    /// Pane `pane`'s new-agent name while its agent hasn't named itself:
-    /// no claim or recap yet, and its title isn't Claude's own (✳ or a
-    /// spinner) with a topic other than Claude Code's default.
-    static func shown(pane: UUID, title: String, claim: String?, recap: String?) -> String? {
-        guard let name = byPane[pane], claim == nil, recap == nil else { return nil }
-        guard CardController.titleIsClaude(title) else { return name }
-        let topic = CardController.bareTopic(title: title, claim: nil)
-        return topic.isEmpty || topic == "Claude Code" ? name : nil
-    }
 }
 #endif

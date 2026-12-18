@@ -42,6 +42,8 @@ struct OrcaMonitorReading: Equatable {
     var outside: [Process]
     /// Bytes a second all of them write.
     var outsideWrites: UInt64
+    /// Every process in a Wex terminal, and its terminal's pane.
+    var wexPids: [pid_t: UUID] = [:]
 }
 
 /// Reads the Mac on one background queue, as cheaply as macOS allows: one read of the process table, one
@@ -88,11 +90,13 @@ final class OrcaMonitorSampler: @unchecked Sendable {
         let elapsed = previousAt.map { now - $0 } ?? 0
         var current: [pid_t: (cpu: UInt64, writes: UInt64)] = [:]
         var inWex = Set<pid_t>()
+        var wexPids: [pid_t: UUID] = [:]
         var terminals: [OrcaMonitorReading.Terminal] = []
         for (pane, roots) in shells {
             var processes: [OrcaMonitorReading.Process] = []
             for pid in PaneResourceSampler.tree(roots, children: children) {
                 inWex.insert(pid)
+                wexPids[pid] = pane
                 guard let process = process(pid, elapsed: elapsed, into: &current) else { continue }
                 processes.append(process)
             }
@@ -123,7 +127,8 @@ final class OrcaMonitorSampler: @unchecked Sendable {
             diskUsed: disk.used, diskTotal: disk.total,
             terminals: terminals.sorted { $0.memory > $1.memory },
             outside: Self.top(outside, Self.keptOutside),
-            outsideWrites: outside.reduce(0) { $0 + $1.writes })
+            outsideWrites: outside.reduce(0) { $0 + $1.writes },
+            wexPids: wexPids)
     }
 
     /// The biggest by memory, then the busiest not among them, named: naming is a call per process.

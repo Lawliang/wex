@@ -108,6 +108,11 @@ final class CardHeaderView: NSView {
             let title = OrcaStackModes.shared.isTabbed(card) ? "Show Helpers as Rows" : "Show Helpers as Tabs"
             menu.addItem(withTitle: title, action: #selector(toggleHelperTabs), keyEquivalent: "").target = self
         }
+        // Orca, a trial: this card's Claude as Wex draws it, over its terminal.
+        let view = menu.addItem(withTitle: "Wex View (Trial)", action: #selector(toggleAgentView), keyEquivalent: "")
+        view.target = self
+        view.state = OrcaAgentViews.shared.on.contains(card.id) ? .on : .off
+        view.toolTip = "Shows this card's Claude as a conversation. The real terminal stays underneath, one click away."
         let awake = menu.addItem(withTitle: "Keep Awake", action: #selector(toggleKeepAwake), keyEquivalent: "")
         awake.target = self
         awake.state = keptAwake ? .on : .off
@@ -119,6 +124,10 @@ final class CardHeaderView: NSView {
         menu.addItem(withTitle: "Close Card", action: #selector(closeCard), keyEquivalent: "").target = self
         canvas?.orcaAddReviewItems(to: menu, card: card)
         return menu
+    }
+
+    @objc private func toggleAgentView() {
+        OrcaAgentViews.shared.toggle(card.id)
     }
 
     @objc private func toggleHelperTabs() {
@@ -380,7 +389,7 @@ struct CardHeaderContent: View {
     /// the title under them, a little bigger. A plain shell, with no agent
     /// or ticket: its icon alone.
     private var mockupTitle: some View {
-        let topic = CardController.bareTopic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil)
+        let topic = shownName
         return HStack(spacing: 8) {
             TerminalLogo(agent: agent, size: 20, ink: mockupTitleColor)
             VStack(alignment: .leading, spacing: 2) {
@@ -394,6 +403,11 @@ struct CardHeaderContent: View {
                 }
             }
         }
+    }
+
+    /// The focused terminal's name (PaneName).
+    private var shownName: String {
+        card.focusedSurface.map { PaneName.of($0, canvas: card.canvas) } ?? ""
     }
 
     private var mockupName: some View {
@@ -437,7 +451,7 @@ struct CardHeaderContent: View {
                     .foregroundStyle(color)
                     .fixedSize()
             }
-            Text(CardController.bareTopic(title: card.title, claim: card.claim, recap: card.titleOverride == nil ? card.recap : nil))
+            Text(shownName)
                 .font(PaneFont.mono(size, card.agentName == nil ? .bold : .regular))
                 .foregroundStyle(card.agentName == nil ? AnyShapeStyle(color) : AnyShapeStyle(.secondary))
                 .lineLimit(1)

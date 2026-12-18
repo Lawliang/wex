@@ -162,6 +162,9 @@ final class CardController: BaseTerminalController {
         // A shell titles the pane with the command it runs: an agent's
         // start line says only which agent it is.
         if claim == nil, let agent = launchedAgent(trimmed) { return agent.name }
+        // Waking a sleeping card types Claude's resume line: until Claude
+        // titles the pane itself, the card keeps the topic it slept with.
+        if startsClaude(trimmed) { return recap ?? claim ?? TerminalAgent.claude.name }
         let mark = trimmed.unicodeScalars.first.flatMap { $0 == "✳" || ClaudeRuntime.isSpinner(trimmed) ? Character($0) : nil }
         guard let topic = (mark == nil ? nil : recap) ?? claim else { return title }
         return mark.map { "\($0) \(topic)" } ?? topic
@@ -181,18 +184,18 @@ final class CardController: BaseTerminalController {
         return TerminalAgent.allCases.first { $0 != .claude && $0.command == command }
     }
 
+    /// A shell's title for a line that starts Claude, alone or after a `cd`
+    /// ("cd '/repo' && claude --resume …", as waking from sleep types it).
+    static func startsClaude(_ title: String) -> Bool {
+        var line = Substring(title)
+        if line.hasPrefix("cd "), let and = line.range(of: " && ") { line = line[and.upperBound...] }
+        return line.prefix { !$0.isWhitespace } == TerminalAgent.claude.command
+    }
+
     /// Claude Code marks its terminal's title with ✳ or a spinner.
     static func titleIsClaude(_ title: String) -> Bool {
         let trimmed = title.trimmingCharacters(in: .whitespaces)
         return trimmed.unicodeScalars.first == "✳" || ClaudeRuntime.isSpinner(trimmed)
-    }
-
-    /// What Rename starts with: the title the header shows, without its
-    /// working mark, which comes and goes with Claude's work.
-    static func renameText(title: String, claim: String?, recap: String? = nil) -> String {
-        let shown = topic(title: title, claim: claim, recap: recap)
-        guard shown != title, let space = shown.firstIndex(of: " ") else { return shown }
-        return String(shown[shown.index(after: space)...])
     }
 
     override func pwdDidChange(to: URL?) {
@@ -215,6 +218,8 @@ final class CardController: BaseTerminalController {
         if surfaceTree.contains(view) { canvas?.reveal(self) }
         OrcaStack.reveal(view, in: self)
         super.focusSurface(view)
+        // Orca: while the Wex view covers the terminal, its box takes the keys.
+        canvas?.views[id]?.agentView?.takeFocus()
     }
 
     /// While the card's edge or one of its split dividers is dragged, its

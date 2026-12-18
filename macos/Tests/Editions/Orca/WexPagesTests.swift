@@ -48,22 +48,22 @@ struct WexPagesTests {
         try? FileManager.default.removeItem(at: root)
     }
 
-    @Test func aCheckIsDoneOnceOpenedAndOtherPagesGoStaleByKind() {
+    @Test func anyPageGoesStaleAfterAWeekUnopenedAndUnsent() {
         let now = Date()
         func page(_ title: String, _ kind: WexPages.Category?, fresh: Bool = false, starred: Bool? = nil, days: Double) -> WexPages.Page {
             WexPages.Page(path: "/p/\(title).html", title: title, fresh: fresh, made: now.addingTimeInterval(-days * 86400),
                           category: kind, starred: starred)
         }
-        #expect(WexPages.use(page("Pop-up closes on one click", nil, days: 0), now: now) == .done)
-        #expect(WexPages.use(page("Proof", .verify, fresh: true, days: 30), now: now) == .inUse)
-        #expect(WexPages.use(page("Proof", .verify, starred: true, days: 30), now: now) == .inUse)
-        #expect(WexPages.use(page("Options", .brainstorm, days: 3), now: now) == .inUse)
-        #expect(WexPages.use(page("Options", .brainstorm, days: 8), now: now) == .stale)
-        #expect(WexPages.use(page("Usage", .research, days: 8), now: now) == .inUse)
-        #expect(WexPages.use(page("Launch film", .marketing, days: 90), now: now) == .inUse)
+        #expect(WexPages.use(page("Pop-up closes on one click", nil, days: 0), now: now) == .inUse)
+        #expect(WexPages.use(page("Proof", .page, fresh: true, days: 30), now: now) == .inUse)
+        #expect(WexPages.use(page("Proof", .page, starred: true, days: 30), now: now) == .inUse)
+        #expect(WexPages.use(page("Options", .page, days: 6), now: now) == .inUse)
+        #expect(WexPages.use(page("Options", .page, days: 8), now: now) == .stale)
+        #expect(WexPages.use(page("Settings mockup", .uiDesign, days: 8), now: now) == .stale)
+        #expect(WexPages.use(page("How it works", .explainer, days: 8), now: now) == .stale)
     }
 
-    @MainActor @Test func cleanupArchivesOnlyATerminalsDonePages() throws {
+    @MainActor @Test func cleanupArchivesOnlyATerminalsStalePages() throws {
         let root = try folder()
         let pane = UUID()
         let pages = WexPages(url: root.appendingPathComponent("wex-pages.json"))
@@ -73,9 +73,11 @@ struct WexPagesTests {
             pages.add(page, pane: pane)
             pages.opened(page.path)
         }
-        #expect(pages.cleanable(pane).map(\.title) == ["Menu fixed"])
+        #expect(pages.cleanable(pane).isEmpty)
+        #expect(pages.cleanable(pane, now: Date().addingTimeInterval(8 * 86400)).count == 2)
         pages.clean(pane)
-        #expect(pages.pages(of: pane).map(\.title) == ["Options"])
+        #expect(pages.pages(of: pane).count == 2)
+        try? FileManager.default.removeItem(at: root)
     }
 
     @MainActor @Test func aStarredPageListsFirst() throws {
@@ -114,24 +116,38 @@ struct WexPagesTests {
         let root = try folder()
         let pane = UUID()
         let pages = WexPages(url: root.appendingPathComponent("wex-pages.json"))
-        for (name, category) in [("a", WexPages.Category.verify), ("b", nil), ("c", .verify)] {
+        for (name, category) in [("a", WexPages.Category.explainer), ("b", nil), ("c", .uiDesign)] {
             let page = root.appendingPathComponent("\(name).html")
             try "<title>Page \(name)</title>".write(to: page, atomically: true, encoding: .utf8)
             pages.add(page, category: category, pane: pane)
         }
-        #expect(pages.pages(of: pane).map(\.group) == [.verify, .brainstorm, .verify])
+        #expect(pages.pages(of: pane).map(\.group) == [.explainer, .page, .uiDesign])
         let restarted = WexPages(url: root.appendingPathComponent("wex-pages.json"))
-        #expect(restarted.pages(of: pane).first?.category == .verify)
+        #expect(restarted.pages(of: pane).first?.category == .explainer)
         try? FileManager.default.removeItem(at: root)
     }
 
     @Test func aPageWithoutACategoryIsGuessedFromItsTitle() {
-        #expect(WexPages.Category.guess("Side menu: wider, with option C") == .brainstorm)
-        #expect(WexPages.Category.guess("Page pop-up: scroll and zoom, recording") == .verify)
-        #expect(WexPages.Category.guess("Side menu tap: render glitch") == .investigate)
-        #expect(WexPages.Category.guess("Mac memory cleanup") == .research)
-        #expect(WexPages.Category.guess("Retire the Orca edition") == .planning)
-        #expect(WexPages.Category.guess("Wex launch video, first cut") == .marketing)
+        #expect(WexPages.Category.guess("Side menu: wider, with option C") == .page)
+        #expect(WexPages.Category.guess("Settings redesign: three drafts") == .uiDesign)
+        #expect(WexPages.Category.guess("VFX design: icon exit") == .vfxDesign)
+        #expect(WexPages.Category.guess("Wex launch video, first cut") == .page)
+    }
+
+    @Test func aRetiredKindLoadsAsAPage() throws {
+        let kinds = try JSONDecoder().decode([WexPages.Category].self, from: Data(#"["Verify","UI design","Explainer","VFX design","Marketing"]"#.utf8))
+        #expect(kinds == [.page, .uiDesign, .explainer, .vfxDesign, .page])
+    }
+
+    @MainActor @Test func anExplainerPageIsListedAsOne() throws {
+        let root = try folder()
+        let pane = UUID()
+        let pages = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        let page = root.appendingPathComponent("e.html")
+        try #"<meta name="wex-template" content="explainer"><title>How it works</title>"#.write(to: page, atomically: true, encoding: .utf8)
+        pages.add(page, pane: pane)
+        #expect(pages.pages(of: pane).first?.group == .explainer)
+        try? FileManager.default.removeItem(at: root)
     }
 }
 #endif

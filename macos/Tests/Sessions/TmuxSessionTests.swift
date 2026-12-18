@@ -9,9 +9,9 @@ private let paneB = UUID(uuidString: "ABCDEF02-0000-4000-8000-000000000002")!
 
 struct TmuxSessionTests {
     @Test func parsesList() {
-        let out = "$1\tidfk\t\(paneA.uuidString)\t4242\n$2\tnotes\t\t\n$3\tmy proj\t\t\n"
+        let out = "$1\tdemo\t\(paneA.uuidString)\t4242\n$2\tnotes\t\t\n$3\tmy proj\t\t\n"
         #expect(TmuxSession.parseList(out) == [
-            TmuxSession(id: "$1", name: "idfk", surface: paneA.uuidString, owner: 4242),
+            TmuxSession(id: "$1", name: "demo", surface: paneA.uuidString, owner: 4242),
             TmuxSession(id: "$2", name: "notes", surface: nil, owner: nil),
             TmuxSession(id: "$3", name: "my proj", surface: nil, owner: nil),
         ])

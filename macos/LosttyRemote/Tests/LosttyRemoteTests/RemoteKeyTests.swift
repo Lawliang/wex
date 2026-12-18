@@ -49,6 +49,17 @@ struct PinnedHostKeysTests {
         return result!
     }
 
+    @Test func requiredPinsRejectMissingAndUnreadableFiles() throws {
+        defer { try? FileManager.default.removeItem(at: file) }
+        let hosts = KnownHosts(fileURL: file, requirePin: true)
+        let pins = PinnedHostKeys(host: "mac", port: 22, knownHosts: hosts)
+        let key = NIOSSHPrivateKey(p256Key: P256.Signing.PrivateKey()).publicKey
+        #expect(throws: RemoteError.notPaired) { try validate(pins, key).get() }
+        try Data([0xff]).write(to: file)
+        #expect(throws: (any Error).self) { try hosts.pin(host: "mac", port: 22, key: "K") }
+        #expect(try Data(contentsOf: file) == Data([0xff]))
+    }
+
     @Test func firstConnectPinsThenAcceptsTheSameKey() throws {
         defer { try? FileManager.default.removeItem(at: file) }
         let pins = PinnedHostKeys(host: "localhost", port: 22, knownHosts: KnownHosts(fileURL: file))

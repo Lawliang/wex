@@ -1,6 +1,5 @@
 //! Session names on Lostty's tmux: each session is named after the project
-//! its shell is in, so the phone can list sessions by project. See
-//! docs/superpowers/specs/2026-10-09-lostty-mobile-design.md (§2, Naming).
+//! its shell is in, so the phone can list sessions by project.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -67,8 +66,8 @@ pub fn pathFromArgs(argv: []const []const u8) ?[]const u8 {
 test "lostty tmux naming: projectName uses the last path component" {
     const alloc = std.testing.allocator;
     const cases = [_]struct { path: []const u8, want: []const u8 }{
-        .{ .path = "/Users/me/code/idfk", .want = "idfk" },
-        .{ .path = "/Users/me/code/idfk/", .want = "idfk" },
+        .{ .path = "/Users/me/code/demo", .want = "demo" },
+        .{ .path = "/Users/me/code/demo/", .want = "demo" },
         .{ .path = "/Users/me/code/my.app", .want = "my_app" },
         .{ .path = "/Users/me/code/a:b", .want = "a_b" },
         .{ .path = "/Users/me/code/my proj", .want = "my_proj" },
@@ -95,13 +94,13 @@ test "lostty tmux naming: projectName without a home directory" {
 
 test "lostty tmux naming: alreadyNamed accepts base and base-N only" {
     const t = std.testing;
-    try t.expect(alreadyNamed("idfk", "idfk"));
-    try t.expect(alreadyNamed("idfk-2", "idfk"));
-    try t.expect(alreadyNamed("idfk-12", "idfk"));
-    try t.expect(!alreadyNamed("idfk-", "idfk"));
-    try t.expect(!alreadyNamed("idfk-x", "idfk"));
-    try t.expect(!alreadyNamed("idfkx", "idfk"));
-    try t.expect(!alreadyNamed("notes", "idfk"));
+    try t.expect(alreadyNamed("demo", "demo"));
+    try t.expect(alreadyNamed("demo-2", "demo"));
+    try t.expect(alreadyNamed("demo-12", "demo"));
+    try t.expect(!alreadyNamed("demo-", "demo"));
+    try t.expect(!alreadyNamed("demo-x", "demo"));
+    try t.expect(!alreadyNamed("demox", "demo"));
+    try t.expect(!alreadyNamed("notes", "demo"));
     // The temporary name is never mistaken for a project named "lostty".
     try t.expect(!alreadyNamed("lostty-abcdef01-4242", "lostty"));
 }
@@ -109,14 +108,14 @@ test "lostty tmux naming: alreadyNamed accepts base and base-N only" {
 test "lostty tmux naming: uniqueName picks the first free suffix" {
     const alloc = std.testing.allocator;
     const cases = [_]struct { taken: []const []const u8, want: []const u8 }{
-        .{ .taken = &.{}, .want = "idfk" },
-        .{ .taken = &.{"notes"}, .want = "idfk" },
-        .{ .taken = &.{"idfk"}, .want = "idfk-2" },
-        .{ .taken = &.{ "idfk", "idfk-2" }, .want = "idfk-3" },
-        .{ .taken = &.{"idfk-2"}, .want = "idfk" },
+        .{ .taken = &.{}, .want = "demo" },
+        .{ .taken = &.{"notes"}, .want = "demo" },
+        .{ .taken = &.{"demo"}, .want = "demo-2" },
+        .{ .taken = &.{ "demo", "demo-2" }, .want = "demo-3" },
+        .{ .taken = &.{"demo-2"}, .want = "demo" },
     };
     for (cases) |c| {
-        const got = try uniqueName(alloc, "idfk", c.taken);
+        const got = try uniqueName(alloc, "demo", c.taken);
         defer alloc.free(got);
         try std.testing.expectEqualStrings(c.want, got);
     }

@@ -10,6 +10,10 @@ import Foundation
 /// load of each new build takes a minute or more.
 actor VoiceEngine {
     static let shared = VoiceEngine()
+    private static let pinnedRevisions: Void = {
+        ModelRegistry.revisionOverrides["FluidInference/parakeet-tdt-0.6b-v2-coreml"] = "ee09c569f73759e6d44c9bd16766f477b2b36d39"
+        ModelRegistry.revisionOverrides["FluidInference/parakeet-ctc-110m-coreml"] = "accdafd8cf8a2ff1cabe3c11e54416b405d409aa"
+    }()
     /// Names Parakeet hears as other words without help.
     static let words = ["Wex", "Claude", "Codex", "Gemini", "backtick", "worktree", "tmux", "Ghostty", "GitHub"]
     /// Under half a second of sound has no words yet.
@@ -107,6 +111,7 @@ actor VoiceEngine {
     }
 
     private static func load() async throws -> Loaded {
+        _ = Self.pinnedRevisions
         let models = try await AsrModels.downloadAndLoad(version: .v2)
         let manager = AsrManager(config: .default)
         try await manager.loadModels(models)

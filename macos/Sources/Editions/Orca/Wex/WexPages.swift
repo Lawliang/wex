@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CryptoKit
 import SwiftUI
 
@@ -38,33 +39,30 @@ final class WexPages: ObservableObject {
         var exists: Bool { FileManager.default.fileExists(atPath: url.path) }
     }
 
-    /// What kind of page it is: its icon's color in the side menu, and the label shown on hover.
+    /// What kind of page it is: its icon's color in the side menu, and the label shown on hover. A kind
+    /// is one the owner made a template for; every other page is a Page.
     enum Category: String, Codable, CaseIterable {
-        case brainstorm = "Brainstorm", verify = "Verify", planning = "Planning"
-        case research = "Research", investigate = "Investigate", marketing = "Marketing"
+        case uiDesign = "UI design", explainer = "Explainer", vfxDesign = "VFX design", page = "Page"
+
+        /// A kind that's gone (Brainstorm, Verify, …) loads as a Page.
+        init(from decoder: Decoder) throws {
+            self = Self(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .page
+        }
 
         var color: Color {
             switch self {
-            case .brainstorm: Color(losttyHex: 0x9B6BF2)
-            case .verify: Color(losttyHex: 0x3FB27F)
-            case .planning: Color(losttyHex: 0x4C8DF6)
-            case .research: Color(losttyHex: 0x2EB6B0)
-            case .investigate: Color(losttyHex: 0xF08A3C)
-            case .marketing: Color(losttyHex: 0xE0C23A)
+            case .uiDesign: Color(losttyHex: 0xE5609B)
+            case .explainer: Color(losttyHex: 0xF08A3C)
+            case .vfxDesign: Color(losttyHex: 0x35B8C4)
+            case .page: Color(losttyHex: 0x8A8394)
             }
         }
 
-        /// A page listed without one, by its title's words; most pages are options to pick from.
+        /// A page listed without one, by its title's words.
         static func guess(_ title: String) -> Category {
             let words = title.lowercased()
-            let kinds: [(Category, [String])] = [
-                (.marketing, ["launch", "landing", "app store", "listing", "video", "website", "ad "]),
-                (.investigate, ["why", "how ", "glitch", "crash", "bug", "cause", "found", "broke", "investigat"]),
-                (.research, ["benchmark", "usage", "memory", "status", "a/b", "monitor", "cost", "data"]),
-                (.planning, ["plan", "proposal", "where it", "spec", "steps", "retire"]),
-                (.verify, ["check", "recording", "before and after", "verified", "fixed", "now fits", "works", "built", "closes"]),
-            ]
-            return kinds.first { $0.1.contains(where: words.contains) }?.0 ?? .brainstorm
+            if words.contains("vfx") { return .vfxDesign }
+            return ["redesign", "mockup", "ui design", "screen design"].contains(where: words.contains) ? .uiDesign : .page
         }
     }
 
@@ -103,22 +101,18 @@ final class WexPages: ObservableObject {
 
     func pages(of pane: UUID) -> [Page] { byPane[pane] ?? [] }
 
-    /// Whether a page is still in use, or cleanup would archive it.
-    enum Use { case inUse, done, stale }
+    /// The terminal a page is listed under.
+    func pane(of path: String) -> UUID? { byPane.first { $0.value.contains { $0.path == path } }?.key }
 
-    /// Starred and unopened pages are in use. A check (Verify or Investigate) is done once you've
-    /// opened it. Any other page goes stale when nobody opened or sent it again for its kind's
-    /// while: a week for Brainstorm and Planning, two for Research; Marketing never does.
+    /// Whether a page is still in use, or cleanup would archive it.
+    enum Use { case inUse, stale }
+
+    /// Starred and unopened pages are in use. Any other page, whatever its kind, goes stale after a
+    /// week with nobody opening it or sending it again.
     nonisolated static func use(_ page: Page, now: Date) -> Use {
         if page.starred == true || page.fresh { return .inUse }
-        if [.verify, .investigate].contains(page.group) { return .done }
-        let days: Double? = switch page.group {
-        case .brainstorm, .planning: 7
-        case .research: 14
-        default: nil
-        }
-        guard let days, let last = [page.made, page.updated, page.seen].compactMap({ $0 }).max() else { return .inUse }
-        return now.timeIntervalSince(last) > days * 86400 ? .stale : .inUse
+        guard let last = [page.made, page.updated, page.seen].compactMap({ $0 }).max() else { return .inUse }
+        return now.timeIntervalSince(last) > 7 * 86400 ? .stale : .inUse
     }
 
     /// The pages cleanup would archive from `pane`'s list.
@@ -132,9 +126,14 @@ final class WexPages: ObservableObject {
         save()
     }
 
-    /// A terminal's pages as its list shows them: starred first, then the rest, newest first in each.
+    /// A terminal's pages as its list shows them: starred first, then the rest, each by when it was last
+    /// made or sent again, newest first; a page sent again moves to the top. Among pages with no date,
+    /// the last listed first.
     static func ordered(_ pages: [Page]) -> [Page] {
-        let newest = Array(pages.reversed())
+        let newest = pages.enumerated().sorted { left, right in
+            let (a, b) = (left.element.changed ?? .distantPast, right.element.changed ?? .distantPast)
+            return a != b ? a > b : left.offset > right.offset
+        }.map(\.element)
         return newest.filter { $0.starred == true } + newest.filter { $0.starred != true }
     }
 
@@ -152,6 +151,8 @@ final class WexPages: ObservableObject {
 
     /// `wex +visual` from `pane`: the page listed under it (only there), fresh, its title read again.
     func add(_ page: URL, category: Category? = nil, pane: UUID) {
+        // An explainer says so in its page; with no kind given, it's listed as one.
+        let category = category ?? (WexPageAsk.isExplainer(page) ? .explainer : nil)
         let title = Self.title(of: page)
         for key in Array(byPane.keys) where key != pane { drop(page.path, from: key) }
         var pages = byPane[pane] ?? []
@@ -485,6 +486,19 @@ final class WexPagePopup: NSView {
     /// The green button's state: the page fills the window.
     private var filled = false
     private static let headerHeight: CGFloat = 40
+    /// A UI design page's notes, its Mark and Reshoot bar, and the layer boxes are dragged on.
+    private var design: WexDesignNotes?
+    private var designBar: FirstClickHost<WexDesignBar>?
+    private let markLayer = WexMarkLayer()
+    private var designWatch: AnyCancellable?
+    /// Types a message into the terminal a page is listed under: that terminal's name, or nil.
+    var sendToMaker: (_ listed: String, _ text: String) -> String? = { _, _ in nil }
+    /// Starts a new terminal in a folder, with a first message: its name, or nil.
+    var startTerminal: (_ folder: String, _ text: String) -> String? = { _, _ in nil }
+    /// An explainer page's Ask.
+    private var pageAsk: WexPageAsk?
+    private var askBar: FirstClickHost<WexAskBar>?
+    private var askWatch: AnyCancellable?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -534,6 +548,7 @@ final class WexPagePopup: NSView {
         }
         title.stringValue = text
         showStar()
+        showDesignBar()
         needsLayout = true
         if isHidden {
             alphaValue = 0
@@ -574,6 +589,7 @@ final class WexPagePopup: NSView {
                 self.window?.invalidateCursorRects(for: self)
                 self.view?.removeFromSuperview()
                 self.view = nil
+                self.showDesignBar()
             }
         })
     }
@@ -633,6 +649,92 @@ final class WexPagePopup: NSView {
         let inset = max(lights.frame.maxX, width - starButton.frame.minX) + 14
         title.frame = NSRect(x: inset, y: 11, width: max(width - inset * 2, 0), height: 18)
         view?.frame = NSRect(x: 0, y: Self.headerHeight, width: width, height: height - Self.headerHeight)
+        markLayer.frame = view?.frame ?? .zero
+        for bar in [designBar as NSView?, askBar as NSView?].compactMap({ $0 }) {
+            let size = bar.fittingSize
+            bar.frame = NSRect(x: width - size.width, y: height - size.height, width: size.width, height: size.height)
+        }
+    }
+
+    /// Esc on the page closes what's open over it first: the Ask field, a note being written, marking.
+    func escapeInside() -> Bool {
+        if let pageAsk, pageAsk.open {
+            pageAsk.open = false
+            return true
+        }
+        if let design, design.draft != nil || design.marking {
+            if design.draft != nil { design.draft = nil } else { design.marking = false }
+            return true
+        }
+        return false
+    }
+
+    /// An explainer page gets Ask at its bottom right.
+    private func showAskBar() {
+        guard let view, let listed, WexPageAsk.isExplainer(view.page) else {
+            askBar?.removeFromSuperview()
+            askBar = nil
+            pageAsk = nil
+            askWatch = nil
+            return
+        }
+        if pageAsk?.page == view.page { return }
+        let ask = WexPageAsk(page: view.page)
+        ask.send = { [weak self] text in self?.sendToMaker(listed, text) }
+        ask.start = { [weak self] folder, text in self?.startTerminal(folder, text) }
+        pageAsk = ask
+        askBar?.removeFromSuperview()
+        let bar = FirstClickHost(rootView: WexAskBar(ask: ask))
+        panel.addSubview(bar)
+        askBar = bar
+        askWatch = ask.objectWillChange.sink { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.needsLayout = true } }
+        }
+    }
+
+    /// A UI design page gets Mark and Reshoot at its bottom right; any other page doesn't.
+    private func showDesignBar() {
+        let page = listed.flatMap { WexPages.shared.page($0) }
+        guard let view, let listed, let page, page.group == .uiDesign else {
+            showAskBar()
+            designBar?.removeFromSuperview()
+            designBar = nil
+            design = nil
+            designWatch = nil
+            markLayer.removeFromSuperview()
+            return
+        }
+        if design?.page == view.page { return }
+        let notes = WexDesignNotes(page: view.page)
+        notes.redraw = { [weak view, weak notes] in
+            guard let notes else { return }
+            view?.web.evaluateJavaScript(notes.script)
+        }
+        notes.send = { [weak self] text in self?.sendToMaker(listed, text) }
+        view.loaded = { [weak notes] in notes?.redraw() }
+        design = notes
+        markLayer.web = view.web
+        markLayer.notes = notes
+        markLayer.removeFromSuperview()
+        markLayer.isHidden = true
+        panel.addSubview(markLayer)
+        designBar?.removeFromSuperview()
+        let bar = FirstClickHost(rootView: WexDesignBar(notes: notes))
+        panel.addSubview(bar)
+        designBar = bar
+        // Marking shows the layer; the bar's size follows what it shows.
+        designWatch = notes.objectWillChange.sink { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, let notes = self.design else { return }
+                    self.markLayer.isHidden = !notes.marking
+                    if notes.draft == nil { self.markLayer.clear() }
+                    self.window?.invalidateCursorRects(for: self.markLayer)
+                    self.needsLayout = true
+                }
+            }
+        }
+        notes.redraw()
     }
 
     /// A click on the dimmed canvas closes the page; one on the page goes to it.
