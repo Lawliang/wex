@@ -1,4 +1,4 @@
-const { chromium } = require('/Users/lawliang/projectrepos/aheadly/node_modules/playwright-core');
+const { chromium } = require('playwright-core');
 (async () => {
   const b = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' });
   for (const [w, h, n, cs] of [[1440, 1100, 'd', 'dark'], [400, 1500, 'm', 'light']]) {

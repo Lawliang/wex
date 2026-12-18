@@ -9,7 +9,7 @@ winner gets rebuilt in Astro later. So: make it look and move like the real thin
 high-quality, and vibrant animations and colorways, like an extremely enhanced version of our lostty app."
 The site is a landing page + docs.
 
-## The product (read /Users/lawliang/projectrepos/lostty/README.md for the full copy — use real copy, no lorem)
+## The product (read README.md for the full copy — use real copy, no lorem)
 Lostty — "Leave your desk, not your terminal." A fast, native Mac terminal (built on Ghostty's engine) with an
 iPhone companion app, for people running coding agents (Claude Code, Codex). Every terminal keeps running on the
 Mac; the phone shows which one needs you, and you answer right there. No Lostty server: the phone talks to the Mac
@@ -25,9 +25,9 @@ Requirements: Mac on macOS 15+, iPhone on iOS 17+. Setup today: `git clone … &
 ## Brand facts (from the app)
 - Accent magenta `#E5199C`. Mascot: a chibi pink axolotl (head `#F7B2D8`, body `#EC97C6`, gills `#E5199C`, face ink `#3A1530`)
   whose eyes are a prompt: `>` and a blinking `—` cursor. States: waiting (waves, `—` blinks), ready, sleeping (idle), happy.
-- Mascot SVG (1.8KB, inline it): /Users/lawliang/projectrepos/lostty/docs/superpowers/specs/assets/lostty-chibi-axolotl.svg
-- Mascot PNGs (~30KB each, OK to embed as base64 data URIs): /Users/lawliang/projectrepos/lostty/images/lostty/mascot-{waiting-on-you,ready,sleeping,happy}.png
-- Phone screenshot (205KB): /Users/lawliang/projectrepos/lostty/images/lostty/phone-terminals.png (dark UI; session cards tinted by skin:
+- Mascot SVG (1.8KB, inline it): docs/superpowers/specs/assets/lostty-chibi-axolotl.svg
+- Mascot PNGs (~30KB each, OK to embed as base64 data URIs): images/lostty/mascot-{waiting-on-you,ready,sleeping,happy}.png
+- Phone screenshot (205KB): images/lostty/phone-terminals.png (dark UI; session cards tinted by skin:
   green "Waiting on You", purple "Working… Incubating… (3m 52s)", beige "Ready", dark "Idle"). Embedding is optional; a coded
   recreation of the phone/Mac UI usually animates better.
 - Twelve skins (SKINS.md): neon-arcade (magenta+cyan on dark purple, legendary), sunset-drive (orange+pink on plum, scanlines),
