@@ -1,7 +1,7 @@
 # Wex Mobile: manual Mac setup (Advanced)
 
 Most people should use Wex → Phone Access instead
-(docs/lostty-mobile-phone-access.md). These are the steps it automates, for
+(docs/phone-access.md). These are the steps it automates, for
 setting up by hand.
 
 1. **tmux**: `brew install tmux` (phase 1 needs it too).

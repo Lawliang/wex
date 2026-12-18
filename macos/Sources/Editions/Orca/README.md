@@ -365,7 +365,7 @@ Ported from the "wex side menu" prototype.
   covering it. Drag its edge to resize it (200–440pt; the width is
   remembered). ⌃⌘S or the button beside the traffic lights hides it, and
   the wex logo then shows in the title bar.
-- **The wex logo.** The X tile and "wex" sit at the top of the menu. Tap it
+- **The wex logo.** The word "wex" sits at the top of the menu. Tap it
   to switch to the block WEX; the choice is remembered.
 - **The title bar.** The traffic lights sit in the middle of a 40pt row,
   with the side menu button beside them. With the menu hidden, they sit
