@@ -158,9 +158,27 @@ final class WexMarkLayer: NSView {
     private var start: NSPoint?
     private var box: NSRect? { didSet { needsDisplay = true } }
 
+    /// The design bar over the layer, in its coordinates: the pointer stays an arrow there.
+    var bar: NSRect = .zero {
+        didSet { if bar != oldValue { window?.invalidateCursorRects(for: self) } }
+    }
+
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func resetCursorRects() { addCursorRect(bounds, cursor: .crosshair) }
+
+    /// The crosshair while a box can be dragged: not while its note is being written, nor over the bar.
+    override func resetCursorRects() {
+        guard notes?.draft == nil else { return }
+        let cut = bar.intersection(bounds)
+        guard !cut.isEmpty else { return addCursorRect(bounds, cursor: .crosshair) }
+        for rect in [NSRect(x: 0, y: 0, width: bounds.width, height: cut.minY),
+                     NSRect(x: 0, y: cut.maxY, width: bounds.width, height: bounds.height - cut.maxY),
+                     NSRect(x: 0, y: cut.minY, width: cut.minX, height: cut.height),
+                     NSRect(x: cut.maxX, y: cut.minY, width: bounds.width - cut.maxX, height: cut.height)]
+        where rect.width > 0 && rect.height > 0 {
+            addCursorRect(rect, cursor: .crosshair)
+        }
+    }
 
     override func mouseDown(with event: NSEvent) {
         start = convert(event.locationInWindow, from: nil)
@@ -278,7 +296,6 @@ struct WexDesignBar: View {
                 Spacer()
                 WexDesignButton(symbol: "xmark", title: "", help: "Drop this box") { close() }
                 WexDesignButton(symbol: "checkmark", title: "Save", on: true, help: "Save the note (Return)") { save() }
-                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .padding(12)
@@ -286,7 +303,7 @@ struct WexDesignBar: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(losttyHex: 0x17151B).opacity(0.97)))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(WexTheme.hairline, lineWidth: 1))
         .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
-        .onAppear { typing = true }
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { typing = true } }
         .onExitCommand(perform: close)
     }
 
@@ -312,8 +329,10 @@ struct WexDesignBar: View {
     }
 
     private func save() {
-        guard var note = notes.draft, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        note.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var note = notes.draft else { return }
+        // Keep or Change alone is a note too.
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        note.text = words.isEmpty ? (keep ? "Keep this as it is" : "Change this") : words
         note.keep = keep
         notes.save(note)
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
