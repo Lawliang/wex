@@ -16,6 +16,7 @@ import AppKit
 ///     scroll X Y DY       a scroll, DY lines (positive is up)
 ///     swipe X Y DY MS     a two-finger swipe of DY points over MS ms, then its momentum
 ///     key SPEC            a key, such as `escape`, `return`, `cmd+k`, `shift+tab`, `a`
+///     appkey SPEC         the same key through NSApp.sendEvent, so the app's event monitors see it
 ///     type TEXT           each character of TEXT as a key
 ///     areas X Y           lists the tracking areas' owners there (answered as an error line)
 ///
@@ -345,6 +346,17 @@ enum TestDoor {
         case "key":
             guard let key = Key(rest) else { return "unknown key" }
             press(key, in: typing ?? window)
+        case "appkey":
+            // A key as the app takes it: its event monitors see it first.
+            guard let key = Key(rest) else { return "unknown key" }
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                guard let event = NSEvent.keyEvent(
+                    with: type, location: .zero, modifierFlags: key.modifiers,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, characters: key.characters, charactersIgnoringModifiers: key.bare,
+                    isARepeat: false, keyCode: key.code) else { continue }
+                NSApp.sendEvent(event)
+            }
         case "type":
             for character in rest {
                 guard let key = Key(String(character)) else { return "can't type \(character)" }
