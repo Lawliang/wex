@@ -143,7 +143,7 @@ With a free Apple Account the app stops opening after 7 days; run the script aga
 2. On the Mac, open **Wex → Phone Access…** and fix any row without a ✓. Each row says what to click.
 3. Click **Pair a Phone…**. On the iPhone, open Wex, tap **Pair with Mac** and scan the code. Click **Allow** on the Mac.
 
-More in [Wex on your iPhone](docs/lostty-mobile-phone-access.md), or set the Mac up [by hand](docs/lostty-mobile-host-setup.md).
+More in [Wex on your iPhone](docs/phone-access.md), or set the Mac up [by hand](docs/phone-host-setup.md).
 
 </details>
 
