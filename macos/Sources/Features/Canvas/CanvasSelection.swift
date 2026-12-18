@@ -361,6 +361,7 @@ extension CanvasController {
     func beginMove(_ id: UUID) -> [UUID: CGPoint] {
         let group = selection.contains(id) || selectedZones.contains(id)
         let moving = group ? selection : [id]
+        moveBefore = model.zoneSnapshot(cards: moving)
         zoneMove = group && !selectedZones.isEmpty
             ? (selectedZones, model.zoneSnapshot(cards: moving), .zero) : nil
         return Dictionary(uniqueKeysWithValues: model.cards.filter { moving.contains($0.id) }.map { ($0.id, $0.frame.origin) })
@@ -392,13 +393,21 @@ extension CanvasController {
     func endMove() {
         if let zoneMove {
             self.zoneMove = nil
-            if zoneMove.delta != .zero, shiftZones(zoneMove.zones, by: zoneMove.delta) {
-                registerZoneUndo("Move", zoneMove.before)
-            }
+            if zoneMove.delta != .zero { _ = shiftZones(zoneMove.zones, by: zoneMove.delta) }
             zonesDidChange()
             updateSelectionOutline()
         }
+        registerMoveUndo("Move")
         cardFrameDidSettle()
+    }
+
+    /// A move, resize or Re-organize that changed something can be undone:
+    /// ⌘Z puts the cards and zones back where `moveBefore` had them.
+    func registerMoveUndo(_ action: String) {
+        guard let before = moveBefore else { return }
+        moveBefore = nil
+        guard model.zoneSnapshot(cards: Set(before.frames.keys)) != before else { return }
+        registerZoneUndo(action, before)
     }
 
     /// Every selected card in view.
@@ -410,7 +419,9 @@ extension CanvasController {
     /// The selected cards in a row, a grid or a column, as the bar's
     /// layout button shows.
     func tidySelection() {
+        moveBefore = model.zoneSnapshot(cards: selection)
         for (id, frame) in model.tidied(selection, into: tidyLayout) { setFrame(frame, of: id) }
+        registerMoveUndo("Re-organize")
         cardFrameDidSettle()
     }
 

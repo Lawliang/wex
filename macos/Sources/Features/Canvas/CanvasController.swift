@@ -121,6 +121,9 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// A move of the selection with zones in it: the zones it moves, where
     /// everything was before, and how far it has gone.
     var zoneMove: (zones: Set<UUID>, before: CanvasZoneSnapshot, delta: CGSize)?
+    /// Where the cards and zones a move or resize under way started, for
+    /// its Undo.
+    var moveBefore: CanvasZoneSnapshot?
     var drawsZone = false {
         didSet { if drawsZone != oldValue { updateGroupHover(at: window?.mouseLocationOutsideOfEventStream ?? .zero) } }
     }
