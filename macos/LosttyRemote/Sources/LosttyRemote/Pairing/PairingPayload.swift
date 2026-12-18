@@ -72,9 +72,15 @@ public struct PairingPayload: Equatable, Sendable {
     }
 
     private var isValid: Bool {
-        !name.isEmpty && name.count <= 253 && !name.contains(where: \.isWhitespace)
+        name.utf8.count <= 253 && name.lowercased().hasSuffix(".ts.net")
+            && name.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { label in
+                (1...63).contains(label.count) && label.first != "-" && label.last != "-"
+                    && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+            }
             && Self.isTailscaleAddress(ip)
-            && !user.isEmpty && !user.contains(where: \.isWhitespace)
+            && (1...255).contains(user.utf8.count) && user.allSatisfy {
+                $0.isASCII && ($0.isLetter || $0.isNumber || "._-".contains($0))
+            }
             && secret.count == 32
             && (try? NIOSSHPublicKey(openSSHPublicKey: hostKeyLine)) != nil
     }

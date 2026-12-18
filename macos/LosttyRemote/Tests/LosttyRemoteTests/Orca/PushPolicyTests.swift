@@ -172,7 +172,7 @@ struct PushPolicyTests {
     @Test func setUpPushSaysExactlyWhatsMissing() {
         #expect(PushSetup.missing(.init(), keyFileExists: false, phoneTokens: 0)
             == [.authKey, .teamID, .pushAppID, .phoneToken])
-        let keyed = PushSetup.Credentials(keyID: "ABC123DEFG", teamID: "K85Z63QH48", keyPath: "/k.p8", appIDReady: true)
+        let keyed = PushSetup.Credentials(keyID: "ABC123DEFG", teamID: "TEAM123456", keyPath: "/k.p8", appIDReady: true)
         #expect(PushSetup.missing(keyed, keyFileExists: false, phoneTokens: 1) == [.authKey])
         #expect(PushSetup.missing(keyed, keyFileExists: true, phoneTokens: 1).isEmpty)
     }

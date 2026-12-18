@@ -42,7 +42,7 @@ final class WexPages: ObservableObject {
     /// What kind of page it is: its icon's color in the side menu, and the label shown on hover. A kind
     /// is one the owner made a template for; every other page is a Page.
     enum Category: String, Codable, CaseIterable {
-        case uiDesign = "UI design", explainer = "Explainer", page = "Page"
+        case uiDesign = "UI design", explainer = "Explainer", vfxDesign = "VFX design", page = "Page"
 
         /// A kind that's gone (Brainstorm, Verify, …) loads as a Page.
         init(from decoder: Decoder) throws {
@@ -53,6 +53,7 @@ final class WexPages: ObservableObject {
             switch self {
             case .uiDesign: Color(losttyHex: 0xE5609B)
             case .explainer: Color(losttyHex: 0xF08A3C)
+            case .vfxDesign: Color(losttyHex: 0x35B8C4)
             case .page: Color(losttyHex: 0x8A8394)
             }
         }
@@ -60,6 +61,7 @@ final class WexPages: ObservableObject {
         /// A page listed without one, by its title's words.
         static func guess(_ title: String) -> Category {
             let words = title.lowercased()
+            if words.contains("vfx") { return .vfxDesign }
             return ["redesign", "mockup", "ui design", "screen design"].contains(where: words.contains) ? .uiDesign : .page
         }
     }

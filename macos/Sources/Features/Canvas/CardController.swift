@@ -198,14 +198,6 @@ final class CardController: BaseTerminalController {
         return trimmed.unicodeScalars.first == "✳" || ClaudeRuntime.isSpinner(trimmed)
     }
 
-    /// What Rename starts with: the title the header shows, without its
-    /// working mark, which comes and goes with Claude's work.
-    static func renameText(title: String, claim: String?, recap: String? = nil) -> String {
-        let shown = topic(title: title, claim: claim, recap: recap)
-        guard shown != title, titleIsClaude(shown), let space = shown.firstIndex(of: " ") else { return shown }
-        return String(shown[shown.index(after: space)...])
-    }
-
     override func pwdDidChange(to: URL?) {
         guard isFocusedCard else { return }
         super.pwdDidChange(to: to)
@@ -226,6 +218,8 @@ final class CardController: BaseTerminalController {
         if surfaceTree.contains(view) { canvas?.reveal(self) }
         OrcaStack.reveal(view, in: self)
         super.focusSurface(view)
+        // Orca: while the Wex view covers the terminal, its box takes the keys.
+        canvas?.views[id]?.agentView?.takeFocus()
     }
 
     /// While the card's edge or one of its split dividers is dragged, its

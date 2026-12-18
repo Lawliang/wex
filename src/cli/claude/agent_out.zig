@@ -2,8 +2,7 @@
 //! adds text to the model's context, and the shape of the hook's input.
 //! Codex's hooks match Claude Code's. The Antigravity CLI's (`agy`) don't,
 //! so its input is turned into Claude Code's and the rest of
-//! `+claude-state` reads one shape. See
-//! docs/superpowers/specs/2026-11-28-agy-codex-live-facts.md.
+//! `+claude-state` reads one shape.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

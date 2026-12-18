@@ -7,7 +7,6 @@ import CryptoKit
 /// through `+sharpen-log`. The app loads the mod, says above the pane's
 /// bottom bar what the latest rewrite did (SharpenLine), and keeps each
 /// pane's switch, off until turned on from the bottom bar.
-/// Design: docs/superpowers/specs/2026-11-13-lostty-prompt-sharpener-design.md
 enum Sharpener {
     static let pluginDirsKey = "CLAUDE_CODE_PLUGIN_DIRS"
 

@@ -7,7 +7,7 @@ struct AttachPreambleTests {
 
     @Test func theLoginBannerAndEchoedCommandNeverShow() {
         var preamble = AttachPreamble()
-        #expect(preamble.feed(Data("Last login: Mon Oct 12 from 100.126.63.10\r\n".utf8)).isEmpty)
+        #expect(preamble.feed(Data("Last login: Mon Oct 12 from 100.64.0.10\r\n".utf8)).isEmpty)
         #expect(preamble.feed(Data(" [ \"$(PATH=... tmux display-message ...)\" = 'lostty' ] || exit 1; exec env ...\r\n".utf8)).isEmpty)
         let shown = preamble.feed(Data("\u{1b}[?1049h\u{1b}[H\u{1b}[2Jtmux screen".utf8))
         #expect(text(shown) == "\u{1b}[?1049h\u{1b}[H\u{1b}[2Jtmux screen")

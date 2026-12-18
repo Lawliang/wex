@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// wex's look, from the "wex side menu" artifact (docs/superpowers/specs/2026-12-12-wex-artifact):
+/// wex's look, from the "wex side menu" artifact:
 /// its CSS variables and WEX_TOKENS, in one place for the side menu, the canvas and the cards.
 enum WexTheme {
     static let background = LosttyTheme.background

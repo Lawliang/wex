@@ -126,7 +126,7 @@ private struct PageTemplatesSection: View {
             Toggle("Agents use my page templates", isOn: $on)
                 .onChange(of: on) { PageTemplates.on = $0 }
             Text(on
-                 ? "A UI design comes as your template: the screen on a canvas, notes under it."
+                 ? "A UI design comes as a screen on a canvas with notes under it, and a VFX design as takes on one animation, side by side."
                  : "Agents design each page their own way, unless you name a template.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -156,7 +156,9 @@ enum PageTemplates {
     static let brief = """
         The owner's page templates are on: for a UI design (a screen mockup), follow \
         ~/.claude/skills/artifact-templates/templates/ui-design/README.md, and list the page with \
-        `wex +visual --category "UI design"`.
+        `wex +visual --category "UI design"`. For a VFX design (takes on one animation, such as a logo reveal or exit), \
+        follow ~/.claude/skills/artifact-templates/templates/vfx-design/README.md, and list it with \
+        `wex +visual --category "VFX design"`.
         """
 }
 

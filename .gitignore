@@ -43,3 +43,6 @@ macos/LosttyRemote/.swiftpm/
 /orchestrate/
 /.audit/
 mods/*/tsconfig.json
+
+/docs/superpowers/
+/design-handoff/

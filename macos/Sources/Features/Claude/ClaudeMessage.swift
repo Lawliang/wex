@@ -117,6 +117,13 @@ enum ClaudeMessage {
         return path
     }
 
+    /// The conversation file any message names (Claude's `busy` and `start` do too), for the Wex view.
+    /// Only a hint, like `transcript`.
+    static func conversationFile(_ value: String) -> String? {
+        guard let path = object(value)?["transcript"] as? String, !path.isEmpty else { return nil }
+        return path
+    }
+
     /// Which agent sent this: the hook's `"from"`; for hooks from before
     /// it, only Claude's send `tool`, `agents` and `resumed`, and an `idle`
     /// names its transcript, which lives under the agent's own folder. Nil

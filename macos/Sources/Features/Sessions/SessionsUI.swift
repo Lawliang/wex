@@ -66,7 +66,7 @@ enum SessionsPrompt {
     }
 }
 
-/// Sessions the command palette offers ("Open Session: idfk"), refreshed
+/// Sessions the command palette offers ("Open Session: demo"), refreshed
 /// each time the palette opens.
 @MainActor
 final class SessionsModel: ObservableObject {

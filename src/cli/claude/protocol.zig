@@ -1,5 +1,4 @@
-//! Pure logic for `+claude-state`: the LOSTTY_CLAUDE wire format. See
-//! docs/superpowers/specs/2026-10-05-lostty-claude-trace-design.md (§2.1).
+//! Pure logic for `+claude-state`: the LOSTTY_CLAUDE wire format.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

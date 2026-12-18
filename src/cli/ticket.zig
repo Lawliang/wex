@@ -53,7 +53,7 @@ const usage =
 /// TB-7 "why"`. A project's manager adds a ticket to a feature, `+ticket add
 /// Login "summary" "details"`, or moves one, `+ticket assign TB-7 Login`.
 /// An agent outside the project's domains says what it works on, `+ticket
-/// working "Karaoke"`, so the zone's other agents know.
+/// working "Studio"`, so the zone's other agents know.
 /// These write their arguments to the pane's terminal as the LOSTTY_TICKET
 /// user var, as +claude-state does, so the app knows which pane sent it,
 /// and print "sent" with the agent's next step. The app applies one only
@@ -179,7 +179,7 @@ test "ticket: parse takes each verb with its arguments only" {
     try t.expect(parse(&.{ "review", "TB-7", "Added the button" }) != null);
     try t.expect(parse(&.{ "blocked", "TB-7", "Needs GOOGLE_CLIENT_ID" }) != null);
     try t.expect(parse(&.{ "review", "TB-7" }) == null);
-    try t.expect(parse(&.{ "working", "Karaoke" }) != null);
+    try t.expect(parse(&.{ "working", "Studio" }) != null);
     try t.expect(parse(&.{"working"}) == null);
     try t.expect(parse(&.{ "review", "TB-7", "one", "two" }) == null);
     try t.expect(parse(&.{ "review", " ", "Added the button" }) == null);

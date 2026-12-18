@@ -18,7 +18,6 @@ struct TurnLine: Codable, Equatable, Sendable {
 /// A pane's request as the pin shows it: your last real ask, what you said
 /// since, and how the agent last answered. Made from the lines alone, so a
 /// restart rebuilds it.
-/// Design: docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md
 struct TurnAsk: Equatable, Sendable {
     struct Said: Equatable, Sendable {
         let text: String
