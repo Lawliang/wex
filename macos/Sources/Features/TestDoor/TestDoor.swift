@@ -300,6 +300,8 @@ enum TestDoor {
             return (NSPoint(x: screen.x - top.frame.minX, y: screen.y - top.frame.minY), top)
         }
         switch verb {
+        case "clicks":
+            clicks = Int(args.first ?? "1") ?? 1
         case "move":
             guard let (p, at) = point() else { return "needs X Y" }
             hover(p, in: at)
@@ -319,7 +321,13 @@ enum TestDoor {
             guard let (p, at) = point() else { return "needs X Y" }
             // The release waits in the queue, for a control that tracks the press in a loop.
             post(.leftMouseUp, at: p, in: at)
-            appSend(.leftMouseDown, at: p, in: at)
+            eventNumber += 1
+            guard let event = NSEvent.mouseEvent(
+                with: .leftMouseDown, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: at.windowNumber, context: nil, eventNumber: eventNumber, clickCount: clicks,
+                pressure: 1) else { return nil }
+            NSApp.preventWindowOrdering()
+            NSApp.sendEvent(event)
         case "appdown", "appdrag", "appup":
             guard let (p, at) = point() else { return "needs X Y" }
             let flags: NSEvent.ModifierFlags = args.count > 2 && args[2] == "shift" ? .shift : []
@@ -349,15 +357,19 @@ enum TestDoor {
     }
 
     private static var eventNumber = 0
+    /// The click count `clicks N` sets for the presses after it: 2 makes
+    /// the next press a double click's second.
+    private static var clicks = 1
 
-    /// A mouse event as the app takes it from the mouse, through its event
-    /// monitors, without bringing the window forward.
+    /// A press, drag or release as the app takes it from the mouse, through
+    /// its event monitors; a press is taken as a first click, and the window
+    /// stays back.
     private static func appSend(
         _ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow, flags: NSEvent.ModifierFlags = []) {
         eventNumber += 1
         guard let event = NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
+            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: clicks,
             pressure: type == .leftMouseUp ? 0 : 1) else { return }
         if type == .leftMouseDown { stayBack(at: point, in: window) }
         NSApp.preventWindowOrdering()
@@ -370,7 +382,7 @@ enum TestDoor {
         eventNumber += 1
         guard let event = NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
+            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: clicks,
             pressure: type == .leftMouseUp || type == .rightMouseUp || type == .mouseMoved ? 0 : 1) else { return }
         NSApp.postEvent(event, atStart: false)
     }
@@ -382,7 +394,7 @@ enum TestDoor {
         eventNumber += 1
         guard let event = NSEvent.mouseEvent(
             with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: 1,
+            windowNumber: window.windowNumber, context: nil, eventNumber: eventNumber, clickCount: clicks,
             pressure: type == .leftMouseUp ? 0 : 1) else { return }
         stayBack(at: point, in: window)
         NSApp.preventWindowOrdering()
