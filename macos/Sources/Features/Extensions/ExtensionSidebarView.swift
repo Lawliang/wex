@@ -34,6 +34,7 @@ struct ExtensionAppsRow: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(IconButtonStyle())
+                .background(OrcaBarClick { model.select(ext) })
                 .accessibilityLabel(ext.title)
                 // Active indicator: only while this app is open.
                 .overlay(alignment: .bottomLeading) {

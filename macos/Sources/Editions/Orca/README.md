@@ -234,7 +234,8 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   dismiss it, and stays until you do. Click a row for its full output in
   the terminal's place; click it again, "‹ Terminal" or Esc to go back.
 - **A bottom bar you arrange.** A card's bottom bar is as tall as a tab
-  and holds modules in two lanes, one from each edge. It starts with the
+  and holds modules in two lanes, one from each edge. Its buttons work
+  at any canvas zoom without changing it. It starts with the
   usage ring (upper arc: what's left of the 5-hour limit; lower arc: the
   week; hover either half to read it; each tab shows the plan of the
   agent running in it: Claude's from its status line, Codex's sent by its
