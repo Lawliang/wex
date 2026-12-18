@@ -7,6 +7,7 @@ enum PaneTyping {
     enum Key: Equatable {
         case text(String)
         case enter
+        case down
     }
 
     static func surface(_ pane: UUID) -> Ghostty.SurfaceView? {
@@ -23,6 +24,9 @@ enum PaneTyping {
             case .enter:
                 surface.sendKeyEvent(Ghostty.Input.KeyEvent(key: .enter, action: .press, mods: []))
                 surface.sendKeyEvent(Ghostty.Input.KeyEvent(key: .enter, action: .release, mods: []))
+            case .down:
+                surface.sendKeyEvent(Ghostty.Input.KeyEvent(key: .arrowDown, action: .press, mods: []))
+                surface.sendKeyEvent(Ghostty.Input.KeyEvent(key: .arrowDown, action: .release, mods: []))
             }
         }
     }
