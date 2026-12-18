@@ -1399,22 +1399,26 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// Select mode's crosshair, in the selection's color with a dark edge.
+    /// Select mode's pointer: a crosshair in the selection's color with a
+    /// dark edge, and a dashed box at its bottom right, the marquee's shape.
     static let selectCursor: NSCursor = {
-        let side: CGFloat = 19
-        let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { rect in
+        let side: CGFloat = 19, size = NSSize(width: 32, height: 32)
+        let image = NSImage(size: size, flipped: true) { _ in
             let cross = NSBezierPath()
-            cross.move(to: NSPoint(x: rect.midX, y: 2))
-            cross.line(to: NSPoint(x: rect.midX, y: side - 2))
-            cross.move(to: NSPoint(x: 2, y: rect.midY))
-            cross.line(to: NSPoint(x: side - 2, y: rect.midY))
+            cross.move(to: NSPoint(x: side / 2, y: 2))
+            cross.line(to: NSPoint(x: side / 2, y: side - 2))
+            cross.move(to: NSPoint(x: 2, y: side / 2))
+            cross.line(to: NSPoint(x: side - 2, y: side / 2))
             cross.lineCapStyle = .round
-            CanvasSelectionView.ink.setStroke()
-            cross.lineWidth = 4
-            cross.stroke()
-            CanvasSelectionView.color.setStroke()
-            cross.lineWidth = 2
-            cross.stroke()
+            let box = NSBezierPath(roundedRect: NSRect(x: 15, y: 15, width: 15, height: 12), xRadius: 2, yRadius: 2)
+            for (color, width) in [(CanvasSelectionView.ink, CGFloat(4)), (CanvasSelectionView.color, 2)] {
+                color.setStroke()
+                cross.lineWidth = width
+                cross.stroke()
+                box.lineWidth = width
+                box.setLineDash(width > 2 ? [] : [3, 2], count: width > 2 ? 0 : 2, phase: 0)
+                box.stroke()
+            }
             return true
         }
         return NSCursor(image: image, hotSpot: NSPoint(x: side / 2, y: side / 2))
