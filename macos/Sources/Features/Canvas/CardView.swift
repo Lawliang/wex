@@ -458,7 +458,7 @@ final class CardTerminalHost: NSHostingView<CardTerminal> {
         }
         if point.y >= frame.maxY - ClaudeUsageBar.height,
            card.sidebar.active?.presentation != .window,
-           let target = OrcaBarTarget.find(in: self, at: convert(point, from: superview)) {
+           let target = OrcaBarClickView.find(in: self, at: convert(point, from: superview)) {
             return target
         }
         return enclosingCardView

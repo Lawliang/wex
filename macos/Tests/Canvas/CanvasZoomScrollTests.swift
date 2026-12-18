@@ -56,17 +56,18 @@ struct CanvasZoomScrollTests {
         let view = canvas()
         let lane = NSView(frame: NSRect(x: 30, y: 40, width: 80, height: 30))
         view.document.addSubview(lane)
-        let button = OrcaBarTarget(frame: NSRect(x: 50, y: 0, width: 60, height: 30))
+        let button = OrcaBarClickView(frame: NSRect(x: 50, y: 0, width: 60, height: 30))
         lane.addSubview(button)
         for zoom in [0.5, 0.95, 1.5] {
             view.magnification = zoom
+            lane.scrollToVisible(lane.bounds)
             let inside = button.convert(NSPoint(x: 10, y: 15), to: view)
             let clipped = button.convert(NSPoint(x: 45, y: 15), to: view)
-            #expect(OrcaBarTarget.find(in: view, at: inside) === button)
-            #expect(OrcaBarTarget.find(in: view, at: clipped) == nil)
+            #expect(OrcaBarClickView.find(in: view, at: inside) === button)
+            #expect(OrcaBarClickView.find(in: view, at: clipped) == nil)
         }
         button.isHidden = true
-        #expect(OrcaBarTarget.find(in: lane, at: NSPoint(x: 60, y: 15)) == nil)
+        #expect(OrcaBarClickView.find(in: lane, at: NSPoint(x: 60, y: 15)) == nil)
     }
 
     @Test func plainScrollPansInstead() {

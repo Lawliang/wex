@@ -696,26 +696,27 @@ private struct OrcaBarTracks: PreferenceKey {
         value.merge(nextValue()) { $1 }
     }
 }
+
 /// The magnified card bypasses SwiftUI hit testing. Keep a native target
 /// behind each control so AppKit converts the click through the live layout.
 struct OrcaBarClick: NSViewRepresentable {
     let action: () -> Void
 
-    func makeNSView(context: Context) -> OrcaBarTarget { OrcaBarTarget() }
+    func makeNSView(context: Context) -> OrcaBarClickView { OrcaBarClickView() }
 
-    func updateNSView(_ view: OrcaBarTarget, context: Context) {
+    func updateNSView(_ view: OrcaBarClickView, context: Context) {
         view.action = action
     }
 }
 
-final class OrcaBarTarget: NSView {
+final class OrcaBarClickView: NSView {
     var action: (() -> Void)?
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    static func find(in view: NSView, at point: NSPoint) -> OrcaBarTarget? {
+    static func find(in view: NSView, at point: NSPoint) -> OrcaBarClickView? {
         guard !view.isHidden, view.alphaValue > 0, view.bounds.contains(point) else { return nil }
-        if let target = view as? OrcaBarTarget { return target }
+        if let target = view as? OrcaBarClickView { return target }
         for child in view.subviews.reversed() {
             if let target = find(in: child, at: child.convert(point, from: view)) { return target }
         }
