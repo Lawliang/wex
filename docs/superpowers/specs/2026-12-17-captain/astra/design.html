@@ -1,0 +1,172 @@
+<style>
+#cap{width:680px;height:570px;background:var(--wex-pane);border:1px solid #403946;border-radius:var(--radius-window);overflow:hidden;color:var(--wex-ink);font:15px/1.47 -apple-system,BlinkMacSystemFont,sans-serif;display:flex;flex-direction:column;text-align:left;box-shadow:0 16px 40px #0005}
+#cap *{box-sizing:border-box}
+#cap .bar,#cap form,#cap .opts,#cap .by,#cap .line{display:flex;align-items:center;gap:9px}
+#cap .bar{background:var(--wex-card);padding:13px 19px;border-bottom:1px solid var(--wex-hairline);font-size:14px}
+#cap svg{color:var(--wex-amber);vertical-align:middle}
+#cap .sub,#cap time{color:var(--wex-ink-secondary);font-size:12px}
+#cap .end{margin-left:auto}
+#cap button{cursor:pointer;color:#d9d4df;background:transparent;border:1px solid #39343f;border-radius:8px;font:500 13px -apple-system,BlinkMacSystemFont,sans-serif;padding:7px 11px;transition:background .15s,transform .15s,color .15s}
+#cap button:hover{background:#342f3c;color:white}
+#cap button:active{transform:scale(.97);background:#211d27}
+#cap button:focus-visible,#cap form:focus-within{outline:2px solid var(--wex-amber);outline-offset:2px}
+#cap .gold{background:var(--wex-amber);color:#211903;border-color:transparent;font-weight:600}
+#cap .gold:hover{background:#f4c464;color:#181207}
+#cap .gold:active{background:#be8a25}
+#cap .feed{flex:1;overflow:auto;padding:20px 32px 8px}
+#cap .mine{background:#2b2732;border-radius:15px 15px 4px 15px;padding:9px 15px;margin:0 0 18px auto;width:fit-content;max-width:85%;overflow-wrap:anywhere}
+#cap .reply{margin:0 0 18px 32px;animation:appear .2s ease-out}
+#cap .by{margin:0 0 7px -32px;font-size:13px}
+#cap .by b{color:#ebbf70}
+#cap .receipt{border-left:2px solid #514656;margin:14px 0 0;padding-left:13px;width:100%}
+#cap .line{justify-content:space-between;font-size:13px;padding:4px 0}
+#cap .ok{color:#83cfad}
+#cap .wait{color:#ebbf70}
+#cap .capSources{white-space:nowrap;width:auto;height:auto;border:0;padding:5px 6px;margin:2px 0 0 -6px;color:#b8aeca;font-size:12px}
+#cap .opts{margin-top:12px;flex-wrap:wrap}
+#cap .dock{padding:0 25px 21px}
+#cap form{background:#201d25;border:1px solid #453f4e;border-radius:14px;padding:9px 10px 9px 16px;margin-top:12px}
+#cap input{font:15px -apple-system,BlinkMacSystemFont,sans-serif;flex:1;color:white;background:none;border:0;outline:none}
+#cap input::placeholder{color:#a39caa}
+#cap .send{font-size:21px;line-height:20px;width:34px;height:34px;padding:0;border-radius:10px}
+#cap .empty{text-align:center;margin-top:94px}
+#cap .empty strong{display:block;font-size:21px;margin:13px 0 4px}
+#cap .decision{margin-top:13px;padding:12px 16px;background:#201d21;border:1px solid #514332;border-radius:12px}
+@keyframes appear{from{opacity:.3;transform:translateY(3px)}}
+@media(prefers-reduced-motion:reduce){#cap *{animation:none!important;transition:none!important;transform:none!important}}
+#cap{width:894px;flex-direction:row}
+#cap .conversation{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
+#cap aside{width:214px;background:var(--wex-rail);border-right:1px solid var(--wex-hairline);padding:0 10px}
+#cap .zone{height:51px;display:flex;align-items:center;gap:8px;padding:0 10px;font-size:14px}
+#cap .zone i{background:#a290cf;width:9px;height:9px;border-radius:3px}
+#cap aside button{display:flex;text-align:left;align-items:center;gap:9px;width:100%;border:0;margin-bottom:3px;min-height:37px}
+#cap aside button[aria-current=true]{color:#edc77b;background:var(--wex-amber-soft)}
+#cap aside button:hover{background:#332e38}
+#cap aside button:active{background:#211d27}
+#cap aside svg{width:18px;height:18px}
+#cap .capTarget{border:0;padding:3px 5px;margin-left:-5px;text-decoration:underline;text-decoration-color:#695f70;text-underline-offset:3px;font-size:inherit}
+#cap .capTarget:after{content:' ↗';color:#a39caa;font-size:11px}
+#cap .capPeek{position:absolute;inset:0;background:var(--wex-pane);padding:24px;z-index:1}
+#cap .capPeek h3{margin:32px 0 10px}
+#cap .capPeek p{margin:16px 0;font:14px/1.6 var(--font-mono)}
+#cap .decision input{flex:none;accent-color:var(--wex-amber);cursor:pointer}
+#cap .decision label{margin-right:10px}
+#cap button:disabled{opacity:.45;cursor:default}
+#cap .capCategory{margin:20px 10px 8px;color:var(--wex-ink-secondary);font-size:12px}
+#cap .capDot{width:7px;height:7px;background:var(--wex-amber);border-radius:50%;margin-left:auto}
+#cap .capList button:before{content:'›_';font:12px var(--font-mono);color:#938a9e}
+#cap .capList button{font-size:12.5px}
+#cap .receipt .line{border-bottom:1px solid var(--wex-rule)}
+#cap .capSources{margin-top:5px}
+#cap .capPeek[hidden],#cap .capDot[hidden]{display:none}
+</style>
+<div id="cap">
+<aside><div class="zone"><i></i><b>Lostty</b></div><button id="capHome" aria-current="true"><b>Captain</b><span class="capDot" hidden></span></button><div class="capCategory">Terminals</div><div class="capList"></div></aside>
+<div class="conversation"><div class="capPeek" hidden><button>← Back to Captain</button><h3></h3><div class="sub">Latest terminal update</div><p></p></div>
+<div class="bar"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M17 5.8 14 14 7 18.2 10 10Z"/><path fill="currentColor" d="m17 5.8-3 8.2-4-4Z"/></svg><b>Captain</b><span class="sub">/　Lostty</span><span class="end sub" id="status"></span></div>
+<div class="feed" role="log" aria-label="Captain chat"></div>
+<div class="dock"><div class="opts"></div><form><input aria-label="Message Captain" placeholder="Ask Captain or give a direction…" autocomplete="off"><button class="gold send" aria-label="Send message">↑</button></form></div>
+</div>
+</div>
+<script>
+(()=>{
+const c=document.querySelector('#cap'),q=s=>c.querySelector(s),feed=q('.feed'),input=q('input'),icon=q('.bar svg').outerHTML,opts=q('.dock .opts')
+const records=[
+ ['Settings redesign','1:18 AM · All 12 keyboard checks passed, including Shift-Tab back to the first field.'],
+ ['Monitor fix buttons','2:07 AM · Attached the new preview. The Fix button stays visible at the narrowest width.'],
+ ['Tab titles','8:51 AM · Checking the longest branch name in a narrow tab. No result yet.'],
+ ['Installer','8:30 AM · Settings is next in the queue.'],
+ ['Smooth scrolling','8:42 AM · Checking trackpad momentum after changing tabs.'],
+ ['Terminal bottom bar','8:57 AM · Testing clicks near the window edge.'],
+ ['Launch video ad','9:02 AM · Comparing two opening shots.'],
+ ['Security audit','7:05 AM · Merged. No local edits, active jobs or open questions.'],
+ ['Scroll review','7:20 AM · Merged. No local edits, active jobs or open questions.']
+]
+const home=q('#capHome'),peek=q('.capPeek'),dot=q('.capDot')
+home.insertAdjacentHTML('afterbegin',icon)
+let closed=new Set()
+function menu(){
+ q('.capList').innerHTML=records.map(([name],i)=>closed.has(i)?'':'<button data-id="'+i+'">'+name+'</button>').join('')
+ dot.hidden=!q('.decision')
+ home.setAttribute('aria-label',dot.hidden?'Captain':'Captain, one decision waiting')
+}
+function back(){
+ peek.hidden=true
+ for(const b of c.querySelectorAll('aside button'))b.setAttribute('aria-current',String(b===home))
+ q('.feed').inert=q('.dock').inert=false
+}
+home.onclick=()=>{back();if(q('.decision'))q('.decision').scrollIntoView({block:'nearest'});else input.focus()}
+q('.capPeek button').onclick=()=>{back();home.focus()}
+function visit(i){
+ peek.hidden=false
+ q('.feed').inert=q('.dock').inert=true
+ q('.capPeek h3').textContent=records[i][0]
+ q('.capPeek p').textContent=records[i][1]
+ for(const b of c.querySelectorAll('aside button'))b.setAttribute('aria-current',String(b.dataset.id===String(i)))
+ q('.capPeek button').focus()
+}
+function nameOf(i){return '<button class="capTarget" data-id="'+i+'">'+records[i][0]+'</button>'}
+function mine(t){let d=document.createElement('div');d.className='mine';d.textContent=t;feed.append(d)}
+function say(t){feed.insertAdjacentHTML('beforeend','<div class="reply"><div class="by">'+icon+'<b>Captain</b><time>9:42 AM</time></div>'+t+'</div>');feed.scrollTop=feed.scrollHeight}
+function choices(...a){opts.replaceChildren();if(q('.decision'))return;for(let t of a){let b=document.createElement('button');b.textContent=t;b.onclick=()=>ask(t);opts.append(b)}}
+function row(i,t,k='ok'){return '<div class="line">'+nameOf(i)+'<span class="'+k+'">'+t+'</span></div>'}
+function receipt(sent){
+ say((sent?'I asked all three about blockers. Two replied right away.<br>The third is still testing. I’ll bring you the answer.':'Morning. Remember that stubborn Shift-Tab bug?<br>It finally passed at 1:18. The new Fix button fits, too.<br>I’m still waiting on the long tab name. I’ll chase that one.')+
+ '<div class="receipt">'+row(0,sent?'Replied · No blockers':'✓　12 keyboard checks passed')+row(1,sent?'Replied · No blockers':'✓　Narrow window preview ready')+row(2,sent?'Queued until the test ends':'Waiting for the result','wait')+
+ '<button class="capSources" aria-expanded="false">Show sources　⌄</button><div hidden class="sub">'+(sent?'9:42 AM · Two replies received. The last request is waiting for a free turn.':'1:18 AM · Keyboard test report<br>2:07 AM · Screenshot attached<br>8:51 AM · Narrow tab test started')+'</div></div>')
+ choices('What’s left?','Ask all three for blockers','Close finished terminals')
+}
+function approval(){
+ const ids=[7,8].filter(i=>!closed.has(i))
+ if(!ids.length)return say('We’re caught up. Everyone still here has work underway.')
+ if(q('.decision'))return q('.decision').scrollIntoView({block:'nearest'})
+ say('I’d keep '+nameOf(2)+' open. We still need that test result.'+
+ '<div class="decision"><b>Which sessions should I close?</b>'+
+ ids.map(i=>'<div class="line"><span><label><input type="checkbox" checked value="'+i+'" aria-label="Close '+records[i][0]+'"></label>'+nameOf(i)+'</span><span class="ok">Merged · clean</span></div>').join('')+
+ '<div class="sub">Selected sessions will end. Their worktrees stay on disk.</div><div class="opts"><button class="gold" data-close="yes"></button><button data-close="no">Keep all open</button></div></div>')
+ menu();sync();choices()
+}
+const selected=()=>[...c.querySelectorAll('.decision input:checked')].map(x=>Number(x.value))
+function sync(){let n=selected().length,b=q('[data-close=yes]');b.disabled=!n;b.textContent=n?'Close '+n+' session'+(n===1?'':'s'):'Select a session'}
+c.onchange=e=>{if(e.target.type==='checkbox')sync()}
+function ask(t){
+ if(!t.trim())return
+ input.value='';q('.empty')?.remove();mine(t)
+ if(/close|tidy/i.test(t))approval()
+ else if(/ask|send|blocker/i.test(t))receipt(true)
+ else if(/morning|catch|update|status/i.test(t))receipt(false)
+ else if(/merge|install|queue/i.test(t))say(nameOf(3)+' handles that. '+nameOf(0)+' is next in line.')
+ else if(/left|tab|remaining/i.test(t))say('Just the long branch name in a narrow tab.<br>'+nameOf(2)+' is checking it. I’ll let you know how it looks.')
+ else {say('I can catch you up, ask the three leads about blockers or check what’s safe to close.');choices('Catch me up','Ask all three for blockers','Close finished terminals')}
+ if(q('.decision')&&/close|tidy/i.test(t))q('.decision').scrollIntoView({block:'nearest'})
+ else feed.scrollTop=feed.scrollHeight
+}
+c.onclick=e=>{
+ let b=e.target.closest('button');if(!b)return
+ if(b.dataset.id!==undefined)return visit(Number(b.dataset.id))
+ if(b.matches('.capSources')){
+  let d=b.nextElementSibling;d.hidden=!d.hidden;b.textContent=d.hidden?'Show sources　⌄':'Hide sources　⌃';b.setAttribute('aria-expanded',String(!d.hidden));b.parentElement.scrollIntoView({block:'nearest'})
+ }
+ if(b.dataset.close){
+  let ids=b.dataset.close==='yes'?selected():[]
+  ids.forEach(i=>closed.add(i))
+  let card=b.closest('.decision')
+  card.className='receipt sub'
+  card.textContent=ids.length?'Closed after rechecking · '+ids.map(i=>records[i][0]).join(' and '):'Kept open'
+  menu();say(ids.length?'Done. I left the worktrees in place.':'I’ll leave those sessions right where they are.')
+  choices('What’s left?','Ask all three for blockers')
+ }
+}
+q('form').onsubmit=e=>{e.preventDefault();ask(input.value)}
+input.onkeydown=e=>e.stopPropagation()
+function render(){
+ closed.clear();input.value='';feed.replaceChildren();menu();back()
+ q('#status').textContent='Checked 9:42 AM'
+ let s=document.documentElement.dataset.state
+ if(s==='quiet'){feed.innerHTML='<div class="empty">'+icon.replaceAll('="24"','="44"')+'<strong>All quiet in Lostty.</strong><span class="sub">I’ve got an eye on things. Nothing needs you right now.</span></div>';choices('Catch me up','What’s left?','Close finished terminals')}
+ else if(s==='approval-needed'){mine('Close the finished terminals.');approval()}
+ else{mine('Morning. How did those three fixes go overnight?');receipt(false)}
+}
+window.addEventListener('wexview',render);render()
+})()
+</script>

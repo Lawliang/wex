@@ -1,0 +1,22 @@
+{
+  "title": "UI design: Captain terminal",
+  "width": 940,
+  "design": "design.html",
+  "view": {
+    "State": ["Catch-up", "Approval needed", "Quiet / Empty"]
+  },
+  "notes": [
+    {
+      "lead": "Chat-first Wex card, pinned in the side menu",
+      "text": "Lives as a real zone card with a Shell toggle for raw CLI logs, anchored above feature cards in the side menu."
+    },
+    {
+      "lead": "Live pills, delivery receipts, and inline approvals",
+      "text": "Terminal mentions jump straight to cards, fan-outs track Ack/Queued states, and batch closes confirm in one click."
+    },
+    {
+      "lead": "Zero-token Standing Orders",
+      "text": "Spoken handoff triggers sit tucked under the fleet ribbon and run deterministically in Swift until they fire."
+    }
+  ]
+}

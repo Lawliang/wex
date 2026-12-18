@@ -1,0 +1,287 @@
+[
+  {
+    "n": 1,
+    "title": "When does Captain need your OK?",
+    "options": [
+      "Ask every time",
+      "Follow your brief",
+      "Decide everything"
+    ],
+    "pick": "Follow your brief",
+    "why": "Open requested terminals and route routine work alone. Recommend a design and proceed if delegated; ask on open choices.",
+    "detail": "Explicitly ask before spending money, deleting anything, pushing, publishing, merging into the main project, restarting the app, phone installs, benchmarks, or anything outside your Mac. Never quit Wex or work around a refusal. Installer alone runs installs and merges.",
+    "proof": [
+      "instead of asking me to send it word for word to that terminal, you should just be able to execute it on your own.",
+      "ok, i answered enough, for the rest, go with your recommendation."
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 2,
+    "title": "When you’re away",
+    "options": [
+      "Wait for you",
+      "Park just that step"
+    ],
+    "pick": "Park just that step",
+    "why": "Keep independent work moving. Collect every pending approval into one review table for when you return.",
+    "detail": "",
+    "proof": [
+      "show me the table at the end for one OK."
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 3,
+    "title": "Changing course mid-task",
+    "options": [
+      "Interrupt immediately",
+      "Wait for every change",
+      "Match the urgency"
+    ],
+    "pick": "Match the urgency",
+    "why": "Send warnings right away, queue small tweaks for a pause, and ask before interrupting unless you said stop.",
+    "detail": "A warning alone never stops work. A direct order from you to stop or pivot takes effect immediately.",
+    "proof": [
+      "instead of asking me to send it word for word to that terminal, you should just be able to execute it on your own."
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 4,
+    "title": "When you speak directly to a lead",
+    "options": [
+      "Five-minute lock",
+      "Latest instruction"
+    ],
+    "pick": "Latest instruction",
+    "why": "Check your latest relevant instruction before acting. A fixed timer could undo a lasting preference or stall a quick check.",
+    "detail": "",
+    "proof": [
+      "Keep the Astra terminal open while we're still working on this feature..."
+    ],
+    "guess": false,
+    "from": "Astra",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 5,
+    "title": "Which terminals can close?",
+    "options": [
+      "Close idle cards",
+      "Approve each one",
+      "Choose a batch"
+    ],
+    "pick": "Choose a batch",
+    "why": "Offer after the feature ends, with checkboxes showing what each terminal remembers. Recheck before closing.",
+    "detail": "“if no work remains, close this terminal” authorizes one close after a fresh check for unfinished work and context you want kept. Otherwise, show checkboxes. Keep the folders.",
+    "proof": [
+      "if no work remains, close this terminal",
+      "Keep the Astra terminal open while we're still working on this feature..."
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 6,
+    "title": "When Captain speaks first",
+    "options": [
+      "Pop up",
+      "Quiet menu dot",
+      "Only on request"
+    ],
+    "pick": "Quiet menu dot",
+    "why": "Post a real blocker, conflict, or promised result in chat and light one menu dot. Never steal focus.",
+    "detail": "",
+    "proof": [
+      "I never have to lose focus of the window I'm currently using."
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 7,
+    "title": "How Captain sounds",
+    "options": [
+      "Formal report",
+      "Brief and warm"
+    ],
+    "pick": "Brief and warm",
+    "why": "Three short lines in plain words. Explain why with cause, split dictated asks cleanly, and offer a safe move when saying no.",
+    "detail": "",
+    "proof": [
+      "I must understand every reply in under 7 seconds: what happened, and what's next.",
+      "Come on, bro, you know better than that."
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 8,
+    "title": "What stays in the conversation?",
+    "options": [
+      "Every update",
+      "One evolving reply"
+    ],
+    "pick": "One evolving reply",
+    "why": "Link terminal names, fold background detail, and update progress in place. Show one visual choice with a recommendation.",
+    "detail": "",
+    "proof": [
+      "you don't have to show me the before, just the after.",
+      "I'm a visual person. I don't want to read big blocks of text."
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 9,
+    "title": "A status strip above chat?",
+    "options": [
+      "Always",
+      "Only under strain",
+      "No strip"
+    ],
+    "pick": "No strip",
+    "why": "Skip extra bars. If the Mac slows down and you can help, light the same quiet menu dot and explain the fix in chat.",
+    "detail": "No second indicator and no permanent counters above the conversation.",
+    "proof": [
+      "just the queue is fine.",
+      "I never have to lose focus of the window I'm currently using."
+    ],
+    "guess": false,
+    "from": "Astra",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 10,
+    "title": "What can a promise do?",
+    "options": [
+      "Report only",
+      "Report or act as asked"
+    ],
+    "pick": "Report or act as asked",
+    "why": "Watch a condition and update in place. Hand off once to Installer only after fresh checks and only when you asked for it.",
+    "detail": "Silence or missing replies hold the handoff. Asking to be notified grants no authority to act.",
+    "proof": [
+      "ask the terminals if any pending work is still waiting to be pushed to install. if not, go ahead and install this batch."
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 11,
+    "title": "Where do you find Captain?",
+    "options": [
+      "Card only",
+      "Pinned helm and card",
+      "Pinned compass and card"
+    ],
+    "pick": "Pinned compass and card",
+    "why": "One pinned compass shortcut in your project menu opens the same chat card, with a quiet toggle for the raw terminal behind it.",
+    "detail": "At menu size, a compass needle stays crisp whereas a helm reads like a settings gear.",
+    "proof": [],
+    "guess": true,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 12,
+    "title": "How a correction sticks",
+    "options": [
+      "Save automatically",
+      "Review and save",
+      "Discuss every time"
+    ],
+    "pick": "Review and save",
+    "why": "Show the exact rule wording and scope right in chat. One tap saves it to this project, then checks the next job.",
+    "detail": "One-tap Save applies to this project's own memory. Shared team-wide rules require separate review before saving.",
+    "proof": [
+      "Isn't that a no-brainer? I expected more."
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 13,
+    "title": "When to show cost",
+    "options": [
+      "Always visible",
+      "On request"
+    ],
+    "pick": "On request",
+    "why": "Stay quiet with zero background spend while idle. Show usage when asked and ask before spending real money.",
+    "detail": "",
+    "proof": [
+      "What are the trade-offs and costs for this?"
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 14,
+    "title": "What ships first?",
+    "options": [
+      "Read-only catch-up",
+      "One project workflow",
+      "All projects"
+    ],
+    "pick": "One project workflow",
+    "why": "Upgrade the project manager seat: gather replies, verify tests, honor direct overrides, batch approvals, group installs, and review finished cards.",
+    "detail": "New terminal creation waits until supported, then follows the same opening rule above. Cross-project views wait for later.",
+    "proof": [
+      "chain work together so that it's captured in one install, and keep track of the tests so that they're all tested together.",
+      "implement this as simply as possible, without adding unnecessarily complex."
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  },
+  {
+    "n": 15,
+    "title": "Who should take this on?",
+    "options": [
+      "Reuse one lead",
+      "Always run both",
+      "Reuse or compare"
+    ],
+    "pick": "Reuse or compare",
+    "why": "By default, recommend whoever already holds the context. When asked, brief two agents independently and show what each missed.",
+    "detail": "",
+    "proof": [
+      "give me a summary of the work that you are contextually loaded with, so I know what work to assign you",
+      "have Gemini also design this in parallel",
+      "compare its result to yours and tell me what extra optimizations gemini picked up"
+    ],
+    "guess": false,
+    "from": "Blend",
+    "open": "",
+    "agreed": true
+  }
+]

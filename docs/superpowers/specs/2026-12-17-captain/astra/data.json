@@ -1,0 +1,32 @@
+{
+  "title": "UI design: Captain",
+  "width": 894,
+  "design": "design.html",
+  "view": {
+    "State": [
+      "Catch-up",
+      "Approval needed",
+      "Quiet"
+    ]
+  },
+  "notes": [
+    {
+      "lead": "One conversation per project",
+      "text": "The menu returns you to this card."
+    },
+    {
+      "lead": "Check a reply",
+      "text": "Tap a terminal name to read its last update."
+    },
+    {
+      "lead": "Keep a session",
+      "text": "Uncheck its name before closing the rest."
+    }
+  ],
+  "versions": [
+    {
+      "page": "index.v1.html"
+    }
+  ],
+  "changed": "Pinned Captain, overnight catch-up, tappable sources and selective closing"
+}

@@ -1,0 +1,56 @@
+{
+  "title": "UI design: Your Captain",
+  "notes": [
+    "Use More to try dictation, a correction or a request Captain must decline.",
+    "The reply changes as testing and installation finish.",
+    "All replies and actions are simulated. Switch views to start over."
+  ],
+  "states": [
+    {
+      "id": "catch-up",
+      "label": "Catch-up"
+    },
+    {
+      "id": "away",
+      "label": "Away"
+    },
+    {
+      "id": "close-a-batch",
+      "label": "Close a batch"
+    },
+    {
+      "id": "a-promise",
+      "label": "A promise"
+    },
+    {
+      "id": "quiet",
+      "label": "Quiet"
+    }
+  ],
+  "alternatives": [
+    {
+      "id": "captain",
+      "label": "Captain",
+      "width": 894,
+      "height": 612,
+      "radius": 13,
+      "rounds": [
+        {
+          "id": "r1",
+          "label": "Agreed design",
+          "file": "design.html",
+          "summary": "One project conversation with live replies and scoped approvals."
+        }
+      ]
+    }
+  ],
+  "themes": [
+    "dark"
+  ],
+  "sizes": [
+    {
+      "id": "default",
+      "label": "Default"
+    }
+  ]
+}
