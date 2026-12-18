@@ -1399,29 +1399,32 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    /// Select mode's pointer: a crosshair in the selection's color with a
-    /// dark edge, and a dashed box at its bottom right, the marquee's shape.
+    /// Select mode's pointer: the arrow, in the selection's color with a
+    /// dark edge, and a dashed box at its end, the marquee's shape.
     static let selectCursor: NSCursor = {
-        let side: CGFloat = 19, size = NSSize(width: 32, height: 32)
-        let image = NSImage(size: size, flipped: true) { _ in
-            let cross = NSBezierPath()
-            cross.move(to: NSPoint(x: side / 2, y: 2))
-            cross.line(to: NSPoint(x: side / 2, y: side - 2))
-            cross.move(to: NSPoint(x: 2, y: side / 2))
-            cross.line(to: NSPoint(x: side - 2, y: side / 2))
-            cross.lineCapStyle = .round
-            let box = NSBezierPath(roundedRect: NSRect(x: 15, y: 15, width: 15, height: 12), xRadius: 2, yRadius: 2)
+        let image = NSImage(size: NSSize(width: 30, height: 32), flipped: true) { _ in
+            let arrow = NSBezierPath()
+            arrow.move(to: NSPoint(x: 2, y: 2))
+            for (x, y) in [(2, 19), (6.5, 15), (9.5, 22), (12.5, 20.7), (9.5, 14), (15, 14)] {
+                arrow.line(to: NSPoint(x: x, y: y))
+            }
+            arrow.close()
+            arrow.lineJoinStyle = .round
+            CanvasSelectionView.color.setFill()
+            arrow.fill()
+            CanvasSelectionView.ink.setStroke()
+            arrow.lineWidth = 1.5
+            arrow.stroke()
+            let box = NSBezierPath(roundedRect: NSRect(x: 15, y: 19, width: 13, height: 10), xRadius: 2, yRadius: 2)
             for (color, width) in [(CanvasSelectionView.ink, CGFloat(4)), (CanvasSelectionView.color, 2)] {
                 color.setStroke()
-                cross.lineWidth = width
-                cross.stroke()
                 box.lineWidth = width
                 box.setLineDash(width > 2 ? [] : [3, 2], count: width > 2 ? 0 : 2, phase: 0)
                 box.stroke()
             }
             return true
         }
-        return NSCursor(image: image, hotSpot: NSPoint(x: side / 2, y: side / 2))
+        return NSCursor(image: image, hotSpot: NSPoint(x: 2, y: 2))
     }()
 
     /// The crosshair with New Zone's icon on a white tag at its bottom right.
