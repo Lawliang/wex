@@ -55,6 +55,22 @@ struct CanvasArrowsTests {
         #expect(CanvasArrows.width(name: "Ada", title: String(repeating: "long ", count: 40)) == CanvasArrows.maxWidth)
     }
 
+    @Test func onlyARoyalGetsATabAndItCountsItsWaitingHelpers() {
+        let royal = UUID(), helper = UUID(), helper2 = UUID(), other = UUID(), orphan = UUID(), gone = UUID()
+        let parents = [helper.uuidString: royal.uuidString, helper2.uuidString: royal.uuidString,
+                       orphan.uuidString: gone.uuidString]
+        let open: Set = [royal, helper, helper2, other, orphan]
+        // The royal's tab shows though only its helpers wait, at the first helper's place in line.
+        let tabs = CanvasArrows.royals([helper, other, helper2, orphan], parents: parents, open: open)
+        #expect(tabs.map(\.royal) == [royal, other, orphan])
+        #expect(tabs.map(\.helpers) == [2, 0, 0])
+        #expect(CanvasArrows.royals([royal, helper], parents: parents, open: open).map(\.helpers) == [1])
+    }
+
+    @Test func aHelperCountWidensTheTab() {
+        #expect(CanvasArrows.width(name: "Ada", title: "Fix login", helpers: 2) > CanvasArrows.width(name: "Ada", title: "Fix login"))
+    }
+
     @Test func zoomScalesWhereTheCardIsFromTheMiddle() throws {
         // At 50% the view shows twice as much: a card just off the right at
         // 100% is on screen.

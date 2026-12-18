@@ -29,22 +29,32 @@ extension CanvasController {
 
     /// The cards whose terminals wait on you, oldest first, for the arrows
     /// at the canvas's edges; none unless Notifications is set to Arrows.
+    /// A helper's wait shows on its royal's arrow, as a count.
     func arrowTargets() -> [CanvasArrows.Target] {
         guard NotificationPreferences.shared.showsArrows else { return [] }
-        return waits.order.compactMap { pane in
-            guard let card = cards.first(where: { $0.surfaceTree.contains { $0.id == pane } }),
-                  let frame = model.card(card.id)?.frame else { return nil }
-            if !LosttyEdition.current.isCore, let surface = card.surfaceTree.first(where: { $0.id == pane }) {
-                // Orca: the arrow says what the card's header says for that terminal.
-                return CanvasArrows.Target(pane: pane, frame: frame, name: nil,
-                                           title: OrcaStack.title(of: surface, canvas: self),
-                                           tint: zoneTint(of: frame))
-            }
-            let title = headerTitle(ofPane: pane)
-            return CanvasArrows.Target(pane: pane, frame: frame, name: title?.agent,
-                                       title: title?.topic,
+        let open = Set(cards.flatMap { $0.surfaceTree.map(\.id) })
+        let royals = CanvasArrows.royals(waits.order, parents: SpawnCap.shared.parents, open: open)
+        return royals.compactMap { pane, helpers in
+            var target = arrowTarget(pane)
+            target?.helpers = helpers
+            return target
+        }
+    }
+
+    /// The arrow for pane `pane`: its card's frame, name and title.
+    private func arrowTarget(_ pane: UUID) -> CanvasArrows.Target? {
+        guard let card = cards.first(where: { $0.surfaceTree.contains { $0.id == pane } }),
+              let frame = model.card(card.id)?.frame else { return nil }
+        if !LosttyEdition.current.isCore, let surface = card.surfaceTree.first(where: { $0.id == pane }) {
+            // Orca: the arrow says what the card's header says for that terminal.
+            return CanvasArrows.Target(pane: pane, frame: frame, name: nil,
+                                       title: OrcaStack.title(of: surface, canvas: self),
                                        tint: zoneTint(of: frame))
         }
+        let title = headerTitle(ofPane: pane)
+        return CanvasArrows.Target(pane: pane, frame: frame, name: title?.agent,
+                                   title: title?.topic,
+                                   tint: zoneTint(of: frame))
     }
 
     /// The cards holding `panes` flash twice: you've reached the one its

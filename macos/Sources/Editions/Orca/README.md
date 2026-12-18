@@ -160,6 +160,10 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   helper, and closes it only when the feature is done, with
   `wex +close-terminal '<id>'`; the tab goes with it. The command only closes the caller's own helpers, and not while one
   is still working.
+- **Only royals get edge pills.** A helper that finishes and waits on you
+  gets no pill at the window's edge of its own: its royal's pill shows
+  instead, with "+2" for two waiting helpers, whether the royal itself
+  waits or not. Click it to go to the royal.
 - **Helpers share their royal's card.** When an agent opens a helper for
   its own work, the helper doesn't get a card of its own: it joins the
   royal's card. That's when the helper's folder is in the same worktree as
