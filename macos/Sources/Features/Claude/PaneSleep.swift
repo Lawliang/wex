@@ -1,9 +1,9 @@
 #if os(macOS)
 import Foundation
 
-/// What sleep keeps of a pane's Claude while it's gone: enough to resume
-/// the same conversation under the same name, and for the hooks
-/// (`+claude-state tool`) to know a SendMessage's target sleeps.
+/// What sleep keeps of a pane's agent (Claude, Codex or Gemini) while it's
+/// gone: enough to resume the same conversation under the same name, and for
+/// the hooks (`+claude-state tool`) to know a SendMessage's target sleeps.
 struct SleepingAgent: Codable, Equatable {
     let pane: UUID
     /// The conversation's id, a UUID.
@@ -15,10 +15,17 @@ struct SleepingAgent: Codable, Equatable {
     let folder: String
     /// The model it was on, as `--model` takes it.
     var model: String?
+    /// Which agent: a `HookAgent` raw value; none, as saved before Codex and Gemini slept, is Claude.
+    var agent: String?
+
+    var kind: HookAgent { agent.flatMap(HookAgent.init(rawValue:)) ?? .claude }
 
     /// Typed at the pane's shell prompt to wake it.
     var resumeCommand: String {
         let quote = Ghostty.Shell.quote
+        guard kind == .claude else {
+            return "cd \(quote(folder)) && " + AgentLaunchFlags.resumeLine(agent: kind, id: quote(sessionId), flags: [])
+        }
         let flag = model.flatMap { PaneConversation.isModel($0) ? " --model \(quote($0))" : nil } ?? ""
         return "cd \(quote(folder)) && claude --resume \(quote(sessionId)) --name \(quote(name))" + flag
     }
@@ -80,7 +87,7 @@ struct SleepCandidate: Equatable {
     /// stays up for the next message, and only time the Mac was awake
     /// counts.
     func qualifies(now: Date, minutes: Int) -> Bool {
-        guard minutes > 0, agent == .claude, let idleSince,
+        guard minutes > 0, agent != nil, let idleSince,
               !working, !asking, !tasks, !keptAwake, !guardWaiting, !focused, !onPhone, !deliveryWaiting else { return false }
         if let wokenByWork, now.timeIntervalSince(wokenByWork) < SleepSignals.afterWork { return false }
         let wait = asksOwner ? max(minutes, SleepSignals.askingMinutes) : minutes
@@ -98,8 +105,9 @@ struct SleepCandidate: Equatable {
 final class PaneSleep: ObservableObject {
     /// What sleep does to a pane, so tests can stand in for the terminals.
     struct Hands {
-        /// Types `/exit` into the pane's idle Claude; false when it can't.
-        var exit: @MainActor (UUID) -> Bool
+        /// Types `/exit` into the pane's idle agent (Claude, Codex and Gemini all take it); false
+        /// when it can't.
+        var exit: @MainActor (SleepingAgent) -> Bool
         /// Types the resume at the pane's shell prompt; false when the pane
         /// isn't at its shell (Claude still runs there, or it's gone).
         var resume: @MainActor (SleepingAgent) -> Bool
@@ -137,7 +145,7 @@ final class PaneSleep: ObservableObject {
     /// Puts an awake pane's Claude to sleep.
     func fallAsleep(_ agent: SleepingAgent) {
         let pane = agent.pane
-        guard phases[pane] == nil, hands.exit(pane) else { return }
+        guard phases[pane] == nil, hands.exit(agent) else { return }
         set(.fallingAsleep(agent), for: pane)
         hands.schedule(Self.exitTimeout) { [weak self] in
             guard let self, phases[pane] == .fallingAsleep(agent) else { return }
@@ -212,10 +220,10 @@ final class PaneSleep: ObservableObject {
 @MainActor
 extension PaneSleep.Hands {
     static var app: PaneSleep.Hands { PaneSleep.Hands(
-        exit: { pane in
-            guard let view = PaneTyping.surface(pane) else { return false }
+        exit: { agent in
+            guard let view = PaneTyping.surface(agent.pane) else { return false }
             // Taken before the exit shows: the cover keeps the terminal as it was.
-            SleepSnapshots.shots[pane] = SleepSnapshots.take(view)
+            SleepSnapshots.shots[agent.pane] = SleepSnapshots.take(view)
             return TicketDelivery.type("/exit", into: view)
         },
         resume: { agent in

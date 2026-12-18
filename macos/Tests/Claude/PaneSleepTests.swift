@@ -23,10 +23,12 @@ struct SleepCandidateTests {
         #expect(!idle(minutes: 600).qualifies(now: now, minutes: 0))
     }
 
-    @Test func onlyClaudeSleeps() {
-        var codex = idle(minutes: 60)
-        codex.agent = .codex
-        #expect(!codex.qualifies(now: now, minutes: 20))
+    @Test func claudeCodexAndGeminiSleepAPaneWithNoAgentDoesnt() {
+        for kind in [HookAgent.claude, .codex, .agy] {
+            var candidate = idle(minutes: 60)
+            candidate.agent = kind
+            #expect(candidate.qualifies(now: now, minutes: 20))
+        }
         var none = idle(minutes: 60)
         none.agent = nil
         #expect(!none.qualifies(now: now, minutes: 20))
@@ -67,8 +69,8 @@ struct PaneSleepTests {
     func makeSleep() -> PaneSleep {
         let terminals = self.terminals
         return PaneSleep(url: url, hands: PaneSleep.Hands(
-            exit: { pane in
-                terminals.exits.append(pane)
+            exit: { agent in
+                terminals.exits.append(agent.pane)
                 return terminals.exitWorks
             },
             resume: { agent in
@@ -81,6 +83,18 @@ struct PaneSleepTests {
 
     func saved() throws -> [SleepingAgent] {
         try JSONDecoder().decode([SleepingAgent].self, from: Data(contentsOf: url))
+    }
+
+    @Test func codexAndGeminiResumeTheirOwnWay() {
+        var codex = agent
+        codex.agent = HookAgent.codex.rawValue
+        #expect(codex.resumeCommand == "cd '/Users/me/My Repo' && codex -c disable_paste_burst=true "
+            + "-c check_for_update_on_startup=false resume 0F8C2A5E-1B2C-4D3E-8F90-A1B2C3D4E5F6")
+        var gemini = agent
+        gemini.agent = HookAgent.agy.rawValue
+        #expect(gemini.resumeCommand == "cd '/Users/me/My Repo' && agy --conversation 0F8C2A5E-1B2C-4D3E-8F90-A1B2C3D4E5F6")
+        // Saved before Codex and Gemini slept: Claude.
+        #expect(agent.resumeCommand.contains("claude --resume"))
     }
 
     @Test func fallingAsleepTypesExitAndVeilsThePane() {
