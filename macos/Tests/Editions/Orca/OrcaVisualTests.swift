@@ -32,6 +32,30 @@ struct OrcaVisualTests {
         #expect(OrcaVisual.page(html.path, home: folder.path) == nil)
     }
 
+    @Test func savedPageInALinkedFolderCanNavigateToItselfAndSiblingFrames() throws {
+        let html = try page("chart.html")
+        let sibling = try page("frame.html")
+        let alias = folder.appendingPathComponent("alias")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: folder)
+        let saved = alias.appendingPathComponent("chart.html")
+        #expect(OrcaVisual.page(saved.path) == html.resolvingSymlinksInPath().standardizedFileURL)
+        #expect(OrcaVisual.allows(saved, page: saved))
+        #expect(OrcaVisual.allows(html, page: saved))
+        #expect(OrcaVisual.allows(sibling, page: saved, mainFrame: false))
+        #expect(!OrcaVisual.allows(sibling, page: saved))
+        #expect(!OrcaVisual.allows(folder.deletingLastPathComponent(), page: saved, mainFrame: false))
+    }
+
+    @Test func folderAliasesAndEscapingFramesAreChecked() throws {
+        let html = try page("chart.html")
+        let alias = folder.appendingPathComponent("alias")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: folder)
+        #expect(OrcaVisual.page(alias.appendingPathComponent("chart.html").path, home: folder.path) == nil)
+        let outside = folder.appendingPathComponent("outside")
+        try FileManager.default.createSymbolicLink(at: outside, withDestinationURL: folder.deletingLastPathComponent())
+        #expect(!OrcaVisual.allows(outside, page: html, mainFrame: false))
+    }
+
     @Test func thePageMayGoNowhereButItselfAndFramesItsFolder() {
         let page = URL(fileURLWithPath: "/tmp/v/chart.html")
         #expect(OrcaVisual.allows(URL(fileURLWithPath: "/tmp/v/chart.html"), page: page))

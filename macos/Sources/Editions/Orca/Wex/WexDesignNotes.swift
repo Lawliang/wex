@@ -17,6 +17,10 @@ final class WexDesignNotes: ObservableObject {
         /// The words under the box when it was drawn. The box shows only while they're under it again,
         /// so it hides when the design switches to another tab, state or alternative. Nil: always shown.
         var seen: String?
+
+        var valid: Bool {
+            [x, y, w, h].allSatisfy { $0.isFinite && Int(exactly: $0.rounded(.towardZero)) != nil }
+        }
     }
 
     /// `__wexUnder(x, y, w, h)`: the words of the part of the page under a box (in the window's own
@@ -45,7 +49,8 @@ final class WexDesignNotes: ObservableObject {
 
     init(page: URL) {
         self.page = page
-        notes = (try? Data(contentsOf: Self.file(for: page))).flatMap { try? JSONDecoder().decode([Note].self, from: $0) } ?? []
+        notes = BoundedFile.read(Self.file(for: page), limit: 8 * 1024 * 1024)
+            .flatMap { try? JSONDecoder().decode([Note].self, from: $0) }?.filter(\.valid) ?? []
     }
 
     static func file(for page: URL) -> URL {
@@ -53,6 +58,7 @@ final class WexDesignNotes: ObservableObject {
     }
 
     func save(_ note: Note) {
+        guard note.valid else { return }
         notes.append(note)
         draft = nil
         write()
@@ -64,7 +70,9 @@ final class WexDesignNotes: ObservableObject {
     }
 
     private func write() {
-        if let data = try? JSONEncoder().encode(notes) { try? data.write(to: Self.file(for: page)) }
+        let url = Self.file(for: page)
+        guard (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) == nil else { return }
+        if let data = try? JSONEncoder().encode(notes) { try? data.write(to: url, options: .atomic) }
         redraw()
     }
 
@@ -112,7 +120,7 @@ final class WexDesignNotes: ObservableObject {
         guard !notes.isEmpty, let file else {
             return head + " No notes: the same brief, a completely fresh take."
         }
-        let marks = notes.enumerated().map { index, note in
+        let marks = notes.filter(\.valid).enumerated().map { index, note in
             "\(note.keep ? "keep" : "change") #\(index + 1) (box at \(Int(note.x)),\(Int(note.y)), "
                 + "\(Int(note.w))×\(Int(note.h)) px): \(note.text.replacingOccurrences(of: "\n", with: " "))"
         }
@@ -185,9 +193,10 @@ final class WexMarkLayer: NSView {
                       let width = parts[2] as? Double, width > 0 else { return }
                 let scale = view / width
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                self.notes?.draft = .init(x: box.minX / scale + scrollX, y: box.minY / scale + scrollY,
-                                          w: box.width / scale, h: box.height / scale, text: "", keep: false,
-                                          seen: parts[3] as? String)
+                let draft = WexDesignNotes.Note(x: box.minX / scale + scrollX, y: box.minY / scale + scrollY,
+                                                w: box.width / scale, h: box.height / scale, text: "", keep: false,
+                                                seen: parts[3] as? String)
+                if draft.valid { self.notes?.draft = draft }
             }
         }
     }

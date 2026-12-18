@@ -1,163 +1,171 @@
-<p>
-  <img src="images/lostty/mascot-sleeping.png" alt="Wex's mascot, a pink axolotl, fast asleep" width="200">
-</p>
+<div align="center">
 
-# Wex — Leave Your Desk, Not Your Terminal
+<br>
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![Platforms: macOS and iOS](https://img.shields.io/badge/platforms-macOS%20%7C%20iOS-lightgrey)](#getting-started)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/wex/wordmark-dark.svg">
+  <img alt="wex" src="images/wex/wordmark-light.svg" width="160">
+</picture>
 
-The terminal I use every day to run Claude Code and Codex — on my Mac, and on my iPhone when I walk away from it. Formerly Lostty.
+### One canvas for all your coding agents.
 
-Coding agents work best when you let them run. The trouble is, they don't run for long before they need you. They stop to ask for permission, or to ask a question, and then they wait. If you've stepped away, they wait for a long time.
+Run **Claude Code**, **Codex** and **Gemini** side by side on your Mac.<br>
+See which one needs you. Answer it from your desk, or from your iPhone.
 
-Screen sharing puts a tiny Mac on your phone that you have to pinch and squint at. A plain SSH app gets you a shell, but no idea which of your ten terminals actually needs you.
+[![License: MIT](https://img.shields.io/badge/license-MIT-3FB27F?style=flat-square)](LICENSE)
+[![macOS and iOS](https://img.shields.io/badge/platform-macOS%20%7C%20iOS-211E26?style=flat-square)](#get-started)
+[![Built on Ghostty](https://img.shields.io/badge/engine-Ghostty-4C8DF6?style=flat-square)](https://ghostty.org)
 
-Wex is a fast, native Mac terminal with an iPhone app built for exactly this. Every terminal keeps running on your Mac. Your phone shows you which one needs you, and you answer it right there. Then the phone goes back in your pocket.
+[Get started](#get-started) · [What it does](#see-every-agent-at-once) · [iPhone](#leave-your-desk-not-your-terminals) · [Get help](SUPPORT.md)
 
-<p>
-  <img src="images/lostty/phone-terminals.png" alt="The Wex iPhone app listing four terminals: one waiting on you, one with Claude working, one ready and one idle" width="280">
-  &nbsp;&nbsp;
-  <img src="images/lostty/phone-welcome.png" alt="The Wex iPhone app's welcome screen: three steps to pair with your Mac" width="280">
-</p>
+<br>
 
-## Getting Started
+<img src="images/wex/hero.png" alt="The Wex Mac app: a dotted canvas with terminal cards grouped into colored zones, a side menu counting what waits and what works, and a map of the whole canvas" width="100%">
 
-**You'll need:** a Mac on macOS 14 or later, and an iPhone on iOS 17 or later with its cable. The iPhone app also needs Xcode 26 (macOS 15 or later) and a free [Apple Account](https://account.apple.com).
+</div>
 
-### On your Mac
+## Why Wex
 
-<details>
-<summary><strong>1. Download Wex</strong></summary>
+One coding agent fits in a tab. Ten don't.
 
-[Download Wex](https://github.com/Lawliang/wex/releases/latest/download/Wex.dmg), open it, and drag **Wex** to **Applications**. Then open Wex from Applications.
+Once you run agents across projects and worktrees, you lose track: which one is working, which one has sat on a permission prompt for twelve minutes, and what you asked it an hour ago.
 
-Wex checks for updates once a day and asks before installing one. Installing an update keeps your terminals.
+Wex puts every terminal on one canvas, tells you in plain words what each agent is doing, and brings the one that needs you to the front. It's a native Mac app on [Ghostty](https://ghostty.org)'s terminal engine, with an iPhone app for when you walk away.
 
-</details>
+## See every agent at once
 
-### On your iPhone
+Every terminal is a card on the canvas. Group cards into colored **zones**, one per project or feature. Zoom out to see everything, or click the map in the side menu to jump across.
 
-<details>
-<summary><strong>2. Install Xcode 26 and sign in</strong></summary>
+- **The side menu counts for you.** Each zone shows how many terminals wait, how many work and how many are open.
+- **<kbd>⌃</kbd><kbd>⌘</kbd><kbd>J</kbd> jumps to whoever needs you.** Permission requests first, then failures, then the longest wait.
+- **A new card in one popup.** <kbd>⌘</kbd><kbd>T</kbd>, pick a folder, an agent (Claude, Codex, Gemini or a shell), and press Return.
+- **Tidy in one click.** Arrange a zone, or all of them, into rows, columns or a grid. <kbd>⌘</kbd><kbd>Z</kbd> puts it back.
 
-Get Xcode from the [App Store](https://apps.apple.com/app/xcode/id497799835) and open it once. Then **Xcode → Settings → Accounts**, click **+**, and sign in with your Apple Account. You'll also need [Homebrew](https://brew.sh).
+## Every card tells you where it stands
 
-</details>
+<img src="images/wex/feature-card.png" alt="One Wex terminal card with its parts labeled: smoke in the header while the agent works, helper rows, the pinned task, a plain-words status line, background tasks and the bottom bar" width="100%">
 
-<details>
-<summary><strong>3. Install the app</strong></summary>
+- **It says why it stopped.** "Needs your OK", "Has a question", "Failed" or "Ready for response". Never just a blinking cursor.
+- **Your request stays pinned.** The card keeps what you asked, in a few words, across restarts.
+- **A quiet light dims.** No news for 30 minutes and the card says so, instead of pretending it's done.
+- **Helpers share the card.** When an agent opens a helper in the same worktree, it joins the card as a row. Click a row to see its terminal.
 
-Plug your iPhone into the Mac, unlock it, and tap **Trust**. Then, in Terminal:
+## Race agents on one prompt
+
+<img src="images/wex/feature-race.png" alt="Three agents racing the same prompt side by side in one zone, each card showing lines added and removed, with a Keep This One menu on the winner" width="100%">
+
+**+ → Race…** sends one prompt to 2 to 5 agents. Each works in its own Git worktree, side by side in a new zone, and each card shows the lines it added and removed. Right-click the best one and choose **Keep This One**. Wex asks before it throws the others away.
+
+## Talk to any agent. Ask across all of them.
+
+<img src="images/wex/feature-voice-ask.png" alt="Left: dictating a prompt into a terminal with the backtick key. Right: asking what's waiting across every terminal and ticket" width="100%">
+
+- **Press <kbd>`</kbd> and talk.** Your words show in the terminal and send when you pause. <kbd>Esc</kbd> throws them away. It all runs on your Mac.
+- **Search or ask.** Find a terminal by name, or ask a question across your open terminals and tickets. The answer links to each card it mentions.
+
+## Tickets, crews and review
+
+<img src="images/wex/feature-tickets.png" alt="A ticket board with Queued, Working, Review and Blocked columns beside a diff with a note on one line" width="100%">
+
+- **A ticket board per feature.** A manager agent hands tickets to other agents and hears back when one is ready for review or blocked.
+- **Order and repeats.** A ticket can wait for another (`--after TB-6`), or repeat hourly, daily, on weekdays or weekly.
+- **Honest handoffs.** An agent that stops without reporting gets a "Stopped" chip. Wex never types into an agent for you.
+- **Review on the canvas.** Open a card's diff beside it, leave notes on lines, and drag the notes onto any agent's card to send them.
+
+## Leave your desk, not your terminals
+
+<img src="images/wex/feature-phone.png" alt="The Wex iPhone app: a list of terminals with the ones that need you first, Yes and No buttons on a permission request, and a live terminal" width="100%">
+
+Every terminal keeps running on your Mac. The iPhone app opens the same session: same output, same prompt, same half-typed command.
+
+- **The one that needs you is first.** Waiting terminals sort to the top, with the reason.
+- **Yes, No or a quick reply.** Answer a permission request without opening the terminal.
+- **Start something new.** Tap **+**, pick a folder on your Mac, choose Claude, Codex or a shell.
+- **Stay Awake.** Your Mac stays reachable with the lid closed, and turns that off itself at a battery floor.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/wex/diagram-phone-dark.svg">
+  <img alt="How the phone reaches the Mac: SSH, with a key that never leaves the phone, through your own Tailscale network, straight to the Mac. No Wex server." src="images/wex/diagram-phone-light.svg" width="100%">
+</picture>
+
+Your phone talks to your Mac directly, over SSH, inside your own [Tailscale](https://tailscale.com) network. **There is no Wex server.** The phone's SSH key never leaves the phone.
+
+<sub>The pictures above are illustrations drawn from Wex's real layout and colors, with example projects.</sub>
+
+## Get started
+
+<!-- RELEASE: once a release exists, put the Mac download link here, above the build steps. -->
+
+**You'll need** a Mac on macOS 15 or later, [Xcode 26](https://apps.apple.com/app/xcode/id497799835) (open it once) and [Homebrew](https://brew.sh).
+
+### 1. Build Wex on your Mac
 
 ```sh
 git clone https://github.com/Lawliang/wex.git
 cd wex
 macos/setup.sh --tools-only
-macos/install-phone.sh
+macos/install.sh
+open /Applications/Wex.app
 ```
 
-The first time, the phone may ask you to:
+`setup.sh --tools-only` installs what the build needs (Zig, tmux, the Metal toolchain) and may ask for your password. `install.sh` builds Wex Beta, the build this page shows, into Applications.
 
-- turn on **Settings → Privacy & Security → Developer Mode** (the phone restarts);
-- trust your Apple Account in **Settings → General → VPN & Device Management**.
+Press <kbd>⌘</kbd><kbd>T</kbd>, pick a folder and an agent you've already installed and signed in to, and follow the prompt to connect its hooks.
 
-Then run `macos/install-phone.sh` again.
-
-**With a free Apple Account,** the app stops opening after 7 days. Run `macos/install-phone.sh` again to renew it. A paid developer account makes it last a year.
-
-</details>
-
-### Pair them
+To update: `git pull`, run `macos/install.sh` again, then choose **Restart to Update** in Wex's menu bar. Your terminals stay open.
 
 <details>
-<summary><strong>4. Install Tailscale on both</strong></summary>
+<summary><strong>2. Put Wex on your iPhone</strong> (optional)</summary>
 
-Install [Tailscale](https://tailscale.com/download) on the Mac and the iPhone, and sign in to both with the same account.
+<br>
 
-**Why Tailscale?** Your phone talks to your Mac directly, over SSH, inside your own private Tailscale network. There's no Wex server in the middle. There isn't one. And the phone's SSH key never leaves the phone.
+You'll need an iPhone on iOS 17 or later, its cable, and a free [Apple Account](https://account.apple.com).
+
+1. In **Xcode → Settings → Accounts**, click **+** and sign in with your Apple Account.
+2. Plug in the iPhone, unlock it, tap **Trust**, then run:
+
+   ```sh
+   macos/install-phone.sh
+   ```
+
+3. The first time, the phone may ask you to turn on **Settings → Privacy & Security → Developer Mode** (it restarts), and to trust your account in **Settings → General → VPN & Device Management**. Then run the script again.
+
+With a free Apple Account the app stops opening after 7 days; run the script again to renew it. A paid developer account makes it last a year.
 
 </details>
 
 <details>
-<summary><strong>5. Pair</strong></summary>
+<summary><strong>3. Pair them</strong> (optional)</summary>
 
-On the Mac, open **Wex → Phone Access…** and fix any row without a ✓. Each row says what to click. Then click **Pair a Phone…**, and on the iPhone open Wex, tap **Pair with Mac** and scan the code. Click **Allow** on the Mac.
+<br>
 
-If you'd rather set up the Mac by hand, the steps Phone Access automates are in [docs/lostty-mobile-host-setup.md](docs/lostty-mobile-host-setup.md).
+1. Install [Tailscale](https://tailscale.com/download) on the Mac and the iPhone, and sign in to both with the same account.
+2. On the Mac, open **Wex → Phone Access…** and fix any row without a ✓. Each row says what to click.
+3. Click **Pair a Phone…**. On the iPhone, open Wex, tap **Pair with Mac** and scan the code. Click **Allow** on the Mac.
+
+More in [Wex on your iPhone](docs/phone-access.md), or set the Mac up [by hand](docs/phone-host-setup.md).
 
 </details>
 
-### That's it. Go take a walk.
+## Security
 
-Your phone reaches the Mac while it's awake and Wex is open. To keep it reachable with the lid closed, see [Wex on your iPhone](docs/lostty-mobile-phone-access.md).
+- Text a terminal shows (a log, a web page, a file) can't control Wex. The app acts only on commands signed by its own `wex` command.
+- A project's `.wex/setup` script runs only after you've seen and approved it, and asks again when it changes.
+- Found a problem? [Report it privately](SECURITY.md).
 
-## Why Wex Exists
+## Built on Ghostty
 
-I built Wex to fix the things that kept going wrong whenever I left an agent running and walked away.
+Wex is built on [Ghostty](https://ghostty.org), the fast, native terminal by Mitchell Hashimoto and the Ghostty contributors. Every character you see is drawn by Ghostty's engine. Wex adds the canvas, the agents and the iPhone on top.
 
-### #1: The Agent Stopped, And I Didn't Know
+If you love how fast Wex feels, that's Ghostty. [Go give it a star](https://github.com/ghostty-org/ghostty).
 
-**The Problem**: You start Claude on something big. You go make a coffee. Twenty minutes later you come back, and it's been sitting on a permission prompt for nineteen of them.
+## More
 
-**The Fix**: Wex knows what every terminal is doing. Your phone sorts them into **Waiting on you**, **Working**, **Ready** and **Idle**, so the one that needs you is always first. Tap in, answer, and Claude carries on. Anything that waited on you while you were busy lands in the inbox under the bell.
-
-The axolotl tells you at a glance, too. It has a prompt for eyes (`>` and a blinking `—` cursor):
-
-<table>
-  <tr>
-    <td align="center"><img src="images/lostty/mascot-waiting-on-you.png" alt="The axolotl waving for attention" width="110"><br><sub>Waiting on you</sub></td>
-    <td align="center"><img src="images/lostty/mascot-ready.png" alt="The axolotl standing ready" width="110"><br><sub>Ready</sub></td>
-    <td align="center"><img src="images/lostty/mascot-sleeping.png" alt="The axolotl asleep" width="110"><br><sub>Idle</sub></td>
-  </tr>
-</table>
-
-### #2: My Phone Got A Tiny, Useless Mac
-
-**The Problem**: Screen sharing works, technically. But you're pinching around a 27-inch screen on a 6-inch phone, and typing into it is miserable.
-
-**The Fix**: Wex's phone app is a real terminal. It opens the same session that's running on your Mac: same output, same prompt, same half-typed command. Come back to your Mac and carry on. Nothing restarts.
-
-The keyboard is made for it, too. A tap that lands in the gap between two keys types the nearest one, instead of nothing.
-
-> [!TIP]
-> Turn on **Stay Awake** in Wex's menu bar before you leave:
->
-> - Your Mac **keeps working with the lid closed**, even on battery
-> - If its Wi-Fi drops, it **hops onto your iPhone's hotspot**, so you can still reach it
-
-### #3: Ten Terminals, All The Same Black Box
-
-**The Problem**: Once you've got a few agents going, every terminal looks the same. Sooner or later, you type into the wrong one.
-
-**The Fix** is skins. Each project gets its own colors and texture, and the terminal changes to match when you move into a project. Pick from twelve built-in skins, or make your own. Your phone shows the same colors, so the list reads at a glance.
-
-Each terminal also says what Claude is doing right now, in plain words, like _Editing App.swift_, with its live _✳ Working…_ line. And a soft glow traces the window while Claude works, so you can tell from across the room.
-
-### #4: Starting Anything Meant Going Back To My Desk
-
-**The Problem**: You're out, and you think of the next thing. Now you either wait until you're back, or you go back.
-
-**The Fix**: Tap **+** on your phone and pick a project folder on your Mac (browse for it, or search). Choose what starts there: Claude, Codex or a plain shell, and which model. It opens on your Mac and on your phone at the same time.
-
-### Summary
-
-Agents are good enough now to keep working while you're gone. Wex is my attempt at making "gone" actually work: you leave, and your terminals come with you. Enjoy.
-
-## Built On Ghostty
-
-Wex started from [Ghostty](https://ghostty.org), the fast, native terminal by Mitchell Hashimoto and the Ghostty contributors. Every character you see is drawn by Ghostty's engine, which does the hard part quickly and correctly. Wex adds the Mac and iPhone side on top.
-
-If you love how fast Wex feels, that's Ghostty. Go give it a star.
-
-## Reference
-
-- **[SKINS.md](SKINS.md)**: The twelve built-in skins, project skins, and how to make your own.
-- **[Wex on your iPhone](docs/lostty-mobile-phone-access.md)**: How pairing works, and what Phone Access sets up on your Mac.
-- **[Manual Mac setup](docs/lostty-mobile-host-setup.md)**: The steps Phone Access automates, for setting up by hand.
-- **[UPGRADING.md](UPGRADING.md)**: Merging a new Ghostty release into Wex.
-- **[CONTRIBUTING.md](CONTRIBUTING.md)**: Build, test and debug Wex, report bugs and send changes. Start here if you want to change something.
+- **[Skills](skills/README.md)**: what Wex teaches Claude Code and Codex, such as opening a helper terminal.
+- **[Contributing](CONTRIBUTING.md)**: build, test and debug Wex, report a bug, send a change.
+- **[Support](SUPPORT.md)**: when a build fails or the phone can't connect.
+- **[Upgrading](UPGRADING.md)**: merging a new Ghostty release into Wex.
 
 ## License
 
-MIT, like Ghostty before it. See [LICENSE](LICENSE).
+MIT, like Ghostty before it. See [LICENSE](LICENSE). Wex was called Lostty until December 2026.

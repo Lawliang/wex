@@ -69,6 +69,7 @@ struct PhoneAccessView: View {
                                 }
                                 .buttonStyle(.lostty(.quiet))
                                 Button("Remove") { store.remove(phone) }.buttonStyle(.lostty(.quietDanger))
+                                    .help("Blocks new logins with this key. Existing SSH connections stay open.")
                             }
                             .padding(12)
                         }

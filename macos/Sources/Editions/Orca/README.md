@@ -94,7 +94,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   at the top), Agent (Claude, Codex, Gemini, Shell) and Job (only Feature for now,
   the label its row shows).
   The most recent folder, Claude and Feature are lit, so Return starts at
-  once. Type "co hu /fea" for Codex in hustleberry on a feature (the
+  once. Type "co ce /fea" for Codex in cedar on a feature (the
   agent's name counts once a space follows it). Clicks, ↑↓, 1–4 and Tab
   light a choice; Return, Start or a double-click on a folder starts it.
   Esc clears what's typed, then cancels the new card. Typing widens the
@@ -120,6 +120,18 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   Backtick again sends at once, Esc throws it away. It all runs on this Mac.
   After an update, voice takes about a minute to get ready; it starts when
   Wex does, and says so if you talk before then.
+- **Wex View (trial).** Right-click a card's header and choose Wex View
+  (Trial): its Claude shows as a conversation instead of the terminal.
+  Your messages in bubbles, Claude's replies in the system font, and its
+  steps one line each ("Edit Foo.swift"), more than two folded into one
+  line you can open. Read from Claude's own conversation file as Claude
+  writes it, a message at a time, not word by word. The box at the bottom
+  types into the real terminal the careful way tickets do; while Claude
+  works, your message waits and goes when it's done. When Claude asks
+  permission, Allow and Deny answer its menu; a question sends you to the
+  terminal. Terminal, top right, shows the real terminal, with every menu
+  and command; a small Wex view button brings the view back. Claude only
+  for now. The card remembers the switch.
 - **Agents can open agents.** An agent can open another agent's card beside
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
@@ -197,9 +209,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   from the terminal, so a card never grows over the one below it.
   The terminal's top row fades in under the pin. In Claude's terminals the
   steps between your request and the answer read as one plain line each;
-  ctrl+o still shows every command. Design: the wex artifact
-  (`docs/superpowers/specs/2026-12-12-wex-artifact`) and
-  `docs/superpowers/specs/2026-12-11-lostty-turn-view-design.md`.
+  ctrl+o still shows every command.
 - **Background tasks above the bar.** While an agent has shells,
   subagents, watchers, timers or teams going, each has a 26-point row above
   the bottom bar: how it's doing, its kind, its name, its latest line and
@@ -227,7 +237,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   reorder it or move it across, or drag it off the card to remove it.
   Escape or a click elsewhere ends the edit. When the lanes meet, each
   scrolls. Your bar is the same on every card, saved in
-  `editions/orca/bar.json`. Design: `design-handoff/quiet-precision/`.
+  `editions/orca/bar.json`.
   The card follows the design too: a 1pt #38333E edge outside the tabs
   and bar, 12pt corners, the terminal at 12.5pt on #121212, inset 12pt
   at the sides and 16pt at the top.
@@ -292,6 +302,8 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   the window; Esc, × or a click outside closes it. Showing a page again
   marks it new and reloads it if it's open. Right-click a page to remove
   it from the list. The page can't reach the internet.
+  A page made from one of the owner's templates has its own icon color:
+  pink for a UI design, orange for an Explainer, teal for a VFX design.
 - **Past sessions.** Right-click a zone to see its folder's earlier Claude
   conversations and resume one.
 - **Resolve conflicts.** When a merge or rebase stops on conflicts, the
@@ -347,13 +359,13 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 
 ### The wex look (side menu, canvas and cards)
 
-Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-wex-artifact/`).
+Ported from the "wex side menu" prototype.
 
 - **A side menu left of the canvas.** It pushes the canvas over rather than
   covering it. Drag its edge to resize it (200–440pt; the width is
   remembered). ⌃⌘S or the button beside the traffic lights hides it, and
   the wex logo then shows in the title bar.
-- **The wex logo.** The X tile and "wex" sit at the top of the menu. Tap it
+- **The wex logo.** The word "wex" sits at the top of the menu. Tap it
   to switch to the block WEX; the choice is remembered.
 - **The title bar.** The traffic lights sit in the middle of a 40pt row,
   with the side menu button beside them. With the menu hidden, they sit
@@ -377,7 +389,7 @@ Ported from the "wex side menu" prototype (`docs/superpowers/specs/2026-12-12-we
   to move the view.
 
 - **Matching wex, detail by detail.** The owner reviewed 145 differences
-  between the app and the prototype (board: claude.ai/artifact/Vw8c2kiViddhw9NkwFf5Lz)
+  between the app and the prototype
   and these changed to match:
   - Canvas: zone labels show only the square and name. Notifications, the
     + button and the dock are flat in the wex palette. The dock sits at

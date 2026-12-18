@@ -262,7 +262,8 @@ final class CanvasScrollView: NSScrollView {
 /// deselects them, ⌘Z and ⇧⌘Z, which undo and redo, and the canvas's
 /// one-letter shortcuts (`typed`). Dragging on it between the cards pans
 /// it, as wex's does (`WexCanvasPan`); with ⇧, or drawing a zone, it draws
-/// a marquee. A tap on it lets go of the focused card; a pan keeps it.
+/// a marquee, as does a plain drag in select mode (a double click turns it
+/// on or off). A tap on it lets go of the focused card; a pan keeps it.
 final class CanvasDocumentView: NSView {
     /// A click between the cards (CanvasController.canvasClicked), with ⇧
     /// or not.
@@ -271,6 +272,8 @@ final class CanvasDocumentView: NSView {
     var dragged: ((CGRect) -> Void)?
     var dragEnded: (() -> Void)?
     var selectedAll: (() -> Void)?
+    /// A double click between the cards: select mode on or off.
+    var doubleClicked: (() -> Void)?
     var deselected: (() -> Void)?
     /// A letter typed with no modifier: true when it was a shortcut.
     var typed: ((String) -> Bool)?
@@ -321,6 +324,13 @@ final class CanvasDocumentView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        // A double click turns select mode on or off; turning it on, the
+        // same press drags the marquee at once.
+        if event.clickCount == 2 {
+            start = nil
+            doubleClicked?()
+            guard marquees?(event) == true else { return }
+        }
         start = convert(event.locationInWindow, from: nil)
         if marquees?(event) == false, let scrollView = enclosingScrollView as? CanvasScrollView {
             pan = WexCanvasPan(event, in: scrollView)

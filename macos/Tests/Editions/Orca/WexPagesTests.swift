@@ -130,12 +130,13 @@ struct WexPagesTests {
     @Test func aPageWithoutACategoryIsGuessedFromItsTitle() {
         #expect(WexPages.Category.guess("Side menu: wider, with option C") == .page)
         #expect(WexPages.Category.guess("Settings redesign: three drafts") == .uiDesign)
+        #expect(WexPages.Category.guess("VFX design: icon exit") == .vfxDesign)
         #expect(WexPages.Category.guess("Wex launch video, first cut") == .page)
     }
 
     @Test func aRetiredKindLoadsAsAPage() throws {
-        let kinds = try JSONDecoder().decode([WexPages.Category].self, from: Data(#"["Verify","UI design","Explainer","Marketing"]"#.utf8))
-        #expect(kinds == [.page, .uiDesign, .explainer, .page])
+        let kinds = try JSONDecoder().decode([WexPages.Category].self, from: Data(#"["Verify","UI design","Explainer","VFX design","Marketing"]"#.utf8))
+        #expect(kinds == [.page, .uiDesign, .explainer, .vfxDesign, .page])
     }
 
     @MainActor @Test func anExplainerPageIsListedAsOne() throws {

@@ -1,3 +1,0 @@
-96
-03:07
-All seven cards match to the exact pixel and all shared canvas, zone, smoke, split divider, pin, now line, task strip, task view, and bottom bar visuals match within 0-1px and 0-1 sRGB level, with only the active focus ring unverified in synthetic shots.

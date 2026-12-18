@@ -119,6 +119,7 @@ public final class PairingServer: @unchecked Sendable {
     private let onFinish: @Sendable (Bool) -> Void
     private let lock = NSLock()
     private var claimed = false
+    static let connectionLimit = 8
     private var connections: [NWConnection] = []
 
     /// `advertise`: publish the Bonjour service (tests connect by port instead).
@@ -158,6 +159,7 @@ public final class PairingServer: @unchecked Sendable {
     public func stop() {
         listener.cancel()
         lock.lock()
+        claimed = true
         let open = connections
         connections = []
         lock.unlock()
@@ -166,7 +168,7 @@ public final class PairingServer: @unchecked Sendable {
 
     private func accept(_ connection: NWConnection) {
         lock.lock()
-        let done = claimed
+        let done = claimed || connections.count >= Self.connectionLimit
         if !done { connections.append(connection) }
         lock.unlock()
         guard !done else {
@@ -185,11 +187,24 @@ public final class PairingServer: @unchecked Sendable {
         return true
     }
 
+    private func release(_ connection: NWConnection) {
+        lock.lock()
+        connections.removeAll { $0 === connection }
+        lock.unlock()
+    }
+
     private func serve(_ connection: NWConnection) async {
+        let deadline = DispatchWorkItem { connection.cancel() }
+        queue.asyncAfter(deadline: .now() + 10, execute: deadline)
+        defer {
+            deadline.cancel()
+            release(connection)
+        }
         do {
             try await PairingWire.start(connection, queue: queue)
             let request = try JSONDecoder().decode(PairingRequest.self, from: try await PairingWire.receive(on: connection))
             guard request.v == 1 else { throw PairingError.badMessage }
+            deadline.cancel()
             guard claim() else {
                 connection.cancel()
                 return

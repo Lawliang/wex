@@ -56,6 +56,19 @@ final class Box<T>: @unchecked Sendable {
         #expect(asked.value == 1)
     }
 
+    @Test func failedHandshakesReleaseTheirSlots() async throws {
+        let (server, endpoint) = try await listen { _ in true }
+        defer { server.stop() }
+        let request = PairingRequest(publicKey: Self.phoneKey, model: "x")
+        for _ in 0...PairingServer.connectionLimit {
+            await #expect(throws: (any Error).self) {
+                _ = try await PairingClient.send(request, to: endpoint, secret: Data(repeating: 8, count: 32), timeout: 2)
+            }
+        }
+        let reply = try await PairingClient.send(request, to: endpoint, secret: secret, timeout: 5)
+        #expect(reply.result == .allowed)
+    }
+
     @Test func denyIsReported() async throws {
         let (server, endpoint) = try await listen { _ in false }
         defer { server.stop() }

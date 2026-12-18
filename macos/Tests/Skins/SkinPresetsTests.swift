@@ -47,9 +47,9 @@ struct SkinPresetsTests {
     }
 
     @Test func libraryAppendsConfigSkinsAsProject() throws {
-        let config = try SkinConfig.parse("[skins.arca]\nbackground = \"#12222b\"", home: "/h")
+        let config = try SkinConfig.parse("[skins.cedar]\nbackground = \"#12222b\"", home: "/h")
         let entries = SkinLibrary.entries(config: config)
-        #expect(entries.map(\.skin.name) == SkinPresets.all.map(\.skin.name) + ["arca"])
+        #expect(entries.map(\.skin.name) == SkinPresets.all.map(\.skin.name) + ["cedar"])
         #expect(entries.last?.rarity == .project)
         #expect(entries.last?.glyph == .sigil)
         #expect(SkinLibrary.skins(config: config).count == SkinPresets.all.count + 1)
@@ -70,13 +70,13 @@ struct SkinPresetsTests {
         [defaults]
         texture_opacity = 0.4
 
-        [skins.arca]
+        [skins.cedar]
         background = "#12222b"
         texture_opacity = 0.1
         """, home: "/h")
         let entries = SkinLibrary.entries(config: config)
         #expect(entries.first(where: { $0.skin.name == "neon-arcade" })?.skin.textureOpacity == 0.4)
-        #expect(entries.first(where: { $0.skin.name == "arca" })?.skin.textureOpacity == 0.1)
+        #expect(entries.first(where: { $0.skin.name == "cedar" })?.skin.textureOpacity == 0.1)
     }
 
     /// Palette readability (spec §3): ANSI 8 must read at ≥3:1 against the

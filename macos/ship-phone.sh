@@ -39,7 +39,7 @@ os.replace(os.path.join(inbox, "." + name), os.path.join(inbox, name))
 }
 cd "$(dirname "$0")/.."
 
-TEAM=K85Z63QH48
+TEAM=${WEX_TEAM_ID:?Set WEX_TEAM_ID to your Apple Developer team ID}
 BUNDLE=com.lawliang.lostty-mobile
 PORT=8765
 OUT="$PWD/macos/build/phone-ship"
@@ -65,7 +65,7 @@ echo "Archiving build $BUILD ($COMMIT)…"
 xcodebuild archive \
   -project macos/Lostty.xcodeproj -scheme Lostty-iOS -configuration Release \
   -destination generic/platform=iOS -archivePath "$OUT/Wex.xcarchive" \
-  -allowProvisioningUpdates DEVELOPMENT_TEAM=$TEAM CURRENT_PROJECT_VERSION="$BUILD" \
+  -allowProvisioningUpdates DEVELOPMENT_TEAM="$TEAM" CURRENT_PROJECT_VERSION="$BUILD" \
   > "$OUT/archive.log" 2>&1 || { tail -20 "$OUT/archive.log"; echo "Archive failed; see $OUT/archive.log" >&2; exit 1; }
 
 cat > "$OUT/ExportOptions.plist" <<EOF
@@ -145,14 +145,33 @@ python3 -I macos/ship-phone-page.py "$WWW" "$URL" "$BUNDLE" --name Wex --mascot 
   --build "$BUILD" --commit "$COMMIT" --version "$VERSION" \
   --branch "$BRANCH" --terminal "$TERMINAL" "$@"
 
-# Serve: a local web server for the folder, and Tailscale in front of it
-# for HTTPS on the tailnet. Both outlive this script.
-if ! lsof -nP -iTCP:$PORT -sTCP:LISTEN >/dev/null 2>&1; then
-  nohup python3 -m http.server $PORT --bind 127.0.0.1 --directory "$WWW" > "$OUT/server.log" 2>&1 &
-fi
-tailscale serve --bg $PORT >/dev/null
-echo "Published build $BUILD ($COMMIT): $URL/"
-
+# Hold the loopback socket until foreground Serve has withdrawn the route.
+echo "Serving build $BUILD ($COMMIT) at $URL/ for up to 30 minutes. Press Ctrl-C to stop."
 # Not on the phone yet: a note on it (🔔) carries the install link.
 note_build Wex "$BUNDLE" "$BUILD" "$COMMIT" "$BRANCH" \
   "itms-services://?action=download-manifest&url=$URL/manifest-$BUILD.plist"
+
+exec python3 -I - "$WWW" "$PORT" <<'PYTHON'
+import functools, http.server, signal, subprocess, sys, threading
+
+def stop(*_):
+    raise SystemExit(0)
+
+signal.signal(signal.SIGTERM, stop)
+signal.signal(signal.SIGHUP, stop)
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
+with http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[2])), handler) as server:
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    with subprocess.Popen(["tailscale", "serve", sys.argv[2]]) as serve:
+        try:
+            sys.exit(serve.wait(timeout=1800))
+        except subprocess.TimeoutExpired:
+            print("Install window expired.")
+        finally:
+            if serve.poll() is None:
+                serve.send_signal(signal.SIGINT)
+                try:
+                    serve.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    serve.kill()
+PYTHON

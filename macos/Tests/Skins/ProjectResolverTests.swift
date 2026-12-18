@@ -10,14 +10,14 @@ struct ProjectResolverTests {
             .appendingPathComponent("skins-resolver-\(UUID().uuidString)").path
         try FileManager.default.createDirectory(atPath: base, withIntermediateDirectories: true)
         let root = ProjectResolver.canonical(base)
-        for dir in ["projectrepos/arca/app", "projectrepos/arca-labs/site", "projectrepos/Milo/src", "plain/dir"] {
+        for dir in ["projectrepos/cedar/app", "projectrepos/cedar-labs/site", "projectrepos/Birch/src", "plain/dir"] {
             try FileManager.default.createDirectory(atPath: "\(root)/\(dir)", withIntermediateDirectories: true)
         }
-        try FileManager.default.createDirectory(atPath: "\(root)/projectrepos/arca/.git", withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(atPath: "\(root)/projectrepos/cedar/.git", withIntermediateDirectories: true)
         // A `.git` *file* (worktrees, submodules) also marks a repo root.
-        FileManager.default.createFile(atPath: "\(root)/projectrepos/Milo/.git", contents: Data())
+        FileManager.default.createFile(atPath: "\(root)/projectrepos/Birch/.git", contents: Data())
         try FileManager.default.createSymbolicLink(
-            atPath: "\(root)/link-to-arca", withDestinationPath: "\(root)/projectrepos/arca")
+            atPath: "\(root)/link-to-cedar", withDestinationPath: "\(root)/projectrepos/cedar")
         if rootIsGitRepo {
             try FileManager.default.createDirectory(atPath: "\(root)/.git", withIntermediateDirectories: true)
         }
@@ -27,40 +27,40 @@ struct ProjectResolverTests {
     @Test func configuredMatchWinsAndRespectsComponentBoundaries() throws {
         let root = try makeTree()
         let resolver = ProjectResolver(matches: [
-            SkinMatch(path: "\(root)/projectrepos/arca", skin: "arca"),
-            SkinMatch(path: "\(root)/projectrepos/arca-labs", skin: "labs"),
+            SkinMatch(path: "\(root)/projectrepos/cedar", skin: "cedar"),
+            SkinMatch(path: "\(root)/projectrepos/cedar-labs", skin: "labs"),
         ], auto: true, home: "/nonexistent-home")
-        #expect(resolver.resolve(pwd: "\(root)/projectrepos/arca") == .configured("arca"))
-        #expect(resolver.resolve(pwd: "\(root)/projectrepos/arca/app") == .configured("arca"))
-        #expect(resolver.resolve(pwd: "\(root)/projectrepos/arca-labs/site") == .configured("labs"))
+        #expect(resolver.resolve(pwd: "\(root)/projectrepos/cedar") == .configured("cedar"))
+        #expect(resolver.resolve(pwd: "\(root)/projectrepos/cedar/app") == .configured("cedar"))
+        #expect(resolver.resolve(pwd: "\(root)/projectrepos/cedar-labs/site") == .configured("labs"))
     }
 
     @Test func longestMatchWins() throws {
         let root = try makeTree()
         let resolver = ProjectResolver(matches: [
             SkinMatch(path: "\(root)/projectrepos", skin: "generic"),
-            SkinMatch(path: "\(root)/projectrepos/arca", skin: "arca"),
+            SkinMatch(path: "\(root)/projectrepos/cedar", skin: "cedar"),
         ], auto: true, home: "/nonexistent-home")
-        #expect(resolver.resolve(pwd: "\(root)/projectrepos/arca/app") == .configured("arca"))
-        #expect(resolver.resolve(pwd: "\(root)/projectrepos/Milo") == .configured("generic"))
+        #expect(resolver.resolve(pwd: "\(root)/projectrepos/cedar/app") == .configured("cedar"))
+        #expect(resolver.resolve(pwd: "\(root)/projectrepos/Birch") == .configured("generic"))
     }
 
     @Test func symlinksDotsAndTrailingSlashes() throws {
         let root = try makeTree()
         let resolver = ProjectResolver(matches: [
-            SkinMatch(path: "\(root)/projectrepos/arca", skin: "arca"),
+            SkinMatch(path: "\(root)/projectrepos/cedar", skin: "cedar"),
         ], auto: false, home: "/nonexistent-home")
-        #expect(resolver.resolve(pwd: "\(root)/link-to-arca/app") == .configured("arca"))
-        #expect(resolver.resolve(pwd: "\(root)/projectrepos/arca/app/../app/") == .configured("arca"))
+        #expect(resolver.resolve(pwd: "\(root)/link-to-cedar/app") == .configured("cedar"))
+        #expect(resolver.resolve(pwd: "\(root)/projectrepos/cedar/app/../app/") == .configured("cedar"))
     }
 
     @Test func autoSkinsUseTheGitRootName() throws {
         let root = try makeTree()
         let resolver = ProjectResolver(matches: [], auto: true, home: "/nonexistent-home")
-        #expect(resolver.resolve(pwd: "\(root)/projectrepos/Milo/src") == .auto(repoName: "Milo"))
+        #expect(resolver.resolve(pwd: "\(root)/projectrepos/Birch/src") == .auto(repoName: "Birch"))
         #expect(resolver.resolve(pwd: "\(root)/plain/dir") == .none)
         let noAuto = ProjectResolver(matches: [], auto: false, home: "/nonexistent-home")
-        #expect(noAuto.resolve(pwd: "\(root)/projectrepos/Milo/src") == .none)
+        #expect(noAuto.resolve(pwd: "\(root)/projectrepos/Birch/src") == .none)
     }
 
     /// APFS is (usually) case-insensitive: a pwd whose case doesn't match the
@@ -70,10 +70,10 @@ struct ProjectResolverTests {
     @Test func matchingIsCaseInsensitive() throws {
         let root = try makeTree()
         let resolver = ProjectResolver(matches: [
-            SkinMatch(path: "\(root)/projectrepos/Arca", skin: "arca"),
+            SkinMatch(path: "\(root)/projectrepos/Cedar", skin: "cedar"),
         ], auto: true, home: "/nonexistent-home")
-        #expect(resolver.resolve(pwd: "\(root)/PROJECTREPOS/arca/APP") == .configured("arca"))
-        #expect(resolver.resolve(pwd: "\(root)/projectrepos/arca") == .configured("arca"))
+        #expect(resolver.resolve(pwd: "\(root)/PROJECTREPOS/cedar/APP") == .configured("cedar"))
+        #expect(resolver.resolve(pwd: "\(root)/projectrepos/cedar") == .configured("cedar"))
     }
 
     @Test func homeGitRootIsIgnored() throws {
@@ -81,7 +81,7 @@ struct ProjectResolverTests {
         let resolver = ProjectResolver(matches: [], auto: true, home: root)
         #expect(resolver.resolve(pwd: "\(root)/plain/dir") == .none)
         #expect(resolver.resolve(pwd: root) == .none)
-        #expect(resolver.resolve(pwd: "\(root)/projectrepos/arca/app") == .auto(repoName: "arca"))
+        #expect(resolver.resolve(pwd: "\(root)/projectrepos/cedar/app") == .auto(repoName: "cedar"))
     }
 }
 #endif
