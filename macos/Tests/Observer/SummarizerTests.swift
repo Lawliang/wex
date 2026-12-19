@@ -112,17 +112,37 @@ struct SummarizerTests {
         #expect(ledger.runs().first?.tokens == ["claude-haiku-5-5": TokenCounts(input: 7, output: 3)])
     }
 
-    @Test func codexRunsRecordNothing() async throws {
+    @Test func onlyCompletedCodexTurnsCount() {
+        let events = """
+        progress
+        {"type":"turn.started","usage":{"input_tokens":900,"output_tokens":2}}
+        {"type":"turn.completed","usage":{"input_tokens":120,"cached_input_tokens":100,"output_tokens":6}}
+        {"type":"turn.completed","usage":{"input_tokens":8,"output_tokens":2}}
+        """
+        #expect(Summarizer.codexUsage(events) == TokenCounts(input: 128, output: 8, cacheRead: 100))
+        #expect(Summarizer.codexUsage(#"{"type":"turn.completed"}"#) == nil)
+        #expect(Summarizer.codexUsage(#"{"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":3,"output_tokens":2}}"#) == nil)
+    }
+
+    @Test func codexRunsUseTheirOwnLedger() async throws {
         let codex = try script("codex", """
         out=""
         while [ $# -gt 0 ]; do if [ "$1" = "-o" ]; then out="$2"; fi; shift; done
         cat > /dev/null
-        echo '{"type":"result","is_error":false,"result":"x","modelUsage":{"m":{"inputTokens":1}}}'
+        echo '{"type":"turn.completed","usage":{"input_tokens":120,"cached_input_tokens":100,"output_tokens":6}}'
         echo '{"built":["a"],"just_now":"b"}' > "$out"
         """)
         let ledger = tempLedger()
-        _ = await Summarizer.run(.codex(codex), prompt: "x", handle: RunHandle(), ledger: ledger)
+        let separate = tempLedger()
+        let args = Summarizer.codexArguments(output: "out", model: "gpt-6-luna")
+        #expect(args.contains("--json"))
+        #expect(args.firstIndex(of: "-m").map { args[$0 + 1] } == "gpt-6-luna")
+        let result = await Summarizer.run(.codex(codex), prompt: "x", handle: RunHandle(), ledger: ledger,
+                                          source: .installCards, model: "gpt-6-luna", codexLedger: separate)
+        #expect(result == .success(#"{"built":["a"],"just_now":"b"}"#))
         #expect(ledger.runs().isEmpty)
+        #expect(separate.runs().map(\.source) == [.installCards])
+        #expect(separate.runs().first?.tokens == ["gpt-6-luna": TokenCounts(input: 120, output: 6, cacheRead: 100)])
     }
 
     @Test func theEnvironmentKeepsProxiesAndCertificates() {

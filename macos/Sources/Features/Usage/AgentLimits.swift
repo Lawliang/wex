@@ -36,7 +36,7 @@ final class AgentLimits: ObservableObject {
             async let codex = Task.detached(priority: .utility) { Self.readCodex() }.value
             async let gemini = Task.detached(priority: .utility) { Self.readGemini() }.value
             let (readCodex, readGemini) = await (codex, gemini)
-            let since = (readCodex?.week?.resetsAt ?? Date().addingTimeInterval(Self.week)).addingTimeInterval(-Self.week)
+            let since = (readCodex?.week?.resetsAt ?? self.codex?.week?.resetsAt ?? Date()).addingTimeInterval(-Self.week)
             let models = await Task.detached(priority: .utility) { Self.readCodexModels(since: since) }.value
             reading = false
             if models != codexModels { codexModels = models }
@@ -80,12 +80,13 @@ final class AgentLimits: ObservableObject {
     nonisolated static let week: TimeInterval = 7 * 24 * 3600
 
     /// Every session file written since the week began, added up by model.
-    nonisolated static func readCodexModels(since: Date,
-                                            home: URL = FileManager.default.homeDirectoryForCurrentUser) -> [String: Double] {
+    nonisolated static func readCodexModels(
+        since: Date, home: URL = FileManager.default.homeDirectoryForCurrentUser, ledger: UsageLedger = OrcaUsage.codexLedger
+    ) -> [String: Double] {
+        var totals = codexModels(lines: [], since: since, runs: ledger.runs())
         let files = FileManager.default
         guard let walk = files.enumerator(at: home.appendingPathComponent(".codex/sessions"),
-                                          includingPropertiesForKeys: [.contentModificationDateKey]) else { return [:] }
-        var totals: [String: Double] = [:]
+                                          includingPropertiesForKeys: [.contentModificationDateKey]) else { return totals }
         for case let url as URL in walk where url.pathExtension == "jsonl" && modified(url) >= since {
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { continue }
             for (model, tokens) in codexModels(lines: text.split(whereSeparator: \.isNewline), since: since) {
@@ -97,11 +98,17 @@ final class AgentLimits: ObservableObject {
 
     /// A session's turns: each `turn_context` names the model, and each `token_count` after it adds
     /// its last call's tokens, from `since` on.
-    nonisolated static func codexModels(lines: [Substring], since: Date) -> [String: Double] {
+    nonisolated static func codexModels(lines: [Substring], since: Date, runs: [LosttyRun] = []) -> [String: Double] {
         let dates = ISO8601DateFormatter()
         dates.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         var model: String?
         var totals: [String: Double] = [:]
+        for run in runs where run.at >= since {
+            for counts in run.tokens.values {
+                let weight = codexWeight(input: Double(counts.input), cached: Double(counts.cacheRead), output: Double(counts.output))
+                totals["Wex: " + OrcaUsage.name(run.source), default: 0] += weight
+            }
+        }
         for line in lines {
             let context = line.contains("\"turn_context\"")
             guard context || line.contains("\"last_token_usage\""),
@@ -114,10 +121,14 @@ final class AgentLimits: ObservableObject {
             guard let model, let stamp = (entry["timestamp"] as? String).flatMap(dates.date(from:)), stamp >= since,
                   let last = (payload["info"] as? [String: Any])?["last_token_usage"] as? [String: Any] else { continue }
             func count(_ key: String) -> Double { (last[key] as? NSNumber)?.doubleValue ?? 0 }
-            let cached = count("cached_input_tokens")
-            totals[model, default: 0] += count("input_tokens") - cached + cached / 10 + count("output_tokens")
+            totals[model, default: 0] += codexWeight(input: count("input_tokens"), cached: count("cached_input_tokens"),
+                                                    output: count("output_tokens"))
         }
         return totals
+    }
+
+    private nonisolated static func codexWeight(input: Double, cached: Double, output: Double) -> Double {
+        input - cached + cached / 10 + output
     }
 
     private nonisolated static func modified(_ url: URL) -> Date {
