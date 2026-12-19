@@ -363,10 +363,10 @@ struct WexNowLine: View {
 
     /// The line in one to three words, from a few kinds, so it reads at a glance in the side menu:
     /// what it's doing while it works ("Editing WexPages", "Testing"), a tag when it needs you
-    /// ("Asks you", "Needs OK", "Error"), "Replied" when it's done. The whole line shows on hover.
+    /// ("Has a question", "Needs OK", "Error"), "Replied" when it's done. The whole line shows on hover.
     static func short(_ now: TurnNow) -> (tag: String?, words: String?) {
         switch now.mood {
-        case .waiting: return (now.text.hasPrefix("Needs your OK") ? "Needs OK" : "Asks you", nil)
+        case .waiting: return (now.text.hasPrefix("Needs your OK") ? "Needs OK" : "Has a question", nil)
         case .failed: return ("Error", nil)
         case .done: return (nil, now.text.hasPrefix("Turn ended") ? "Turn ended" : "Replied")
         case .working: return (nil, doing(now.text))
