@@ -380,7 +380,16 @@ final class OrcaAgentFeed: ObservableObject {
         return true
     }
 
-    /// Interrupts Claude, as Esc does in its terminal.
+    func cancelMenu() {
+        switch wait {
+        case .permission?: answer(false)
+        case .question?:
+            guard let pane, !OrcaAgentScreen.options(TicketDelivery.screen(of: pane)).isEmpty else { return }
+            key(.escape)
+        default: break
+        }
+    }
+
     func stop() {
         guard working, wait?.asksOwner != true else { return }
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
@@ -617,20 +626,20 @@ struct OrcaAgentConversation: View {
     private var ready: some View {
         VStack(spacing: 10) {
             Circle().fill(Color(losttyHex: 0xD97757)).frame(width: 28, height: 28)
-                .overlay(Text("C").font(.system(size: 13, weight: .bold)).foregroundStyle(.white))
-            Text("Claude is ready").font(.system(size: 15, weight: .semibold)).foregroundStyle(WexTheme.textPrimary)
+                .overlay(Text("C").font(OrcaAgentLook.mono).foregroundStyle(.white))
+            Text("Claude is ready").font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textPrimary)
             Text("Replies, edits and permission asks show here. The real terminal stays one click away.")
-                .font(.system(size: 12.5)).foregroundStyle(WexTheme.textSecondary).multilineTextAlignment(.center)
+                .font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textSecondary).multilineTextAlignment(.center)
                 .frame(maxWidth: 320)
             if let folder = model.pane?.pwd.map({ ($0 as NSString).lastPathComponent }) {
-                Label(folder, systemImage: "folder").font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
+                Label(folder, systemImage: "folder").font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textSecondary)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Capsule().fill(OrcaAgentLook.raised))
             }
             VStack(spacing: 6) {
                 ForEach(Self.suggestions, id: \.self) { text in
                     Button { model.send(text) } label: {
-                        Text(text).font(.system(size: 12.5)).foregroundStyle(WexTheme.textPrimary)
+                        Text(text).font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textPrimary)
                             .padding(.horizontal, 12).frame(height: 28)
                             .background(RoundedRectangle(cornerRadius: 8).fill(OrcaAgentLook.raised))
                             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(OrcaAgentLook.rule))
@@ -647,10 +656,10 @@ struct OrcaAgentConversation: View {
     /// The terminal runs no Claude: it quit, crashed, or never started.
     private var notRunning: some View {
         VStack(spacing: 10) {
-            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 20)).foregroundStyle(OrcaAgentLook.amber)
-            Text("Claude isn't running here").font(.system(size: 15, weight: .semibold)).foregroundStyle(WexTheme.textPrimary)
+            Image(systemName: "exclamationmark.triangle.fill").font(OrcaAgentLook.mono).foregroundStyle(OrcaAgentLook.amber)
+            Text("Claude isn't running here").font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textPrimary)
             Text("It quit or hasn't started. Its conversation is saved; start it again in the terminal.")
-                .font(.system(size: 12.5)).foregroundStyle(WexTheme.textSecondary).multilineTextAlignment(.center)
+                .font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textSecondary).multilineTextAlignment(.center)
                 .frame(maxWidth: 320)
             Button { model.showTerminal() } label: { Label("Open terminal", systemImage: "terminal") }
                 .buttonStyle(OrcaAgentActionStyle(kind: .primary))
@@ -806,7 +815,7 @@ struct OrcaAgentConversation: View {
 
     private func reply(_ text: String) -> some View {
         HStack(alignment: .top, spacing: 8) {
-            Text("⏺").font(OrcaAgentLook.mono).foregroundStyle(Color(losttyHex: 0xCFC8D6))
+            Text("⏺").font(OrcaAgentLook.mono).foregroundStyle(.white)
             OrcaAgentReply(text: text)
         }
     }
@@ -824,8 +833,7 @@ struct OrcaAgentConversation: View {
             if folds {
                 Button(action: toggle) {
                     HStack(spacing: 6) {
-                        Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
-                            .rotationEffect(.degrees(open ? 90 : 0))
+                        Text(open ? "⌄" : "›")
                         Text(open ? "\(group.stepItems.count) steps" : "\(group.stepItems.count) steps · \(TurnMask.masked(group.steps.last ?? ""))").lineLimit(1)
                     }
                     .font(OrcaAgentLook.mono).foregroundStyle(OrcaAgentLook.muted)
@@ -836,9 +844,9 @@ struct OrcaAgentConversation: View {
             }
             if open {
                 ForEach(group.stepItems) { stepLine($0) }
-                    .padding(.leading, folds ? 14 : 0)
             }
         }
+        .padding(.leading, 16)
     }
 
     private func stepLine(_ item: OrcaAgentItem) -> some View {
@@ -846,17 +854,16 @@ struct OrcaAgentConversation: View {
         let shown = diffs.contains(item.id)
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Text("⏺").font(OrcaAgentLook.mono).foregroundStyle(OrcaAgentLook.muted)
                 Text(TurnMask.masked(words)).font(OrcaAgentLook.mono).foregroundStyle(OrcaAgentLook.muted).lineLimit(1)
                 if let diff = item.diff, !(diff.added.isEmpty && diff.removed.isEmpty) {
                     Button { if shown { diffs.remove(item.id) } else { diffs.insert(item.id) } } label: {
                         HStack(spacing: 4) {
                             Text("+\(diff.added.count)").foregroundStyle(OrcaAgentLook.green)
                             Text("−\(diff.removed.count)").foregroundStyle(OrcaAgentLook.red)
-                            Image(systemName: "chevron.down").font(.system(size: 7.5, weight: .bold)).foregroundStyle(WexTheme.textSecondary)
+                            Image(systemName: "chevron.down").font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textSecondary)
                                 .rotationEffect(.degrees(shown ? 180 : 0))
                         }
-                        .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                        .font(OrcaAgentLook.mono)
                         .padding(.horizontal, 6).padding(.vertical, 1)
                         .background(RoundedRectangle(cornerRadius: 5).fill(OrcaAgentLook.raised))
                     }
@@ -970,18 +977,23 @@ struct OrcaAgentConversation: View {
                 let sendColor = isCaptain ? OrcaCaptainPalette.amber : OrcaAgentLook.orange
                 let sendInk = isCaptain ? OrcaCaptainPalette.amberInk : WexTheme.textPrimary
                 let emptyDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                Text("❯").font(OrcaAgentLook.mono).foregroundStyle(sendColor).padding(.bottom, 8)
-                TextField(isCaptain ? "Ask Captain or give a direction…" : "Message Claude", text: $draft, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(OrcaAgentLook.mono)
-                    .lineLimit(1...8)
-                    .focused($focused)
-                    .onSubmit(send)
-                    .padding(.horizontal, 10).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(OrcaAgentLook.raised))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(focused ? sendColor.opacity(0.6) : WexTheme.rowRule))
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("❯").foregroundStyle(sendColor)
+                    TextField("Message Claude", text: $draft, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit(1...8)
+                        .focused($focused)
+                        .onSubmit(send)
+                        .onExitCommand {
+                            if model.wait?.asksOwner == true { model.cancelMenu() } else { model.stop() }
+                        }
+                }
+                .font(OrcaAgentLook.mono)
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(RoundedRectangle(cornerRadius: 10).fill(OrcaAgentLook.raised))
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(focused ? sendColor : OrcaAgentLook.rule))
                 Button(action: send) {
-                    Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
+                    Image(systemName: "arrow.up").font(OrcaAgentLook.mono)
                         .foregroundStyle(emptyDraft ? WexTheme.textSecondary : sendInk)
                         .frame(width: 30, height: 30)
                         .background(Circle().fill(emptyDraft ? OrcaAgentLook.raised : sendColor))
@@ -992,7 +1004,7 @@ struct OrcaAgentConversation: View {
                 .accessibilityLabel("Send message")
             }
             if let note = model.note {
-                Text(note).font(.system(size: 11)).foregroundStyle(WexTheme.textSecondary)
+                Text(note).font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textSecondary)
             }
         }
         .padding(.horizontal, 14).padding(.top, 8)
@@ -1005,19 +1017,22 @@ struct OrcaAgentConversation: View {
             captainStatus
         } else {
             switch model.wait {
-            case .permission?: OrcaAgentPermissionCard(model: model, compact: compact)
-            case .question?: OrcaAgentQuestionCard(model: model)
+            case .permission?: OrcaAgentMenu(model: model, permission: true, pending: model.pending)
+            case .question?: OrcaAgentMenu(model: model, permission: false)
             case .failed? where !model.working:
                 HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.octagon.fill").font(.system(size: 11)).foregroundStyle(OrcaAgentLook.red)
-                    Text("Claude's turn ended with an error.").font(.system(size: 12)).foregroundStyle(WexTheme.textPrimary)
+                    Image(systemName: "exclamationmark.octagon.fill").font(OrcaAgentLook.mono).foregroundStyle(OrcaAgentLook.red)
+                    Text("Claude's turn ended with an error.").font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textPrimary)
                     Spacer(minLength: 4)
                     Button("Show output") { model.showTerminal() }.buttonStyle(OrcaAgentActionStyle(kind: .quiet))
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
                 .background(RoundedRectangle(cornerRadius: 10).fill(OrcaAgentLook.red.opacity(0.08)))
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(OrcaAgentLook.red.opacity(0.3)))
-            default: if model.working { OrcaAgentWorkingBar(model: model) }
+            default:
+                if model.working {
+                    OrcaAgentWorkingBar(model: model, step: model.paneID.flatMap { runtime.steps[$0] })
+                }
             }
         }
     }

@@ -141,18 +141,18 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 - **Wex View (trial).** Right-click a card's header and choose Wex View
   (Trial): its Claude shows as a conversation instead of the terminal.
   The terminal font, Task pin and rule stay in view. Your requests
-  start with ❯ and Claude's replies and steps with ⏺. More than two
+  start with ❯ and Claude's replies with ⏺. Steps are plain indented lines. More than two
   steps fold into a line you can open. The view reads Claude's file
   one message at a time. Terminal at top right shows all commands and
   menus. Wex view brings you back. The card remembers the switch.
   The prompt sends through the real terminal. Below it, switch model
   and mode and see how full the context is. Below 460 pt the switches
   share a menu and the context ring hides. Code has Copy and an edit's
-  "+3 −2" opens the changed lines. A permission ask is
-  a card with what Claude wants to run and Deny, Allow once and Always
-  allow (quieter, its own row on narrow cards). A question shows its
-  choices as buttons. While Claude works, Stop interrupts it as Esc does;
-  a held message can be edited or cancelled. A new card offers a few
+  "+3 −2" opens the changed lines. Permission and question menus use
+  Claude’s numbered rows. Check the command, then choose Yes for once,
+  “Yes, and…” for the scope shown, or No to send Esc. While Claude
+  works, the strip shows the step, its time and esc Stop. A
+  held message can be edited or cancelled. A new card offers a few
   first asks; a card whose Claude quit says so and opens the terminal.
   Mode and menus are read from Claude's screen.
 - **Agents can open agents.** An agent can open another agent's card beside
