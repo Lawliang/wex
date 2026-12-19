@@ -712,7 +712,7 @@ final class WexPagePopup: NSView {
             view?.web.evaluateJavaScript(notes.script)
         }
         notes.send = { [weak self] text in self?.sendToMaker(listed, text) }
-        view.loaded = { [weak notes] in notes?.redraw() }
+        view.loaded = { [weak notes] in notes?.pageLoaded() }
         design = notes
         markLayer.web = view.web
         markLayer.notes = notes

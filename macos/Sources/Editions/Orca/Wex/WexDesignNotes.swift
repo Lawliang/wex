@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import CryptoKit
 import Darwin
 import SwiftUI
 import WebKit
@@ -21,6 +22,10 @@ final class WexDesignNotes: ObservableObject {
         /// Which screen the box was drawn on: the frame's title and the tabs, states and choices selected
         /// on the way down ("Gemini r1 › Appearance"). The box shows only there. Nil: drawn before this.
         var place: String?
+        /// Short CSS path of the picked element.
+        var path: String?
+        /// Short outerHTML snippet of the picked element.
+        var snippet: String?
 
         var valid: Bool {
             [x, y, w, h].allSatisfy { $0.isFinite && Int(exactly: $0.rounded(.towardZero)) != nil }
@@ -42,10 +47,23 @@ final class WexDesignNotes: ObservableObject {
         var tag: String
         var classes: [String]
         var path: String
+        var snippet: String
         var elementRect: Rect?
         var elementViewRect: NSRect?
         var seen: String
         var place: String?
+    }
+
+    struct ImageComparison: Equatable {
+        var same: Bool
+        var diff: Double
+        var sizeDiff: Double
+    }
+
+    struct FindResult: Decodable, Equatable {
+        var innerWidth: Double
+        var rect: [Double]
+        var matchedBy: String
     }
 
     private struct TraceLine<In: Encodable, Out: Encodable>: Encodable {
@@ -82,6 +100,7 @@ final class WexDesignNotes: ObservableObject {
         var tag: String
         var classes: [String]
         var path: String
+        var snippet: String
         var rect: Rect?
         var seen: String
         var place: String?
@@ -101,6 +120,7 @@ final class WexDesignNotes: ObservableObject {
     private struct SendIn: Encodable {
         var file: String?
         var count: Int
+        var pageHash: String?
     }
 
     private struct SendOut: Encodable {
@@ -108,8 +128,27 @@ final class WexDesignNotes: ObservableObject {
         var message: String
     }
 
+    private struct VerifyIn: Encodable {
+        var batch: String
+        var expected: String
+        var matchedBy: String?
+    }
+
+    private struct VerifyOut: Encodable {
+        var same: Bool
+        var diff: Double?
+        var sizeDiff: Double?
+        var crop: String?
+    }
+
+    private struct ReceiptIn: Encodable {
+        var batch: String
+    }
+
     static let traceLimit = 8 * 1024 * 1024
     static let cropLimit = 8 * 1024 * 1024
+    static let diffThreshold = 0.02
+    static let sizeDiffThreshold = 0.08
 
     /// `__wexPick(x, y, w, h)` picks the smallest element covering at least 80% of the box (in the
     /// window's viewport pixels), looking inside iframes and returning its rect with iframe offsets
@@ -129,7 +168,8 @@ final class WexDesignNotes: ObservableObject {
         if(cur.id){segs.unshift(s+'#'+cur.id);break}var cs=[].slice.call(cur.classList||[]).slice(0,2);
         if(cs.length)s+='.'+cs.join('.');segs.unshift(s);cur=cur.parentElement}
         var seen=(e.innerText||e.textContent||'').replace(/\\s+/g,' ').trim().slice(0,240);
-        return {tag:tag,classes:cls,path:segs.join(' > '),rect:p.rect,seen:seen}};
+        var html=(e.outerHTML||'').slice(0,16000);
+        return {tag:tag,classes:cls,path:segs.join(' > '),html:html,rect:p.rect,seen:seen}};
         window.__wexWhere=function(x,y,w,h){var d=document,ox=0,oy=0,out=[],name='';
         var pick='[aria-selected="true"],[aria-pressed="true"],[aria-current]:not([aria-current="false"]),.is-active,.active,.selected,.current,.on';
         for(var depth=0;depth<6;depth++){var seen=[];[].forEach.call(d.querySelectorAll(pick),function(el){
@@ -141,6 +181,51 @@ final class WexDesignNotes: ObservableObject {
         return out.join(' › ').slice(0,300)};
         """
 
+    /// `__wexFind(path, seen, place)`: finds a previously marked element in the new round, first by
+    /// CSS path inside the frame for the same alternative, falling back to best word match with `seen`.
+    static let find = """
+        window.__wexFind=function(path,seen,place){
+        var base=function(t){return (t||'').trim().replace(/\\s+r\\d+$/i,'').trim().toLowerCase()};
+        var words=function(t){var m=(t||'').toLowerCase().split(/[^a-z0-9]+/).filter(function(x){return x.length>2});
+        var u=[];m.forEach(function(x){if(u.indexOf(x)<0)u.push(x)});return u};
+        var tw=words(seen);
+        var score=function(el){if(!tw.length)return 0;var ew=words(el.innerText||el.textContent||'');
+        if(!ew.length)return 0;var hits=tw.filter(function(x){return ew.indexOf(x)>=0}).length;
+        if(hits<tw.length*0.5)return 0;return (2*hits)/(tw.length+ew.length)};
+        var vis=function(el){var b=el.getBoundingClientRect();return b.width>0&&b.height>0?b:null};
+        var levels=(place||'').split(' › ').map(function(s){return s.trim()}).filter(Boolean);
+        var frameLevel=levels.length>1?levels[1]:(levels[0]||'');
+        var target=base(frameLevel.split(' · ')[0]||'');
+        var frames=[];var collect=function(d,ox,oy,depth){if(depth>5)return;
+        [].forEach.call(d.querySelectorAll('iframe'),function(f){try{var r=f.getBoundingClientRect();
+        if(!f.contentDocument||r.width<=0||r.height<=0)return;
+        frames.push({doc:f.contentDocument,ox:ox+r.left,oy:oy+r.top,title:f.title||'',base:base(f.title||'')});
+        collect(f.contentDocument,ox+r.left,oy+r.top,depth+1)}catch(_){}})};
+        collect(document,0,0,0);
+        var scopes=[];
+        if(frames.length){
+        var exact=target?frames.filter(function(f){return f.base===target}):[];
+        var partial=(!exact.length&&target)?frames.filter(function(f){return f.base&&(f.base.indexOf(target)>=0||target.indexOf(f.base)>=0)}):[];
+        scopes=exact.length?exact:(partial.length?partial:(target?[]:frames));
+        }else{scopes=[{doc:document,ox:0,oy:0}]}
+        var pickIn=function(sc){var d=sc.doc,el=null,by=null;
+        if(path){try{var ms=[].filter.call(d.querySelectorAll(path),function(x){return vis(x)});
+        if(ms.length===1){el=ms[0];by='path'}
+        else if(ms.length>1){ms.sort(function(a,b){return score(b)-score(a)});el=ms[0];by='path'}}catch(_){}}
+        if(!el&&tw.length&&d.body){var best=null,bestS=0,bestA=1e18;
+        [].forEach.call(d.body.querySelectorAll('*'),function(x){
+        if(/^(SCRIPT|STYLE|NOSCRIPT|SVG|PATH)$/.test(x.tagName))return;
+        var b=vis(x);if(!b)return;var s=score(x);if(s<=0)return;var a=b.width*b.height;
+        if(s>bestS+0.001||(Math.abs(s-bestS)<=0.001&&a<bestA)){best=x;bestS=s;bestA=a}});
+        if(best){el=best;by='words'}}
+        if(!el)return null;var b=el.getBoundingClientRect();
+        var vh=(d.defaultView||window).innerHeight;
+        if(b.top<0||b.bottom>vh){try{el.scrollIntoView({block:'nearest',inline:'nearest'});b=el.getBoundingClientRect()}catch(_){}}
+        return {innerWidth:innerWidth,rect:[b.left+sc.ox,b.top+sc.oy,b.width,b.height],matchedBy:by}};
+        for(var i=0;i<scopes.length;i++){var hit=pickIn(scopes[i]);if(hit)return JSON.stringify(hit)}
+        return null};
+        """
+
     let page: URL
     @Published private(set) var notes: [Note] = []
     /// Dragging boxes over the page.
@@ -149,8 +234,10 @@ final class WexDesignNotes: ObservableObject {
     @Published var draft: Note? {
         didSet { if draft == nil { pendingPick = nil } }
     }
-    /// What Reshoot did, shown in the bar for a moment.
+    /// What Reshoot or Verify reported, shown in the bar.
     @Published var said: String?
+    /// Sticky `said` messages stay until clicked.
+    @Published private(set) var saidSticky = false
     /// Draw and read trace metadata held until the draft is saved or dropped.
     var pendingPick: Pick?
     /// Draws the notes on the page again.
@@ -159,6 +246,11 @@ final class WexDesignNotes: ObservableObject {
     var send: (String) -> String? = { _ in nil }
     /// Captures a PNG snapshot of a view-point rect on the page's web view.
     var snapshot: ((NSRect, @escaping (Data?) -> Void) -> Void)?
+    /// Runs JavaScript on the page's web view.
+    var evaluate: ((String, @escaping (Any?) -> Void) -> Void)?
+    /// Current width of the page's web view in points.
+    var viewWidth: () -> Double = { 0 }
+    private var verifyToken = 0
 
     init(page: URL) {
         self.page = page
@@ -178,8 +270,95 @@ final class WexDesignNotes: ObservableObject {
         page.deletingLastPathComponent().appendingPathComponent(page.deletingPathExtension().lastPathComponent + ".trace")
     }
 
-    static func cropFile(for page: URL, note id: UUID) -> URL {
-        traceFolder(for: page).appendingPathComponent("\(id.uuidString)-drawn.png")
+    static func cropFile(for page: URL, note id: UUID, suffix: String = "drawn") -> URL {
+        traceFolder(for: page).appendingPathComponent("\(id.uuidString)-\(suffix).png")
+    }
+
+    /// Cuts an element's outerHTML to a compact one-line snippet (at most `limit` characters),
+    /// trimming long attribute values and long text runs while keeping tags, ids and classes.
+    static func snippet(from html: String, limit: Int = 600) -> String {
+        var text = html.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return "" }
+        text = trimMatches(in: text, pattern: "([a-zA-Z0-9_:-]+=)(\"[^\"]{48,}\"|'[^']{48,}')") { full, groups in
+            guard groups.count == 2 else { return full }
+            let val = groups[1]
+            let quote = String(val.prefix(1))
+            let inner = val.dropFirst().dropLast()
+            return groups[0] + quote + String(inner.prefix(40)) + "…" + quote
+        }
+        text = trimMatches(in: text, pattern: ">([^<]{80,})<") { full, groups in
+            guard groups.count == 1 else { return full }
+            return ">" + String(groups[0].prefix(72)).trimmingCharacters(in: .whitespaces) + "…<"
+        }
+        guard text.count > limit else { return text }
+        return String(text.prefix(max(limit - 1, 0))) + "…"
+    }
+
+    private static func trimMatches(in source: String, pattern: String, transform: (String, [String]) -> String) -> String {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return source }
+        let ns = source as NSString
+        let matches = regex.matches(in: source, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return source }
+        var out = ""
+        var cursor = 0
+        for match in matches {
+            if match.range.location > cursor {
+                out += ns.substring(with: NSRange(location: cursor, length: match.range.location - cursor))
+            }
+            let full = ns.substring(with: match.range)
+            var groups: [String] = []
+            for idx in 1..<match.numberOfRanges {
+                let r = match.range(at: idx)
+                groups.append(r.location == NSNotFound ? "" : ns.substring(with: r))
+            }
+            out += transform(full, groups)
+            cursor = match.range.location + match.range.length
+        }
+        if cursor < ns.length {
+            out += ns.substring(from: cursor)
+        }
+        return out
+    }
+
+    /// Scales both PNGs to 64×64 grayscale and compares their mean pixel difference and relative size.
+    static func compareImages(_ first: Data, _ second: Data) -> ImageComparison? {
+        guard let cgA = NSBitmapImageRep(data: first)?.cgImage,
+              let cgB = NSBitmapImageRep(data: second)?.cgImage,
+              cgA.width > 0, cgA.height > 0, cgB.width > 0, cgB.height > 0 else { return nil }
+        let dw = abs(Double(cgA.width - cgB.width)) / Double(max(cgA.width, cgB.width))
+        let dh = abs(Double(cgA.height - cgB.height)) / Double(max(cgA.height, cgB.height))
+        let sizeDiff = max(dw, dh)
+        let sizeChanged = (abs(cgA.width - cgB.width) > 4 && dw > sizeDiffThreshold)
+            || (abs(cgA.height - cgB.height) > 4 && dh > sizeDiffThreshold)
+        guard let grayA = grayscaleBytes(cgA, size: 64),
+              let grayB = grayscaleBytes(cgB, size: 64) else { return nil }
+        var total = 0
+        for i in 0..<grayA.count {
+            total += abs(Int(grayA[i]) - Int(grayB[i]))
+        }
+        let meanDiff = Double(total) / (Double(grayA.count) * 255.0)
+        let roundedDiff = (meanDiff * 10_000).rounded() / 10_000
+        let roundedSize = (sizeDiff * 10_000).rounded() / 10_000
+        return ImageComparison(same: !sizeChanged && meanDiff < diffThreshold, diff: roundedDiff, sizeDiff: roundedSize)
+    }
+
+    private static func grayscaleBytes(_ image: CGImage, size: Int) -> [UInt8]? {
+        var bytes = [UInt8](repeating: 0, count: size * size)
+        let space = CGColorSpaceCreateDeviceGray()
+        let ok = bytes.withUnsafeMutableBytes { buf -> Bool in
+            guard let base = buf.baseAddress,
+                  let ctx = CGContext(data: base, width: size, height: size, bitsPerComponent: 8,
+                                      bytesPerRow: size, space: space, bitmapInfo: CGImageAlphaInfo.none.rawValue) else {
+                return false
+            }
+            ctx.interpolationQuality = .medium
+            ctx.setFillColor(gray: 0, alpha: 1)
+            ctx.fill(CGRect(x: 0, y: 0, width: size, height: size))
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: size, height: size))
+            return true
+        }
+        return ok ? bytes : nil
     }
 
     func save(_ note: Note) {
@@ -193,7 +372,7 @@ final class WexDesignNotes: ObservableObject {
                         output: DrawOut(pageBox: pick.pageBox))
             recordTrace(note: note.id, step: "read",
                         input: ReadIn(viewportBox: pick.viewportBox),
-                        output: ReadOut(tag: pick.tag, classes: pick.classes, path: pick.path,
+                        output: ReadOut(tag: pick.tag, classes: pick.classes, path: pick.path, snippet: pick.snippet,
                                         rect: pick.elementRect, seen: pick.seen, place: pick.place, crop: cropName))
         }
         recordTrace(note: note.id, step: "save",
@@ -221,6 +400,193 @@ final class WexDesignNotes: ObservableObject {
     func remove(_ note: Note) {
         notes.removeAll { $0.id == note.id }
         write()
+    }
+
+    /// Called when the page finishes loading or reloading: redraws marks and verifies any pending sent batch.
+    func pageLoaded() {
+        redraw()
+        verifyToken += 1
+        let token = verifyToken
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard let self, self.verifyToken == token else { return }
+            await self.verifyPending()
+        }
+    }
+
+    /// Verifies the latest unchecked `<page>.notes.sent-N.json` batch once the page has changed since send.
+    func verifyPending() async {
+        let trace = readTraceState()
+        guard let batch = latestUncheckedBatch(excluding: trace.verifiedBatches) else { return }
+        if let sentHash = trace.sendHashByBatch[batch.url.lastPathComponent],
+           let currentHash = Self.fileHash(page), sentHash == currentHash {
+            return
+        }
+        let validNotes = batch.notes.filter(\.valid)
+        guard !validNotes.isEmpty else { return }
+
+        var keptSame = 0
+        var keptChanged = 0
+        var missingReceipts = 0
+
+        for note in validNotes {
+            let outcome = await verifyNote(note, batchName: batch.url.lastPathComponent)
+            if note.keep {
+                if outcome { keptSame += 1 } else { keptChanged += 1 }
+            }
+            let missing = recordMissingReceipts(for: note, batchName: batch.url.lastPathComponent,
+                                                understood: trace.understood, redrawn: trace.redrawn)
+            if missing { missingReceipts += 1 }
+        }
+
+        if let text = Self.verifySummary(keptSame: keptSame, keptChanged: keptChanged, missingReceipts: missingReceipts) {
+            show(text, sticky: true)
+        }
+    }
+
+    private func verifyNote(_ note: Note, batchName: String) async -> Bool {
+        let expected = note.keep ? "same" : "changed"
+        let found = await findElement(for: note)
+        guard let found, found.rect.count == 4, found.innerWidth > 0 else {
+            recordTrace(note: note.id, step: "verify",
+                        input: VerifyIn(batch: batchName, expected: expected, matchedBy: nil),
+                        output: VerifyOut(same: false, diff: nil, sizeDiff: nil, crop: nil))
+            return false
+        }
+        let width = viewWidth()
+        let scale = width > 0 ? width / found.innerWidth : 1
+        let viewRect = NSRect(x: found.rect[0] * scale, y: found.rect[1] * scale,
+                              width: found.rect[2] * scale, height: found.rect[3] * scale)
+        var cropName: String?
+        var redrawnData: Data?
+        if let snapshot, viewRect.width > 0, viewRect.height > 0 {
+            redrawnData = await withCheckedContinuation { cont in
+                snapshot(viewRect) { cont.resume(returning: $0) }
+            }
+            if let png = redrawnData {
+                let url = Self.cropFile(for: page, note: note.id, suffix: "redrawn")
+                Self.writeRegularFile(png, to: url, limit: Self.cropLimit)
+                cropName = Self.traceFolder(for: page).lastPathComponent + "/" + url.lastPathComponent
+            }
+        }
+        let drawnData = BoundedFile.read(Self.cropFile(for: page, note: note.id, suffix: "drawn"), limit: Self.cropLimit)
+        let cmp = (drawnData.flatMap { d in redrawnData.flatMap { r in Self.compareImages(d, r) } })
+        let same = cmp?.same ?? false
+        recordTrace(note: note.id, step: "verify",
+                    input: VerifyIn(batch: batchName, expected: expected, matchedBy: found.matchedBy),
+                    output: VerifyOut(same: same, diff: cmp?.diff, sizeDiff: cmp?.sizeDiff, crop: cropName))
+        return same
+    }
+
+    private func findElement(for note: Note) async -> FindResult? {
+        guard let evaluate else { return nil }
+        let args = [note.path ?? "", note.seen ?? "", note.place ?? ""]
+        guard let argData = try? JSONEncoder().encode(args),
+              let argJSON = String(data: argData, encoding: .utf8) else { return nil }
+        let js = "if(!window.__wexFind){" + Self.find + "}(function(a){return window.__wexFind(a[0],a[1],a[2])})(\(argJSON))"
+        let raw: Any? = await withCheckedContinuation { cont in
+            evaluate(js) { cont.resume(returning: $0) }
+        }
+        guard let json = raw as? String, let data = json.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(FindResult.self, from: data)
+    }
+
+    private func recordMissingReceipts(for note: Note, batchName: String,
+                                       understood: Set<String>, redrawn: Set<String>) -> Bool {
+        let key = note.id.uuidString.lowercased()
+        var missing = false
+        if !understood.contains(key) {
+            recordTrace(note: note.id, step: "receipt", input: ReceiptIn(batch: batchName), output: "missing understand")
+            missing = true
+        }
+        if !redrawn.contains(key) {
+            recordTrace(note: note.id, step: "receipt", input: ReceiptIn(batch: batchName), output: "missing redraw")
+            missing = true
+        }
+        return missing
+    }
+
+    static func verifySummary(keptSame: Int, keptChanged: Int, missingReceipts: Int) -> String? {
+        var keepPart: String?
+        if keptSame > 0 && keptChanged > 0 {
+            keepPart = "Checked: \(keptSame) kept \(keptSame == 1 ? "part" : "parts") the same, \(keptChanged) changed"
+        } else if keptSame > 0 {
+            keepPart = "Checked: \(keptSame) kept \(keptSame == 1 ? "part" : "parts") the same"
+        } else if keptChanged > 0 {
+            keepPart = "\(keptChanged) kept \(keptChanged == 1 ? "part" : "parts") changed"
+        }
+        let receiptPart = missingReceipts > 0
+            ? "\(missingReceipts) \(missingReceipts == 1 ? "mark" : "marks") not acknowledged"
+            : nil
+        let parts = [keepPart, receiptPart].compactMap { $0 }
+        if !parts.isEmpty { return parts.joined(separator: " · ") }
+        return "Checked: all marks acknowledged"
+    }
+
+    private struct TraceState {
+        var verifiedBatches: Set<String> = []
+        var sendHashByBatch: [String: String] = [:]
+        var understood: Set<String> = []
+        var redrawn: Set<String> = []
+    }
+
+    private func readTraceState() -> TraceState {
+        var state = TraceState()
+        guard let data = BoundedFile.read(Self.traceFile(for: page), limit: Self.traceLimit),
+              let text = String(data: data, encoding: .utf8) else { return state }
+        for line in text.split(separator: "\n") {
+            guard let obj = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any],
+                  let step = obj["step"] as? String else { continue }
+            let who = obj["who"] as? String
+            if step == "verify", let input = obj["in"] as? [String: Any], let batch = input["batch"] as? String {
+                state.verifiedBatches.insert(batch)
+            } else if step == "send", let input = obj["in"] as? [String: Any],
+                      let filePath = input["file"] as? String, let hash = input["pageHash"] as? String {
+                state.sendHashByBatch[URL(fileURLWithPath: filePath).lastPathComponent] = hash
+            } else if who == "agent", let noteID = obj["note"] as? String {
+                let key = noteID.lowercased()
+                if step == "understand" { state.understood.insert(key) }
+                if step == "redraw" { state.redrawn.insert(key) }
+            }
+        }
+        return state
+    }
+
+    private struct SentBatch {
+        var index: Int
+        var url: URL
+        var notes: [Note]
+    }
+
+    private func latestUncheckedBatch(excluding verified: Set<String>) -> SentBatch? {
+        let dir = page.deletingLastPathComponent()
+        let prefix = page.deletingPathExtension().lastPathComponent + ".notes.sent-"
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return nil }
+        var candidates: [(Int, URL)] = []
+        for name in names where name.hasPrefix(prefix) && name.hasSuffix(".json") && !verified.contains(name) {
+            let mid = name.dropFirst(prefix.count).dropLast(5)
+            if let num = Int(mid) {
+                candidates.append((num, dir.appendingPathComponent(name)))
+            }
+        }
+        candidates.sort { $0.0 > $1.0 }
+        for (index, url) in candidates {
+            if let data = BoundedFile.read(url, limit: 8 * 1024 * 1024),
+               let decoded = try? JSONDecoder().decode([Note].self, from: data), !decoded.isEmpty {
+                return SentBatch(index: index, url: url, notes: decoded)
+            }
+        }
+        return nil
+    }
+
+    private static func fileHash(_ url: URL) -> String? {
+        guard let data = BoundedFile.read(url, limit: 16 * 1024 * 1024) else { return nil }
+        return SHA256.hash(data: data).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    func dismissSaid() {
+        said = nil
+        saidSticky = false
     }
 
     private func write() {
@@ -306,7 +672,7 @@ final class WexDesignNotes: ObservableObject {
             show("Its terminal is gone")
             return
         }
-        let sendIn = SendIn(file: kept?.path, count: sentNotes.count)
+        let sendIn = SendIn(file: kept?.path, count: sentNotes.count, pageHash: Self.fileHash(page))
         let sendOut = SendOut(terminal: name, message: text)
         if sentNotes.isEmpty {
             recordTrace(note: nil, step: "send", input: sendIn, output: sendOut)
@@ -322,10 +688,12 @@ final class WexDesignNotes: ObservableObject {
         show("Sent to \(name)")
     }
 
-    private func show(_ text: String) {
+    private func show(_ text: String, sticky: Bool = false) {
         said = text
+        saidSticky = sticky
+        guard !sticky else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            MainActor.assumeIsolated { if self?.said == text { self?.said = nil } }
+            MainActor.assumeIsolated { if self?.said == text && self?.saidSticky == false { self?.said = nil } }
         }
     }
 
@@ -339,7 +707,13 @@ final class WexDesignNotes: ObservableObject {
         let trace = traceFile(for: page).path
         let marks = notes.filter(\.valid).enumerated().map { index, note in
             let words = note.seen.map { $0.split(whereSeparator: \.isWhitespace).prefix(24).joined(separator: " ") }
+            let pathPart = note.path.flatMap { $0.isEmpty ? nil : ", element \"\($0)\"" } ?? ""
+            let htmlPart = note.snippet.flatMap { raw -> String? in
+                let clean = raw.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "`", with: "'")
+                return clean.isEmpty ? nil : ", html `\(clean)`"
+            } ?? ""
             let showing = (note.place.map { ", on \"\($0)\"" } ?? "")
+                + pathPart + htmlPart
                 + (words.flatMap { $0.isEmpty ? nil : ", showing \"\($0)\"" } ?? "")
             return "\(note.keep ? "keep" : "change") #\(index + 1) (id \(note.id.uuidString), box at \(Int(note.x)),\(Int(note.y)), "
                 + "\(Int(note.w))×\(Int(note.h)) px\(showing)): \(note.text.replacingOccurrences(of: "\n", with: " "))"
@@ -394,6 +768,7 @@ final class WexMarkLayer: NSView {
             var tag: String
             var classes: [String]
             var path: String
+            var html: String?
             var rect: [Double]
             var seen: String
         }
@@ -404,8 +779,8 @@ final class WexMarkLayer: NSView {
         var place: String
     }
 
-    weak var web: WKWebView? { didSet { wireSnapshot() } }
-    var notes: WexDesignNotes? { didSet { wireSnapshot() } }
+    weak var web: WKWebView? { didSet { wireWeb() } }
+    var notes: WexDesignNotes? { didSet { wireWeb() } }
     private var start: NSPoint?
     private var box: NSRect? { didSet { needsDisplay = true } }
     private var picked: NSRect? { didSet { needsDisplay = true } }
@@ -421,8 +796,15 @@ final class WexMarkLayer: NSView {
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
-    private func wireSnapshot() {
+    private func wireWeb() {
         guard let notes else { return }
+        notes.viewWidth = { [weak web] in Double(web?.bounds.width ?? 0) }
+        notes.evaluate = { [weak web] js, done in
+            guard let web else { return done(nil) }
+            web.evaluateJavaScript(js) { value, _ in
+                MainActor.assumeIsolated { done(value) }
+            }
+        }
         notes.snapshot = { [weak web] rect, done in
             guard let web else { return done(nil) }
             let clipped = rect.intersection(web.bounds)
@@ -562,15 +944,19 @@ final class WexMarkLayer: NSView {
                 }
                 let seen = read.info?.seen ?? ""
                 let place = read.place.isEmpty ? nil : read.place
+                let path = read.info?.path ?? ""
+                let snippet = WexDesignNotes.snippet(from: read.info?.html ?? "")
                 NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                 let draft = WexDesignNotes.Note(x: pageBox.x, y: pageBox.y, w: pageBox.w, h: pageBox.h,
-                                                text: "", keep: false, seen: seen, place: place)
+                                                text: "", keep: false, seen: seen, place: place,
+                                                path: path.isEmpty ? nil : path,
+                                                snippet: snippet.isEmpty ? nil : snippet)
                 guard draft.valid else { return }
                 let viewBox = WexDesignNotes.Rect(x: box.minX, y: box.minY, w: box.width, h: box.height)
                 self.notes?.pendingPick = WexDesignNotes.Pick(
                     noteID: draft.id, viewBox: viewBox, pageBox: pageBox, viewportBox: viewportBox,
                     zoom: scale, scrollX: read.scrollX, scrollY: read.scrollY,
-                    tag: read.info?.tag ?? "", classes: read.info?.classes ?? [], path: read.info?.path ?? "",
+                    tag: read.info?.tag ?? "", classes: read.info?.classes ?? [], path: path, snippet: snippet,
                     elementRect: elementRect, elementViewRect: elementViewRect, seen: seen, place: place
                 )
                 self.notes?.draft = draft
@@ -623,8 +1009,16 @@ struct WexDesignBar: View {
             if notes.draft != nil { editor.transition(.opacity.combined(with: .move(edge: .bottom))) }
             HStack(spacing: 6) {
                 if let said = notes.said {
-                    Text(said).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary).padding(.horizontal, 6)
-                        .transition(.opacity)
+                    Button {
+                        notes.dismissSaid()
+                    } label: {
+                        Text(said).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
+                            .padding(.horizontal, 8).frame(height: 26).contentShape(Capsule())
+                    }
+                    .buttonStyle(WexDesignPress())
+                    .backport.pointerStyle(.link)
+                    .help("Click to dismiss")
+                    .transition(.opacity)
                 }
                 if !notes.notes.isEmpty {
                     WexDesignButton(symbol: "list.bullet", title: "\(notes.notes.count)", help: "The notes on this design") {
