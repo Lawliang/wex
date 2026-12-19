@@ -140,20 +140,15 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   Wex does, and says so if you talk before then.
 - **Wex View (trial).** Right-click a card's header and choose Wex View
   (Trial): its Claude shows as a conversation instead of the terminal.
-  Your messages in bubbles, Claude's replies in the system font, and its
-  steps one line each ("Edit Foo.swift"), more than two folded into one
-  line you can open. Read from Claude's own conversation file as Claude
-  writes it, a message at a time, not word by word. The box at the bottom
-  types into the real terminal the careful way tickets do; while Claude
-  works, your message waits and goes when it's done. When Claude asks
-  permission, Allow and Deny answer its menu; a question sends you to the
-  terminal. Terminal, top right, shows the real terminal, with every menu
-  and command; a small Wex view button brings the view back. Claude only
-  for now. The card remembers the switch.
-  The header shows Claude's model and mode (Plan, Accept edits…) as pills
-  that switch them, and how full its context is; on a narrow card the two
-  pills merge into one ("Opus · Plan"). Code in a reply sits in a box with
-  Copy; an edit step shows "+3 −2" and opens its lines. A permission ask is
+  The terminal font, Task pin and rule stay in view. Your requests
+  start with ❯ and Claude's replies and steps with ⏺. More than two
+  steps fold into a line you can open. The view reads Claude's file
+  one message at a time. Terminal at top right shows all commands and
+  menus. Wex view brings you back. The card remembers the switch.
+  The prompt sends through the real terminal. Below it, switch model
+  and mode and see how full the context is. Below 460 pt the switches
+  share a menu and the context ring hides. Code has Copy and an edit's
+  "+3 −2" opens the changed lines. A permission ask is
   a card with what Claude wants to run and Deny, Allow once and Always
   allow (quieter, its own row on narrow cards). A question shows its
   choices as buttons. While Claude works, Stop interrupts it as Esc does;

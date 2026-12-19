@@ -557,13 +557,13 @@ struct OrcaAgentConversation: View {
                 bottom
             } else {
                 OrcaAgentHeader(model: model, compact: compact)
-                Rectangle().fill(OrcaAgentLook.rule).frame(height: 1)
                 conversation
                 Rectangle().fill(WexTheme.rowRule).frame(height: 1)
                 bottom
+                OrcaAgentFooter(model: model, compact: compact)
             }
         }
-        .background(isCaptain ? OrcaCaptainMetrics.pane : WexTheme.terminalBackground)
+        .background(isCaptain ? OrcaCaptainMetrics.pane : OrcaAgentLook.header)
         .background(GeometryReader { proxy in
             Color.clear.onAppear { width = proxy.size.width }.onChange(of: proxy.size.width) { _, new in width = new }
         })
@@ -592,11 +592,13 @@ struct OrcaAgentConversation: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: isCaptain ? 18 : 10) {
                         ForEach(groups, id: \.id) { group($0) }
-                        if let held = model.held { heldRow(held) }
+                        if let held = model.held {
+                            if isCaptain { heldRow(held) } else { queuedPrompt(held) }
+                        }
                         Color.clear.frame(height: 1).id("end")
                     }
                     .padding(isCaptain ? EdgeInsets(top: 22, leading: 28, bottom: 12, trailing: 28) : EdgeInsets(top: 14, leading: 14, bottom: 14, trailing: 14))
-                    .frame(maxWidth: 760, alignment: .leading)
+                    .frame(maxWidth: isCaptain ? 760 : .infinity, alignment: .leading)
                     .frame(maxWidth: .infinity)
                 }
                 .onAppear { reader.scrollTo("end", anchor: .bottom) }
@@ -691,7 +693,19 @@ struct OrcaAgentConversation: View {
     private func group(_ group: Group) -> some View {
         if let item = group.item {
             switch item.kind {
-            case .you(let text): you(text)
+            case .you(let text):
+                if isCaptain {
+                    you(text)
+                } else {
+                    HStack(alignment: .top, spacing: 8) {
+                        Text("❯").foregroundStyle(OrcaAgentLook.orange)
+                        Text(text).foregroundStyle(WexTheme.textPrimary).textSelection(.enabled)
+                    }
+                    .font(OrcaAgentLook.mono)
+                    .padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(OrcaAgentLook.raised.padding(.horizontal, -6))
+                }
             case .reply(let text):
                 if let pane = model.paneID, isCaptain {
                     captainReply(text, group: group, item: item, pane: pane)
@@ -786,18 +800,15 @@ struct OrcaAgentConversation: View {
                     .padding(.horizontal, 14).padding(.vertical, 9)
                     .background(shape.fill(OrcaCaptainMetrics.raised))
                     .overlay(shape.strokeBorder(WexTheme.rowRule))
-            } else {
-                Text(text).font(.system(size: 13)).foregroundStyle(WexTheme.textPrimary)
-                    .textSelection(.enabled)
-                    .lineLimit(12)
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 12).fill(WexTheme.surfaceRaised))
             }
         }
     }
 
     private func reply(_ text: String) -> some View {
-        OrcaAgentReply(text: text)
+        HStack(alignment: .top, spacing: 8) {
+            Text("⏺").font(OrcaAgentLook.mono).foregroundStyle(Color(losttyHex: 0xCFC8D6))
+            OrcaAgentReply(text: text)
+        }
     }
 
     static func markdown(_ text: String) -> AttributedString {
@@ -815,9 +826,9 @@ struct OrcaAgentConversation: View {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                             .rotationEffect(.degrees(open ? 90 : 0))
-                        Text(open ? "\(group.stepItems.count) steps" : "\(group.stepItems.count) steps · \(group.steps.last ?? "")").lineLimit(1)
+                        Text(open ? "\(group.stepItems.count) steps" : "\(group.stepItems.count) steps · \(TurnMask.masked(group.steps.last ?? ""))").lineLimit(1)
                     }
-                    .font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
+                    .font(OrcaAgentLook.mono).foregroundStyle(OrcaAgentLook.muted)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(OrcaAgentHoverStyle())
@@ -835,8 +846,8 @@ struct OrcaAgentConversation: View {
         let shown = diffs.contains(item.id)
         return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 6) {
-                Circle().fill(WexTheme.textSecondary.opacity(0.5)).frame(width: 4, height: 4)
-                Text(words).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary).lineLimit(1)
+                Text("⏺").font(OrcaAgentLook.mono).foregroundStyle(OrcaAgentLook.muted)
+                Text(TurnMask.masked(words)).font(OrcaAgentLook.mono).foregroundStyle(OrcaAgentLook.muted).lineLimit(1)
                 if let diff = item.diff, !(diff.added.isEmpty && diff.removed.isEmpty) {
                     Button { if shown { diffs.remove(item.id) } else { diffs.insert(item.id) } } label: {
                         HStack(spacing: 4) {
@@ -853,8 +864,31 @@ struct OrcaAgentConversation: View {
                     .help(shown ? "Hide the change" : "Show the change")
                 }
             }
-            if shown, let diff = item.diff { OrcaAgentDiffView(diff: diff).padding(.leading, 10) }
+            if shown, let diff = item.diff {
+                HStack(alignment: .top) {
+                    Text("⎿").font(OrcaAgentLook.mono).foregroundStyle(OrcaAgentLook.muted)
+                    OrcaAgentDiffView(diff: diff)
+                }
+            }
         }
+    }
+
+    private func queuedPrompt(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("❯ " + text).lineLimit(6)
+            HStack {
+                Text("Queued until Claude finishes")
+                Spacer(minLength: 4)
+                Button("Edit") {
+                    if let held = model.takeHeld() { draft = held }
+                    focused = true
+                }
+                Button("Cancel") { model.dropHeld() }
+            }
+            .buttonStyle(OrcaMonitorPressStyle())
+        }
+        .font(OrcaAgentLook.mono)
+        .foregroundStyle(OrcaAgentLook.muted)
     }
 
     private func heldRow(_ text: String) -> some View {
@@ -933,23 +967,24 @@ struct OrcaAgentConversation: View {
         VStack(alignment: .leading, spacing: 8) {
             status
             HStack(alignment: .bottom, spacing: 8) {
-                let sendColor = isCaptain ? OrcaCaptainPalette.amber : WexTheme.accent
+                let sendColor = isCaptain ? OrcaCaptainPalette.amber : OrcaAgentLook.orange
                 let sendInk = isCaptain ? OrcaCaptainPalette.amberInk : WexTheme.textPrimary
                 let emptyDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                Text("❯").font(OrcaAgentLook.mono).foregroundStyle(sendColor).padding(.bottom, 8)
                 TextField(isCaptain ? "Ask Captain or give a direction…" : "Message Claude", text: $draft, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 13))
+                    .font(OrcaAgentLook.mono)
                     .lineLimit(1...8)
                     .focused($focused)
                     .onSubmit(send)
                     .padding(.horizontal, 10).padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(WexTheme.surfaceRaised))
+                    .background(RoundedRectangle(cornerRadius: 10).fill(OrcaAgentLook.raised))
                     .overlay(RoundedRectangle(cornerRadius: 10).stroke(focused ? sendColor.opacity(0.6) : WexTheme.rowRule))
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold))
                         .foregroundStyle(emptyDraft ? WexTheme.textSecondary : sendInk)
                         .frame(width: 30, height: 30)
-                        .background(Circle().fill(emptyDraft ? WexTheme.surfaceRaised : sendColor))
+                        .background(Circle().fill(emptyDraft ? OrcaAgentLook.raised : sendColor))
                 }
                 .buttonStyle(OrcaMonitorPressStyle())
                 .disabled(emptyDraft)
@@ -960,7 +995,7 @@ struct OrcaAgentConversation: View {
                 Text(note).font(.system(size: 11)).foregroundStyle(WexTheme.textSecondary)
             }
         }
-        .padding(12)
+        .padding(.horizontal, 14).padding(.top, 8)
         .disabled(!model.runsClaude)
     }
 

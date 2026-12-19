@@ -29,20 +29,22 @@ enum OrcaAgentMode: String, CaseIterable, Equatable {
 
 /// The design's colors beside WexTheme's.
 enum OrcaAgentLook {
-    static let header = Color(losttyHex: 0x17151D)
-    static let raised = Color(losttyHex: 0x1E1B26)
+    static let header = Color(losttyHex: 0x121212)
+    static let raised = Color(losttyHex: 0x242227)
     static let hover = Color(losttyHex: 0x262230)
-    static let rule = Color(losttyHex: 0x2A2633)
-    static let ruleStrong = Color(losttyHex: 0x383344)
-    static let card = Color(losttyHex: 0x1B1822)
-    static let well = Color(losttyHex: 0x121016)
-    static let faint = Color(losttyHex: 0x6E6778)
+    static let rule = Color(losttyHex: 0x38333E)
+    static let ruleStrong = Color(losttyHex: 0x51495A)
+    static let card = Color(losttyHex: 0x19181A)
+    static let well = Color(losttyHex: 0x161616)
+    static let faint = Color(losttyHex: 0x99919F)
     static let amber = Color(losttyHex: 0xE0A93B)
     static let green = Color(losttyHex: 0x3DD68C)
     static let red = Color(losttyHex: 0xF25C69)
     static let blue = Color(losttyHex: 0x6EA8FE)
     static let pink = Color(losttyHex: 0xF472C4)
-    static let mono = Font.system(size: 11.5, design: .monospaced)
+    static let orange = Color(losttyHex: 0xD97757)
+    static let muted = Color(losttyHex: 0xA59EAE)
+    @MainActor static var mono: Font { Font(TurnPin.font()) }
 }
 
 /// What Claude's screen shows that its files don't: its mode and the menu it waits on.
@@ -163,8 +165,56 @@ struct OrcaAgentDiff: Equatable {
 
 // MARK: - Views
 
-/// The view's header: the agent, its model and mode, how full its context is, and the way to the terminal.
+/// The same task summary as the terminal pin.
 struct OrcaAgentHeader: View {
+    @ObservedObject private var summaries = WexTaskSummaries.shared
+    @ObservedObject var model: OrcaAgentFeed
+    let compact: Bool
+
+    private var request: String? {
+        for item in model.items.reversed() {
+            if case .you(let text) = item.kind { return TurnMask.masked(text) }
+        }
+        return nil
+    }
+
+    var body: some View {
+        let ask = request
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(ask == nil ? "Claude" : "Task:").foregroundStyle(OrcaAgentLook.orange)
+                if let ask {
+                    Text(TurnMask.masked(summaries.line(for: ask)))
+                        .foregroundStyle(WexTheme.textPrimary).lineLimit(1).help(ask)
+                }
+                Spacer(minLength: 0)
+                terminal.fixedSize()
+            }
+            .font(OrcaAgentLook.mono)
+            Color.clear.overlay(alignment: .leading) { Text(String(repeating: "─", count: 512)).font(OrcaAgentLook.mono).fixedSize() }.clipped()
+                .lineLimit(1).foregroundStyle(OrcaAgentLook.rule)
+                .frame(height: 8).accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14).padding(.top, 5)
+    }
+
+    private var terminal: some View {
+        Button { model.showTerminal() } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "terminal").font(.system(size: 11))
+                if !compact { Text("Terminal") }
+            }
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(WexTheme.textSecondary)
+            .padding(.horizontal, compact ? 7 : 9).frame(height: 24)
+        }
+        .buttonStyle(OrcaAgentHoverStyle())
+        .help("Show the real terminal. Every Claude menu and command works there.")
+        .accessibilityLabel("Show terminal")
+    }
+}
+
+struct OrcaAgentFooter: View {
     @ObservedObject var model: OrcaAgentFeed
     @ObservedObject private var usage = ClaudeUsageRuntime.shared
     @ObservedObject private var switches = ClaudeModelQueue.shared
@@ -176,51 +226,34 @@ struct OrcaAgentHeader: View {
         return name.map(Self.short)
     }
 
-    /// "Claude Opus 5.5" reads "Opus 5.5" in a pill.
+    /// "Claude Opus 5.5" reads "Opus 5.5" in the footer.
     static func short(_ name: String) -> String {
         name.hasPrefix("Claude ") ? String(name.dropFirst(7)) : name
     }
 
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(Color(losttyHex: 0xD97757)).frame(width: 7, height: 7)
-            Text("Claude").font(.system(size: 12.5, weight: .semibold)).foregroundStyle(WexTheme.textPrimary)
-                .padding(.trailing, 2)
             if model.runsClaude {
                 if compact {
-                    pill([modelName, model.mode?.name].compactMap { $0 }.joined(separator: " · "), tone: model.mode?.tone, help: "Model and mode") {
+                    selector([modelName, model.mode?.name].compactMap { $0 }.joined(separator: " · "), tone: model.mode?.tone, help: "Model and mode") {
                         openBoth()
                     }
                 } else {
-                    if let modelName { pill(modelName, tone: nil, help: "Switch model") { openModels() } }
-                    if let mode = model.mode { pill(mode.name, tone: mode.tone, help: "Switch mode (Shift-Tab in the terminal)") { openModes() } }
+                    if let modelName { selector(modelName, tone: nil, help: "Switch model") { openModels() } }
+                    if let mode = model.mode { selector(mode.name, tone: mode.tone, help: "Switch mode (Shift-Tab in the terminal)") { openModes() } }
                 }
             }
             Spacer(minLength: 4)
             if !compact, let pane = model.paneID, let context = usage.contexts[pane] {
                 OrcaAgentContextRing(percent: context.compactPercent)
             }
-            Button { model.showTerminal() } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "terminal").font(.system(size: 11))
-                    if !compact { Text("Terminal") }
-                }
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(WexTheme.textSecondary)
-                .padding(.horizontal, compact ? 7 : 9).frame(height: 24)
-                .background(RoundedRectangle(cornerRadius: 6).fill(OrcaAgentLook.raised))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(OrcaAgentLook.rule))
-            }
-            .buttonStyle(OrcaAgentHoverStyle())
-            .help("Show the real terminal. Every Claude menu and command works there.")
-            .accessibilityLabel("Show terminal")
         }
-        .padding(.horizontal, compact ? 9 : 12)
-        .frame(height: 40)
-        .background(OrcaAgentLook.header)
+        .padding(.horizontal, 10)
+        .frame(height: 26)
+        .padding(.bottom, 5)
     }
 
-    private func pill(_ title: String, tone: Color?, help: String, action: @escaping () -> Void) -> some View {
+    private func selector(_ title: String, tone: Color?, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 Text(title).lineLimit(1)
@@ -229,8 +262,6 @@ struct OrcaAgentHeader: View {
             .font(.system(size: 11.5, weight: .medium))
             .foregroundStyle(tone ?? WexTheme.textSecondary)
             .padding(.horizontal, compact ? 6 : 8).frame(height: 24)
-            .background(RoundedRectangle(cornerRadius: 6).fill(tone.map { $0.opacity(0.13) } ?? OrcaAgentLook.raised))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tone.map { $0.opacity(0.34) } ?? OrcaAgentLook.rule))
         }
         .buttonStyle(OrcaAgentHoverStyle())
         .help(help)
@@ -307,7 +338,7 @@ struct OrcaAgentReply: View {
             ForEach(Array(OrcaAgentBlocks.split(text).enumerated()), id: \.offset) { _, block in
                 switch block {
                 case .words(let words):
-                    Text(OrcaAgentConversation.markdown(Self.bullets(words))).font(.system(size: 13)).foregroundStyle(WexTheme.textPrimary)
+                    Text(OrcaAgentConversation.markdown(Self.bullets(words))).font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textPrimary)
                         .lineSpacing(2.5)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -418,7 +449,7 @@ struct OrcaAgentPermissionCard: View {
                 .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(OrcaAgentLook.rule))
             }
             if let why = model.pending?.why {
-                Text(why).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary).lineLimit(2)
+                Text(why).font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textSecondary).lineLimit(2)
             }
             if compact {
                 VStack(spacing: 6) {
@@ -480,7 +511,7 @@ struct OrcaAgentQuestionCard: View {
                     .foregroundStyle(WexTheme.textPrimary).lineLimit(3)
             }
             if model.options.isEmpty {
-                Text("Its choices aren't on screen. Answer in the terminal.").font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary)
+                Text("Its choices aren't on screen. Answer in the terminal.").font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textSecondary)
             }
             ForEach(model.options.filter { !Self.typesItsOwn($0.label) }) { option in
                 Button { model.pick(option.number) } label: {
@@ -489,7 +520,7 @@ struct OrcaAgentQuestionCard: View {
                             .foregroundStyle(WexTheme.textSecondary)
                             .frame(width: 18, height: 18)
                             .background(RoundedRectangle(cornerRadius: 5).fill(OrcaAgentLook.raised))
-                        Text(option.label).font(.system(size: 12.5)).foregroundStyle(WexTheme.textPrimary)
+                        Text(option.label).font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textPrimary)
                             .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                     }
@@ -525,9 +556,12 @@ struct OrcaAgentWorkingBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            ProgressView().controlSize(.mini)
-            Text(model.step ?? "Thinking…").font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary).lineLimit(1)
+            Text("⏺").foregroundStyle(OrcaAgentLook.green)
+            Text(TurnMask.masked(model.step ?? "Thinking…")).font(OrcaAgentLook.mono).foregroundStyle(WexTheme.textSecondary).lineLimit(1)
             Spacer(minLength: 4)
+            if let pane = model.paneID, let step = ClaudeRuntime.shared.steps[pane] {
+                Text(step.since, style: .timer).font(OrcaAgentLook.mono).fixedSize().foregroundStyle(OrcaAgentLook.muted)
+            }
             Button { model.stop() } label: { Text("Stop").keyHint("Esc") }
                 .buttonStyle(OrcaAgentActionStyle(kind: .quiet))
                 .help("Interrupt Claude, as Esc does in the terminal")
@@ -581,8 +615,8 @@ struct OrcaAgentActionStyle: ButtonStyle {
 
         private var face: Color {
             switch kind {
-            case .primary: WexTheme.accent
-            case .quiet: OrcaAgentLook.raised
+            case .primary: Color(losttyHex: 0x923F29)
+            case .quiet: hovered ? OrcaAgentLook.raised : Color.clear
             case .deny: OrcaAgentLook.red.opacity(hovered ? 0.12 : 0.06)
             }
         }
