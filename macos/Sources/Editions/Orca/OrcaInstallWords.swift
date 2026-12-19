@@ -23,8 +23,13 @@ struct OrcaInstallWords: Codable, Equatable {
 
     static func clean(_ answer: String, branch: String?) -> Self? {
         let lines = answer.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-        guard (1...2).contains(lines.count), let first = lines.first, first.count <= 34,
-              (2...6).contains(first.split(separator: " ").count), lines.allSatisfy({ readable($0, branch: branch) }) else { return nil }
+        guard (1...2).contains(lines.count), var first = lines.first,
+              lines.allSatisfy({ readable($0, branch: branch) }) else { return nil }
+        if first.count > 34, first.hasPrefix("The ") {
+            let subject = first.dropFirst(4)
+            first = subject.prefix(1).uppercased() + subject.dropFirst()
+        }
+        guard first.count <= 34, (2...6).contains(first.split(separator: " ").count) else { return nil }
         return Self(headline: first, detail: lines.count == 2 ? lines.last : nil)
     }
 
@@ -76,7 +81,7 @@ final class OrcaInstallSummaries: ObservableObject {
     private var pending: [OrcaInstallQueueItem] = []
     private var requested = Set<String>()
     private var writing = false
-    private var kind: SummarizerKind?
+    private var providers: [String: SummarizerKind] = [:]
 
     init(url: URL) {
         self.url = url
@@ -87,6 +92,31 @@ final class OrcaInstallSummaries: ObservableObject {
         entries[item.key]?.words ?? .fallback(item)
     }
 
+    static func write(
+        _ item: OrcaInstallQueueItem, run: (String, String?, String) async -> String?
+    ) async -> OrcaInstallWords? {
+        let prompt = OrcaInstallWords.prompt(TurnMask.masked(item.titles.joined(separator: "\n")))
+        let order: [(String, String?)] = [("codex", "gpt-6-luna"), ("claude", nil)]
+        for (command, model) in order {
+            if let answer = await run(command, model, prompt),
+               let words = OrcaInstallWords.clean(answer, branch: item.from) { return words }
+        }
+        return nil
+    }
+
+    private func run(_ command: String, model: String?, prompt: String) async -> String? {
+        if providers[command] == nil {
+            providers[command] = await Task.detached(priority: .utility) {
+                Summarizer.detect(locate: { $0 == command ? ClaudeCLI.locate(command: $0) : nil }, apple: { false })
+            }.value
+        }
+        guard let kind = providers[command], kind != .none,
+              case .success(let answer) = await Summarizer.run(
+                kind, prompt: prompt, handle: RunHandle(), ledger: OrcaUsage.ledger, source: .installCards, model: model)
+        else { return nil }
+        return answer
+    }
+
     func request(_ item: OrcaInstallQueueItem) {
         guard entries[item.key] == nil, requested.insert(item.key).inserted else { return }
         pending.append(item)
@@ -94,17 +124,9 @@ final class OrcaInstallSummaries: ObservableObject {
         writing = true
         Task {
             defer { writing = false }
-            if kind == nil { kind = await Task.detached(priority: .utility) { Summarizer.detect() }.value }
-            guard let kind, kind != .none, kind != .apple else {
-                pending.removeAll()
-                return
-            }
             while !pending.isEmpty {
                 let next = pending.removeFirst()
-                let prompt = OrcaInstallWords.prompt(TurnMask.masked(next.titles.joined(separator: "\n")))
-                guard case .success(let answer) = await Summarizer.run(
-                    kind, prompt: prompt, handle: RunHandle(), ledger: OrcaUsage.ledger, source: .taskSummary),
-                    let words = OrcaInstallWords.clean(answer, branch: next.from) else { continue }
+                guard let words = await Self.write(next, run: run) else { continue }
                 entries[next.key] = Entry(words: words, at: Date())
                 if entries.count > 200, let oldest = entries.min(by: { $0.value.at < $1.value.at }) {
                     entries.removeValue(forKey: oldest.key)

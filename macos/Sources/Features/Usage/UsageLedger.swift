@@ -1,14 +1,14 @@
 #if os(macOS)
 import Foundation
 
-/// What one of Lostty's own Claude runs was for.
+/// What one of Lostty's own model runs was for.
 enum LosttyRunSource: String, Codable, Sendable {
     case observer, branchSummary
     /// Orca edition only, and kept in its own ledger (OrcaUsage): a Core
     /// build can't read the value.
     case recapTitle
     /// Orca edition only (OrcaUsage), like recapTitle: the pin's task line.
-    case taskSummary
+    case taskSummary, installCards
     /// Orca edition only too: a question asked in the wex search panel.
     case wexAsk
     /// Orca edition only too: the Queue panel's card.
@@ -18,7 +18,7 @@ enum LosttyRunSource: String, Codable, Sendable {
     case sharpen
 }
 
-/// One Claude run Lostty started by itself, and its tokens per model.
+/// One model run Lostty started by itself, and its tokens per model.
 struct LosttyRun: Codable, Equatable, Sendable {
     var at: Date
     var source: LosttyRunSource

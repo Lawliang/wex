@@ -94,8 +94,11 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   not in main yet; a change leaves once main has it). Each column groups
   changes from one branch into a single card. Direct changes stand alone.
   The bold line names what changes in the app. One short line can explain
-  what you’ll notice. Haiku or Codex writes the words once per set of
-  titles. A plain label stands in while you wait or if neither answers.
+  what you’ll notice. GPT-6 Luna writes each new card through
+  Codex. If it can’t, Claude Haiku tries next. A plain label stands in
+  while you wait or if neither answers. In Usage, the Codex weekly split
+  estimates “Wex: install cards” from tokens. Haiku calls appear under
+  “Install cards” in Claude’s split. Cached cards cost no new calls.
   The counts are cards. The top row links to
   the last pull request merged into main.
   `wex +job Installer` also tells the agent to follow the

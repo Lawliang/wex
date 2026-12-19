@@ -107,5 +107,27 @@ struct OrcaInstallQueueTests {
         try git("commit", "-q", "--allow-empty", "-m", "lostty: queue: a new change")
         #expect(OrcaInstallQueueGit.items(repo, "installed..HEAD").map(\.title) == ["A new change"])
     }
+
+    @MainActor
+    @Test func installCardsTryLunaThenHaikuThenPlainWords() async {
+        let item = OrcaInstallQueueItem(id: "x", titles: ["wex: canvas: bottom bar clicks land again"], from: nil)
+        var calls: [String] = []
+        let luna = await OrcaInstallSummaries.write(item) { command, model, _ in
+            calls.append(model ?? command)
+            return "The install queue shows three columns\nSee what’s next, installing, and installed"
+        }
+        #expect(calls == ["gpt-6-luna"])
+        #expect(luna?.headline == "Install queue shows three columns")
+        calls = []
+        let haiku = await OrcaInstallSummaries.write(item) { command, model, _ in
+            calls.append(command)
+            return model == nil ? "Use the bottom bar again" : "OrcaAgentFeed"
+        }
+        #expect(calls == ["codex", "claude"])
+        #expect(haiku?.headline == "Use the bottom bar again")
+        let missing = await OrcaInstallSummaries.write(item) { _, _, _ in nil }
+        #expect(missing == nil)
+        #expect((missing ?? .fallback(item)).headline == "Bottom bar clicks land again")
+    }
 }
 #endif

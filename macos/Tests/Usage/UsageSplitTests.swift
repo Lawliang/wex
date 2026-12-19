@@ -24,5 +24,10 @@ struct UsageSplitTests {
         #expect(UsageSplit.percent(0.4) == "<1%")
         #expect(UsageSplit.percent(38.4) == "38%")
     }
+
+    @Test func installCardsAreSeparateFromTaskLines() {
+        let split = UsageBreakdown(claudeCode: 0, lostty: 3, losttyBySource: [.taskSummary: 1, .installCards: 2])
+        #expect(UsageSplit.parts(split).map(\.name) == ["Task lines", "Install cards"])
+    }
 }
 #endif

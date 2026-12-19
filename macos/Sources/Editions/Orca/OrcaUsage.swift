@@ -7,6 +7,8 @@ import Foundation
 enum OrcaUsage {
     static let ledger = UsageLedger(url: ledgerURL)
 
+    static let codexLedger = UsageLedger(url: ledgerURL.deletingLastPathComponent().appendingPathComponent("codex-usage-ledger.json"))
+
     static var ledgerURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Wex/editions/orca/usage-ledger.json")
@@ -19,6 +21,7 @@ enum OrcaUsage {
         case .recapTitle: "terminal names"
         case .wexAsk: "questions"
         case .queue: "queue cards"
+        case .installCards: "install cards"
         case .taskSummary: "task lines"
         case .sharpen: "sharpening"
         }

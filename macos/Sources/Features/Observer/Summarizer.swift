@@ -58,9 +58,9 @@ enum Summarizer {
 
     /// No user config (plugins, MCP servers), nothing saved, read-only,
     /// low reasoning, the prompt on stdin, the answer in `output`.
-    static func codexArguments(output: String) -> [String] {
+    static func codexArguments(output: String, model: String? = nil) -> [String] {
         ["exec", "--ignore-user-config", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
-         "-c", "model_reasoning_effort=low", "-o", output, "-"]
+         "-c", "model_reasoning_effort=low", "--json", "-o", output] + (model.map { ["-m", $0] } ?? []) + ["-"]
     }
 
     /// The first summarizer the user is signed in to. Blocking (login
@@ -99,7 +99,7 @@ enum Summarizer {
     /// the calling task for Apple's.
     static func run(
         _ kind: SummarizerKind, prompt: String, handle: RunHandle, ledger: UsageLedger = .shared,
-        source: LosttyRunSource = .observer
+        source: LosttyRunSource = .observer, model: String? = nil, codexLedger: UsageLedger = OrcaUsage.codexLedger
     ) async -> Result<String, SummaryError> {
         switch kind {
         case .claude(let path):
@@ -107,7 +107,9 @@ enum Summarizer {
                 Summarizer.runClaude(path, prompt: prompt, handle: handle, ledger: ledger, source: source)
             }.value
         case .codex(let path):
-            return await Task.detached(priority: .utility) { Summarizer.runCodex(path, prompt: prompt, handle: handle) }.value
+            return await Task.detached(priority: .utility) {
+                runCodex(path, prompt: prompt, handle: handle, model: model, ledger: codexLedger, source: source)
+            }.value
         case .apple:
             return await runApple(prompt)
         case .none:
@@ -125,14 +127,46 @@ enum Summarizer {
         return ClaudeCLI.interpret(result, cancelled: handle.isCancelled)
     }
 
-    private static func runCodex(_ path: String, prompt: String, handle: RunHandle) -> Result<String, SummaryError> {
+    /// Codex counts cached tokens inside input. Preserve both raw counts for the weekly split.
+    static func codexUsage(_ events: String) -> TokenCounts? {
+        struct Event: Decodable {
+            struct Usage: Decodable {
+                let inputTokens: Int
+                let cachedInputTokens: Int?
+                let outputTokens: Int
+            }
+            let type: String
+            let usage: Usage
+        }
+
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        var counts = TokenCounts()
+        for line in events.split(whereSeparator: \.isNewline) where line.contains("turn.completed") {
+            guard let event = try? decoder.decode(Event.self, from: Data(line.utf8)), event.type == "turn.completed" else { continue }
+            let usage = event.usage
+            let cached = usage.cachedInputTokens ?? 0
+            guard cached >= 0, usage.inputTokens >= cached, usage.outputTokens >= 0 else { continue }
+            counts.input += usage.inputTokens
+            counts.cacheRead += cached
+            counts.output += usage.outputTokens
+        }
+        return counts == TokenCounts() ? nil : counts
+    }
+
+    private static func runCodex(
+        _ path: String, prompt: String, handle: RunHandle, model: String?, ledger: UsageLedger, source: LosttyRunSource
+    ) -> Result<String, SummaryError> {
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("lostty-observer-\(UUID().uuidString).txt")
         defer { try? FileManager.default.removeItem(at: output) }
         let result = ProcessRunner.run(
-            path, codexArguments(output: output.path), cwd: NSTemporaryDirectory(),
+            path, codexArguments(output: output.path, model: model), cwd: NSTemporaryDirectory(),
             environment: environment(for: path), inheritEnvironment: false, stdin: prompt,
             timeout: ClaudeCLI.timeout, onStart: handle.started)
+        if let result, let tokens = codexUsage(result.stdout) {
+            ledger.record([model ?? "codex-default": tokens], source: source)
+        }
         // Codex prints its progress; the answer is in the output file.
         switch ClaudeCLI.interpret(result.map { ProcessResult(status: $0.status, stdout: "-", stderr: $0.stderr) },
                                    cancelled: handle.isCancelled) {
