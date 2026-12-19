@@ -142,6 +142,22 @@ final class WexPages: ObservableObject {
         save()
     }
 
+    /// How many pages cleanup would archive, every terminal's.
+    var cleanableCount: Int { byPane.keys.reduce(0) { $0 + cleanable($1).count } }
+
+    /// Archives every terminal's done and stale pages: how many went.
+    @discardableResult func cleanAll() -> Int {
+        var count = 0
+        for pane in Array(byPane.keys) {
+            for page in cleanable(pane) {
+                drop(page.path, from: pane)
+                count += 1
+            }
+        }
+        if count > 0 { save() }
+        return count
+    }
+
     /// A terminal's pages as its list shows them: starred first, then the rest, each by when it was last
     /// made or sent again, newest first; a page sent again moves to the top. Among pages with no date,
     /// the last listed first.
@@ -732,7 +748,7 @@ final class WexPagePopup: NSView {
             view?.web.evaluateJavaScript(notes.script)
         }
         notes.send = { [weak self] text in self?.sendToMaker(listed, text) }
-        view.loaded = { [weak notes] in notes?.redraw() }
+        view.loaded = { [weak notes] in notes?.pageLoaded() }
         design = notes
         markLayer.web = view.web
         markLayer.notes = notes

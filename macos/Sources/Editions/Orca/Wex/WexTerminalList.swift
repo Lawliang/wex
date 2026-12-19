@@ -368,14 +368,29 @@ private struct WexListBody: View {
     }
 }
 
-/// Zone | Status: a 31pt box, the chosen side raised. Neither is lit on a zone's page.
+/// The list's bar, one rail as wide as the search field: Zone | Status as icons, the chosen one on a
+/// sliding thumb (neither on a zone's page); in the middle a word for what's under the pointer; at
+/// the right, Archive, which archives every terminal's done and stale pages, with their count.
 private struct WexGroupBySwitch: View {
     @ObservedObject var list: WexListModel
+    @ObservedObject private var pages = WexPages.shared
+    @State private var hover: Target?
+    @State private var cleaned: Int?
+    @State private var bounce = 0
+    @Namespace private var thumb
+
+    private enum Target { case zone, status, archive }
 
     var body: some View {
+        let count = pages.cleanableCount
         HStack(spacing: 0) {
-            segment("Zone", .zone)
-            segment("Status", .status)
+            HStack(spacing: 0) {
+                segment(.zone, symbol: "square.grid.2x2", help: "Group by zone")
+                segment(.status, symbol: "checklist", help: "Group by status")
+            }
+            readout(count: count)
+            Rectangle().fill(WexTheme.hairline).frame(width: 1, height: 15).padding(.horizontal, 3)
+            archive(count: count)
         }
         .padding(3)
         .background(RoundedRectangle(cornerRadius: 8, style: .circular).fill(WexTheme.background))
@@ -385,22 +400,116 @@ private struct WexGroupBySwitch: View {
         .padding(.bottom, 8)
     }
 
-    private func segment(_ title: String, _ mode: WexListModel.Mode) -> some View {
+    private func segment(_ mode: WexListModel.Mode, symbol: String, help: String) -> some View {
         let on = list.mode == mode && list.page == nil
-        return Button { list.setMode(mode) } label: {
-            Text(title)
+        let target: Target = mode == .zone ? .zone : .status
+        let choose = {
+            if !on { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+            withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { list.setMode(mode) }
+        }
+        return Button(action: choose) {
+            Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(on ? WexTheme.textPrimary : WexTheme.textSecondary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 25)
-                .background(RoundedRectangle(cornerRadius: 6, style: .circular).fill(on ? WexTheme.surfaceRaised : .clear))
+                .foregroundStyle(on || hover == target ? WexTheme.textPrimary : WexTheme.textSecondary)
+                .frame(width: 32, height: 23)
+                .background {
+                    if on {
+                        RoundedRectangle(cornerRadius: 5.5, style: .circular).fill(WexTheme.surfaceRaised)
+                            .matchedGeometryEffect(id: "thumb", in: thumb)
+                    } else if hover == target {
+                        RoundedRectangle(cornerRadius: 5.5, style: .circular).fill(WexTheme.surfaceRaised.opacity(0.5))
+                    }
+                }
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WexPressStyle())
         .backport.pointerStyle(.link)
-        .modifier(WexKeyFocus(radius: 6) { list.setMode(mode) })
-        .help("Group by \(title.lowercased())")
+        .onHover { inside in withAnimation(.easeOut(duration: 0.14)) { hover = inside ? target : hover == target ? nil : hover } }
+        .modifier(WexKeyFocus(radius: 5.5) { choose() })
+        .help(help)
+        .accessibilityLabel(help)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    private func readout(count: Int) -> some View {
+        let (text, color): (String, Color) = if let cleaned {
+            ("\(cleaned) archived", WexTheme.success)
+        } else {
+            switch hover {
+            case .zone: ("Group by zone", WexTheme.textSecondary)
+            case .status: ("Group by status", WexTheme.textSecondary)
+            case .archive: (count == 0 ? "Nothing to clean" : "Archive \(count) done", WexTheme.textSecondary)
+            case nil: (list.mode == .zone ? "Zones" : "Status", WexTheme.textSecondary.opacity(0.6))
+            }
+        }
+        return Text(text)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 6)
+            .contentTransition(.opacity)
+            .animation(.easeOut(duration: 0.14), value: text)
+    }
+
+    private func archive(count: Int) -> some View {
+        let dim = count == 0 && cleaned == nil
+        let go = {
+            guard count > 0 else { return }
+            NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
+            let went = pages.cleanAll()
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.7)) {
+                bounce += 1
+                cleaned = went
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2.5))
+                withAnimation(.easeOut(duration: 0.2)) { cleaned = nil }
+            }
+        }
+        return Button(action: go) {
+            HStack(spacing: 5) {
+                Image(systemName: cleaned == nil ? "archivebox" : "checkmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .symbolEffect(.bounce, value: bounce)
+                if cleaned == nil, count > 0 {
+                    Text("\(count)")
+                        .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(WexTheme.textPrimary)
+                        .padding(.horizontal, 5)
+                        .frame(height: 15)
+                        .background(Capsule().fill(hover == .archive ? Color(losttyHex: 0x2E2A36) : WexTheme.surfaceRaised))
+                        .overlay(Capsule().strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+                        .transition(.scale.combined(with: .opacity))
+                }
+            }
+            .foregroundStyle(cleaned != nil ? WexTheme.success
+                : count > 0 || hover == .archive ? WexTheme.textPrimary : WexTheme.textSecondary)
+            .opacity(dim ? 0.38 : 1)
+            .padding(.horizontal, 7)
+            .frame(height: 23)
+            .background(RoundedRectangle(cornerRadius: 5.5, style: .circular)
+                .fill(hover == .archive && !dim ? WexTheme.surfaceRaised : .clear))
+            .contentShape(Rectangle())
+            .animation(.easeOut(duration: 0.15), value: count)
+        }
+        .buttonStyle(WexPressStyle())
+        .disabled(dim)
+        .backport.pointerStyle(dim ? nil : .link)
+        .onHover { inside in withAnimation(.easeOut(duration: 0.14)) { hover = inside ? .archive : hover == .archive ? nil : hover } }
+        .modifier(WexKeyFocus(radius: 5.5) { go() })
+        .help(count == 0 ? "Nothing to clean" : "Archive done and stale pages")
+        .accessibilityLabel(count == 0 ? "Nothing to clean" : "Archive \(count) done or stale pages")
+    }
+}
+
+/// Pressed in a little.
+private struct WexPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.92 : 1)
+            .animation(.easeOut(duration: 0.1), value: configuration.isPressed)
     }
 }
 
