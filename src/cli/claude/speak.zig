@@ -14,7 +14,8 @@ const wex = @import("../wex.zig");
 /// names the one agent a SendMessage may reach outside the zone, and is
 /// taken by that message. `zone_held` is the message kept inside, for
 /// Allow Once to deliver. `zone_told` holds the conversation last told how
-/// to claim a feature.
+/// to claim a feature. `zone_claim` is what the pane said it works on,
+/// newest first (`+ticket working`), read, never taken.
 pub const Kind = enum {
     say,
     start,
@@ -23,6 +24,7 @@ pub const Kind = enum {
     zone_allow,
     zone_held,
     zone_told,
+    zone_claim,
 
     fn suffix(kind: Kind) []const u8 {
         return switch (kind) {
@@ -33,6 +35,7 @@ pub const Kind = enum {
             .zone_allow => "zone.allow",
             .zone_held => "zone.held",
             .zone_told => "zone.told",
+            .zone_claim => "zone.claim",
         };
     }
 };

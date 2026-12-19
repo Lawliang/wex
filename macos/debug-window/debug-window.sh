@@ -49,6 +49,8 @@ start)
   [ -s $S/pid ] && kill -0 $(cat $S/pid) 2>/dev/null && { echo "already open: $(cat $S/pid)"; exit 1; }
   B=$WT/macos/build/Debug/Wex.app; [ -d $B ] || B=$WT/macos/build/Debug/Lostty.app
   [ -d $B ] || { echo "no Debug build in $WT/macos/build/Debug: build it first"; exit 1; }
+  # Whose it is: `wex +feature done` in that terminal quits it and queues its cleanup.
+  print -r -- "${WEX_SURFACE:-$LOSTTY_SURFACE}" > $S/opener; print -r -- "$D/debug-window.sh" > $S/script
   mkdir -p $R/home $R/tmux && ditto $B $A || exit 1
   P=$A/Contents/Info.plist
   cp $A/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" $P) $A/Contents/MacOS/wex-$NAME

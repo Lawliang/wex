@@ -4,6 +4,7 @@ const session = @import("../../tmux/session.zig");
 const launch = @import("../../tmux_launch.zig");
 const wex = @import("../../wex.zig");
 const helpers = @import("helpers.zig");
+const feature = @import("feature.zig");
 
 pub const usage =
     \\usage: wex +open-terminal <folder> [--branch <name>] [--agent claude|codex|agy|none]
@@ -183,9 +184,14 @@ pub fn run(alloc: Allocator, argv: []const []const u8, out: *std.Io.Writer, err:
             const pane = parts.next() orelse "";
             try out.print("opened {s} {s} pane {s}\n", .{ id_of_session, name, pane });
             if (whereItWent(parts.next() orelse "")) |where| try out.writeAll(where);
-            try out.print("Next: it works on its own. Read its screen with `tmux -L lostty capture-pane -p -t '{s}'`. " ++ helpers.keep_open ++ "{s}'`.\n", .{ id_of_session, id_of_session });
-            // Opening one: the helpers this terminal already has idle.
-            if (helpers.note(alloc, id_of_session)) |text| try out.writeAll(text);
+            try out.print("Next: it works on its own. Read its screen with `tmux -L lostty capture-pane -p -t '{s}'`. " ++ helpers.ends ++ "\n", .{id_of_session});
+            // It's the opener's feature's, and ends with it.
+            const opener = wex.env("SURFACE") orelse "";
+            if (feature.tag(alloc, opener, pane)) |for_feature| {
+                try out.print("It's for \"{s}\".\n", .{for_feature});
+            } else if (opener.len > 0) {
+                try out.writeAll("Name what you work on with `wex +ticket working \"<feature>\"`: this helper is that feature's.\n");
+            }
             return 0;
         },
     }

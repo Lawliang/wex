@@ -6,6 +6,7 @@ const wex = @import("wex.zig");
 const claude_state = @import("claude_state.zig");
 const ticket_branch = @import("ticket_branch.zig");
 const orca = @import("editions/orca/ticket.zig");
+const feature = @import("editions/orca/feature.zig");
 
 pub const user_var_name = "LOSTTY_TICKET";
 
@@ -107,6 +108,7 @@ pub fn run(gpa: Allocator) !u8 {
     }
     try out.print("{s}\n", .{orca.reply(args[0])});
     if (std.mem.eql(u8, args[0], "working")) {
+        if (feature.switchNote(alloc, pane, args[1])) |text| try out.writeAll(text);
         if (ticket_branch.rename(alloc, ".", args[1])) |branch| try out.print("branch is now {s}\n", .{branch});
     }
     return 0;

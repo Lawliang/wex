@@ -115,7 +115,7 @@ enum OrcaTicketRefusal: Equatable {
         _ report: TicketReport, from actor: TicketActor?, tickets: [CanvasTicket], in model: CanvasModel
     ) -> OrcaTicketRefusal? {
         switch report {
-        case .working:
+        case .working, .finished:
             return nil
         case .review(let key, _), .blocked(let key, _):
             let wanted: CanvasTicket.State = if case .review = report { .review } else { .blocked }

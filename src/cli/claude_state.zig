@@ -12,7 +12,7 @@ const zone = @import("claude/zone.zig");
 const peers = @import("peers.zig");
 const wire = @import("guard/wire.zig");
 const orca = @import("editions/orca/state.zig");
-const helpers = @import("editions/orca/helpers.zig");
+const feature = @import("editions/orca/feature.zig");
 const outbox = @import("claude/outbox.zig");
 const agent_usage = @import("claude/agent_usage.zig");
 
@@ -98,9 +98,10 @@ pub fn run(gpa: Allocator) !u8 {
             if (kind == .claude) detail.transcript = protocol.transcriptPath(input);
             const note = take(alloc, pane, .zone_say);
             const others = if (note != null) othersLine(alloc, pane, input) else null;
-            // With the owner's prompt: the helpers this terminal is done with.
-            const finished = helpers.finishedNote(alloc, helpers.read(alloc, pane), null) catch null;
-            speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input), finished });
+            // The installer says the work is installed: the moment to end its
+            // feature, and what that closes.
+            const installed = feature.installedNote(alloc, pane, promptText(raw));
+            speakTexts(alloc, kind, "UserPromptSubmit", &.{ take(alloc, pane, .say), note, others, claimOnce(alloc, pane, input), installed });
             stopped = sayEnded(alloc, input, tmux);
         },
         // After a tool call: speak the handoff's directive (Claude's own
@@ -404,6 +405,13 @@ fn zoneBrief(alloc: Allocator, pane: []const u8, input: std.json.Value) ?[]const
 /// How to claim a feature, once a conversation: with its first prompt
 /// when its start didn't say it, as a conversation that began before the
 /// zone told it. Null when the zone has no claim or this one was told.
+/// The prompt as the hook got it, messages from other sessions included.
+fn promptText(raw: std.json.Value) []const u8 {
+    if (raw != .object) return "";
+    const value = raw.object.get("prompt") orelse return "";
+    return if (value == .string) value.string else "";
+}
+
 fn claimOnce(alloc: Allocator, pane: []const u8, input: std.json.Value) ?[]const u8 {
     const file = zoneFile(alloc, pane) orelse return null;
     const claim = file.claim orelse return null;

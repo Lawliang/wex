@@ -51,6 +51,29 @@ final class SpawnCap: ObservableObject {
         save()
     }
 
+    /// Pane `opener` closed, or its conversation ended: the helpers it
+    /// opened with `+open-terminal` (`helper-features.json`,
+    /// `helper-keeps.json`) close with it, as no one is left to say whether
+    /// they're still needed. Cards the owner made its peasants stay.
+    func openerGone(_ opener: UUID) {
+        let helpers = Self.helperPanes(in: OrcaData.folder)
+        let gone = parents.filter { $0.value == opener.uuidString && helpers.contains($0.key) }.keys.compactMap(UUID.init)
+        guard !gone.isEmpty else { return }
+        let pid = ProcessInfo.processInfo.processIdentifier
+        Task.detached(priority: .utility) {
+            for helper in gone { TmuxClient().endSessions(showing: helper, ownedBy: pid) }
+        }
+    }
+
+    /// The panes `+open-terminal` opened as helpers, from the files the CLI keeps.
+    nonisolated static func helperPanes(in folder: URL) -> Set<String> {
+        ["helper-features.json", "helper-keeps.json"].reduce(into: []) { panes, name in
+            let data = try? Data(contentsOf: folder.appendingPathComponent(name))
+            let map = data.flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+            panes.formUnion(map.keys)
+        }
+    }
+
     private func save() {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(parents).write(to: url, options: .atomic)

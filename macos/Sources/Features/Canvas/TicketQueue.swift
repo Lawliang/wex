@@ -11,8 +11,10 @@ enum TicketReport: Equatable {
     /// A new ticket for the feature (a domain) named `feature`.
     case add(feature: String, summary: String, details: String)
     case assign(key: String, feature: String)
-    /// The feature an agent outside its project's domains works on.
+    /// The feature an agent works on now (`wex +ticket working`).
     case working(feature: String)
+    /// The agent ended a feature (`wex +feature done` or `parked`).
+    case finished(feature: String)
 
     static let userVar = "LOSTTY_TICKET"
 
@@ -25,6 +27,7 @@ enum TicketReport: Equatable {
         guard words.count >= 2, !words[1].isEmpty else { return nil }
         switch (words[0], words.count) {
         case ("working", 2): self = .working(feature: words[1])
+        case ("finished", 2): self = .finished(feature: words[1])
         case ("review", 3): self = .review(key: words[1].uppercased(), note: words[2])
         case ("blocked", 3): self = .blocked(key: words[1].uppercased(), reason: words[2])
         case ("add", 3), ("add", 4):
@@ -125,7 +128,7 @@ enum TicketQueue {
         in model: CanvasModel, newKey: (UUID) -> String
     ) -> [CanvasTicket]? {
         switch report {
-        case .working:
+        case .working, .finished:
             return nil
         case .review(let key, let note):
             return changing(key, in: tickets) { $0.move(to: .review, note: note.isEmpty ? nil : note, by: actor) }

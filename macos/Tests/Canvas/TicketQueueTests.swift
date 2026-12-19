@@ -187,6 +187,8 @@ struct TicketQueueTests {
         #expect(TicketReport(json: "review TB-7 Done") == nil)
         #expect(TicketReport(json: #"["working"," Studio "]"#) == .working(feature: "Studio"))
         #expect(TicketReport(json: #"["working"," "]"#) == nil)
+        #expect(TicketReport(json: #"["finished","Steady tab names"]"#) == .finished(feature: "Steady tab names"))
+        #expect(TicketReport(json: #"["finished"]"#) == nil)
         #expect(TicketReport(json: #"["add","Main app","Settings page"]"#)
             == .add(feature: "Main app", summary: "Settings page", details: ""))
         #expect(TicketReport(json: #"["add","Login","Google button","At /auth/google"]"#)
