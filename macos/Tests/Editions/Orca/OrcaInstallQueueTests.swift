@@ -4,6 +4,42 @@ import Testing
 @testable import Lostty
 
 struct OrcaInstallQueueTests {
+    @Test func oneCardPerBranchKeepsDirectChangesSeparate() {
+        let rows = ["one", nil, "two", "one", nil].enumerated().map { index, branch in
+            OrcaInstallQueueItem(id: String(index), titles: ["Change \(index)"], from: branch)
+        }
+        let cards = OrcaInstallQueueGit.grouped(rows)
+        #expect(cards.map(\.id) == ["0", "1", "2", "4"])
+        #expect(cards.first?.titles == ["Change 0", "Change 3"])
+        #expect(cards.first?.key != rows.first?.key)
+        #expect(OrcaInstallQueueGit.grouped([rows[3]]).first?.titles == ["Change 3"])
+    }
+
+    @Test func fallbackUsesAppWordsAndHidesTechnicalDetails() {
+        let item = OrcaInstallQueueItem(id: "a", titles: ["wex: canvas: bottom bar clicks land again; a double click turns on select mode"], from: "wt-9")
+        #expect(OrcaInstallWords.fallback(item).headline == "Bottom bar clicks land again")
+        for title in ["TurnPin notices a pane", "Change OrcaAgentFeed.swift", "Move wt-9", "Fix hook deadbeef", "Repair mybranch"] {
+            let hidden = OrcaInstallQueueItem(id: "a", titles: [title], from: "mybranch")
+            #expect(OrcaInstallWords.fallback(hidden) == OrcaInstallWords(headline: "Wex update"))
+            #expect(OrcaInstallWords.clean(title, branch: hidden.from) == nil)
+        }
+    }
+
+    @Test func realTitlesGiveTheWriterContextWithoutAddingLines() {
+        let titles = """
+        wex: side menu: a page sent again moves to the top of its terminal's list
+        wex: side menu: a terminal shows its first 10 pages, then a "more pages" row for the rest
+        """
+        let item = OrcaInstallQueueItem(id: "a", titles: [String(titles.split(separator: "\n")[1])], from: "wt-9")
+        #expect(OrcaInstallWords.fallback(item) == OrcaInstallWords(headline: "Side menu", detail: "A terminal shows its first 10 pages"))
+        let prompt = OrcaInstallWords.prompt(titles)
+        #expect(prompt.hasSuffix(titles))
+        #expect(prompt.contains(OrcaModelCalls.dataLine))
+        let answer = "Side menu shows 10 pages first\nSelect More pages to see the rest"
+        #expect(OrcaInstallWords.clean(answer, branch: nil)?.detail == "Select More pages to see the rest")
+        #expect(OrcaInstallWords.clean(answer + "\nMore context", branch: nil) == nil)
+    }
+
     @Test func aCommitTitleReadsAsPlainWords() {
         #expect(OrcaInstallQueueGit.plain("lostty: canvas: the pill matches its card") == "The pill matches its card")
         #expect(OrcaInstallQueueGit.plain("lostty: side menu: no page count") == "Side menu: no page count")

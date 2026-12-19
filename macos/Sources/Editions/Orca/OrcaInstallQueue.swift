@@ -64,11 +64,14 @@ final class OrcaInstallQueuePanel: NSHostingView<OrcaInstallQueueList> {
     }
 }
 
-/// One change on its way: its commit title in plain words and the branch that brought it.
+/// A branch’s changes in one stage, newest first. Direct commits stand alone.
 struct OrcaInstallQueueItem: Equatable, Identifiable {
     let id: String
-    let title: String
+    var titles: [String]
     let from: String?
+
+    var title: String { OrcaInstallQueueGit.plain(titles.first ?? "") }
+    var key: String { WexTaskSummaries.key(titles.joined(separator: "\n")) }
 }
 
 @MainActor
@@ -187,17 +190,31 @@ enum OrcaInstallQueueGit {
                 for change in merged.split(separator: "\n") {
                     let parts = change.split(separator: "\t", maxSplits: 1).map(String.init)
                     guard parts.count == 2 else { continue }
-                    items.append(OrcaInstallQueueItem(id: parts[0], title: plain(parts[1]), from: from))
+                    items.append(OrcaInstallQueueItem(id: parts[0], titles: [parts[1]], from: from))
                 }
             } else if parents.count == 1 {
-                items.append(OrcaInstallQueueItem(id: fields[0], title: plain(fields[2]), from: nil))
+                items.append(OrcaInstallQueueItem(id: fields[0], titles: [fields[2]], from: nil))
             }
         }
         // A merge's side can reach past the range (a PR merge brings back what was installed): keep only
         // the range's own changes.
         let own = Set((git(folder, ["log", "--no-merges", "--format=%H", range]) ?? "").split(separator: "\n").map(String.init))
         var seen = Set<String>()
-        return items.filter { own.contains($0.id) && seen.insert($0.id).inserted }
+        return grouped(items.filter { own.contains($0.id) && seen.insert($0.id).inserted })
+    }
+
+    static func grouped(_ items: [OrcaInstallQueueItem]) -> [OrcaInstallQueueItem] {
+        var cards: [OrcaInstallQueueItem] = []
+        var index: [String: Int] = [:]
+        for item in items {
+            if let branch = item.from, let position = index[branch] {
+                cards[position].titles.append(contentsOf: item.titles)
+            } else {
+                if let branch = item.from { index[branch] = cards.count }
+                cards.append(item)
+            }
+        }
+        return cards
     }
 
     static func lastMerge(_ folder: String) -> Merge? {
@@ -287,9 +304,12 @@ struct OrcaInstallQueueLinkStyle: ButtonStyle {
 struct OrcaInstallQueueList: View {
     @ObservedObject var model: OrcaInstallQueueModel
     @ObservedObject var place: OrcaMonitorPlace
+    @ObservedObject private var summaries = OrcaInstallSummaries.shared
 
     var body: some View {
-        OrcaInstallQueueBoard(read: model.read, folded: place.folded) { place.folded.toggle() }
+        OrcaInstallQueueBoard(read: model.read, folded: place.folded, words: summaries.words, request: summaries.request) {
+            place.folded.toggle()
+        }
     }
 }
 
@@ -297,6 +317,8 @@ struct OrcaInstallQueueList: View {
 struct OrcaInstallQueueBoard: View {
     let read: OrcaInstallQueueGit.Read
     let folded: Bool
+    var words: (OrcaInstallQueueItem) -> OrcaInstallWords = OrcaInstallWords.fallback
+    var request: (OrcaInstallQueueItem) -> Void = { _ in }
     let fold: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -412,19 +434,24 @@ struct OrcaInstallQueueBoard: View {
     }
 
     private func row(_ item: OrcaInstallQueueItem) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(item.title)
-                .font(.system(size: 12))
+        let copy = words(item)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(copy.headline)
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(WexTheme.textPrimary)
-                .lineLimit(3)
+                .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .help(item.title)
-            if let from = item.from {
-                Text("from \(from)").font(.system(size: 10.5)).foregroundStyle(WexTheme.textSecondary).lineLimit(1)
+            if let detail = copy.detail {
+                ViewThatFits(in: .horizontal) {
+                    Text(detail).font(.system(size: 11.5)).foregroundStyle(WexTheme.textSecondary).fixedSize()
+                    Color.clear.frame(width: 0, height: 0)
+                }
             }
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 8).fill(WexTheme.rowHover))
+        .help([copy.headline, copy.detail].compactMap { $0 }.joined(separator: "\n"))
+        .task(id: item.key) { request(item) }
         .transition(.opacity)
     }
 
