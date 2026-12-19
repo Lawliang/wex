@@ -1,9 +1,9 @@
 #if os(macOS)
 import Foundation
 
-/// What sleep keeps of a pane's Claude while it's gone: enough to resume
-/// the same conversation under the same name, and for the hooks
-/// (`+claude-state tool`) to know a SendMessage's target sleeps.
+/// What sleep keeps of a pane's agent (Claude, Codex or Gemini) while it's
+/// gone: enough to resume the same conversation under the same name, and for
+/// the hooks (`+claude-state tool`) to know a SendMessage's target sleeps.
 struct SleepingAgent: Codable, Equatable {
     let pane: UUID
     /// The conversation's id, a UUID.
@@ -15,12 +15,20 @@ struct SleepingAgent: Codable, Equatable {
     let folder: String
     /// The model it was on, as `--model` takes it.
     var model: String?
+    /// Which agent: a `HookAgent` raw value; none, as saved before Codex and Gemini slept, is Claude.
+    var agent: String?
+
+    var kind: HookAgent { agent.flatMap(HookAgent.init(rawValue:)) ?? .claude }
 
     /// Typed at the pane's shell prompt to wake it.
     var resumeCommand: String {
         let quote = Ghostty.Shell.quote
+        guard kind == .claude else {
+            return "cd \(quote(folder)) && " + AgentLaunchFlags.resumeLine(agent: kind, id: quote(sessionId), flags: [])
+        }
         let flag = model.flatMap { PaneConversation.isModel($0) ? " --model \(quote($0))" : nil } ?? ""
-        return "cd \(quote(folder)) && claude --resume \(quote(sessionId)) --name \(quote(name))" + flag
+        let named = name.isEmpty ? "" : " --name \(quote(name))"
+        return "cd \(quote(folder)) && claude --resume \(quote(sessionId))" + named + flag
     }
 }
 
@@ -80,7 +88,7 @@ struct SleepCandidate: Equatable {
     /// stays up for the next message, and only time the Mac was awake
     /// counts.
     func qualifies(now: Date, minutes: Int) -> Bool {
-        guard minutes > 0, agent == .claude, let idleSince,
+        guard minutes > 0, agent != nil, let idleSince,
               !working, !asking, !tasks, !keptAwake, !guardWaiting, !focused, !onPhone, !deliveryWaiting else { return false }
         if let wokenByWork, now.timeIntervalSince(wokenByWork) < SleepSignals.afterWork { return false }
         let wait = asksOwner ? max(minutes, SleepSignals.askingMinutes) : minutes
@@ -98,13 +106,33 @@ struct SleepCandidate: Equatable {
 final class PaneSleep: ObservableObject {
     /// What sleep does to a pane, so tests can stand in for the terminals.
     struct Hands {
-        /// Types `/exit` into the pane's idle Claude; false when it can't.
-        var exit: @MainActor (UUID) -> Bool
+        /// Types `/exit` into the pane's idle agent (Claude, Codex and Gemini all take it); false
+        /// when it can't.
+        var exit: @MainActor (SleepingAgent) -> Bool
         /// Types the resume at the pane's shell prompt; false when the pane
         /// isn't at its shell (Claude still runs there, or it's gone).
         var resume: @MainActor (SleepingAgent) -> Bool
         /// Runs `work` after `delay` seconds.
         var schedule: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Void
+        /// Takes the next step towards yes on Claude's folder question when
+        /// the pane shows it (`trustStep`); true once yes is confirmed.
+        var answerTrust: @MainActor (UUID) -> Bool = { _ in false }
+    }
+
+    /// How often a waking pane looks for Claude's folder question.
+    static let trustPoll: TimeInterval = 0.5
+
+    /// The next key towards yes on Claude's "Trust this folder?", which
+    /// opens on "❯ No, exit" with "Yes, I trust this folder" below it.
+    enum TrustStep { case pickYes, confirm }
+
+    /// In your home folder Claude asks every run: yes there "lasts for this
+    /// session only". Nil when the screen isn't asking.
+    static func trustStep(_ screen: String) -> TrustStep? {
+        let lines = screen.split(separator: "\n")
+        guard let yes = lines.first(where: { $0.contains("Yes, I trust this folder") }),
+              lines.contains(where: { $0.contains("No, exit") }) else { return nil }
+        return yes.contains("❯") ? .confirm : .pickYes
     }
 
     static let shared = PaneSleep()
@@ -137,7 +165,7 @@ final class PaneSleep: ObservableObject {
     /// Puts an awake pane's Claude to sleep.
     func fallAsleep(_ agent: SleepingAgent) {
         let pane = agent.pane
-        guard phases[pane] == nil, hands.exit(pane) else { return }
+        guard phases[pane] == nil, hands.exit(agent) else { return }
         set(.fallingAsleep(agent), for: pane)
         hands.schedule(Self.exitTimeout) { [weak self] in
             guard let self, phases[pane] == .fallingAsleep(agent) else { return }
@@ -153,6 +181,17 @@ final class PaneSleep: ObservableObject {
         hands.schedule(Self.wakeTimeout) { [weak self] in
             guard let self, phases[pane] == .waking(agent) else { return }
             set(nil, for: pane)
+        }
+        answerTrust(agent)
+    }
+
+    /// The conversation ran in this folder before, so you trusted it then:
+    /// Claude asking again on the way back (your home folder, whose trust
+    /// isn't saved) gets the yes you gave, until Claude starts.
+    private func answerTrust(_ agent: SleepingAgent) {
+        hands.schedule(Self.trustPoll) { [weak self] in
+            guard let self, phases[agent.pane] == .waking(agent), !hands.answerTrust(agent.pane) else { return }
+            answerTrust(agent)
         }
     }
 
@@ -212,10 +251,10 @@ final class PaneSleep: ObservableObject {
 @MainActor
 extension PaneSleep.Hands {
     static var app: PaneSleep.Hands { PaneSleep.Hands(
-        exit: { pane in
-            guard let view = PaneTyping.surface(pane) else { return false }
+        exit: { agent in
+            guard let view = PaneTyping.surface(agent.pane) else { return false }
             // Taken before the exit shows: the cover keeps the terminal as it was.
-            SleepSnapshots.shots[pane] = SleepSnapshots.take(view)
+            SleepSnapshots.shots[agent.pane] = SleepSnapshots.take(view)
             return TicketDelivery.type("/exit", into: view)
         },
         resume: { agent in
@@ -228,6 +267,17 @@ extension PaneSleep.Hands {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                 MainActor.assumeIsolated { work() }
             }
+        },
+        answerTrust: { pane in
+            guard let view = PaneTyping.surface(pane) else { return false }
+            switch PaneSleep.trustStep(TicketDelivery.screen(of: view)) {
+            case .pickYes: PaneTyping.type(pane, [.down])
+            case .confirm:
+                PaneTyping.type(pane, [.enter])
+                return true
+            case nil: break
+            }
+            return false
         })
     }
 }

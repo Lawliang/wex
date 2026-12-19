@@ -216,7 +216,9 @@ final class OrcaRowTitles: ObservableObject {
     /// The job pane `pane`'s agent named; panes no longer `open` are
     /// forgotten.
     func setJob(_ job: String, for pane: UUID, open: Set<String>) {
+        if self === Self.shared, job == OrcaCaptain.job, !OrcaCaptain.shared.canAssign(pane) { return }
         change(pane, open: open) { $0.job = job }
+        if self === Self.shared { OrcaCaptain.shared.jobsChanged() }
     }
 
     private func change(_ pane: UUID, open: Set<String>, _ edit: (inout Row) -> Void) {
@@ -228,11 +230,9 @@ final class OrcaRowTitles: ObservableObject {
         try? JSONEncoder().encode(rows).write(to: url, options: .atomic)
     }
 
-    /// The job a row shows: "Installer" and "Monitor", the jobs that do something of their own (an
-    /// Installer's card shows the install queue, a Monitor's the Mac's load), and "Feature" for every
-    /// other, the word as named kept for when they do.
+    /// Cards with a dedicated view show their job. Other rows keep their original word behind “Feature”.
     nonisolated static func shown(_ job: String?) -> String? {
-        job.map { $0 == "Installer" || $0 == "Monitor" ? $0 : "Feature" }
+        job.map { $0 == "Installer" || $0 == "Monitor" || $0 == "Captain" ? $0 : "Feature" }
     }
 
     /// A `lostty +job` report's word, from its user var's JSON; nil for

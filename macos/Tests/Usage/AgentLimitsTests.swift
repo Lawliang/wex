@@ -33,5 +33,19 @@ struct AgentLimitsTests {
         #expect(pair.week?.resetsAt == ISO8601DateFormatter().date(from: "2026-12-20T01:08:40Z"))
         #expect(AgentLimits.gemini(json: Data("{}".utf8)) == nil)
     }
+
+    @Test func weeklyCodexUsageGroupsWexRunsOncePerSource() {
+        let since = Date()
+        let tokens = ["gpt-6-luna": TokenCounts(input: 120, output: 6, cacheRead: 100)]
+        let runs = [
+            LosttyRun(at: since.addingTimeInterval(-1), source: .installCards, tokens: tokens),
+            LosttyRun(at: since, source: .installCards, tokens: tokens),
+            LosttyRun(at: since, source: .installCards, tokens: ["codex-default": TokenCounts(input: 4)]),
+            LosttyRun(at: since, source: .taskSummary, tokens: tokens),
+        ]
+        let totals = AgentLimits.codexModels(lines: [], since: since, runs: runs)
+        #expect(totals == ["Wex: install cards": 40, "Wex: task lines": 36])
+        #expect(AgentUsagePanel.modelName("Wex: install cards") == "Wex: install cards")
+    }
 }
 #endif

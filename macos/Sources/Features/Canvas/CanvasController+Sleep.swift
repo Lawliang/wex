@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import Combine
+import LosttyRemote
 
 /// Sleep on the canvas (`PaneSleep`): once a minute, each Claude card idle
 /// long enough, with nothing under way or waiting for it, no scheduled
@@ -45,7 +46,11 @@ extension CanvasController {
         let runtime = ClaudeRuntime.shared
         let signals = SleepSignals.shared
         let now = Date()
-        var focused = Set(focusedCard.map { $0.surfaceTree.map(\.id) } ?? [])
+        // A card zoomed to one pane (helper tabs share their opener's card) shows only that pane.
+        var focused = Set(focusedCard.map { card -> [UUID] in
+            if case .leaf(let shown) = card.surfaceTree.zoomed { return [shown.id] }
+            return card.surfaceTree.map(\.id)
+        } ?? [])
         if let view = NSApp.keyWindow?.firstResponder as? Ghostty.SurfaceView { focused.insert(view.id) }
         let pid = ProcessInfo.processInfo.processIdentifier
         return cards.flatMap { Array($0.surfaceTree) }.filter { view in
@@ -78,13 +83,14 @@ extension CanvasController {
         var count = 0
         for view in views {
             guard let session = TmuxOwnership.showing(view.id, ownedBy: pid, in: tmuxSessions).first,
-                  let name = agentName(of: view.id),
                   let conversation = LastSessionStore.shared.conversation(in: view.id),
+                  let kind = HookAgent(rawValue: conversation.agent),
                   let folder = view.pwd,
-                  inputBox(of: view) == .empty else { continue }
+                  idleBox(of: view, kind, session: session.id) else { continue }
+            // A Claude helper `+open-terminal` started has no name: it resumes without one.
             sleep.fallAsleep(SleepingAgent(
-                pane: view.id, sessionId: conversation.id, name: name, tmux: session.name, folder: folder,
-                model: conversation.model))
+                pane: view.id, sessionId: conversation.id, name: agentName(of: view.id) ?? "", tmux: session.name, folder: folder,
+                model: conversation.model, agent: kind.rawValue))
             count += 1
         }
         return count
@@ -105,6 +111,17 @@ extension CanvasController {
             let client = TmuxClient()
             for pane in panes { client.setKeepAwake(on, surface: pane, ownedBy: pid) }
         }
+    }
+
+    /// The pane's agent sits at its empty input box: Claude's, or Codex's or Gemini's with no
+    /// "esc to interrupt" or "esc to cancel" over it, which they show while a turn runs.
+    private func idleBox(of view: Ghostty.SurfaceView, _ kind: HookAgent, session: String) -> Bool {
+        guard kind != .claude else { return inputBox(of: view) == .empty }
+        let screen = TicketDelivery.screen(of: view, session: session)
+        guard let agent = TerminalAgent(rawValue: kind.rawValue),
+              TicketDelivery.draft(in: screen, of: agent) == .empty else { return false }
+        let tail = screen.split(separator: "\n").suffix(12).joined(separator: "\n").lowercased()
+        return !tail.contains("esc to interrupt") && !tail.contains("esc to cancel")
     }
 
     /// What the pane's screen shows of Claude's input box, read from its

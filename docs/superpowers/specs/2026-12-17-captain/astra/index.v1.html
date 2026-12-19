@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UI design: Captain</title>
+<style>
+  /* Design tokens: Wex's dark look. Change these to restyle the canvas and the notes. */
+  :root {
+    --wex-void: #08070a;
+    --wex-canvas: #0c0b0e;
+    --wex-rail: #110f14;
+    --wex-pane: #141218;
+    --wex-card: #17151b;
+    --wex-card-raised: #211e26;
+    --wex-inset: #0e0c11;
+    --wex-row-hover: #25212b;
+    --wex-row-active: #2e2936;
+    --wex-row-selected: #35303d;
+
+    --wex-hairline: #2c2833;
+    --wex-bar-hairline: #26222c;
+    --wex-rule: rgba(244, 241, 246, 0.07);
+    --wex-rule-strong: rgba(244, 241, 246, 0.14);
+
+    --wex-ink: #f4f1f6;
+    --wex-ink-secondary: #a39caa;
+    --wex-ink-tertiary: #766f7f;
+    --wex-ink-muted: #554f5d;
+
+    --wex-amber: #e0a93b;
+    --wex-amber-bright: #ebc064;
+    --wex-amber-soft: rgba(224, 169, 59, 0.14);
+    --wex-amber-ring: rgba(224, 169, 59, 0.45);
+
+    --wex-emerald: #3fb27f;
+    --wex-danger: #e5484d;
+
+    --wex-term-bg: #121015;
+    --wex-term-fg: #cfc8d6;
+
+
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    --font-mono: "SF Mono", ui-monospace, Menlo, Monaco, "Cascadia Mono", monospace;
+
+    --radius-window: 13px;
+    --radius-card: 10px;
+    --radius-control: 7px;
+    --radius-pill: 999px;
+
+    --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  /* The canvas: a dot grid the design sits on. */
+  html, body {
+    min-height: 100%;
+    background-color: var(--wex-void);
+    background-image: radial-gradient(rgba(244, 241, 246, 0.055) 1px, transparent 1px);
+    background-size: 22px 22px;
+    color: var(--wex-ink);
+    font-family: var(--font-ui);
+    font-size: 13px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  .stage {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px 20px 24px;
+    gap: 18px;
+  }
+
+  /* The notes, directly under the design: at most 3 bullets, a bold lead each. */
+  .notes { width: 680px; max-width: 100%; padding: 2px 4px; }
+  .notes ul { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+  .notes li { position: relative; padding-left: 14px; font-size: 12px; color: var(--wex-ink-secondary); line-height: 1.45; }
+  .notes li::before { content: ""; position: absolute; left: 0; top: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--wex-amber); opacity: .85; }
+  .notes strong { color: var(--wex-ink); font-weight: 500; }
+
+  /* The rows over the canvas, each shown only when it has something to switch:
+     VERSIONS, the rounds after Reshoot; VIEW, the design's states, modes and sizes. */
+  .top { position: fixed; top: 0; left: 0; right: 0; z-index: 10; background: rgba(8, 7, 10, .88);
+         backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+  .top:empty, .row[hidden] { display: none; }
+  .row { display: flex; align-items: center; gap: 8px; padding: 8px 18px; border-bottom: 1px solid var(--wex-bar-hairline); }
+  .lab { width: 64px; flex: none; font-size: 10.5px; color: var(--wex-ink-tertiary); letter-spacing: .02em; }
+  .line { display: flex; align-items: center; }
+  .ver { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 11px;
+         color: var(--wex-ink-secondary); border: 1.5px solid var(--wex-hairline); background: var(--wex-void);
+         cursor: pointer; user-select: none; transition: border-color .15s, color .15s, background .15s, transform .1s; }
+  .ver:hover { border-color: var(--wex-ink-tertiary); color: var(--wex-ink); } .ver:active { transform: scale(.9); }
+  .ver.on { border-color: var(--wex-amber); color: var(--wex-amber-bright); background: var(--wex-amber-soft); }
+  .link { width: 26px; height: 1.5px; background: var(--wex-hairline); }
+  .changed { margin-left: 10px; font-size: 12px; color: var(--wex-ink-secondary); transition: opacity .15s; }
+  .changed b { color: var(--wex-amber-bright); font-weight: 600; margin-right: 4px; }
+  .group { display: flex; gap: 4px; }
+  .sep { width: 1px; height: 16px; background: var(--wex-hairline); margin: 0 6px; }
+  .chip { padding: 3px 10px; border-radius: 999px; font-size: 11.5px; color: var(--wex-ink-secondary);
+          border: 1px solid var(--wex-hairline); cursor: pointer; user-select: none;
+          transition: background .15s, color .15s, border-color .15s, transform .1s; }
+  .chip:hover { background: var(--wex-row-hover); color: var(--wex-ink); } .chip:active { transform: scale(.95); }
+  .chip.on { background: var(--wex-row-selected); color: var(--wex-ink); border-color: var(--wex-rule-strong); }
+  .keys { margin-left: auto; font-size: 11px; color: var(--wex-ink-muted); }
+  .older { position: fixed; left: 0; right: 0; bottom: 0; width: 100%; border: 0; z-index: 9; background: var(--wex-void); }
+  /* Shown as an older version inside a newer page: the newer page's row picks the version. */
+  .as-older .vrow { display: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<div class="top"><div class="row view"><span class="lab">VIEW</span><div class="group" title="State"><span class="chip" data-group="state" data-value="catch-up">Catch-up</span><span class="chip" data-group="state" data-value="approval-needed">Approval needed</span><span class="chip" data-group="state" data-value="quiet">Quiet</span></div></div></div>
+<iframe class="older" hidden></iframe>
+<div class="stage">
+<!-- design -->
+<style>
+#cap{width:680px;height:546px;background:var(--wex-pane);border:1px solid #403946;border-radius:var(--radius-window);overflow:hidden;color:var(--wex-ink);font:15px/1.47 -apple-system,BlinkMacSystemFont,sans-serif;display:flex;flex-direction:column;text-align:left;box-shadow:0 16px 40px #0005}
+#cap *{box-sizing:border-box}
+#cap .bar,#cap form,#cap .opts,#cap .by,#cap .line{display:flex;align-items:center;gap:9px}
+#cap .bar{background:var(--wex-card);padding:13px 19px;border-bottom:1px solid var(--wex-hairline);font-size:14px}
+#cap svg{color:var(--wex-amber);vertical-align:middle}
+#cap .sub,#cap time{color:var(--wex-ink-secondary);font-size:12px}
+#cap .end{margin-left:auto}
+#cap button{cursor:pointer;color:#d9d4df;background:transparent;border:1px solid #39343f;border-radius:8px;font:500 13px -apple-system,BlinkMacSystemFont,sans-serif;padding:7px 11px;transition:background .15s,transform .15s,color .15s}
+#cap button:hover{background:#342f3c;color:white}
+#cap button:active{transform:scale(.97);background:#211d27}
+#cap button:focus-visible,#cap form:focus-within{outline:2px solid var(--wex-amber);outline-offset:2px}
+#cap .gold{background:var(--wex-amber);color:#211903;border-color:transparent;font-weight:600}
+#cap .gold:hover{background:#f4c464;color:#181207}
+#cap .gold:active{background:#be8a25}
+#cap .feed{flex:1;overflow:auto;padding:20px 32px 8px}
+#cap .mine{background:#2b2732;border-radius:15px 15px 4px 15px;padding:9px 15px;margin:0 0 18px auto;width:fit-content;max-width:85%;overflow-wrap:anywhere}
+#cap .reply{margin:0 0 18px 32px;animation:appear .2s ease-out}
+#cap .by{margin:0 0 7px -32px;font-size:13px}
+#cap .by b{color:#ebbf70}
+#cap .receipt{border-left:2px solid #514656;margin:14px 0 0;padding-left:13px;max-width:475px}
+#cap .line{justify-content:space-between;font-size:13px;padding:4px 0}
+#cap .ok{color:#83cfad}
+#cap .wait{color:#ebbf70}
+#cap .link{border:0;padding:5px 6px;margin:2px 0 0 -6px;color:#b8aeca;font-size:12px}
+#cap .opts{margin-top:12px;flex-wrap:wrap}
+#cap .dock{padding:0 25px 21px}
+#cap form{background:#201d25;border:1px solid #453f4e;border-radius:14px;padding:9px 10px 9px 16px;margin-top:12px}
+#cap input{font:15px -apple-system,BlinkMacSystemFont,sans-serif;flex:1;color:white;background:none;border:0;outline:none}
+#cap input::placeholder{color:#a39caa}
+#cap .send{font-size:21px;line-height:20px;width:34px;height:34px;padding:0;border-radius:10px}
+#cap .empty{text-align:center;margin-top:94px}
+#cap .empty strong{display:block;font-size:21px;margin:13px 0 4px}
+#cap .decision{margin-top:13px;padding:12px 16px;background:#201d21;border:1px solid #514332;border-radius:12px}
+@keyframes appear{from{opacity:.3;transform:translateY(3px)}}
+@media(prefers-reduced-motion:reduce){#cap *{animation:none!important;transition:none!important;transform:none!important}}
+</style>
+<div id="cap">
+<div class="bar"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M17 5.8 14 14 7 18.2 10 10Z"/><path fill="currentColor" d="m17 5.8-3 8.2-4-4Z"/></svg><b>Captain</b><span class="sub">/　Lostty</span><span class="end sub" id="status"></span></div>
+<div class="feed" role="log" aria-label="Captain chat"></div>
+<div class="dock"><div class="opts"></div><form><input aria-label="Message Captain" placeholder="Ask Captain or give a direction…" autocomplete="off"><button class="gold send" aria-label="Send message">↑</button></form></div>
+</div>
+<script>
+(()=>{
+const c=document.querySelector('#cap'),q=s=>c.querySelector(s),feed=q('.feed'),input=q('input'),icon=q('svg').outerHTML,opts=q('.dock .opts')
+let closed,pending
+function mine(t){let d=document.createElement('div');d.className='mine';d.textContent=t;feed.append(d)}
+function say(t){feed.insertAdjacentHTML('beforeend','<div class="reply"><div class="by">'+icon+'<b>Captain</b><time>9:42 AM</time></div>'+t+'</div>');feed.scrollTop=feed.scrollHeight}
+function choices(...a){opts.replaceChildren();for(let t of a){let b=document.createElement('button');b.textContent=t;b.onclick=()=>ask(t);opts.append(b)}}
+function row(a,b,k='ok'){return '<div class="line"><span>'+a+'</span><span class="'+k+'">'+b+'</span></div>'}
+function receipt(sent){say((sent?'I asked all three for blockers. Two replied.':'Morning. Settings and Monitor are clear to keep going.')+'<br>Tab titles hasn’t replied yet. I’ll follow up.'+
+'<div class="receipt">'+row('Settings redesign','✓　Keyboard checks passed')+row('Monitor fix buttons','✓　Screenshot ready')+row('Tab titles','Awaiting reply','wait')+'<button class="link" aria-expanded="false">Show sources　⌄</button><div hidden class="sub">9:36　Settings reported 12 passing checks.<br>9:39　Monitor attached a preview.<br>9:41　Request delivered to Tab titles. No acknowledgment.</div></div>');choices('What’s left?','Ask all three for blockers','Close finished terminals')}
+function approval(){if(closed)return say('Both finished terminals are already closed.');if(pending)return say('The two names are listed above. Use those buttons to decide.');pending=true;q('#status').textContent='1 decision needed';say('Two terminals passed their close checks. I’ll leave Tab titles open.'+
+'<div class="decision"><b>Close these two terminals?</b>'+row('Security audit · wt-7','Merged · clean')+row('Scroll review · wt-3','Merged · clean')+'<div class="sub">Their sessions will end. Both worktrees stay on disk.</div><div class="opts"><button class="gold" data-close="yes">Close both</button><button data-close="no">Keep open</button></div></div>');choices()}
+function ask(t){if(!t.trim())return;input.value='';q('.empty')?.remove();mine(t);if(/close|tidy/i.test(t))approval();else if(/ask|send|blocker/i.test(t))receipt(true);else if(/morning|catch|update|status/i.test(t))receipt(false);else if(/merge|install/i.test(t))say('Installer handles that. I can check the queue for you.');else if(/queue/i.test(t))say('Installer is checking Settings. Monitor is next.');else if(/left|tab|remaining/i.test(t))say('Tab titles still owes us a check on long branch names.<br>I’ll bring you the result when it replies.');else{say('I can check progress, ask the three leads for blockers or review finished terminals.');choices('Catch me up','Ask all three for blockers','Close finished terminals')}feed.scrollTop=feed.scrollHeight}
+c.onclick=e=>{let b=e.target.closest('button');if(!b)return;if(b.matches('.link')){let d=b.nextElementSibling;d.hidden=!d.hidden;b.textContent=d.hidden?'Show sources　⌄':'Hide sources　⌃';b.setAttribute('aria-expanded',String(!d.hidden));feed.scrollTop=feed.scrollHeight}if(b.dataset.close){closed=b.dataset.close==='yes';pending=false;b.closest('.decision').textContent=closed?'Approved · Security audit and Scroll review':'Declined · Keep both open';say(closed?'Rechecked and closed both sessions. Their worktrees are untouched.':'I left both open.');q('#status').textContent=(closed?10:12)+' terminals';choices('What’s left?','Ask all three for blockers')}}
+q('form').onsubmit=e=>{e.preventDefault();ask(input.value)}
+input.onkeydown=e=>e.stopPropagation()
+function render(){closed=pending=false;input.value='';feed.replaceChildren();q('#status').textContent='12 terminals　·　Checked 9:42 AM';let s=document.documentElement.dataset.state;if(s==='quiet'){feed.innerHTML='<div class="empty">'+icon.replaceAll('="24"','="44"')+'<strong>All quiet in Lostty.</strong><span class="sub">Nothing needs your call right now.</span></div>';choices('Catch me up','What’s left?','Close finished terminals')}else if(s==='approval-needed'){mine('Close the finished terminals.');approval()}else{mine('Morning. How are the three UI fixes going?');receipt(false)}}
+window.addEventListener('wexview',render);render()
+})()
+</script>
+
+<!-- /design -->
+  <footer class="notes"><ul><li><strong>One conversation per project.:</strong> The menu returns you to this card.</li><li><strong>Follow the reply.:</strong> Open a receipt to see who answered and when.</li><li><strong>Consent stays specific.:</strong> Only the named sessions can close. Worktrees stay.</li></ul></footer>
+</div>
+<script>
+  // VIEW: each chip sets data-<group>="<value>" on <html>, and sends a "wexview" event, so the design's
+  // CSS ([data-state="empty"] …) or script shows that state. The first chip of each group is on at start.
+  const root = document.documentElement;
+  const pick = chip => {
+    chip.parentElement.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === chip));
+    root.setAttribute('data-' + chip.dataset.group, chip.dataset.value);
+    window.dispatchEvent(new CustomEvent('wexview', { detail: { group: chip.dataset.group, value: chip.dataset.value } }));
+  };
+  document.querySelectorAll('.chip').forEach(c => c.onclick = () => pick(c));
+  document.querySelectorAll('.group').forEach(g => pick(g.querySelector('.chip')));
+
+  // VERSIONS: an older version covers the canvas under this row, with its own VIEW row.
+  if (new URLSearchParams(location.search).has('older')) root.classList.add('as-older');
+  const vers = [...document.querySelectorAll('.ver')], older = document.querySelector('.older');
+  const head = document.querySelector('.top'), vrow = document.querySelector('.vrow'), vview = document.querySelector('.view');
+  const show = v => {
+    vers.forEach(x => x.classList.toggle('on', x === v));
+    document.querySelector('.changed').innerHTML = v.dataset.changed;
+    older.hidden = !v.dataset.src;
+    if (vview) vview.hidden = !!v.dataset.src;
+    if (v.dataset.src) { older.src = v.dataset.src + '?older'; older.style.top = vrow.offsetHeight + 'px'; }
+    fit();
+  };
+  vers.forEach(v => v.onclick = () => show(v));
+  const fit = () => document.querySelector('.stage').style.paddingTop = (head.offsetHeight + 28) + 'px';
+  if (vers.length) show(vers[vers.length - 1]); else fit();
+  window.addEventListener('resize', fit);
+
+  // Keys: ← → step through versions; 1–9 pick a draft when this page sits in a drafts page.
+  document.addEventListener('keydown', e => {
+    if (e.target.closest('input, textarea, select, [contenteditable]')) return;
+    const at = vers.findIndex(v => v.classList.contains('on'));
+    if (e.key === 'ArrowLeft' && at > 0) show(vers[at - 1]);
+    else if (e.key === 'ArrowRight' && at >= 0 && at < vers.length - 1) show(vers[at + 1]);
+    else if (/^[1-9]$/.test(e.key) && parent !== window) parent.postMessage({ wexDraft: +e.key - 1 }, '*');
+  });
+  window.addEventListener('message', e => {
+    if (e.data && e.data.wexKey) document.dispatchEvent(new KeyboardEvent('keydown', { key: e.data.wexKey }));
+  });
+</script>
+</body>
+</html>

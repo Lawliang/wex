@@ -26,6 +26,10 @@ final class WexPages: ObservableObject {
         /// When you last opened it, and when its agent last sent it again.
         var seen: Date?
         var updated: Date?
+        /// The feature its terminal worked on when it was sent (`wex +ticket working`).
+        var feature: String?
+        /// That feature ended (`wex +feature done`): the page dims, as a stale one does.
+        var finished: Bool?
         var id: String { path }
         /// When it last came in: first listed, or sent again since.
         var changed: Date? { [made, updated].compactMap { $0 }.max() }
@@ -111,8 +115,20 @@ final class WexPages: ObservableObject {
     /// week with nobody opening it or sending it again.
     nonisolated static func use(_ page: Page, now: Date) -> Use {
         if page.starred == true || page.fresh { return .inUse }
+        if page.finished == true { return .stale }
         guard let last = [page.made, page.updated, page.seen].compactMap({ $0 }).max() else { return .inUse }
         return now.timeIntervalSince(last) > 7 * 86400 ? .stale : .inUse
+    }
+
+    /// `pane`'s feature `feature` ended: its pages, and those sent before it
+    /// named any feature, dim. Starred ones stay.
+    func finish(_ feature: String, pane: UUID) {
+        guard var pages = byPane[pane] else { return }
+        for index in pages.indices where pages[index].feature.map({ $0.caseInsensitiveCompare(feature) == .orderedSame }) ?? true {
+            pages[index].finished = true
+        }
+        byPane[pane] = pages
+        save()
     }
 
     /// The pages cleanup would archive from `pane`'s list.
@@ -124,6 +140,22 @@ final class WexPages: ObservableObject {
     func clean(_ pane: UUID) {
         for page in cleanable(pane) { drop(page.path, from: pane) }
         save()
+    }
+
+    /// How many pages cleanup would archive, every terminal's.
+    var cleanableCount: Int { byPane.keys.reduce(0) { $0 + cleanable($1).count } }
+
+    /// Archives every terminal's done and stale pages: how many went.
+    @discardableResult func cleanAll() -> Int {
+        var count = 0
+        for pane in Array(byPane.keys) {
+            for page in cleanable(pane) {
+                drop(page.path, from: pane)
+                count += 1
+            }
+        }
+        if count > 0 { save() }
+        return count
     }
 
     /// A terminal's pages as its list shows them: starred first, then the rest, each by when it was last
@@ -149,8 +181,9 @@ final class WexPages: ObservableObject {
         save()
     }
 
-    /// `wex +visual` from `pane`: the page listed under it (only there), fresh, its title read again.
-    func add(_ page: URL, category: Category? = nil, pane: UUID) {
+    /// `wex +visual` from `pane`: the page listed under it (only there), fresh, its title read again,
+    /// with the `feature` its terminal works on.
+    func add(_ page: URL, category: Category? = nil, pane: UUID, feature: String? = nil) {
         // An explainer says so in its page; with no kind given, it's listed as one.
         let category = category ?? (WexPageAsk.isExplainer(page) ? .explainer : nil)
         let title = Self.title(of: page)
@@ -163,8 +196,11 @@ final class WexPages: ObservableObject {
             pages[index].updated = Date()
             pages[index].copy = copy ?? pages[index].copy
             pages[index].category = category ?? pages[index].category
+            pages[index].feature = pages[index].feature ?? feature
+            pages[index].finished = nil
         } else {
-            pages.append(Page(path: page.path, title: title, fresh: true, made: Date(), copy: copy, category: category))
+            pages.append(Page(path: page.path, title: title, fresh: true, made: Date(), copy: copy, category: category,
+                              feature: feature))
         }
         byPane[pane] = pages
         arrived[page.path] = Date()
@@ -654,6 +690,7 @@ final class WexPagePopup: NSView {
             let size = bar.fittingSize
             bar.frame = NSRect(x: width - size.width, y: height - size.height, width: size.width, height: size.height)
         }
+        markLayer.bar = designBar.map { markLayer.convert($0.frame, from: panel) } ?? .zero
     }
 
     /// Esc on the page closes what's open over it first: the Ask field, a note being written, marking.
@@ -711,7 +748,7 @@ final class WexPagePopup: NSView {
             view?.web.evaluateJavaScript(notes.script)
         }
         notes.send = { [weak self] text in self?.sendToMaker(listed, text) }
-        view.loaded = { [weak notes] in notes?.redraw() }
+        view.loaded = { [weak notes] in notes?.pageLoaded() }
         design = notes
         markLayer.web = view.web
         markLayer.notes = notes

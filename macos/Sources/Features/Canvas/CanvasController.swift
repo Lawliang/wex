@@ -121,6 +121,15 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     /// A move of the selection with zones in it: the zones it moves, where
     /// everything was before, and how far it has gone.
     var zoneMove: (zones: Set<UUID>, before: CanvasZoneSnapshot, delta: CGSize)?
+    /// Where the cards and zones a move or resize under way started, for
+    /// its Undo.
+    var moveBefore: CanvasZoneSnapshot?
+    /// Cards dragged near the canvas's edge pan it (CanvasDragPan).
+    var dragPanning: CanvasDragPan?
+    /// A move of cards is under way; Esc cancelled it, so the rest of its
+    /// drag does nothing.
+    var moveUnderWay = false
+    var moveCancelled = false
     var drawsZone = false {
         didSet { if drawsZone != oldValue { updateGroupHover(at: window?.mouseLocationOutsideOfEventStream ?? .zero) } }
     }
@@ -132,8 +141,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     }
     /// The layout Re-organize uses, chosen on the selection's bar.
     var tidyLayout = CanvasModel.Tidy.row
-    /// A press on a group of selected cards under way: where it started,
-    /// the card under it, where the cards were, and whether it has moved.
+    /// A press on the selection under way: where it started, the card or
+    /// zone under it, where the cards were, and whether it has moved.
     var groupDrag: (point: CGPoint, id: UUID, origins: [UUID: CGPoint], moved: Bool)?
     /// The canvas sets the cursor (`updateGroupHover`), the panes' own
     /// cursors off.
@@ -352,7 +361,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         // (its rows and fields take the click themselves). A click on a card
         // changes the selection first, and a press on a group of selected
         // cards drags them all.
-        let events: NSEvent.EventTypeMask = [.magnify, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved]
+        let events: NSEvent.EventTypeMask = [.magnify, .leftMouseDown, .rightMouseDown, .leftMouseDragged, .leftMouseUp, .mouseMoved, .keyDown]
         eventMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { [weak self] event in
             guard let self, event.window === window else { return event }
             // Wex's page popup, open over the canvas, keeps its clicks, moves and pinches to itself.
@@ -371,6 +380,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
                 scrollView.magnify(with: event)
                 return nil
             case .leftMouseDown:
+                endGroupDrag()
                 wakeClicked(event)
                 if drawsZone, hit(at: event.locationInWindow) !== scrollView.document { drawsZone = false }
                 if groupPressed(event) || selectionClicked(event) { return nil }
@@ -389,6 +399,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
                 return event
             case .leftMouseDragged, .leftMouseUp:
                 return groupDragged(event) ? nil : event
+            case .keyDown:
+                return event.keyCode == 53 && cancelMove() ? nil : event
             default:
                 updateGroupHover(at: event.locationInWindow)
                 orcaTetherHover(at: event.locationInWindow)
@@ -1312,26 +1324,41 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         if let previous { letGo(of: previous) }
     }
 
-    /// The selected card under a click at `point` (in the window) while two
-    /// or more are selected, on its panes or title bar, not its resize
-    /// handles, window buttons or rename pencil, nor anything over the
-    /// cards, nor a card being renamed.
-    func groupCard(at point: NSPoint) -> UUID? {
-        guard selection.count > 1, !surface.floats(at: point) else { return nil }
+    /// The selected item under a press at `point` (in the window), which
+    /// drags the whole selection: a selected card anywhere on its panes or
+    /// title bar (not its resize handles, window buttons or rename pencil,
+    /// nor while it's renamed), or a selected zone on its label or between
+    /// its cards. Nil over anything that floats over the canvas.
+    func groupItem(at point: NSPoint) -> UUID? {
+        guard !selection.isEmpty else { return nil }
         let inDocument = scrollView.document.convert(point, from: nil)
-        guard scrollView.documentVisibleRect.contains(inDocument), let id = model.card(at: inDocument),
-              selection.contains(id), views[id]?.isRenaming != true else { return nil }
+        guard scrollView.documentVisibleRect.contains(inDocument) else { return nil }
         let hit = hit(at: point)
-        return hit is CardEdgeHandle || hit is CardWindowButtons || hit is CardRenameButton ? nil : id
+        if let label = hit?.zoneLabel { return selectedZones.contains(label.id) ? label.id : nil }
+        guard !surface.floats(at: point) else { return nil }
+        if let id = model.card(at: inDocument) {
+            guard selection.contains(id), views[id]?.isRenaming != true else { return nil }
+            return hit is CardEdgeHandle || hit is CardWindowButtons || hit is CardRenameButton ? nil : id
+        }
+        guard hit === scrollView.document else { return nil }
+        return model.zones.last { selectedZones.contains($0.id) && $0.frame.contains(inDocument) }?.id
     }
 
-    /// A press on a group of selected cards: a drag moves them all; let go
-    /// without moving, the selection goes and the card pressed takes focus.
+    /// A press on a selected item: a drag moves the whole selection; let go
+    /// without moving, the selection goes and a card pressed takes focus.
     private func groupPressed(_ event: NSEvent) -> Bool {
-        guard !event.modifierFlags.contains(.shift), let id = groupCard(at: event.locationInWindow) else { return false }
+        guard !event.modifierFlags.contains(.shift), let id = groupItem(at: event.locationInWindow) else { return false }
         let point = scrollView.document.convert(event.locationInWindow, from: nil)
         groupDrag = (point, id, beginMove(id), false)
         return true
+    }
+
+    /// A drag of the selection whose release never came (the window lost
+    /// focus mid-drag) ends where it is, so a later drag doesn't carry it on.
+    private func endGroupDrag() {
+        guard let drag = groupDrag else { return }
+        groupDrag = nil
+        if drag.moved { endMove() } else { moveUnderWay = false }
     }
 
     private func groupDragged(_ event: NSEvent) -> Bool {
@@ -1341,6 +1368,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
             if drag.moved {
                 endMove()
             } else {
+                moveUnderWay = false
                 selection = []
                 if ticketPanels[drag.id] != nil {
                     ticketWillFocus(drag.id)
@@ -1358,6 +1386,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         groupDrag = drag
         NSCursor.closedHand.setIfNeeded()
         move(drag.origins, by: delta)
+        dragPan(drag.origins, from: drag.point, at: event.locationInWindow)
         return true
     }
 
@@ -1369,13 +1398,14 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     }
 
     /// While New Zone waits, a crosshair with New Zone's icon where a drag
-    /// draws the zone; else the arrow over the bare canvas (a pan shows the
-    /// closed hand only while it drags), an open hand over a group of
-    /// selected cards, which drags them; the panes' own cursors elsewhere.
+    /// draws the zone; else an open hand over a selected item, which drags
+    /// the selection; the arrow over the bare canvas (a pan shows the
+    /// closed hand only while it drags); the panes' own cursors elsewhere.
     func updateGroupHover(at point: NSPoint) {
         let bare = hit(at: point) === scrollView.document
         let draws = drawsZone && bare
-        let over = bare || groupCard(at: point) != nil
+        let group = !drawsZone && groupItem(at: point) != nil
+        let over = bare || group
         if over != ownsCursor {
             ownsCursor = over
             if over {
@@ -1388,6 +1418,8 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         }
         if draws {
             Self.zoneCursor.setIfNeeded()
+        } else if group {
+            if groupDrag == nil { NSCursor.openHand.setIfNeeded() }
         } else if bare, selects {
             Self.selectCursor.setIfNeeded()
         } else if bare, groupDrag == nil {
@@ -1452,9 +1484,10 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         return NSCursor(image: image, hotSpot: cross.hotSpot)
     }()
 
-    /// A click on a card: with ⇧ on its title bar it goes in or out of the
-    /// selection, and the click goes no further; otherwise a click on a card
-    /// not selected lets go of the selection.
+    /// A click on a card: with ⇧ on its title bar, or anywhere on it while
+    /// something is selected, it goes in or out of the selection, and the
+    /// click goes no further; otherwise a click on a card not selected lets
+    /// go of the selection.
     private func selectionClicked(_ event: NSEvent) -> Bool {
         let adding = event.modifierFlags.contains(.shift)
         guard adding || !selection.isEmpty, !surface.floats(at: event.locationInWindow) else { return false }
@@ -1467,7 +1500,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
         }
         // Orca: a stack's header is a row per terminal.
         let header = cards.first { $0.id == id }.map(OrcaStack.headerHeight(of:)) ?? CardView.headerHeight
-        guard point.y < frame.minY + header else { return false }
+        guard !selection.isEmpty || point.y < frame.minY + header else { return false }
         toggleSelection(id)
         return true
     }
@@ -1603,6 +1636,7 @@ final class CanvasController: NSWindowController, NSWindowDelegate {
     }
 
     func windowDidResignKey(_ notification: Notification) {
+        endGroupDrag()
         for card in cards { card.windowDidResignKey(notification) }
     }
 

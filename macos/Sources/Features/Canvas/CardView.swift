@@ -110,8 +110,11 @@ final class CardView: NSView, CanvasStacked {
             .receive(on: RunLoop.main).sink { [weak self] phases, animation, _ in self?.updateGlow(phases, animation) }
         outlineWatch = look.$coralOutline.map { _ in () }.merge(with: look.$color.map { _ in () }).dropFirst(2)
             .receive(on: RunLoop.main).sink { [weak self] in self?.needsDisplay = true }
-        jobs = OrcaRowTitles.shared.$rows.map { [weak card] rows in
-            card.map { [OrcaInstallQueuePanel.isInstaller($0, rows: rows), OrcaMonitorPanel.isMonitor($0, rows: rows)] } ?? []
+        jobs = OrcaRowTitles.shared.$rows.combineLatest(OrcaCaptain.shared.$revision).map { [weak card] rows, _ in
+            card.map {
+                [OrcaInstallQueuePanel.isInstaller($0, rows: rows), OrcaMonitorPanel.isMonitor($0, rows: rows),
+                 OrcaCaptainPanel.isCaptain($0)]
+            } ?? []
         }
             .removeDuplicates().receive(on: RunLoop.main).sink { [weak self] _ in self?.needsLayout = true }
         agentViews = OrcaAgentViews.shared.$on.combineLatest(OrcaAgentViews.shared.$terminal)
@@ -253,7 +256,7 @@ final class CardView: NSView, CanvasStacked {
         let below = NSRect(x: inner.minX, y: inner.minY + headerHeight, width: inner.width, height: max(0, inner.height - headerHeight))
         terminal.frame = OrcaMonitorPanel.layOut(&monitor, card: card, in: content,
             area: OrcaInstallQueuePanel.layOut(&installQueue, card: card, in: content, area: below))
-        OrcaAgentViewPanel.layOut(&agentView, card: card, in: content, area: terminal.frame)
+        OrcaCaptainPanel.layOut(&agentView, card: card, in: content, area: terminal.frame)
         for handle in handles { handle.frame = CanvasModel.handleFrame(for: handle.edges, in: bounds) }
         tier.frame = OrcaTierBadge.frame(in: bounds)
         glow.frame = bounds
@@ -438,11 +441,11 @@ struct CardTerminal: View {
 /// (an ancestor is magnified) SwiftUI finds the wrong spot for a click (its
 /// hit test is off by the zoom) and drops clicks on its own controls
 /// (spike check S5, and the apps): so then a click in a pane goes to
-/// that pane, and any other goes to the card, which a double click zooms
-/// to 100%. Only the part of a pane that shows counts: a short screen's
-/// pane is drawn lower, cut off under the bottom bar
-/// (SurfaceScrollView.lowered). Near 100% the canvas goes there first, so
-/// the click lands (CanvasController).
+/// that pane, bar buttons take their own clicks, and any other goes to the
+/// card, which a double click zooms to 100%. Only the part of a pane that
+/// shows counts: a short screen's pane is drawn lower, cut off under the
+/// bottom bar (SurfaceScrollView.lowered). Near 100% the canvas goes there
+/// first, so the click lands (CanvasController).
 final class CardTerminalHost: NSHostingView<CardTerminal> {
     weak var card: CardController?
 
@@ -455,6 +458,11 @@ final class CardTerminalHost: NSHostingView<CardTerminal> {
         guard frame.contains(point) else { return nil }
         for pane in card.surfaceTree where pane.isShown(in: self) {
             if pane.visibleRect.contains(pane.convert(point, from: superview)) { return pane }
+        }
+        if point.y >= frame.maxY - ClaudeUsageBar.height,
+           card.sidebar.active?.presentation != .window,
+           let target = OrcaBarClickView.find(in: self, at: convert(point, from: superview)) {
+            return target
         }
         return enclosingCardView
     }
@@ -511,7 +519,13 @@ final class CardEdgeHandle: NSView {
             resize: { [weak canvas] frame in canvas?.setFrame(frame, of: id) },
             hold: { [weak canvas] holding in
                 hold(holding)
-                if !holding { canvas?.cardFrameDidSettle() }
+                guard let canvas else { return }
+                if holding {
+                    canvas.moveBefore = canvas.model.zoneSnapshot(cards: [id])
+                } else {
+                    canvas.registerMoveUndo("Resize")
+                    canvas.cardFrameDidSettle()
+                }
             })
     }
 

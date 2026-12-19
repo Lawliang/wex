@@ -49,6 +49,8 @@ start)
   [ -s $S/pid ] && kill -0 $(cat $S/pid) 2>/dev/null && { echo "already open: $(cat $S/pid)"; exit 1; }
   B=$WT/macos/build/Debug/Wex.app; [ -d $B ] || B=$WT/macos/build/Debug/Lostty.app
   [ -d $B ] || { echo "no Debug build in $WT/macos/build/Debug: build it first"; exit 1; }
+  # Whose it is: `wex +feature done` in that terminal quits it and queues its cleanup.
+  print -r -- "${WEX_SURFACE:-$LOSTTY_SURFACE}" > $S/opener; print -r -- "$D/debug-window.sh" > $S/script
   mkdir -p $R/home $R/tmux && ditto $B $A || exit 1
   P=$A/Contents/Info.plist
   cp $A/Contents/MacOS/$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" $P) $A/Contents/MacOS/wex-$NAME
@@ -57,7 +59,7 @@ start)
   codesign --force --deep -s - $A >/dev/null 2>&1 || { echo "sign failed"; exit 1; }
   if [ "$1" = --sample ]; then
     WEX_SHOT_DELAY=0 WEX_BIN=$A/Contents/MacOS/wex-$NAME \
-      python3 -I $WT/docs/superpowers/specs/2026-12-12-wex-artifact/tools/fixture.py $R/home $BID || exit 1
+      python3 -I $D/fixture.py $R/home $BID || exit 1
   fi
   launch;;
 restart) quit_app; launch;;

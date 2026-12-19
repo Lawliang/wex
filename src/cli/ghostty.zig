@@ -36,6 +36,8 @@ const agent = @import("agent.zig");
 const agent_watch = @import("agent_watch.zig");
 const visual = @import("editions/orca/visual.zig");
 const job = @import("editions/orca/job.zig");
+const captain = @import("editions/orca/captain.zig");
+const feature = @import("editions/orca/feature.zig");
 const card = @import("editions/orca/card.zig");
 
 /// Special commands that can be invoked via CLI flags. These are all
@@ -141,6 +143,10 @@ pub const Action = enum {
 
     // Lostty Orca edition: name a terminal's job on its row.
     job,
+    captain,
+
+    // Wex Orca edition: end a feature, and what its terminal opened for it.
+    feature,
 
     // Lostty Orca edition: print a card an agent fills (what it knows, its queue).
     card,
@@ -240,6 +246,8 @@ pub const Action = enum {
             .@"agent-watch" => try agent_watch.run(alloc),
             .visual => try visual.run(alloc),
             .job => try job.run(alloc),
+            .captain => try captain.run(alloc),
+            .feature => try feature.run(alloc),
             .card => try card.run(alloc),
         };
     }
@@ -252,6 +260,8 @@ pub const Action = enum {
             @setEvalBranchQuota(10_000);
             if (self == .visual) return "cli/editions/orca/visual.zig";
             if (self == .job) return "cli/editions/orca/job.zig";
+            if (self == .captain) return "cli/editions/orca/captain.zig";
+            if (self == .feature) return "cli/editions/orca/feature.zig";
             if (self == .card) return "cli/editions/orca/card.zig";
             const filename = filename: {
                 const tag = @tagName(self);
@@ -302,6 +312,8 @@ pub const Action = enum {
                 .@"agent-watch" => agent_watch.Options,
                 .visual => visual.Options,
                 .job => job.Options,
+                .captain => captain.Options,
+                .feature => feature.Options,
                 .card => card.Options,
             };
         }
@@ -437,6 +449,8 @@ test {
     _ = agent_watch;
     _ = visual;
     _ = job;
+    _ = captain;
+    _ = feature;
     _ = card;
     _ = @import("tmux/naming.zig");
     _ = @import("tmux/session.zig");

@@ -265,6 +265,7 @@ final class ClaudeRuntime: ObservableObject {
     }
 
     func surfaceClosed(_ id: UUID) {
+        SpawnCap.shared.openerGone(id)
         PaneSleep.shared.closed(id)
         PaneTurns.shared.closed(id)
         thinks(id, since: nil)

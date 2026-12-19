@@ -356,11 +356,15 @@ extension CanvasController {
         surface.selection.selected = at.cards.filter { selection.contains($0.id) }.map(\.frame) + zones
     }
 
-    /// A title bar drag on card `id` starts: where it, and the rest of the
+    /// A drag on card or zone `id` starts: where it, and the whole
     /// selection if it's selected, started out. Selected zones go along.
     func beginMove(_ id: UUID) -> [UUID: CGPoint] {
-        let moving = selection.contains(id) ? selection : [id]
-        zoneMove = selection.contains(id) && !selectedZones.isEmpty
+        let group = selection.contains(id) || selectedZones.contains(id)
+        let moving = group ? selection : [id]
+        moveBefore = model.zoneSnapshot(cards: moving)
+        moveUnderWay = true
+        moveCancelled = false
+        zoneMove = group && !selectedZones.isEmpty
             ? (selectedZones, model.zoneSnapshot(cards: moving), .zero) : nil
         return Dictionary(uniqueKeysWithValues: model.cards.filter { moving.contains($0.id) }.map { ($0.id, $0.frame.origin) })
     }
@@ -368,6 +372,7 @@ extension CanvasController {
     /// The cards that began a move at `origins`, dragged by `delta` since,
     /// and the zones with them, shown where they go while the rules allow.
     func move(_ origins: [UUID: CGPoint], by delta: CGSize) {
+        guard !moveCancelled else { return }
         for (id, origin) in origins {
             guard var frame = model.card(id)?.frame else { continue }
             frame.origin = CGPoint(x: origin.x + delta.width, y: origin.y + delta.height)
@@ -389,15 +394,46 @@ extension CanvasController {
     /// A move of cards ends: the zones that went with them take their new
     /// frames, one Undo for the lot.
     func endMove() {
+        stopDragPan()
+        moveUnderWay = false
+        if moveCancelled {
+            moveCancelled = false
+            return cardFrameDidSettle()
+        }
         if let zoneMove {
             self.zoneMove = nil
-            if zoneMove.delta != .zero, shiftZones(zoneMove.zones, by: zoneMove.delta) {
-                registerZoneUndo("Move", zoneMove.before)
-            }
+            if zoneMove.delta != .zero { _ = shiftZones(zoneMove.zones, by: zoneMove.delta) }
             zonesDidChange()
             updateSelectionOutline()
         }
+        registerMoveUndo("Move")
         cardFrameDidSettle()
+    }
+
+    /// Esc while cards are dragged: they and the zones with them go back
+    /// where the drag started, and the rest of it does nothing. False when
+    /// no drag is under way, so Esc does what it otherwise does.
+    func cancelMove() -> Bool {
+        guard moveUnderWay, !moveCancelled, let before = moveBefore else { return false }
+        moveCancelled = true
+        moveBefore = nil
+        stopDragPan()
+        for (id, frame) in before.frames { dragFrame(frame, of: id) }
+        if zoneMove != nil {
+            zoneMove = nil
+            surface.zones.show(model.zones)
+        }
+        updateSelectionOutline()
+        return true
+    }
+
+    /// A move, resize or Re-organize that changed something can be undone:
+    /// ⌘Z puts the cards and zones back where `moveBefore` had them.
+    func registerMoveUndo(_ action: String) {
+        guard let before = moveBefore else { return }
+        moveBefore = nil
+        guard model.zoneSnapshot(cards: Set(before.frames.keys)) != before else { return }
+        registerZoneUndo(action, before)
     }
 
     /// Every selected card in view.
@@ -409,7 +445,9 @@ extension CanvasController {
     /// The selected cards in a row, a grid or a column, as the bar's
     /// layout button shows.
     func tidySelection() {
+        moveBefore = model.zoneSnapshot(cards: selection)
         for (id, frame) in model.tidied(selection, into: tidyLayout) { setFrame(frame, of: id) }
+        registerMoveUndo("Re-organize")
         cardFrameDidSettle()
     }
 

@@ -13,6 +13,7 @@ extension CanvasController {
         let runtime = OrcaBoardRuntime.shared
         guard runtime.cancellables.isEmpty else { return }
         WexBottomPin.shared.start()
+        OrcaCaptain.shared.start()
         ClaudeRuntime.shared.$phases
             .sink { [weak self] phases in
                 guard let self else { return }

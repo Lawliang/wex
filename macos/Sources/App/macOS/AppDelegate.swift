@@ -356,8 +356,12 @@ class AppDelegate: NSObject,
             break
 
         case .zig_run, .cli:
-            // A test copy stays behind the owner's windows (TestDoor).
-            guard !TestDoor.keepsBack else { break }
+            // A test copy stays behind the owner's windows (TestDoor), so it
+            // never becomes active: its first window opens here, behind them.
+            guard !TestDoor.keepsBack else {
+                applicationDidBecomeActive(.init(name: NSApplication.didBecomeActiveNotification))
+                break
+            }
             // Part of launch services (clicking an app, using `open`, etc.) activates
             // the application and brings it to the front. When using the CLI we don't
             // get this behavior, so we have to do it manually.

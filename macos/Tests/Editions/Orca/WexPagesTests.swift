@@ -80,6 +80,30 @@ struct WexPagesTests {
         try? FileManager.default.removeItem(at: root)
     }
 
+    @MainActor @Test func aFeaturesEndDimsItsPagesAndThoseFromBeforeItWasNamedNotAnothersOrAStarredOne() throws {
+        let root = try folder()
+        let pane = UUID()
+        let pages = WexPages(url: root.appendingPathComponent("wex-pages.json"))
+        let sent: [(String, String?)] = [("Before", nil), ("Names", "Steady tab names"), ("Wake", "Wake trust"),
+                                         ("Starred", "Steady tab names")]
+        for (name, feature) in sent {
+            let page = root.appendingPathComponent("\(name).html")
+            try "<title>\(name)</title>".write(to: page, atomically: true, encoding: .utf8)
+            pages.add(page, pane: pane, feature: feature)
+            pages.opened(page.path)
+        }
+        let path = { (name: String) in root.appendingPathComponent("\(name).html").path }
+        pages.toggleStar(path("Starred"))
+        pages.finish("steady tab names", pane: pane)
+        let stale = Set(pages.cleanable(pane).map(\.title))
+        #expect(stale == ["Before", "Names"])
+        // Sent again: it's in use again.
+        pages.add(root.appendingPathComponent("Names.html"), pane: pane)
+        pages.opened(path("Names"))
+        #expect(Set(pages.cleanable(pane).map(\.title)) == ["Before"])
+        try? FileManager.default.removeItem(at: root)
+    }
+
     @MainActor @Test func aStarredPageListsFirst() throws {
         let root = try folder()
         let pane = UUID()

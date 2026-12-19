@@ -85,6 +85,7 @@ final class CardHeaderView: NSView {
         guard dragged || moved >= Self.dragSlop else { return }
         dragged = true
         canvas.move(start.origins, by: CGSize(width: point.x - start.point.x, height: point.y - start.point.y))
+        canvas.dragPan(start.origins, from: start.point, at: event.locationInWindow)
     }
 
     override func mouseUp(with event: NSEvent) {

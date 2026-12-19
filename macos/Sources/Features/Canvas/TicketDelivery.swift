@@ -76,6 +76,13 @@ enum TicketDelivery {
     /// under it up to a blank one; a numbered `›` row is a picker's, not
     /// the box. Gemini's is the last line starting with `>` right under a
     /// rule, up to the next rule. Their placeholders count as empty.
+    /// Gemini's empty box hint ("Auto mode: … (shift+tab to cycle)") as a narrow pane cuts it: "Auto mode: edits & safe…".
+    private static func cutModeHint(_ line: String) -> Bool {
+        guard line.hasSuffix("...") || line.hasSuffix("…"), let colon = line.firstIndex(of: ":") else { return false }
+        let mode = line[..<colon].split(separator: " ")
+        return mode.count == 2 && mode[1] == "mode"
+    }
+
     static func draft(in screen: String, of agent: TerminalAgent) -> Draft {
         let lines = Self.lines(of: screen).map(\.text)
         let row: Int
@@ -98,7 +105,7 @@ enum TicketDelivery {
         if !body.isEmpty { return .lines }
         let placeholder = agent == .codex
             ? ["Ask Codex to do anything", "Ask a follow-up question"].contains(first)
-            : first.hasSuffix("(shift+tab to cycle)")
+            : first.hasSuffix("(shift+tab to cycle)") || Self.cutModeHint(first)
         return first.isEmpty || placeholder ? .empty : .line
     }
 

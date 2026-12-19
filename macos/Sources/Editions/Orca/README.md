@@ -38,6 +38,25 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   terminals show what Codex is doing, and stop their light at once when you
   press Esc.
 
+### Captain
+
+- Choose Captain on a Claude card or run `wex +job Captain`. One Captain
+  coordinates a zone. Its pinned compass opens the same Wex View conversation.
+  A dot means a decision is waiting. Show terminal reveals the shell.
+- The Captain reads a local zone summary with `wex +captain zone`, adds
+  sources, decisions, rules or promises to a reply with `wex +captain show`,
+  and queues a message for a Claude lead with `wex +captain tell "Name"`.
+  Typing waits for a free input. A started turn still needs a real answer.
+- You choose which actions to approve and which finished terminals to close.
+  Wex rechecks each terminal and keeps its folder. Installer still handles
+  installs and merges. Saved rules and attachments live under
+  `editions/orca/captain/`. Chat stays in Claude’s conversation.
+  Promises update when the Captain reports again, without background model calls.
+- The Captain's card matches the approved mockup: one header (compass, Captain, zone name, Show terminal) drawn over the card's own, whose clicks still move and select the card; replies with terminal names as tappable chips and the steps folded into "Show sources"; three suggestion pills with "More…"; a promise pinned on the right under your message, with Cancel; close and approval cards that stay under the reply that offered them.
+- The zone summary ends each lead's row with its last answer, so the Captain can report what a lead said. A message he sends keeps one receipt row, which updates in place (queued, delivered, started, done).
+- His routine ships in the app as the `wex-captain` skill (`skills/wex-captain/`); `wex +job Captain` tells the agent to print it with `wex +captain skill`. It adds no hook.
+- Picking Captain for a card outside a zone, or in a zone that has one, shows a toast saying why it didn't take.
+
 ### Tickets and managers
 
 - **Agents hear what happened.** When a ticket goes to review or gets
@@ -72,8 +91,15 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   from git in the terminal's folder every 5 seconds: Next (what its branch
   has past the installed app's build), Installing (what's in the install
   running now, and when it started) and Installed (what's in the app but
-  not in main yet; a change leaves once main has it). Each row is the
-  change in plain words and the branch it came from. The top row links to
+  not in main yet; a change leaves once main has it). Each column groups
+  changes from one branch into a single card. Direct changes stand alone.
+  The bold line names what changes in the app. One short line can explain
+  what you’ll notice. GPT-6 Luna writes each new card through
+  Codex. If it can’t, Claude Haiku tries next. A plain label stands in
+  while you wait or if neither answers. In Usage, the Codex weekly split
+  estimates “Wex: install cards” from tokens. Haiku calls appear under
+  “Install cards” in Claude’s split. Cached cards cost no new calls.
+  The counts are cards. The top row links to
   the last pull request merged into main.
   `wex +job Installer` also tells the agent to follow the
   installer skill, `.wex/team/skills/wex-installer/SKILL.md`.
@@ -91,8 +117,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
 - **Pick the folder, agent and job in one popup.** A new card (⌘T, ⌘N, +
   New Terminal) shows a search field over three columns, read left to
   right: Recent folders (Search results while you type, Browse… and New +
-  at the top), Agent (Claude, Codex, Gemini, Shell) and Job (only Feature for now,
-  the label its row shows).
+  at the top), Agent (Claude, Codex, Gemini, Shell) and Job (Feature, Monitor, Installer or Captain).
   The most recent folder, Claude and Feature are lit, so Return starts at
   once. Type "co ce /fea" for Codex in cedar on a feature (the
   agent's name counts once a space follows it). Clicks, ↑↓, 1–4 and Tab
@@ -122,16 +147,21 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   Wex does, and says so if you talk before then.
 - **Wex View (trial).** Right-click a card's header and choose Wex View
   (Trial): its Claude shows as a conversation instead of the terminal.
-  Your messages in bubbles, Claude's replies in the system font, and its
-  steps one line each ("Edit Foo.swift"), more than two folded into one
-  line you can open. Read from Claude's own conversation file as Claude
-  writes it, a message at a time, not word by word. The box at the bottom
-  types into the real terminal the careful way tickets do; while Claude
-  works, your message waits and goes when it's done. When Claude asks
-  permission, Allow and Deny answer its menu; a question sends you to the
-  terminal. Terminal, top right, shows the real terminal, with every menu
-  and command; a small Wex view button brings the view back. Claude only
-  for now. The card remembers the switch.
+  The terminal font, Task pin and rule stay in view. Your requests
+  start with ❯ and Claude's replies with ⏺. Steps are plain indented lines. More than two
+  steps fold into a line you can open. The view reads Claude's file
+  one message at a time. Terminal at top right shows all commands and
+  menus. Wex view brings you back. The card remembers the switch.
+  The prompt sends through the real terminal. Below it, switch model
+  and mode and see how full the context is. Below 460 pt the switches
+  share a menu and the context ring hides. Code has Copy and an edit's
+  "+3 −2" opens the changed lines. Permission and question menus use
+  Claude’s numbered rows. Check the command, then choose Yes for once,
+  “Yes, and…” for the scope shown, or No to send Esc. While Claude
+  works, the strip shows the step, its time and esc Stop. A
+  held message can be edited or cancelled. A new card offers a few
+  first asks; a card whose Claude quit says so and opens the terminal.
+  Mode and menus are read from Claude's screen.
 - **Agents can open agents.** An agent can open another agent's card beside
   its own (Claude, Codex or Gemini), with a first message and a title
   (`--title`). The new card shows its branch from the start. Cards opened that way can't open more, so
@@ -143,6 +173,10 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   helper, and closes it only when the feature is done, with
   `wex +close-terminal '<id>'`; the tab goes with it. The command only closes the caller's own helpers, and not while one
   is still working.
+- **Only royals get edge pills.** A helper that finishes and waits on you
+  gets no pill at the window's edge of its own: its royal's pill shows
+  instead, with "+2" for two waiting helpers, whether the royal itself
+  waits or not. Click it to go to the royal.
 - **Helpers share their royal's card.** When an agent opens a helper for
   its own work, the helper doesn't get a card of its own: it joins the
   royal's card. That's when the helper's folder is in the same worktree as
@@ -150,8 +184,7 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   The command says whether it made a tab or a card. The card keeps the
   royal's header, and under it a row per helper, in the order they
   opened: the agent's logo, its job over its title. Every job reads
-  "Feature", whatever word the agent named, except Installer, the one
-  job that does something of its own (below). An agent names its job with `wex +job "Feature"`: the
+  "Feature", whatever word the agent named, except Monitor, Installer and Captain. An agent names its job with `wex +job "Feature"`: the
   royal when it starts, each helper as its first step, as the
   open-terminal skill tells it. The job changes nothing the agent may do. Click a helper to show its terminal in the
   card (it lights up); click it again to go back to the royal. The round
@@ -218,7 +251,8 @@ keeps its own data in `~/Library/Application Support/Wex/editions/orca/`.
   dismiss it, and stays until you do. Click a row for its full output in
   the terminal's place; click it again, "‹ Terminal" or Esc to go back.
 - **A bottom bar you arrange.** A card's bottom bar is as tall as a tab
-  and holds modules in two lanes, one from each edge. It starts with the
+  and holds modules in two lanes, one from each edge. Its buttons work
+  at any canvas zoom without changing it. It starts with the
   usage ring (upper arc: what's left of the 5-hour limit; lower arc: the
   week; hover either half to read it; each tab shows the plan of the
   agent running in it: Claude's from its status line, Codex's sent by its

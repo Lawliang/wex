@@ -188,7 +188,7 @@ final class WexMenuModel: ObservableObject {
         }
     }
 
-    private static func snapshot(of canvas: CanvasController) -> WexSnapshot {
+    static func snapshot(of canvas: CanvasController) -> WexSnapshot {
         var out = WexSnapshot()
         let model = canvas.model
         out.zones = model.zones.map { zone in

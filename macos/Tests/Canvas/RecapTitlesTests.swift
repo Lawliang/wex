@@ -32,6 +32,15 @@ struct RecapTitlesTests {
         #expect(PaneName.firstTopic(title: "✳ Tab names", claim: nil, recap: nil, ended: "Wake fix") == "Tab names")
     }
 
+    @MainActor @Test func theFeatureItSaysItWorksOnNamesItUnderYourNameOrItsOpenersAndOverAnyTopic() {
+        let settled = OrcaRowTitles.Row(title: "Wex multiplayer research", named: true)
+        let yours = OrcaRowTitles.Row(title: "Mine", named: nil)
+        #expect(PaneName.given(row: settled, feature: "Work ends with its feature") == "Work ends with its feature")
+        #expect(PaneName.given(row: yours, feature: "Work ends with its feature") == "Mine")
+        #expect(PaneName.given(row: settled, feature: " ") == "Wex multiplayer research")
+        #expect(PaneName.given(row: nil, feature: nil) == nil)
+    }
+
     @MainActor @Test func aSettledNameHoldsUntilYouRenameItOrItsConversationEnds() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("rows-\(UUID().uuidString).json")
         defer { try? FileManager.default.removeItem(at: url) }

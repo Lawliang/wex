@@ -11,5 +11,6 @@ It only touches folders named `wex-*`, and retires the `lostty-*` ones it instal
 | [wex-what-i-know](wex-what-i-know/SKILL.md) | You ask a terminal what it's loaded with: it prints a card of the work it knows (each area, what's done, its state), what it fits and its next step. `wex +card` draws it; in Wex, Claude's terminals show it in color. |
 | [wex-queue](wex-queue/SKILL.md) | You ask a terminal what's in its queue: it prints a card of its tasks in order (working, next, waiting on you, done today) and who asked for each. `wex +card` draws it; in Wex, Claude's terminals show it in color. |
 | [wex-canvas-map](wex-canvas-map/SKILL.md) | You point at terminals by where they sit on the canvas ("the one to my left", "the top row"): it prints this terminal's neighbours by side and distance, so the agent knows which ones you mean. |
+| [wex-captain](wex-captain/SKILL.md) | The Captain terminal's routine (`wex +job Captain`): one friendly partner per zone who catches you up, carries instructions to the other terminals, and proposes approvals and closes for you to tap. |
 
 Each skill is a folder named `wex-<name>` with a `SKILL.md` and any scripts it runs.

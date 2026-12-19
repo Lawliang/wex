@@ -44,7 +44,7 @@ else
   while IFS= read -r file; do
     case "$file" in
       macos/LosttyRemote/*) remote=true ;;
-      src/* | build.zig | build.zig.zon | pkg/*) engine=true ;;
+      src/* | build.zig | build.zig.zon | pkg/* | include/*) engine=true ;;
       macos/Tests/*.swift) [ -f "$file" ] && mac+=("$file") ;;
       macos/Sources/*.swift)
         mac+=(swift)
@@ -59,6 +59,8 @@ else
 fi
 
 if $engine; then
+  macos/check-capi.py > "$logs/capi.log" 2>&1
+  report "Engine functions match ghostty.h" "$logs/capi.log" $?
   zig build test -Dtest-filter="" > "$logs/engine.log" 2>&1
   report "Engine tests" "$logs/engine.log" $?
   # The Mac app links the engine this branch changed.

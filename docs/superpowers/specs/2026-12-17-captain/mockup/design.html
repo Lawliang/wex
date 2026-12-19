@@ -1,0 +1,904 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Captain · Lostty</title>
+<style>
+:root{
+  color-scheme:dark;
+  --wex-pane:#141218;
+  --wex-card:#17151b;
+  --wex-card-raised:#1f1c25;
+  --wex-rail:#110f14;
+  --wex-inset:#0e0c11;
+  --wex-row-hover:#221e28;
+  --wex-row-active:#2a2533;
+  --wex-hairline:#2c2833;
+  --wex-bar-hairline:#24202b;
+  --wex-rule:rgba(244,241,246,0.07);
+  --wex-rule-strong:rgba(244,241,246,0.14);
+  --wex-ink:#f4f1f6;
+  --wex-ink-secondary:#a39caa;
+  --wex-ink-tertiary:#766f7f;
+  --wex-amber:#e0a93b;
+  --wex-amber-bright:#ebc064;
+  --wex-amber-soft:rgba(224,169,59,0.12);
+  --wex-amber-border:rgba(224,169,59,0.30);
+  --wex-amber-ring:rgba(224,169,59,0.42);
+  --wex-emerald:#3fb27f;
+  --wex-emerald-soft:rgba(63,178,127,0.13);
+  --wex-zone:#9d8be0;
+  --radius-window:13px;
+  --font-ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",sans-serif;
+  --font-mono:"SF Mono",ui-monospace,Menlo,monospace;
+  --ease-out:cubic-bezier(0.22,1,0.36,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{overflow:hidden;background:transparent;-webkit-font-smoothing:antialiased}
+
+#cap{
+  width:894px;height:612px;
+  background:var(--wex-pane);
+  border:1px solid var(--wex-hairline);
+  border-radius:var(--radius-window);
+  overflow:hidden;
+  color:var(--wex-ink);
+  font:14px/1.52 var(--font-ui);
+  letter-spacing:-0.006em;
+  display:flex;
+  flex-direction:row;
+  text-align:left;
+  box-shadow:0 20px 54px rgba(0,0,0,0.52),0 0 0 1px rgba(244,241,246,0.03);
+}
+#cap *{box-sizing:border-box}
+#cap [hidden]{display:none!important}
+
+/* ── Side Menu ────────────────────────────────────────────── */
+#cap aside{
+  width:218px;flex:none;
+  background:var(--wex-rail);
+  border-right:1px solid var(--wex-hairline);
+  display:flex;flex-direction:column;
+  padding:0 10px 12px;
+  user-select:none;
+}
+#cap .zone{
+  height:54px;flex:none;
+  display:flex;align-items:center;gap:8px;
+  padding:0 8px;
+  font-size:13px;font-weight:600;letter-spacing:-0.01em;
+  color:var(--wex-ink);
+}
+#cap .zone i{
+  width:8px;height:8px;border-radius:2.5px;
+  background:var(--wex-zone);flex:none;
+}
+#cap aside button{
+  display:flex;align-items:center;gap:8px;
+  width:100%;text-align:left;
+  border:1px solid transparent;border-radius:8px;
+  background:transparent;color:var(--wex-ink-secondary);
+  font:500 12.5px/1.25 var(--font-ui);
+  padding:7px 9px;min-height:33px;margin-bottom:2px;
+  cursor:pointer;
+  transition:background .15s var(--ease-out),color .15s,border-color .15s,transform .1s;
+}
+#cap aside button:hover{background:var(--wex-row-hover);color:var(--wex-ink)}
+#cap aside button:active{transform:scale(0.985);background:var(--wex-row-active)}
+#cap aside button:focus-visible{outline:2px solid var(--wex-amber);outline-offset:1px}
+#cap aside button[aria-current=true]{
+  color:var(--wex-ink);
+  background:var(--wex-row-active);
+  border-color:var(--wex-rule);
+}
+
+#cap #capHome{
+  min-height:38px;margin-bottom:4px;
+  font-size:13px;font-weight:600;color:var(--wex-ink);
+}
+#cap #capHome[aria-current=true]{
+  color:var(--wex-amber-bright);
+  background:var(--wex-amber-soft);
+  border-color:var(--wex-amber-border);
+}
+#cap #capHome:hover{background:rgba(224,169,59,0.16);color:var(--wex-amber-bright)}
+#cap #capHome svg{width:17px;height:17px;flex:none;color:var(--wex-amber-bright)}
+#cap .capDot{
+  width:7px;height:7px;border-radius:50%;
+  background:var(--wex-amber);
+  margin-left:auto;flex:none;
+  box-shadow:0 0 0 3px rgba(224,169,59,0.20);
+  animation:dotPop .22s var(--ease-out);
+}
+@keyframes dotPop{from{opacity:0;transform:scale(0.4)}to{opacity:1;transform:scale(1)}}
+
+#cap .capCategory{
+  margin:14px 9px 6px;
+  font-size:11px;font-weight:500;
+  color:var(--wex-ink-tertiary);
+  letter-spacing:0.01em;
+}
+#cap .capList{
+  flex:1;overflow-y:auto;
+  padding-bottom:8px;
+}
+#cap .capList::-webkit-scrollbar{width:4px}
+#cap .capList::-webkit-scrollbar-thumb{background:var(--wex-hairline);border-radius:4px}
+#cap .capList button{
+  color:var(--wex-ink-secondary);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#cap .capList button span.tname{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+#cap .sdot{
+  width:6px;height:6px;border-radius:50%;flex:none;
+  background:var(--wex-ink-tertiary);opacity:0.75;
+}
+#cap .sdot.ok{background:var(--wex-emerald);opacity:0.95}
+#cap .sdot.wait{background:var(--wex-amber);opacity:0.95}
+
+/* ── Conversation Column ──────────────────────────────────── */
+#cap .conversation{
+  flex:1;min-width:0;
+  display:flex;flex-direction:column;
+  position:relative;
+  background:var(--wex-pane);
+}
+#cap .bar{
+  height:54px;flex:none;
+  background:var(--wex-card);
+  padding:0 18px;
+  border-bottom:1px solid var(--wex-bar-hairline);
+  display:flex;align-items:center;gap:10px;
+}
+#cap .bar-mark{
+  width:28px;height:28px;border-radius:8px;
+  background:var(--wex-amber-soft);
+  border:1px solid var(--wex-amber-border);
+  display:grid;place-items:center;flex:none;
+  color:var(--wex-amber-bright);
+}
+#cap .bar-mark svg{width:16px;height:16px}
+#cap .bar-title{font-size:14px;font-weight:600;letter-spacing:-0.01em;color:var(--wex-ink)}
+#cap .bar-sep{color:var(--wex-ink-tertiary);font-size:12px}
+#cap .sub{color:var(--wex-ink-secondary);font-size:12px}
+#cap .end{margin-left:auto}
+
+/* Base interactive buttons */
+#cap button{
+  cursor:pointer;
+  color:var(--wex-ink);
+  background:transparent;
+  border:1px solid var(--wex-hairline);
+  border-radius:8px;
+  font:500 12.5px/1.2 var(--font-ui);
+  padding:6px 11px;
+  transition:background .15s var(--ease-out),border-color .15s,color .15s,transform .1s;
+}
+#cap button:hover{background:var(--wex-row-hover);border-color:var(--wex-rule-strong)}
+#cap button:active{transform:scale(0.97);background:var(--wex-row-active)}
+#cap button:focus-visible{outline:2px solid var(--wex-amber);outline-offset:2px}
+#cap button:disabled{opacity:0.42;cursor:not-allowed;transform:none}
+
+#cap .gold{
+  background:var(--wex-amber);
+  color:#171105;
+  border-color:var(--wex-amber-bright);
+  font-weight:600;
+}
+#cap .gold:hover{background:var(--wex-amber-bright);border-color:#f4cf7e;color:#140f04}
+#cap .gold:active{background:#c9922b;transform:scale(0.97)}
+
+#cap #shell{
+  display:inline-flex;align-items:center;gap:6px;
+  border-color:transparent;
+  color:var(--wex-ink-secondary);
+  font-size:12px;padding:5px 9px;border-radius:7px;
+}
+#cap #shell:hover{background:var(--wex-row-hover);color:var(--wex-ink);border-color:var(--wex-rule)}
+#cap #shell[aria-expanded=true]{background:var(--wex-row-active);color:var(--wex-ink);border-color:var(--wex-hairline)}
+
+/* ── Chat Feed ────────────────────────────────────────────── */
+#cap .feed{
+  flex:1;min-height:0;overflow-y:auto;
+  padding:22px 28px 12px;
+  display:flex;flex-direction:column;
+}
+#cap .feed::-webkit-scrollbar{width:5px}
+#cap .feed::-webkit-scrollbar-thumb{background:var(--wex-hairline);border-radius:5px}
+
+#cap .mine{
+  background:var(--wex-card-raised);
+  border:1px solid var(--wex-rule);
+  border-radius:14px 14px 4px 14px;
+  padding:9px 14px;
+  margin:0 0 18px auto;
+  width:fit-content;max-width:82%;
+  color:var(--wex-ink);font-size:13.5px;line-height:1.48;
+  overflow-wrap:anywhere;
+  animation:appear .18s var(--ease-out);
+}
+#cap .mine:has(+.promise){margin-bottom:8px}
+
+#cap .reply{
+  margin:0 0 20px 30px;
+  animation:appear .2s var(--ease-out);
+}
+#cap .by{
+  display:flex;align-items:center;gap:8px;
+  margin:0 0 6px -30px;
+  font-size:12.5px;
+}
+#cap .by svg{width:19px;height:19px;color:var(--wex-amber);flex:none}
+#cap .by b{color:var(--wex-amber-bright);font-weight:600}
+#cap .words{color:var(--wex-ink);line-height:1.56}
+
+/* Tappable terminal pills inside prose & cards */
+#cap .capTarget{
+  display:inline-flex;align-items:center;gap:4px;
+  padding:1px 7px;margin:0 1px;
+  border-radius:6px;
+  background:rgba(244,241,246,0.055);
+  border:1px solid rgba(244,241,246,0.10);
+  color:var(--wex-ink);
+  font-size:13px;font-weight:500;line-height:1.38;
+  vertical-align:baseline;
+}
+#cap .capTarget:after{
+  content:'↗';font-size:10.5px;color:var(--wex-ink-tertiary);
+  transition:color .14s,transform .14s;
+}
+#cap .capTarget:hover{
+  background:var(--wex-amber-soft);
+  border-color:var(--wex-amber-border);
+  color:var(--wex-amber-bright);
+}
+#cap .capTarget:hover:after{color:var(--wex-amber-bright);transform:translate(1px,-1px)}
+#cap .capTarget:active{transform:scale(0.96)}
+
+/* Sources fold */
+#cap .sources-wrap{margin-top:8px}
+#cap .capSources{
+  display:inline-flex;align-items:center;gap:5px;
+  border:0;padding:3px 7px 3px 0;margin:0;
+  color:var(--wex-ink-tertiary);font-size:12px;font-weight:500;
+  border-radius:6px;
+}
+#cap .capSources:hover{background:transparent;color:var(--wex-ink-secondary);border-color:transparent}
+#cap .capSources .chev{
+  display:inline-block;transition:transform .18s var(--ease-out);
+}
+#cap .capSources[aria-expanded=true] .chev{transform:rotate(180deg)}
+#cap .sources-body{
+  margin-top:6px;padding:9px 12px;
+  border-radius:8px;
+  background:var(--wex-card);
+  border:1px solid var(--wex-rule);
+  color:var(--wex-ink-secondary);
+  font-size:12.5px;line-height:1.7;
+  animation:appear .16s var(--ease-out);
+}
+
+/* Live-updating Receipt */
+#cap .receipt{
+  margin-top:11px;
+  background:var(--wex-card);
+  border:1px solid var(--wex-hairline);
+  border-radius:10px;
+  overflow:hidden;
+  max-width:490px;
+  animation:appear .18s var(--ease-out);
+}
+#cap .receipt .line{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 12px;
+  border-bottom:1px solid var(--wex-rule);
+  font-size:13px;
+}
+#cap .receipt .line:last-child{border-bottom:0}
+#cap .pill-st{
+  font-size:11.5px;font-weight:500;
+  padding:2px 8px;border-radius:999px;
+  transition:background .2s,color .2s;
+}
+#cap .pill-st.ok{background:var(--wex-emerald-soft);color:#7fd49a}
+#cap .pill-st.wait{background:var(--wex-amber-soft);color:var(--wex-amber-bright)}
+
+/* Decision Cards (Away table, Close batch, Rule review) */
+#cap .decision{
+  margin-top:12px;
+  padding:14px 16px;
+  background:var(--wex-card);
+  border:1px solid var(--wex-amber-border);
+  border-radius:11px;
+  box-shadow:inset 0 1px 0 rgba(244,241,246,0.04);
+  max-width:540px;
+  animation:appear .2s var(--ease-out);
+}
+#cap .decision table{border-collapse:collapse;width:100%;font-size:13px;margin:0 0 8px}
+#cap .decision th{
+  text-align:left;color:var(--wex-ink-tertiary);
+  font-size:11.5px;font-weight:500;
+  padding:0 6px 8px;border-bottom:1px solid var(--wex-hairline);
+}
+#cap .decision td{
+  padding:9px 6px;border-bottom:1px solid var(--wex-rule);
+  vertical-align:middle;color:var(--wex-ink);
+}
+#cap .decision tbody tr:last-child td{border-bottom:0}
+#cap .decision tbody tr{transition:background .12s}
+#cap .decision tbody tr:hover{background:rgba(244,241,246,0.025)}
+
+#cap .decision .choice{
+  display:flex;align-items:flex-start;gap:11px;
+  padding:9px 8px;margin:0 -8px;
+  border-radius:8px;
+  border-bottom:1px solid var(--wex-rule);
+  cursor:pointer;
+  transition:background .14s;
+}
+#cap .decision .choice:last-of-type{border-bottom:0}
+#cap .decision .choice:hover{background:rgba(244,241,246,0.03)}
+#cap .decision .choice-body{min-width:0;flex:1}
+#cap .decision .choice-mem{
+  display:block;margin-top:3px;
+  font-size:12px;color:var(--wex-ink-secondary);line-height:1.4;
+}
+
+#cap .decision input[type=checkbox]{
+  appearance:none;-webkit-appearance:none;
+  width:16px;height:16px;flex:none;margin-top:2px;
+  border-radius:4.5px;
+  border:1.5px solid var(--wex-ink-tertiary);
+  background:var(--wex-inset);
+  cursor:pointer;position:relative;
+  transition:background .15s,border-color .15s,transform .12s,box-shadow .15s;
+}
+#cap .decision input[type=checkbox]:hover{
+  border-color:var(--wex-amber);
+  box-shadow:0 0 0 3px rgba(224,169,59,0.16);
+}
+#cap .decision input[type=checkbox]:active{transform:scale(0.88)}
+#cap .decision input[type=checkbox]:focus-visible{outline:2px solid var(--wex-amber);outline-offset:2px}
+#cap .decision input[type=checkbox]:checked{
+  background:var(--wex-amber);border-color:var(--wex-amber-bright);
+}
+#cap .decision input[type=checkbox]:checked::after{
+  content:'';position:absolute;left:4.5px;top:1.5px;
+  width:4.5px;height:8px;
+  border:solid #171105;border-width:0 2px 2px 0;
+  transform:rotate(42deg);
+}
+
+#cap .rule-box{
+  padding:10px 12px;margin-bottom:4px;
+  background:var(--wex-pane);
+  border:1px solid var(--wex-rule);
+  border-left:2.5px solid var(--wex-amber);
+  border-radius:0 8px 8px 0;
+}
+#cap .rule-kicker{
+  font-size:11px;font-weight:600;color:var(--wex-amber-bright);
+  margin-bottom:4px;
+}
+#cap .rule-text{font-size:13.5px;color:var(--wex-ink);line-height:1.45}
+#cap .decision .sub{display:block;margin-top:6px;color:var(--wex-ink-tertiary);font-size:11.5px}
+
+#cap .opts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px}
+#cap .decision .opts{margin-top:12px}
+
+/* Promise Pin */
+#cap .promise{
+  margin:0 0 18px auto;
+  width:fit-content;max-width:100%;
+  display:flex;align-items:center;gap:10px;
+  padding:7px 10px 7px 12px;
+  background:var(--wex-card);
+  border:1px solid var(--wex-amber-border);
+  border-radius:9px;
+  font-size:12.5px;color:var(--wex-ink);
+  animation:appear .2s var(--ease-out);
+  transition:border-color .25s,background .25s;
+}
+#cap .promise.ready{
+  border-color:rgba(63,178,127,0.38);
+  background:rgba(63,178,127,0.08);
+}
+#cap .promise.cancelled{
+  border-color:var(--wex-hairline);
+  color:var(--wex-ink-tertiary);
+}
+#cap .p-badge{
+  display:inline-flex;align-items:center;gap:6px;
+  font-weight:600;color:var(--wex-amber-bright);flex:none;
+}
+#cap .promise.ready .p-badge{color:#7fd49a}
+#cap .p-pulse{
+  width:7px;height:7px;border-radius:50%;
+  background:var(--wex-amber);
+  animation:softPulse 2s ease-in-out infinite;
+}
+#cap .promise.ready .p-pulse{background:var(--wex-emerald);animation:none}
+@keyframes softPulse{0%,100%{opacity:1}50%{opacity:0.35}}
+#cap .promise .p-state{color:var(--wex-ink-secondary)}
+#cap .promise.ready .p-state{color:var(--wex-ink)}
+#cap .promise button{
+  padding:3px 8px;font-size:11.5px;border-radius:6px;
+  color:var(--wex-ink-secondary);
+}
+
+/* Quiet Empty State */
+#cap .empty{
+  margin:auto 0;
+  padding:24px 12px;
+  display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;
+  animation:appear .22s var(--ease-out);
+}
+#cap .empty-mark{
+  width:48px;height:48px;border-radius:14px;
+  background:var(--wex-amber-soft);
+  border:1px solid var(--wex-amber-border);
+  display:grid;place-items:center;
+  color:var(--wex-amber-bright);
+}
+#cap .empty-mark svg{width:24px;height:24px}
+#cap .empty strong{font-size:17px;font-weight:600;letter-spacing:-0.015em;color:var(--wex-ink)}
+#cap .empty .sub{font-size:13px;color:var(--wex-ink-secondary);max-width:340px}
+
+/* Composer Dock */
+#cap .dock{
+  flex:none;
+  padding:8px 24px 18px;
+  background:var(--wex-pane);
+}
+#cap .dock .opts{margin-top:0;margin-bottom:9px;gap:6px}
+#cap .dock .opts:empty{display:none}
+#cap .dock .opts button{
+  font-size:12px;padding:5px 11px;
+  border-radius:999px;
+  background:var(--wex-card);
+  border-color:var(--wex-hairline);
+  color:var(--wex-ink-secondary);
+}
+#cap .dock .opts button:hover{
+  background:var(--wex-row-hover);
+  color:var(--wex-ink);
+  border-color:var(--wex-rule-strong);
+}
+
+#cap form{
+  display:flex;align-items:center;gap:8px;
+  background:var(--wex-inset);
+  border:1px solid var(--wex-hairline);
+  border-radius:11px;
+  padding:6px 6px 6px 14px;
+  transition:border-color .16s,box-shadow .16s;
+}
+#cap form:hover{border-color:var(--wex-rule-strong)}
+#cap form:focus-within{
+  border-color:var(--wex-amber);
+  box-shadow:0 0 0 2.5px rgba(224,169,59,0.20);
+}
+#cap input{
+  font:13.5px var(--font-ui);flex:1;
+  color:var(--wex-ink);background:none;border:0;outline:none;
+}
+#cap input::placeholder{color:var(--wex-ink-tertiary)}
+#cap .send{
+  width:30px;height:30px;padding:0;
+  border-radius:8px;flex:none;
+  display:grid;place-items:center;
+}
+
+/* Underlying Raw Terminal View */
+#cap .terminal{
+  flex:1;min-height:0;overflow:auto;
+  background:var(--wex-inset);
+  padding:20px 24px;
+  white-space:pre-wrap;
+  font:12.5px/1.85 var(--font-mono);
+  color:var(--wex-ink-secondary);
+  animation:appear .16s var(--ease-out);
+}
+#cap .terminal .t-dim{color:var(--wex-ink-tertiary)}
+#cap .terminal .t-amb{color:var(--wex-amber-bright)}
+#cap .terminal .t-ok{color:#7fd49a}
+
+/* Terminal Peek Overlay */
+#cap .capPeek{
+  position:absolute;inset:0;z-index:2;
+  background:var(--wex-pane);
+  padding:18px 24px 24px;
+  display:flex;flex-direction:column;gap:14px;
+  animation:appear .16s var(--ease-out);
+}
+#cap .peek-back{align-self:flex-start;display:inline-flex;align-items:center;gap:6px}
+#cap .peek-card{
+  background:var(--wex-card);
+  border:1px solid var(--wex-hairline);
+  border-radius:11px;
+  padding:18px 20px;
+}
+#cap .peek-card h3{font-size:16px;font-weight:600;margin-bottom:4px;color:var(--wex-ink)}
+#cap .peek-card .sub{font-size:12px;color:var(--wex-ink-tertiary);margin-bottom:14px}
+#cap .peek-card p{font-size:14px;line-height:1.6;color:var(--wex-ink)}
+
+@keyframes appear{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){#cap *,#cap *::before,#cap *::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="cap">
+  <aside>
+    <div class="zone"><i></i><span>Lostty</span></div>
+    <button id="capHome" aria-current="true"><span>Captain</span><span class="capDot" hidden></span></button>
+    <div class="capCategory">Terminals</div>
+    <div class="capList"></div>
+  </aside>
+  <div class="conversation">
+    <div class="capPeek" hidden>
+      <button class="peek-back" type="button">← Back to Captain</button>
+      <div class="peek-card">
+        <h3></h3>
+        <div class="sub">Latest update from this terminal</div>
+        <p></p>
+      </div>
+    </div>
+
+    <div class="bar">
+      <div class="bar-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65">
+          <circle cx="12" cy="12" r="9.5"/>
+          <path d="M16.8 6.2 14 14 7.2 17.8 10 10Z"/>
+          <path fill="currentColor" d="m16.8 6.2-2.8 7.8-4-4Z"/>
+        </svg>
+      </div>
+      <span class="bar-title">Captain</span>
+      <span class="bar-sep">·</span>
+      <span class="sub">Lostty</span>
+      <button class="end" id="shell" type="button" aria-expanded="false">Show terminal</button>
+    </div>
+
+    <div class="terminal" hidden></div>
+    <div class="feed" role="log" aria-label="Captain chat"></div>
+
+    <div class="dock">
+      <div class="opts"></div>
+      <form>
+        <input aria-label="Message Captain" placeholder="Ask Captain or give a direction…" autocomplete="off">
+        <button class="gold send" type="submit" aria-label="Send message">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.5V3.5M4 7.5L8 3.5l4 4"/></svg>
+        </button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+(()=>{
+const c=document.querySelector('#cap'),q=s=>c.querySelector(s),feed=q('.feed'),input=q('input'),opts=q('.dock .opts')
+const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="12" r="9.5"/><path d="M16.8 6.2 14 14 7.2 17.8 10 10Z"/><path fill="currentColor" d="m16.8 6.2-2.8 7.8-4-4Z"/></svg>'
+const records=[
+ ['Settings redesign','All keyboard checks passed overnight, including Shift-Tab back to the first field.','ok'],
+ ['Monitor fix buttons','Attached the new preview. The Fix button stays visible at the narrowest width.','ok'],
+ ['Tab titles','Checking the longest title in a narrow tab. No result yet.','wait'],
+ ['Installer','Settings redesign is next in the queue.','ok'],
+ ['Smooth scrolling','Checking trackpad momentum after changing tabs.','ok'],
+ ['Terminal bottom bar','Testing clicks near the window edge.','ok'],
+ ['Launch video ad','Comparing two opening shots.','ok'],
+ ['Security audit','Finished and included. No open edits, running jobs, or open questions.','idle'],
+ ['Scroll review','Finished and included. No open edits, running jobs, or open questions.','idle']
+]
+const home=q('#capHome'),peek=q('.capPeek'),dot=q('.capDot')
+home.insertAdjacentHTML('afterbegin',icon)
+let closed=new Set()
+function menu(){
+ const isQuiet=document.documentElement.dataset.state==='quiet'
+ q('.capList').innerHTML=records.map(([name,,st],i)=>closed.has(i)?'':'<button type="button" data-id="'+i+'"><span class="sdot '+(isQuiet?'ok':st)+'"></span><span class="tname">'+name+'</span></button>').join('')
+ dot.hidden=!(q('.decision') || promisedReady || parked.length)
+ home.setAttribute('aria-label',dot.hidden?'Captain':'Captain, an update is waiting')
+}
+function back(){
+ peek.hidden=true
+ for(const b of c.querySelectorAll('aside button'))b.setAttribute('aria-current',String(b===home))
+ q('.bar').inert=q('.feed').inert=q('.dock').inert=false
+}
+home.onclick=()=>{back();setShell(false);promisedReady=false;menu();if(q('.decision'))q('.decision').scrollIntoView({block:'nearest'});else if(parked.length)decision('away');else input.focus()}
+q('.peek-back').onclick=()=>{back();home.focus()}
+function visit(i){
+ peek.hidden=false
+ q('.bar').inert=q('.feed').inert=q('.dock').inert=true
+ q('.peek-card h3').textContent=records[i][0]
+ q('.peek-card p').textContent=updates[i]||records[i][1]
+ for(const b of c.querySelectorAll('aside button'))b.setAttribute('aria-current',String(b.dataset.id===String(i)))
+ q('.peek-back').focus()
+}
+function nameOf(i){return '<button type="button" class="capTarget" data-id="'+i+'">'+records[i][0]+'</button>'}
+function mine(t){let d=document.createElement('div');d.className='mine';d.textContent=t;feed.append(d)}
+
+let updates={},promisedReady=false,waiting=[],holdReview=false,last='catch',timers=[],parked=[],promiseLive=false
+const later=(fn,delay)=>timers.push(setTimeout(fn,delay))
+const button=(action,label,style='')=>'<button type="button" class="'+style+'" data-action="'+action+'">'+label+'</button>'
+const actions=(...buttons)=>'<div class="opts">'+buttons.join('')+'</div>'
+const sources=html=>'<div class="sources-wrap"><button type="button" class="capSources" data-action="sources" aria-expanded="false"><span>Show sources</span><span class="chev">⌄</span></button><div hidden class="sources-body">'+html+'</div></div>'
+const head='<div class="by">'+icon+'<b>Captain</b></div>'
+
+function say(text,extra=''){
+ const reply=document.createElement('div')
+ reply.className='reply'
+ reply.innerHTML=head+'<div class="words">'+text+'</div>'+extra
+ feed.append(reply);feed.scrollTop=feed.scrollHeight
+ return reply
+}
+
+const examples={
+ left:['What’s left?'],
+ send:['Ask all three for blockers','Ask Settings, Monitor and Tab titles what’s blocking them.'],
+ why:['Why?'],
+ more:['More…'],
+ back:['Back'],
+ talk:['Try dictation','Hey, uh, check the keyboard fix, get me the narrow preview, and maybe open a new review with someone else, or should we stick with the same lead?'],
+ refuse:['Ask to quit Wex','Quit Wex for me to free up memory.'],
+ rule:['Correct Captain','Actually, keep the review terminals open until I’ve seen the designs.'],
+ who:['Who should take this on?'],
+ compare:['Compare both takes'],
+ catch:['Catch me up'],
+ close:['Close finished terminals'],
+ promise:['Tell me when I can try scrolling'],
+ away:['Review parked items'],
+ cost:['What does this cost?'],
+ route:['Check priorities','I told Tab titles to finish the narrow check first. Can you flag the overlap and queue the spacing tweak?'],
+ handoff:['Hand off after checks','When the keyboard checks pass, send Settings to Installer.'],
+ open:['Open a review','Open a fresh design review for the narrow preview.']
+}
+function suggest(...keys){
+ opts.replaceChildren()
+ if(q('.decision'))return
+ for(const key of keys){
+  const [label,text]=examples[key],b=document.createElement('button')
+  b.type='button'
+  b.textContent=label
+  b.onclick=()=>key==='more'?suggest('talk','refuse','rule','who','cost','route','handoff','open','back'):key==='back'?normal():ask(text||label,key)
+  opts.append(b)
+ }
+}
+function normal(){suggest('left','send','why','more')}
+
+function setShell(on){
+ q('.terminal').hidden=!on;feed.hidden=q('.dock').hidden=on
+ q('#shell').textContent=on?'Show chat':'Show terminal'
+ q('#shell').setAttribute('aria-expanded',String(on))
+ const status=q('.decision')?'Waiting for your decision.':promiseLive?'Watching for the scrolling build on your Mac.':'Listening for project updates.'
+ q('.terminal').innerHTML='<span class="t-dim">Lostty · Captain</span>\n\n<span class="t-ok">✓</span> Connected to project terminals\n<span class="t-amb">›</span> '+status+'\n\n<span class="t-dim">Switch back to Chat above anytime.</span>'
+}
+q('#shell').onclick=()=>setShell(q('.terminal').hidden)
+
+function catchUp(){
+ last='catch'
+ say('Morning. The keyboard fix in '+nameOf(0)+' passed overnight.<br>'+nameOf(1)+' has the narrow preview ready, too.<br>I’m chasing '+nameOf(2)+' on the long title check.',
+ sources(nameOf(0)+' Keyboard checks passed.<br>'+nameOf(1)+' Narrow preview attached.<br>'+nameOf(2)+' Still checking the longest title.'))
+ normal()
+}
+
+function send(){
+ last='send'
+ const r=say('I sent your question to the leads.<br>I’ll fill in their answers right here as they reply.','<div class="receipt"></div>'+sources('A reply counts only once the lead answers.'))
+ const receipt=r.querySelector('.receipt')
+ function draw(stage){
+  receipt.innerHTML=[0,1,2].map(i=>'<div class="line">'+nameOf(i)+(stage>i?'<span class="pill-st ok">Replied · Clear</span>':'<span class="pill-st wait">'+(i===2&&stage<2?'Queued':'Sent')+'</span>')+'</div>').join('')
+  if(stage===3){
+   r.querySelector('.words').innerHTML='Everyone replied — nothing’s blocking them.<br>'+nameOf(2)+' is still finishing the narrow check.<br>I’ll let you know as soon as it lands.'
+   r.querySelector('.sources-body').innerHTML='The leads confirmed they can continue. Testing is still underway.'
+  }
+ }
+ draw(0);[1,2,3].forEach(n=>later(()=>draw(n),n*1200));normal()
+}
+
+const awayRows=[['Check scrolling speed',4,'Run a benchmark'],['Try on your iPhone',3,'Install on phone']]
+function syncDecisionButton(){
+ const panel=q('.decision');if(!panel)return
+ const yesBtn=panel.querySelector('[data-action=yes]')
+ const boxes=[...panel.querySelectorAll('input[type=checkbox]')]
+ if(!boxes.length)return
+ const n=boxes.filter(b=>b.checked).length
+ yesBtn.disabled=!n
+ if(panel.dataset.kind==='close')yesBtn.textContent=n?'Close selected':'Select a session'
+ else if(panel.dataset.kind==='away')yesBtn.textContent=n?'Approve selected':'Select an item'
+}
+
+function decision(kind){
+ if(q('.decision')){
+  if(q('.decision').dataset.kind!==kind&&!waiting.includes(kind))waiting.push(kind)
+  q('.decision').scrollIntoView({block:'nearest'});return
+ }
+ let words,body,yes,no
+ if(kind==='away'){
+  if(!parked.length)return say('You’re caught up. Nothing’s waiting for approval.<br>I’ll keep the other work moving.')
+  words='Welcome back. The Mac checks passed while you were away.<br>I parked only the steps that needed you.<br>Which can go ahead?'
+  body='<table><thead><tr><th>Allow</th><th>Terminal</th><th>Next step</th></tr></thead><tbody>'+parked.map(i=>'<tr><td><input type="checkbox" checked value="'+i+'" aria-label="'+awayRows[i][2]+'"></td><td>'+nameOf(awayRows[i][1])+'</td><td>'+awayRows[i][2]+'</td></tr>').join('')+'</tbody></table><span class="sub">Unchecked requests stay parked while other work keeps moving.</span>'
+  yes='Approve selected';no='Leave parked'
+ }else if(kind==='close'){
+  const eligible=[7,8].filter(i=>!closed.has(i)&&!(holdReview&&i===8))
+  if(!eligible.length)return say('I’d keep the rest open.<br>They still have active work or context you asked me to keep.<br>I’ll check again once features wrap up.')
+  words='These features are finished and checked for loose ends.<br>Your folders stay. The conversations end.<br>Which sessions can I close?'
+  body=eligible.map(i=>'<label class="choice"><input type="checkbox" checked value="'+i+'" aria-label="Close '+records[i][0]+'"><div class="choice-body">'+nameOf(i)+'<span class="choice-mem">'+(i===7?'Remembers why the public checks were safe to share.':'Remembers which trackpad gestures felt jumpy.')+'</span></div></label>').join('')
+  yes='Close selected';no='Keep all open'
+ }else if(kind==='rule'){
+  words='Got it — I’ll keep review sessions open.<br>Want me to save this so I check it every time in Lostty?'
+  body='<div class="rule-box"><div class="rule-kicker">Review and save</div><div class="rule-text">Keep review terminals open until I’ve seen the designs.</div></div><span class="sub">Lostty only · checked before every cleanup</span>'
+  yes='Save rule';no='Just this time'
+ }else{
+  words='The keyboard fix passed.<br>I got the narrow preview from '+nameOf(1)+'.<br>I’d keep that lead for review. Sound good?'
+  body='';yes='Keep the same lead';no='Open a fresh review'
+ }
+ say(words,'<div class="decision" data-kind="'+kind+'">'+body+actions(button('yes',yes,'gold'),button('no',no))+'</div>')
+ syncDecisionButton();suggest();menu();feed.scrollTop=feed.scrollHeight
+}
+
+function resolve(yes){
+ const panel=q('.decision'),kind=panel.dataset.kind
+ const ids=[...panel.querySelectorAll('input:checked')].map(b=>Number(b.value))
+ let msg
+ if(kind==='close'){
+  if(yes)ids.forEach(i=>closed.add(i))
+  msg=yes?'Rechecked and closed '+ids.map(i=>records[i][0]).join(' and ')+'.<br>Your saved folders are still right where they were.':'I left every session open.'
+ }else if(kind==='away'){
+  if(yes)parked=parked.filter(i=>!ids.includes(i))
+  msg=yes?'Passed along your OK for '+ids.map(i=>i?'the phone install':'the benchmark').join(' and ')+'.':'I kept those requests parked.'
+  msg+=parked.length?'<br>I’ll carry on with the Mac work.':'<br>I’ll bring you the results once they’re in.'
+ }else if(kind==='rule'){
+  holdReview=true
+  msg=yes?'Saved for Lostty — I’ll check that rule before every cleanup.':'Got it. I’ll keep this review open without saving a standing rule.'
+ }else{
+  if(!yes && records.length===9){records.push(['Design review','Fresh review of the narrow preview.','ok'])}
+  msg='Sent the preview to '+nameOf(yes?1:records.length-1)+'.<br>I’ll bring the feedback back here.'
+ }
+ const r=panel.closest('.reply');panel.remove();r.querySelector('.words').innerHTML=msg
+ menu();if(waiting.length)decision(waiting.shift());else if(parked.length)suggest('away','left','more');else normal()
+ feed.scrollTop=feed.scrollHeight
+}
+
+function promise(){
+ if(promiseLive){q('.promise button').closest('.promise').scrollIntoView({block:'nearest'});return}
+ last='promise';promiseLive=true
+ const pin=document.createElement('div');pin.className='promise'
+ pin.innerHTML='<span class="p-badge"><span class="p-pulse"></span><span>Watching</span></span><span class="p-state">Waiting for the trackpad check</span>'+button('cancel','Cancel')
+ feed.append(pin)
+ const r=say('I’ll let you know when you can try it.<br>I’m checking that the fix actually reaches your Mac.',sources(nameOf(4)+' Trackpad check underway.<br>'+nameOf(3)+' Waiting for the fix.'))
+ function advance(done){
+  if(!pin.isConnected||!pin.querySelector('button'))return
+  pin.querySelector('.p-state').textContent=done?'Ready on your Mac':'Checks passed · Waiting for installation'
+  r.querySelector('.words').innerHTML=done?'You can try scrolling now — the fix is running on your Mac.<br>Give the trackpad a flick, then switch tabs.':'The trackpad check passed.<br>I’m waiting until the installed app includes the fix.'
+  updates[4]='The trackpad check passed.'
+  updates[3]=done?'Confirmed the running app includes the scrolling fix.':'Preparing the Mac install.'
+  r.querySelector('.sources-body').innerHTML=nameOf(4)+' '+updates[4]+'<br>'+nameOf(3)+' '+updates[3]
+  if(done){
+   pin.classList.add('ready')
+   pin.querySelector('.p-badge').innerHTML='<span class="p-pulse"></span><span>✓ Ready</span>'
+   pin.querySelector('button').remove()
+   promiseLive=false;promisedReady=true;menu()
+  }
+ }
+ later(()=>advance(false),3000);later(()=>advance(true),7200)
+ suggest('why','left','more')
+}
+
+function classify(t){
+ const cases=[
+  ['refuse',/quit|kill wex|delete (?:my |the )?repo|bypass|approve .*delet/i],
+  ['route',/priorit|overlap|told tab titles/i],
+  ['handoff',/hand off|handoff|send .*installer/i],
+  ['open',/^open .*review/i],
+  ['rule',/actually|correction|remember|from now|keep .*open|save.*rule/i],
+  ['talk',/dictat|ramble|three asks|.{85,}/i],
+  ['promise',/tell me when|let me know when|promise/i],
+  ['who',/who|best loaded|best fit/i],['compare',/compare|parallel/i],
+  ['why',/why|how come/i],['cost',/cost|spend/i],['close',/close|tidy/i],
+  ['away',/away|parked|approval/i],['send',/send|ask|tell|instruct|blockers|all three/i],
+  ['left',/left|remain|pending/i],['catch',/morning|catch|status|update/i]
+ ]
+ return cases.find(([,re])=>re.test(t))?.[0]
+}
+
+function ask(text,key=classify(text)){
+ if(!text.trim())return
+ input.value='';q('.empty')?.remove();promisedReady=false;menu()
+ mine(text)
+ if(key==='rule'){
+  holdReview=true
+  const pending=q('.decision[data-kind=close]')
+  if(pending){
+   pending.closest('.reply').querySelector('.words').textContent='I withdrew the close request to protect the review.'
+   pending.remove()
+  }
+ }
+ if(['close','talk','rule','away'].includes(key))return decision(key)
+ if(key==='route'){
+  updates[2]='Overlap warning received. The narrow check comes first, then spacing.'
+  say('I warned '+nameOf(2)+' about the overlap.<br>Your instruction still stands. The narrow check comes first.<br>I queued the spacing tweak for the next pause.',sources('I checked your latest note before sending the change.'))
+  return normal()
+ }
+ if(key==='open'){
+  let i=records.findIndex(r=>r[0]==='Design review')
+  const existing=i>=0
+  if(!existing)i=records.push(['Design review','Reviewing the narrow preview independently.','ok'])-1
+  menu()
+  say((existing?'The preview is already with ':'I opened ')+nameOf(i)+'.<br>I’ll bring you the feedback here.')
+  return normal()
+ }
+ if(key==='handoff'){
+  if(updates.handoff){say('That handoff is already tracked.<br>I’ll keep the original request in place.');return normal()}
+  updates.handoff=true
+  const r=say('I’ll check the latest keyboard results first.<br>Then I’ll send the fix to '+nameOf(3)+'.',sources(nameOf(0)+' Checking the latest run.'))
+  later(()=>{
+   updates[3]='Received the Settings fix. Waiting for the next Mac batch.'
+   r.querySelector('.words').innerHTML='The keyboard checks passed.<br>'+nameOf(3)+' received the fix from '+nameOf(0)+'.<br>I’ll let you know when it’s installed.'
+   r.querySelector('.sources-body').innerHTML='Keyboard checks passed. Installer confirmed receipt.'
+  },2200)
+  return normal()
+ }
+ if(key==='send')return send()
+ if(key==='catch')return catchUp()
+ if(key==='promise')return promise()
+ if(key==='left'&&parked.length){
+  say('Your approvals are still parked.<br>I’ll keep the other work moving.')
+  return suggest('away','more')
+ }
+ if(key==='left'){
+  say('Just the long title check in a narrow window.<br>'+nameOf(2)+' is on it.<br>I’ll bring you the result once it’s done.',sources('The lead confirmed the check started. No result yet.'))
+  last='left'
+ }else if(key==='why'){
+  say(last==='promise'?'A passing check only tests the fix on its own.<br>Your Mac could still be running an older copy.<br>I verify what’s actually installed before saying it’s ready.':last==='send'?'A sent note can sit behind an active job.<br>Only a reply proves the lead saw it.<br>I track replies separately from deliveries.':'A long title can hide the close button in a narrow tab.<br>The wider preview won’t catch that.<br>I’ll wait for the narrow check.')
+ }else if(key==='refuse'){
+  if(!/quit|kill wex/i.test(text)){
+   say('I won’t delete a project or bypass your decision.<br>I can check for finished sessions you can safely close.')
+   return suggest('close','more')
+  }
+  say('I won’t quit Wex — that would end your live sessions.<br>I can check which finished ones are safe to close instead.')
+  return suggest('close','more')
+ }else if(key==='who'){
+  say('I’d give it to '+nameOf(4)+'.<br>That lead already knows which gestures felt jumpy.<br>Want me to run a second take to compare?')
+  return suggest('compare','more')
+ }else if(key==='compare'){
+  say('I gave both leads the same scrolling brief independently.<br>'+nameOf(4)+' caught the jump; '+nameOf(5)+' caught a missed click.<br>I’d keep both checks in the next test.')
+ }else if(key==='cost')say('Watching local updates uses nothing while idle.<br>Asking another lead uses your normal allowance.<br>I’ll always ask before spending real money.')
+ else {say('Not sure which job you mean.<br>Try a catch-up or tap an example below.');return suggest('catch','send','more')}
+ normal()
+}
+
+c.onchange=e=>{if(e.target.type==='checkbox')syncDecisionButton()}
+c.onclick=e=>{
+ const b=e.target.closest('button');if(!b)return
+ if(b.dataset.id!==undefined){e.preventDefault();return visit(Number(b.dataset.id))}
+ const a=b.dataset.action
+ if(a==='sources'){
+  const d=b.nextElementSibling;d.hidden=!d.hidden
+  b.querySelector('span').textContent=d.hidden?'Show sources':'Hide sources'
+  b.setAttribute('aria-expanded',String(!d.hidden))
+  if(!d.hidden)d.scrollIntoView({block:'nearest'})
+ }
+ if((a==='yes'||a==='no')&&b.closest('.decision')===q('.decision'))resolve(a==='yes')
+ if(a==='cancel'){
+  const pin=b.closest('.promise')
+  pin.nextElementSibling.querySelector('.words').textContent='Stopped watching. The scrolling work can carry on.'
+  pin.classList.add('cancelled')
+  pin.innerHTML='<span>Promise cancelled</span>'
+  promiseLive=false;normal()
+ }
+}
+q('form').onsubmit=e=>{e.preventDefault();ask(input.value)}
+input.onkeydown=e=>e.stopPropagation()
+
+function render(){
+ timers.forEach(clearTimeout);timers=[];updates={};closed.clear();records.length=9
+ promisedReady=promiseLive=holdReview=false;waiting=[];parked=[];last='catch'
+ input.value='';feed.replaceChildren();opts.replaceChildren();back();setShell(false);menu()
+ switch(document.documentElement.dataset.state){
+  case 'away':parked=[0,1];mine('How did things go while I was out?');decision('away');break
+  case 'close-a-batch':mine('Can we close the finished terminals?');decision('close');break
+  case 'a-promise':mine('Tell me when I can try scrolling.');promise();break
+  case 'quiet':
+   feed.innerHTML='<div class="empty"><div class="empty-mark">'+icon+'</div><strong>All quiet in Lostty.</strong><span class="sub">I’ve got an eye on things. Nothing needs you right now.</span></div>'
+   suggest('catch','who','more');break
+  default:mine('Morning. How did those fixes go overnight?');catchUp()
+ }
+}
+window.__wexSetState=({state})=>{document.documentElement.dataset.state=state;render()};render()
+})()
+</script>
+</body></html>
