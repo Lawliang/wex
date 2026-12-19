@@ -1,9 +1,16 @@
-# Helper terminals
+# Features and what they open
 
-A helper is a terminal you opened with `wex +open-terminal` to do part of your work.
+Everything you open for a feature ends with it: helper terminals, debug windows, pages.
 
-- **Keep it open while you're still working on its feature.** Don't close it after each
-  answer: it remembers the work, and the owner may want changes.
-- **Send follow-ups to the same terminal.** Don't open a new helper for the next round.
-- **Close it when the feature is done**, with `wex +close-terminal '<id>'`. Idle helpers
-  hold memory, so don't leave them behind after that.
+- Name your feature when you start it: `wex +ticket working "<feature>"`. It becomes
+  your tab's name, and what you open from then on is that feature's. Name the next
+  one when you move on.
+- Send follow-ups to the same helper. Don't open a new one for the next round.
+- End the feature once it's installed, or the owner parks it: `wex +feature done`
+  (or `parked`). Its helpers close, its debug windows quit, its pages dim. Wex
+  reminds you when the installer says your work is installed.
+- Something left, such as a fix not yet confirmed? Run it once that's settled.
+- A helper you still need for what's next: `wex +feature keep '<id>' "<why>"` first.
+- Never close a helper because it's been idle: time says nothing about whether
+  you need it.
+- Close or clear your own terminal, and your helpers close with it.

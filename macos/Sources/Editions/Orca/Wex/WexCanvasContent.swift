@@ -193,7 +193,8 @@ final class WexCanvasContent: NSView {
         let rows = card.map { WexSnapshot.mainPanes(of: $0).map(\.id) } ?? []
         let row = rows.contains(pane) ? pane : rows.first ?? pane
         sideMenu.model.refresh()
-        WexPages.shared.add(page, category: category, pane: row)
+        let claims = sideMenu.canvas?.featureClaims
+        WexPages.shared.add(page, category: category, pane: row, feature: claims?[pane]?.first ?? claims?[row]?.first)
         let list = sideMenu.list
         list.unfoldZone(of: row)
         list.reveal = "f" + page.path

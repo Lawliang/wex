@@ -44,12 +44,15 @@ extension CanvasController {
 
     /// Applied when the pane's role may make it (`TicketQueue.applying`);
     /// else the pane is told why with news, since the CLI can't hear back. A
-    /// pane in a zone that says what it works on adds that to its claims,
-    /// and its card's title shows it.
+    /// pane that says what it works on adds that to its claims, and its name
+    /// shows it (PaneName); one that ends a feature dims that feature's pages.
     func ticketReported(_ report: TicketReport, from pane: UUID) {
         if case .working(let feature) = report {
-            guard membership.panes.zones[pane] != nil else { return }
             setClaims(CanvasModel.claimed(featureClaims[pane] ?? [], adding: feature), of: pane)
+            return
+        }
+        if case .finished(let feature) = report {
+            WexPages.shared.finish(feature, pane: pane)
             return
         }
         let actor = model.ticketRole(of: pane, panes: membership.panes)
@@ -81,6 +84,7 @@ extension CanvasController {
     /// claimed and its recap's title go, as the next one doesn't remember
     /// that work.
     func conversationEnded(_ pane: UUID) {
+        SpawnCap.shared.openerGone(pane)
         setClaims([], of: pane)
         RecapTitles.shared.forget(pane)
         if let surface = cards.lazy.compactMap({ $0.surfaceTree.first { $0.id == pane } }).first {
